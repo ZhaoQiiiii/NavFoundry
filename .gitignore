@@ -1,14 +1,14 @@
 .vscode/
 build/
 devel/
-/.catkin_workspace
+.catkin_workspace
 
 data/
 datasets/
 uploads/
 
 .idea/
-.all_data2
+.all_data2/
 
 scene.txt
 task.txt
@@ -18,3 +18,10 @@ comm/
 save_data/
 tasks/
 logs/
+
+src/FriendlySplat/
+src/EGO-Planner-v3/
+src/ROS-Unity_bridge/
+
+# Large model files
+*.pt
