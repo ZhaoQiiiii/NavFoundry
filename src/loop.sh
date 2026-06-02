@@ -1,0 +1,254 @@
+#!/bin/bash
+
+# 基本路径配置
+WORKSPACE_DIR="$HOME/projects/GSSIMV1/src"  # 工作空间目录
+DATASETS_DIR="$HOME/projects/GSSIMV1/datasets"  # 原始数据集目录
+TRAJ_SAVE_DIR="$HOME/projects/GSSIMV1/data" # 导航数据保存目录
+FAILED_SCENES_LOG="$TRAJ_SAVE_DIR/failed_scenes.txt" # 失败场景记录日志
+FINISHED_SCENES_LOG="$TRAJ_SAVE_DIR/finished_scenes.txt" # 采集完成场景记录日志
+UPLOAD_SCENES_DIR="$HOME/projects/GSSIMV1/uploads"  # 待上传场景保存目录
+mkdir -p "$TRAJ_SAVE_DIR"
+mkdir -p "$UPLOAD_SCENES_DIR"
+
+
+# Unity 配置 (可视化)
+UNITY_ENABLED="true"  # 是否启动 Unity (true/false)
+UNITY_EXE_PATH="$HOME/Unity/Hub/Editor/2022.3.60f1c1/Editor/Unity"  # Unity 可执行文件路径
+UNITY_PROJECT_DIR="$HOME/Unity/projects/UAV-3DGS-Collect"  # Unity project 目录
+
+
+# 场景路径设置
+SCENE_TYPE="InteriorGS_0001_0200"
+# SCENE_TYPE="InteriorGS_0201_0400"
+# SCENE_TYPE="InteriorGS_0401_0600" 
+# SCENE_TYPE="InteriorGS_0601_0800"
+# SCENE_TYPE="InteriorGS_0801_1000"
+
+SCENES_DIR="$DATASETS_DIR/$SCENE_TYPE"
+SAVE_SCENES_DIR="$TRAJ_SAVE_DIR/$SCENE_TYPE"
+
+
+# 轨迹段数 = 任务组数量 * 每个任务组中的目标点数量 * 每个任务组的执行次数
+TASK_GROUPS_NUM=1  # 任务组数量
+FILES_PER_TASK=1  # 每个任务组的执行次数
+TARGETS_NUM=5  # 每个任务组中的目标点数量
+
+# Note1: 
+# 这里 "任务组数量" 是指用户一共想要采集的任务组总数，而不是单次运行程序想要采集的任务组数量！
+# 本采集环境会自动检测当前场景已经采集的任务组数量，并在此基础上继续采集，直到达到用户设置的 "任务组数量" 为止！
+# 例如: 用户设置 "任务组数量" 为 10，如果程序检测当前场景已采集 4 个任务组，那么程序则会继续采集剩余的 6 个任务组，直到采集满 10 个任务组为止！
+
+# Note2: 
+# 请提前确定好一条轨迹的文件大小，然后确保有足够的硬盘空间！
+# 硬盘如果爆了无法开机，可以进入 Recovery Mode 删除数据！
+# 或者也可以设置如下 "最大处理场景数量" 参数，防止采集数据过多导致硬盘爆掉！
+
+MAX_SCENES_NUM=10  # 最大处理场景数量
+COLLECT_SCENES_COUNT=0  # 计数器初始化 (别动)
+
+
+
+# 读取失败场景
+declare -A failed_scenes_map
+if [ -f "$FAILED_SCENES_LOG" ]; then
+    while IFS='|' read -r scene_name scene_type exit_code; do
+        scene_name=$(echo "$scene_name" | xargs)
+        scene_type=$(echo "$scene_type" | xargs)
+        exit_code=$(echo "$exit_code" | xargs)
+        failed_scenes_map["$scene_name"]="$scene_type:$exit_code"
+    done < <(grep -v "^#" "$FAILED_SCENES_LOG" 2>/dev/null | grep -v "^$")
+fi
+
+
+# 读取采集完毕的场景
+python3 scene_manager.py move "$SAVE_SCENES_DIR" "$UPLOAD_SCENES_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+declare -A finished_scenes_map
+if [ -f "$FINISHED_SCENES_LOG" ]; then
+    while IFS= read -r scene_name; do
+        scene_name=$(echo "$scene_name" | xargs)
+        if [[ -n "$scene_name" && ! "$scene_name" =~ ^# && ! "$scene_name" =~ ^= ]]; then
+            finished_scenes_map["$scene_name"]=1
+        fi
+    done < "$FINISHED_SCENES_LOG"
+fi
+
+
+# 启动 Unity project
+if [ "$UNITY_ENABLED" = "true" ]; then
+    ASSET_DIR="$UNITY_PROJECT_DIR/Assets/GaussianAssets"
+    echo "正在清理 Unity GaussianAssets 目录..."
+
+    if [ ! -d "$ASSET_DIR" ]; then
+        echo -e "GaussianAssets 目录不存在，无需清理！\n"
+        sleep 1
+
+    else
+        echo "正在清空 GaussianAssets 目录..."  
+        if [ "$(ls -A $ASSET_DIR)" ]; then
+            rm -rf "${ASSET_DIR:?}/"* 2>/dev/null
+            rm -rf "${ASSET_DIR:?}/".* 2>/dev/null || true
+            echo -e "GaussianAssets 目录已清空！\n"
+        else
+            echo -e "GaussianAssets 目录文件为空，无需清理！\n"
+        fi
+    fi
+    sleep 1
+
+    echo "正在启动 Unity..."
+    echo "正在关闭所有 Unity 进程..."
+    for pattern in "Unity" "unity"; do
+        pkill -f "$pattern" 2>/dev/null || true
+    done
+    sleep 2
+    echo -e "所有 Unity 进程已关闭！"
+
+    echo -e "正在启动 Unity project..."
+    "$UNITY_EXE_PATH" \
+        -projectPath "$UNITY_PROJECT_DIR" \
+        -executeMethod "LaunchOptions.UnityConfigure" \
+        -workspaceDir="$WORKSPACE_DIR" \
+        -persistent \
+        -logFile /tmp/unity_persistent.log &
+
+    UNITY_PID=$!
+    echo -e "Unity 已启动 (PID: $UNITY_PID)\n"
+    sleep 15
+else
+    echo -e "跳过 Unity 启动！\n"
+    UNITY_PID=""
+fi
+
+cleanup() {
+    if [ "$UNITY_ENABLED" = "false" ]; then
+        return
+    fi
+
+    echo "正在清理 Unity 进程..."
+    if [ -n "$UNITY_PID" ] && kill -0 "$UNITY_PID" 2>/dev/null; then
+        echo "正在关闭 Unity 进程 (PID: $UNITY_PID)..."
+        kill "$UNITY_PID" 2>/dev/null || true
+        sleep 5
+    fi
+}
+trap cleanup EXIT
+
+
+
+# 进入场景采集循环
+echo -e "====================================================="
+echo -e "                 进入场景采集循环"
+echo -e "=====================================================\n"
+
+while read -r SCENE_DIR; do
+
+    if [ "$COLLECT_SCENES_COUNT" -ge "$MAX_SCENES_NUM" ]; then
+        echo "已达到最大场景数量限制 $MAX_SCENES_NUM，停止处理新场景！"
+        break
+    fi
+
+    SCENE_NAME=$(basename "$SCENE_DIR")
+    SAVE_SCENE_DIR="$SAVE_SCENES_DIR/$SCENE_NAME"
+
+    # TARGET_SCENE_NAME="0001_839920"
+    # if [ "$SCENE_NAME" != "$TARGET_SCENE_NAME" ]; then
+    #     echo "跳过非指定场景: $SCENE_NAME (只处理: $TARGET_SCENE_NAME)"
+    #     continue
+    # fi
+
+    if [ -n "${failed_scenes_map["$SCENE_NAME"]}" ]; then
+        echo -e "跳过失败场景: $SCENE_NAME\n"
+        continue
+    fi
+
+    if [ -n "${finished_scenes_map["$SCENE_NAME"]}" ]; then
+        echo -e "跳过已采集完毕的场景: $SCENE_NAME\n"
+        continue
+    fi
+
+    # 检查场景的任务组数量
+    START_ID=1
+    ACTUAL_TASK_GROUPS_NUM=$TASK_GROUPS_NUM
+
+    if [ -d "$SAVE_SCENE_DIR" ]; then
+        EXISTING_GROUPS=$(find "$SAVE_SCENE_DIR" -mindepth 1 -maxdepth 1 -type d -name "[0-9]*" | wc -l)
+        
+        if [ "$EXISTING_GROUPS" -ge "$TASK_GROUPS_NUM" ]; then
+            echo -e "跳过已采集完毕的场景: $SCENE_NAME (任务组数量: $EXISTING_GROUPS/$TASK_GROUPS_NUM)\n"
+            continue
+
+        else
+            ACTUAL_TASK_GROUPS_NUM=$((TASK_GROUPS_NUM - EXISTING_GROUPS))
+            echo -e "开始采集场景: $SCENE_NAME (任务组数量: $EXISTING_GROUPS/$TASK_GROUPS_NUM)\n"
+            
+            MAX_EXISTING_NUM=0
+            for existing_dir in "$SAVE_SCENE_DIR"/[0-9]*/; do
+                [ -d "$existing_dir" ] || continue
+                dir_name=$(basename "$existing_dir")
+                [[ "$dir_name" =~ ^[0-9]+$ ]] || continue
+                num=$((10#$dir_name))
+                [ "$num" -gt "$MAX_EXISTING_NUM" ] && MAX_EXISTING_NUM=$num
+            done
+            START_ID=$((MAX_EXISTING_NUM + 1))
+        fi
+    else
+        echo -e "开始采集场景: $SCENE_NAME (任务组数量: 0/$TASK_GROUPS_NUM)\n"
+    fi
+
+    # 启动 new_25.sh 开始采集数据
+    ./new_25.sh \
+        "$WORKSPACE_DIR" \
+        "$SCENE_DIR" \
+        "$TRAJ_SAVE_DIR" \
+        "$ACTUAL_TASK_GROUPS_NUM" \
+        "$TARGETS_NUM" \
+        "$FILES_PER_TASK" \
+        "$START_ID" \
+        "$UNITY_PID"
+    
+
+    # 处理 new_25.sh 退出码
+    EXIT_CODE=$? 
+
+    if [ "$EXIT_CODE" -eq 0 ]; then
+        COLLECT_SCENES_COUNT=$((COLLECT_SCENES_COUNT + 1))
+        echo -e "[$(date)] 场景 $SCENE_NAME 采集成功，退出码: $EXIT_CODE"
+        echo -e "[$(date)] 已成功采集 $COLLECT_SCENES_COUNT 个场景！(采集场景数量最大限制: $MAX_SCENES_NUM)\n"
+
+    elif [ "$EXIT_CODE" -eq 1 ]; then
+        echo -e "[$(date)] 错误: 文件跳转失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+        # echo "$SCENE_NAME | $SCENE_TYPE | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
+
+    elif [ "$EXIT_CODE" -eq 3 ]; then
+        echo -e "[$(date)] 错误: 任务组生成失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+        echo "$SCENE_NAME | $SCENE_TYPE | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
+
+    elif [ "$EXIT_CODE" -eq 5 ]; then
+        echo -e "[$(date)] 错误: 数据采集超时，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+        echo "$SCENE_NAME | $SCENE_TYPE | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
+    
+    elif [ "$EXIT_CODE" -eq 7 ]; then
+        echo -e "[$(date)] 警告: 切换场景失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+
+    elif [ "$EXIT_CODE" -eq 9 ]; then
+        echo -e "[$(date)] 警告: 用户提前终止，停止采集，退出码: $EXIT_CODE\n"
+        break
+
+    else
+        echo -e "[$(date)] 错误: 出现未知错误，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+        # echo "$SCENE_NAME | $SCENE_TYPE | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
+    fi
+
+done < <(find "$SCENES_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
+
+
+# 为已完成采集的场景生成指令文件
+while read -r SAVE_SCENE_DIR; do
+    python3 generate_instructions.py --scene_dir "$SAVE_SCENE_DIR"
+done < <(find "$SAVE_SCENES_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
+
+
+# 移动场景数据，并记录日志 (仅移动任务组数量大于或等于指定数量的场景)
+python3 scene_manager.py move "$SAVE_SCENES_DIR" "$UPLOAD_SCENES_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+
+
+exit 0

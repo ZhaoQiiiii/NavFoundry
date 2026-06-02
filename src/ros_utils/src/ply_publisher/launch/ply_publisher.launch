@@ -1,0 +1,35 @@
+<launch>
+  <arg name="odom_topic" default="/drone_0_visual_slam/odom"/>
+  <arg name="ply_file" default="3dgs.ply"/>
+  <arg name="topic_name" default="/ply_points"/>
+  <arg name="lidar_topic" default="/mid360/points"/>
+
+  <node pkg="ply_publisher" type="ply_publisher_node" name="ply_publisher_node" output="screen">
+    <param name="odom_topic" value="$(arg odom_topic)"/>
+    <param name="ply_file" value="$(arg ply_file)"/>
+    <param name="topic_name" value="$(arg topic_name)"/>
+
+    <!-- 全局点云 -->
+    <param name="topic_name" value="/ply_points"/> 
+    <param name="point_rate_hz" value="1.0"/>
+    <param name="enable_downsample" value="false"/>
+    <param name="leaf_size" value="0.05"/> 
+    <param name="block_size" value="0.5"/>
+
+    <!-- LiDAR 点云-->
+    <param name="lidar_enable" value="true"/>
+    <param name="lidar_topic" value="$(arg lidar_topic)"/>
+    <param name="lidar_rate_hz" value="10.0"/>
+    <param name="lidar_max_range" value="5.0"/>
+    <param name="lidar_min_range" value="0.00"/>
+    <param name="lidar_hfov_deg" value="270.0"/>
+    <param name="lidar_vfov_up_deg" value="15.0"/>
+    <param name="lidar_vfov_dn_deg" value="-25.0"/>
+    <param name="lidar_downsample_enable" value="false"/>
+    <param name="lidar_voxel_size" value="0.15"/>
+    <param name="enable_ground_align" value="false" />
+    <param name="ground_ransac_dist" value="0.02" />
+    <param name="ground_eps_deg" value="45.0" />
+    <param name="ground_max_iter" value="2000" />
+  </node>
+</launch>
