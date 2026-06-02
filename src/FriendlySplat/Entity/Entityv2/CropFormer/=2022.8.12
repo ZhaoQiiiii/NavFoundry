@@ -1,8 +1,0 @@
-Looking in indexes: https://mirrors.aliyun.com/pypi/simple/, https://pypi.ngc.nvidia.com
-Requirement already satisfied: kornia_rs in /home/wzq/anaconda3/envs/friendly-splat/lib/python3.10/site-packages (0.1.10)
-Requirement already satisfied: imageio in /home/wzq/anaconda3/envs/friendly-splat/lib/python3.10/site-packages (2.37.3)
-Requirement already satisfied: lazy-loader in /home/wzq/anaconda3/envs/friendly-splat/lib/python3.10/site-packages (0.5)
-Requirement already satisfied: tifffile in /home/wzq/anaconda3/envs/friendly-splat/lib/python3.10/site-packages (2025.5.10)
-Requirement already satisfied: numpy in /home/wzq/anaconda3/envs/friendly-splat/lib/python3.10/site-packages (from imageio) (1.24.4)
-Requirement already satisfied: pillow>=8.3.2 in /home/wzq/anaconda3/envs/friendly-splat/lib/python3.10/site-packages (from imageio) (12.2.0)
-Requirement already satisfied: packaging in /home/wzq/anaconda3/envs/friendly-splat/lib/python3.10/site-packages (from lazy-loader) (26.0)
