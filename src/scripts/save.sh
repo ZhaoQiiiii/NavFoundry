@@ -6,7 +6,7 @@
 # 数据存储在save_data目录下的递增编号文件夹中
 # 用法: ./record_odom.sh [记录时长(秒)]
 
-SAVE_DIR="./save_data" # 设置数据保存路径
+SAVE_DIR="${1:-./temp/single/collect_data}" # 设置数据保存路径（可通过参数传入）
 mkdir -p "$SAVE_DIR"
 
 LAST_NUM=0

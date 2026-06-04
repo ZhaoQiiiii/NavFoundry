@@ -1,22 +1,14 @@
-.vscode/
 build/
 devel/
-.catkin_workspace
+src/temp/
 
-data/
 datasets/
-uploads/
-
-.idea/
-.all_data2/
-
-scene.txt
-task.txt
-
-all_data2/
-comm/
 save_data/
-tasks/
+upload_data/
 logs/
 
+.idea/
+.vscode/
+__pycache__/
+.catkin_workspace
 *.pt

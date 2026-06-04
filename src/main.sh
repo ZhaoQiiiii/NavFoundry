@@ -1,19 +1,18 @@
 #!/bin/bash
+# cd ~/workspace/GS-Collection-V1/src
 
-# 基本路径
+# >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 配置项 >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+
+# 基础路径
 SRC_DIR="$HOME/workspace/GS-Collection-V1/src"  # 源代码目录
 DATASETS_DIR="$HOME/workspace/GS-Collection-V1/datasets"  # 原始数据集目录
-TRAJ_SAVE_DIR="$HOME/workspace/GS-Collection-V1/save_data" # 导航数据保存目录
-UPLOAD_SCENES_DIR="$HOME/workspace/GS-Collection-V1/upload_data"  # 待上传场景保存目录
+SAVE_DATA_DIR="$HOME/workspace/GS-Collection-V1/save_data" # 导航数据保存目录
+UPLOAD_DIR="$HOME/workspace/GS-Collection-V1/upload_data"  # 待上传场景保存目录
 LOGS_DIR="$HOME/workspace/GS-Collection-V1/logs"  # 日志保存目录
-
-mkdir -p "$TRAJ_SAVE_DIR"
-mkdir -p "$UPLOAD_SCENES_DIR"
-mkdir -p "$LOGS_DIR"
 
 
 # Unity (可选)
-UNITY_ENABLED="true"  # 是否启动 Unity (true/false)
+UNITY_ENABLED="true"  # true / false
 UNITY_EXE_PATH="$HOME/Unity/Hub/Editor/2022.3.60f1c1/Editor/Unity"  # Unity 可执行文件路径
 UNITY_PROJECT_DIR="$HOME/Unity/workspace/UAV-3DGS-Collect"  # Unity project 目录
 
@@ -25,33 +24,48 @@ SCENE_TYPE="InteriorGS_0001_0200"
 # SCENE_TYPE="InteriorGS_0601_0800"
 # SCENE_TYPE="InteriorGS_0801_1000"
 
-SCENES_DIR="$DATASETS_DIR/$SCENE_TYPE"
-SAVE_SCENES_DIR="$TRAJ_SAVE_DIR/$SCENE_TYPE"
 
-
-# 轨迹段数 = 任务组数量 * 每个任务组中的目标点数量 * 每个任务组的执行次数
+# 采集参数
 TASK_GROUPS_NUM=1  # 任务组数量
 FILES_PER_TASK=1  # 每个任务组的执行次数
 TARGETS_NUM=5  # 每个任务组中的目标点数量
 
 MAX_SCENES_NUM=10  # 最大处理场景数量
-COLLECT_SCENES_COUNT=0  # 计数器初始化 (别动)
 
 # Note1: 
+# - 轨迹段数 = 任务组数量 * 每个任务组中的目标点数量 * 每个任务组的执行次数
 # - 这里 "任务组数量" 是指用户一共想要采集的任务组总数，而不是单次运行程序想要采集的任务组数量！
 # - 本采集环境会自动检测当前场景已经采集的任务组数量，并在此基础上继续采集，直到达到用户设置的 "任务组数量" 为止！
-# - 例如: 用户设置 "任务组数量" 为 10，如果程序检测当前场景已采集 4 个任务组，那么程序则会继续采集剩余的 6 个任务组，直到采集满 10 个任务组为止！
+
+# - 例如: 
+# - 用户设置 "任务组数量" 为 10，如果程序检测当前场景已采集 4 个任务组，
+# - 那么程序则会继续采集剩余的 6 个任务组，直到采集满 10 个任务组为止！
+
 
 # Note2: 
 # - 请提前确定好一条轨迹的文件大小，然后确保有足够的硬盘空间！
 # - 硬盘如果爆了无法开机，可以进入 Recovery Mode 删除数据！
 # - 或者也可以设置 "最大处理场景数量" 参数，防止采集数据过多导致硬盘爆掉！
 
+# <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< 配置项 <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+
+# 创建必要目录
+mkdir -p "$DATASETS_DIR"
+mkdir -p "$SAVE_DATA_DIR"
+mkdir -p "$UPLOAD_DIR"
+mkdir -p "$LOGS_DIR"
+
+
+# 创建运行日志目录
+LOG_DIR="$LOGS_DIR/$(date +%Y%m%d_%H%M%S)"
+export LOG_DIR
+exec > >(tee -a "$LOG_DIR/main.log") 2>&1
 
 
 # 读取失败场景
-FAILED_SCENES_LOG="$TRAJ_SAVE_DIR/failed_scenes.txt" # 失败场景记录日志
-FINISHED_SCENES_LOG="$TRAJ_SAVE_DIR/finished_scenes.txt" # 采集完成场景记录日志
+FAILED_SCENES_LOG="$SAVE_DATA_DIR/failed_scenes.txt" # 失败场景记录日志
+FINISHED_SCENES_LOG="$SAVE_DATA_DIR/finished_scenes.txt" # 采集完成场景记录日志
 
 declare -A failed_scenes_map
 if [ -f "$FAILED_SCENES_LOG" ]; then
@@ -65,7 +79,10 @@ fi
 
 
 # 读取采集完毕的场景
-python3 scene_manager.py move "$SAVE_SCENES_DIR" "$UPLOAD_SCENES_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+SCENES_DIR="$DATASETS_DIR/$SCENE_TYPE"
+SAVE_SCENES_DIR="$SAVE_DATA_DIR/$SCENE_TYPE"
+
+python3 ./scripts/scene_manager.py move "$SAVE_SCENES_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
 declare -A finished_scenes_map
 if [ -f "$FINISHED_SCENES_LOG" ]; then
     while IFS= read -r scene_name; do
@@ -138,10 +155,12 @@ trap cleanup EXIT
 
 
 
-# 进入场景采集循环
+# 主循环
 echo -e "====================================================="
-echo -e "                 进入场景采集循环"
+echo -e "                 进入场景数据采集循环"
 echo -e "=====================================================\n"
+
+COLLECT_SCENES_COUNT=0 
 
 while read -r SCENE_DIR; do
 
@@ -198,11 +217,11 @@ while read -r SCENE_DIR; do
         echo -e "开始采集场景: $SCENE_NAME (任务组数量: 0/$TASK_GROUPS_NUM)\n"
     fi
 
-    # 启动 new_25.sh 开始采集
-    ./new_25.sh \
+    # 启动 collect_scene.sh
+    ./scripts/collect_scene.sh \
         "$SRC_DIR" \
         "$SCENE_DIR" \
-        "$TRAJ_SAVE_DIR" \
+        "$SAVE_DATA_DIR" \
         "$ACTUAL_TASK_GROUPS_NUM" \
         "$TARGETS_NUM" \
         "$FILES_PER_TASK" \
@@ -210,7 +229,7 @@ while read -r SCENE_DIR; do
         "$UNITY_PID"
     
 
-    # 处理 new_25.sh 退出码
+    # 处理 collect_scene.sh 退出码
     EXIT_CODE=$? 
 
     if [ "$EXIT_CODE" -eq 0 ]; then
@@ -247,12 +266,12 @@ done < <(find "$SCENES_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 # 为已完成采集的场景生成指令文件
 while read -r SAVE_SCENE_DIR; do
-    python3 Data_Manager/generate_instructions.py --scene_dir "$SAVE_SCENE_DIR"
+    python3 ./scripts/generate_instructions.py --scene_dir "$SAVE_SCENE_DIR"
 done < <(find "$SAVE_SCENES_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
 # 移动场景数据，并记录日志 (仅移动任务组数量大于或等于指定数量的场景)
-python3 Data_Manager/scene_manager.py move "$SAVE_SCENES_DIR" "$UPLOAD_SCENES_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+python3 ./scripts/scene_manager.py move "$SAVE_SCENES_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
 
 
 exit 0

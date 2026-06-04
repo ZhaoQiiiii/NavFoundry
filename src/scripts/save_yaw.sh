@@ -7,10 +7,8 @@
 # 用法: ./record_odom.sh [记录时长(秒)]
 
 # 设置默认值
-RECORD_DURATION=${1:-10}  # 默认记录10秒
-
-# 创建主保存目录
-SAVE_DIR="./save_data"
+SAVE_DIR="${1:-./temp/single/collect_data}"     # 数据保存路径（可通过参数1传入）
+RECORD_DURATION="${2:-10}"            # 默认记录10秒（可通过参数2传入）
 mkdir -p "$SAVE_DIR"
 
 # 查找现有记录的最大编号

@@ -31,15 +31,15 @@ cleanup() {
     sleep 1
 }
 
-trap 'echo -e "\n[$(date)] new_all.sh: 收到中断信号！"; cleanup; exit 130' SIGINT  # 用户中断
+trap 'echo -e "\n[$(date)] collect_group.sh: 收到中断信号！"; cleanup; exit 130' SIGINT  # 用户中断
 trap 'cleanup; exit' EXIT  # 正常退出 
 
 
 
 # 记录程序启动前 save_data 目录中的文件夹列表
 PROGRAM_START_DIRS="/tmp/program_start_dirs.txt"
-if [ -d "save_data" ]; then
-    find save_data -maxdepth 1 -type d ! -path save_data | sort > "$PROGRAM_START_DIRS"
+if [ -d "./temp/single/collect_data" ]; then
+    find ./temp/single/collect_data -maxdepth 1 -type d ! -path ./temp/single/collect_data | sort > "$PROGRAM_START_DIRS"
 else
     touch "$PROGRAM_START_DIRS"
 fi
@@ -47,25 +47,28 @@ echo "已记录程序启动前的文件夹状态"
 
 
 # 读取 scene.txt 文件配置
-SCENE_DIR=$(head -n 1 scene.txt)
-echo "从 scene.txt 读取到场景路径: $SCENE_DIR"
+SCENE_DIR=$(head -n 1 ./temp/single/scene.txt)
+echo -e "从 scene.txt 读取到场景路径: $SCENE_DIR"
 
 # 读取 task.txt 文件配置
-TASK_COUNT=$(head -n 1 task.txt) # 第一行
-echo "从 task.txt 读取到任务数量: $TASK_COUNT"
+TASK_COUNT=$(head -n 1 ./temp/single/task.txt) # 第一行
+echo -e "从 task.txt 读取到任务数量: $TASK_COUNT"
 
-EGO_PARAMS=$(sed -n "2p" task.txt) # 第二行
-echo "读取到 ego.sh 参数: $EGO_PARAMS"
+EGO_PARAMS=$(sed -n "2p" ./temp/single/task.txt) # 第二行
+echo -e "读取到 ego.sh 参数: $EGO_PARAMS"
 
 YAW_PARAM=$(echo $EGO_PARAMS | awk '{print $NF}') # 第二行最后一个字段
-echo "读取到 pub_yaw.sh 参数: $YAW_PARAM"
+echo -e "读取到 pub_yaw.sh 参数: $YAW_PARAM"
+
 
 declare -a TASK_CONFIGS
 line_num=3
 for ((i=1; i<=TASK_COUNT-1; i++)); do # 第三行到最后一行
-    TASK_CONFIGS[$i]=$(sed -n "${line_num}p" task.txt)
+    TASK_CONFIGS[$i]=$(sed -n "${line_num}p" ./temp/single/task.txt)
     ((line_num++))
 done
+
+
 
 echo "任务配置读取完成..."
 echo "启动核心程序..."
@@ -74,7 +77,7 @@ echo "启动 EGO-Planner..."
 gnome-terminal --title="EGO-Planner" -- bash -c "
   echo \$PPID > $TERM_PID_FILE1;
   echo '正在启动 EGO-Planner 主程序...';
-  ./ego.sh $EGO_PARAMS; 
+  ./scripts/ego.sh $EGO_PARAMS 2>&1 | tee -a $LOG_DIR/ego.log;
   echo '程序已结束，按回车关闭窗口...';
   read;
   " &
@@ -84,7 +87,7 @@ echo "启动 TCP..."
 gnome-terminal --title="TCP" -- bash -c "
   echo \$PPID > $TERM_PID_FILE2;
   echo '正在启动 TCP 主程序...';
-  ./tcp.sh;
+  ./scripts/tcp.sh 2>&1 | tee -a $LOG_DIR/tcp.log;
   echo '程序已结束，按回车关闭窗口...';
   read;
   " &
@@ -94,7 +97,7 @@ echo "启动 Gaussian-Render..."
 gnome-terminal --title="Gaussian-Render" -- bash -c "
   echo \$PPID > $TERM_PID_FILE3;
   echo '正在启动 Gaussian-Render 主程序...';
-  ./gsplat_renderer.sh $SCENE_DIR; 
+  ./scripts/gsplat_renderer.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gsplat_renderer.log;
   echo '程序已结束，按回车关闭窗口...';
   read;
   " &
@@ -104,7 +107,7 @@ echo "启动 Ply-Publisher..."
 gnome-terminal --title="Ply-Publisher" -- bash -c "
   echo \$PPID > $TERM_PID_FILE4;
   echo '正在启动 Ply-Publisher 主程序...';
-  ./ply_publisher.sh $SCENE_DIR; 
+  ./scripts/ply_publisher.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/ply_publisher.log;
   echo '程序已结束，按回车关闭窗口...';
   read;
   " &
@@ -114,7 +117,7 @@ sleep 3
 # gnome-terminal --title="Yaw" -- bash -c "
 #   echo \$PPID > $TERM_PID_FILE11;
 #   echo '正在启动 pub_yaw.sh 主程序...';
-#   ./pub_yaw.sh $YAW_PARAM;
+#   ./scripts/pub_yaw.sh $YAW_PARAM;
 #   echo '程序已结束，按回车关闭窗口...';
 #   read;
 #   " &
@@ -124,7 +127,7 @@ sleep 3
 # gnome-terminal --title="Perching" -- bash -c "
 #   echo \$PPID > $TERM_PID_FILE7;
 #   echo '正在运行 perching.sh...';
-#   ./perching.sh;
+#   ./scripts/perching.sh;
 #   echo 'perching.sh 完成，按回车关闭窗口...';
 #   read;
 #   " &
@@ -156,12 +159,12 @@ if [ $TASK_COUNT -gt 1 ]; then
 
       PUB_TITLE="Goal Sender"
 
-      # PUB_COMMAND="./pub_goal.sh ${TASK_CONFIG[@]:1}; echo '等待到达目标位置...'; \
-      # ./check_target_reached.sh $TARGET_X $TARGET_Y $TARGET_Z $TARGET_YAW && echo '已到达目标，开始执行yaw调整'; \
+      # PUB_COMMAND="./scripts/pub_goal.sh ${TASK_CONFIG[@]:1}; echo '等待到达目标位置...'; \
+      # ./scripts/check_target_reached.sh $TARGET_X $TARGET_Y $TARGET_Z $TARGET_YAW && echo '已到达目标，开始执行yaw调整'; \
       # ./pub_yaw.sh $TARGET_YAW; touch $PUB_COMMAND_DONE_FILE"
 
-      PUB_COMMAND="./pub_goal.sh ${TASK_CONFIG[@]:1}; echo '等待到达目标位置...'; \
-      ./check_target_reached.sh $TARGET_X $TARGET_Y $TARGET_Z $TARGET_YAW && echo '已到达目标点'; \
+      PUB_COMMAND="./scripts/pub_goal.sh ${TASK_CONFIG[@]:1}; echo '等待到达目标位置...'; \
+      ./scripts/check_target_reached.sh $TARGET_X $TARGET_Y $TARGET_Z $TARGET_YAW && echo '已到达目标点'; \
       touch $PUB_COMMAND_DONE_FILE"
       
     elif [ "$TASK_TYPE" = "2" ]; then
@@ -177,14 +180,14 @@ if [ $TASK_COUNT -gt 1 ]; then
       TARGET_Y=${PARAMS[2]}
       TARGET_Z=${PARAMS[3]}
       TARGET_YAW=0.0 # perching任务通常不涉及特定yaw角度
-      PUB_COMMAND="./pub_perching.sh $FIRST_PARAM ${PARAMS[@]:1}; 
+      PUB_COMMAND="./scripts/pub_perching.sh $FIRST_PARAM ${PARAMS[@]:1}; 
                   echo '等待到达perching目标位置...'; touch $PUB_COMMAND_DONE_FILE"
       PUB_TITLE="Pub Perching"
 
     elif [ "$TASK_TYPE" = "3" ]; then
       SCRIPT_NAME="save_yaw.sh"
       SCRIPT_TITLE="Save Yaw"
-      PUB_COMMAND="./pub_yaw.sh ${TASK_CONFIG[@]:1}; touch $PUB_COMMAND_DONE_FILE"
+      PUB_COMMAND="./scripts/pub_yaw.sh ${TASK_CONFIG[@]:1}; touch $PUB_COMMAND_DONE_FILE"
       PUB_TITLE="Pub Yaw"
 
     else
@@ -202,7 +205,7 @@ if [ $TASK_COUNT -gt 1 ]; then
       echo \$PPID > '$CYCLE_PID2';
       echo '正在运行 $PUB_COMMAND (第 $cycle 轮)...';
       echo '当前工作目录: \$(pwd)';
-      $PUB_COMMAND;
+      { $PUB_COMMAND; } 2>&1 | tee -a $LOG_DIR/pub.log;
       echo '$PUB_COMMAND 完成 (第 $cycle 轮)，等待2秒后自动关闭...';
       sleep 2;
       " &
@@ -215,8 +218,7 @@ if [ $TASK_COUNT -gt 1 ]; then
       echo \$PPID > '$CYCLE_PID1';
       echo '正在运行 $SCRIPT_NAME (第 $cycle 轮)...';
       echo '当前工作目录: \$(pwd)';
-      ./$SCRIPT_NAME;                
-      touch $SAVE_DONE_FILE 
+      { ./scripts/$SCRIPT_NAME ./temp/single/collect_data; touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/save.log;
       echo '$SCRIPT_NAME 完成 (第 $cycle 轮)，等待2秒后关闭...';
       sleep 1;
       " &
@@ -255,10 +257,10 @@ if [ $TASK_COUNT -gt 1 ]; then
             [ -f $CYCLE_PID2 ] && kill -9 $(cat $CYCLE_PID2) 2>/dev/null
             
             # 删除程序启动后创建的所有文件夹
-            if [ -d "save_data" ] && [ -f "$PROGRAM_START_DIRS" ]; then
-                # 获取当前save_data目录中的文件夹列表
+            if [ -d "./temp/single/collect_data" ] && [ -f "$PROGRAM_START_DIRS" ]; then
+                # 获取当前collect_data目录中的文件夹列表
                 CURRENT_ALL_DIRS="/tmp/current_all_dirs.txt"
-                find save_data -maxdepth 1 -type d ! -path save_data | sort > "$CURRENT_ALL_DIRS"
+                find ./temp/single/collect_data -maxdepth 1 -type d ! -path ./temp/single/collect_data | sort > "$CURRENT_ALL_DIRS"
                 
                 # 找出程序启动后新增的所有文件夹
                 PROGRAM_NEW_DIRS=$(comm -13 "$PROGRAM_START_DIRS" "$CURRENT_ALL_DIRS")
@@ -270,7 +272,7 @@ if [ $TASK_COUNT -gt 1 ]; then
                     
                     # 删除所有符合数字命名规则的新文件夹
                     while IFS= read -r dir; do
-                        if [ -d "$dir" ] && [[ "$dir" =~ ^save_data/[0-9]+$ ]]; then
+                        if [ -d "$dir" ] && [[ "$dir" =~ ^\./temp/single/collect_data/[0-9]+$ ]]; then
                             echo "删除程序启动后创建的文件夹: $dir"
                             rm -rf "$dir"
                             deleted_count=$((deleted_count + 1))

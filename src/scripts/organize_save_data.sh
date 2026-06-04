@@ -5,26 +5,21 @@
 # 1-2-(2-4): 第一个任务组 / 第二次执行 / 第四个目标点 的数据
 
 
-FILES_PER_GROUP=1 
-TARGET_DIR="./all_data2"
-SOURCE_DIR="./save_data"
+FILES_PER_GROUP="${1:-1}"                     # 每组文件夹数量（可通过参数1传入）
+SOURCE_DIR="${2:-./temp/single/collect_data}"          # 源数据目录（可通过参数2传入）
+TARGET_DIR="${3:-./temp/save_data}"          # 目标存储目录（可通过参数3传入）
 
 
-# 如果命令行有参数，使用命令行参数作为每组文件夹数量
-if [ $# -eq 1 ]; then
-    if [[ $1 =~ ^[0-9]+$ ]] && [ $1 -gt 0 ]; then
-        FILES_PER_GROUP=$1
-        echo "使用命令行参数：每组 $FILES_PER_GROUP 个文件夹"
-    else
-        echo "错误：请提供有效的正整数作为每组文件夹数量"
-        echo "用法：$0 [每组文件夹数量]"
-        echo "例如：$0 2  # 每组2个文件夹"
-        echo "例如：$0 4  # 每组4个文件夹"
-        exit 1
-    fi
-else
+# 参数说明
+if [ $# -eq 0 ]; then
     echo "使用默认设置：每组 $FILES_PER_GROUP 个文件夹"
-    echo "提示：你也可以使用 '$0 数字' 来指定每组文件夹数量"
+    echo "源目录: $SOURCE_DIR"
+    echo "目标目录: $TARGET_DIR"
+    echo "用法: $0 [每组文件夹数量] [源目录] [目标目录]"
+else
+    echo "参数设置：每组 $FILES_PER_GROUP 个文件夹"
+    echo "源目录: $SOURCE_DIR"
+    echo "目标目录: $TARGET_DIR"
 fi
 
 
