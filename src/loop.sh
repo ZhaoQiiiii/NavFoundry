@@ -1,23 +1,24 @@
 #!/bin/bash
 
-# 基本路径配置
-WORKSPACE_DIR="$HOME/projects/GSSIMV1/src"  # 工作空间目录
-DATASETS_DIR="$HOME/projects/GSSIMV1/datasets"  # 原始数据集目录
-TRAJ_SAVE_DIR="$HOME/projects/GSSIMV1/data" # 导航数据保存目录
-FAILED_SCENES_LOG="$TRAJ_SAVE_DIR/failed_scenes.txt" # 失败场景记录日志
-FINISHED_SCENES_LOG="$TRAJ_SAVE_DIR/finished_scenes.txt" # 采集完成场景记录日志
-UPLOAD_SCENES_DIR="$HOME/projects/GSSIMV1/uploads"  # 待上传场景保存目录
+# 基本路径
+SRC_DIR="$HOME/workspace/GS-Collection-V1/src"  # 源代码目录
+DATASETS_DIR="$HOME/workspace/GS-Collection-V1/datasets"  # 原始数据集目录
+TRAJ_SAVE_DIR="$HOME/workspace/GS-Collection-V1/save_data" # 导航数据保存目录
+UPLOAD_SCENES_DIR="$HOME/workspace/GS-Collection-V1/upload_data"  # 待上传场景保存目录
+LOGS_DIR="$HOME/workspace/GS-Collection-V1/logs"  # 日志保存目录
+
 mkdir -p "$TRAJ_SAVE_DIR"
 mkdir -p "$UPLOAD_SCENES_DIR"
+mkdir -p "$LOGS_DIR"
 
 
-# Unity 配置 (可视化)
+# Unity (可选)
 UNITY_ENABLED="true"  # 是否启动 Unity (true/false)
 UNITY_EXE_PATH="$HOME/Unity/Hub/Editor/2022.3.60f1c1/Editor/Unity"  # Unity 可执行文件路径
-UNITY_PROJECT_DIR="$HOME/Unity/projects/UAV-3DGS-Collect"  # Unity project 目录
+UNITY_PROJECT_DIR="$HOME/Unity/workspace/UAV-3DGS-Collect"  # Unity project 目录
 
 
-# 场景路径设置
+# 场景路径
 SCENE_TYPE="InteriorGS_0001_0200"
 # SCENE_TYPE="InteriorGS_0201_0400"
 # SCENE_TYPE="InteriorGS_0401_0600" 
@@ -33,22 +34,25 @@ TASK_GROUPS_NUM=1  # 任务组数量
 FILES_PER_TASK=1  # 每个任务组的执行次数
 TARGETS_NUM=5  # 每个任务组中的目标点数量
 
-# Note1: 
-# 这里 "任务组数量" 是指用户一共想要采集的任务组总数，而不是单次运行程序想要采集的任务组数量！
-# 本采集环境会自动检测当前场景已经采集的任务组数量，并在此基础上继续采集，直到达到用户设置的 "任务组数量" 为止！
-# 例如: 用户设置 "任务组数量" 为 10，如果程序检测当前场景已采集 4 个任务组，那么程序则会继续采集剩余的 6 个任务组，直到采集满 10 个任务组为止！
-
-# Note2: 
-# 请提前确定好一条轨迹的文件大小，然后确保有足够的硬盘空间！
-# 硬盘如果爆了无法开机，可以进入 Recovery Mode 删除数据！
-# 或者也可以设置如下 "最大处理场景数量" 参数，防止采集数据过多导致硬盘爆掉！
-
 MAX_SCENES_NUM=10  # 最大处理场景数量
 COLLECT_SCENES_COUNT=0  # 计数器初始化 (别动)
+
+# Note1: 
+# - 这里 "任务组数量" 是指用户一共想要采集的任务组总数，而不是单次运行程序想要采集的任务组数量！
+# - 本采集环境会自动检测当前场景已经采集的任务组数量，并在此基础上继续采集，直到达到用户设置的 "任务组数量" 为止！
+# - 例如: 用户设置 "任务组数量" 为 10，如果程序检测当前场景已采集 4 个任务组，那么程序则会继续采集剩余的 6 个任务组，直到采集满 10 个任务组为止！
+
+# Note2: 
+# - 请提前确定好一条轨迹的文件大小，然后确保有足够的硬盘空间！
+# - 硬盘如果爆了无法开机，可以进入 Recovery Mode 删除数据！
+# - 或者也可以设置 "最大处理场景数量" 参数，防止采集数据过多导致硬盘爆掉！
 
 
 
 # 读取失败场景
+FAILED_SCENES_LOG="$TRAJ_SAVE_DIR/failed_scenes.txt" # 失败场景记录日志
+FINISHED_SCENES_LOG="$TRAJ_SAVE_DIR/finished_scenes.txt" # 采集完成场景记录日志
+
 declare -A failed_scenes_map
 if [ -f "$FAILED_SCENES_LOG" ]; then
     while IFS='|' read -r scene_name scene_type exit_code; do
@@ -73,7 +77,7 @@ if [ -f "$FINISHED_SCENES_LOG" ]; then
 fi
 
 
-# 启动 Unity project
+# 启动 Unity Project
 if [ "$UNITY_ENABLED" = "true" ]; then
     ASSET_DIR="$UNITY_PROJECT_DIR/Assets/GaussianAssets"
     echo "正在清理 Unity GaussianAssets 目录..."
@@ -106,7 +110,7 @@ if [ "$UNITY_ENABLED" = "true" ]; then
     "$UNITY_EXE_PATH" \
         -projectPath "$UNITY_PROJECT_DIR" \
         -executeMethod "LaunchOptions.UnityConfigure" \
-        -workspaceDir="$WORKSPACE_DIR" \
+        -workspaceDir="$SRC_DIR" \
         -persistent \
         -logFile /tmp/unity_persistent.log &
 
@@ -194,9 +198,9 @@ while read -r SCENE_DIR; do
         echo -e "开始采集场景: $SCENE_NAME (任务组数量: 0/$TASK_GROUPS_NUM)\n"
     fi
 
-    # 启动 new_25.sh 开始采集数据
+    # 启动 new_25.sh 开始采集
     ./new_25.sh \
-        "$WORKSPACE_DIR" \
+        "$SRC_DIR" \
         "$SCENE_DIR" \
         "$TRAJ_SAVE_DIR" \
         "$ACTUAL_TASK_GROUPS_NUM" \
@@ -243,12 +247,12 @@ done < <(find "$SCENES_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 # 为已完成采集的场景生成指令文件
 while read -r SAVE_SCENE_DIR; do
-    python3 generate_instructions.py --scene_dir "$SAVE_SCENE_DIR"
+    python3 Data_Manager/generate_instructions.py --scene_dir "$SAVE_SCENE_DIR"
 done < <(find "$SAVE_SCENES_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
 # 移动场景数据，并记录日志 (仅移动任务组数量大于或等于指定数量的场景)
-python3 scene_manager.py move "$SAVE_SCENES_DIR" "$UPLOAD_SCENES_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+python3 Data_Manager/scene_manager.py move "$SAVE_SCENES_DIR" "$UPLOAD_SCENES_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
 
 
 exit 0
