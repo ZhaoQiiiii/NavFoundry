@@ -19,9 +19,4 @@ save_data/
 tasks/
 logs/
 
-src/FriendlySplat/
-src/EGO-Planner-v3/
-src/ROS-Unity_bridge/
-
-# Large model files
 *.pt
