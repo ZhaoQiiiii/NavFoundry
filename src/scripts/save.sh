@@ -3,10 +3,10 @@
 # 无人机位置和图像记录脚本
 # 当接收到目标点时开始记录无人机位置、姿态和图像
 # 当无人机到达目标点时自动停止记录
-# 数据存储在save_data目录下的递增编号文件夹中
+# 数据存储在 collect_data 目录下的递增编号文件夹中
 # 用法: ./record_odom.sh [记录时长(秒)]
 
-SAVE_DIR="${1:-./temp/single/collect_data}" # 设置数据保存路径（可通过参数传入）
+SAVE_DIR="${1:-./temp/collect_data}" # 设置数据保存路径（可通过参数传入）
 mkdir -p "$SAVE_DIR"
 
 LAST_NUM=0
@@ -44,7 +44,7 @@ echo "=========================================="
 
 echo "启动位置和图像记录器..."
 echo "等待接收目标点触发信号..."
-python3 record_odom_image.py "$OUTPUT_DIR" "$IMAGE_DIR" "$DATA_FILE"
+python3 "$(dirname "$0")/record_odom_image.py" "$OUTPUT_DIR" "$IMAGE_DIR" "$DATA_FILE"
 
 
 echo "=========================================="

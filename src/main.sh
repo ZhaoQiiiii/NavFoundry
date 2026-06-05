@@ -6,7 +6,7 @@
 # 基础路径
 SRC_DIR="$HOME/workspace/GS-Collection-V1/src"  # 源代码目录
 DATASETS_DIR="$HOME/workspace/GS-Collection-V1/datasets"  # 原始数据集目录
-SAVE_DATA_DIR="$HOME/workspace/GS-Collection-V1/save_data" # 导航数据保存目录
+STAGING_DATA_DIR="$HOME/workspace/GS-Collection-V1/staging_data" # 导航数据暂存目录
 UPLOAD_DIR="$HOME/workspace/GS-Collection-V1/upload_data"  # 待上传场景保存目录
 LOGS_DIR="$HOME/workspace/GS-Collection-V1/logs"  # 日志保存目录
 
@@ -17,12 +17,12 @@ UNITY_EXE_PATH="$HOME/Unity/Hub/Editor/2022.3.60f1c1/Editor/Unity"  # Unity 可�
 UNITY_PROJECT_DIR="$HOME/Unity/workspace/UAV-3DGS-Collect"  # Unity project 目录
 
 
-# 场景路径
-SCENE_TYPE="InteriorGS_0001_0200"
-# SCENE_TYPE="InteriorGS_0201_0400"
-# SCENE_TYPE="InteriorGS_0401_0600" 
-# SCENE_TYPE="InteriorGS_0601_0800"
-# SCENE_TYPE="InteriorGS_0801_1000"
+# 数据集名称
+DATASET_NAME="InteriorGS_0001_0200"
+# DATASET_NAME="InteriorGS_0201_0400"
+# DATASET_NAME="InteriorGS_0401_0600"
+# DATASET_NAME="InteriorGS_0601_0800"
+# DATASET_NAME="InteriorGS_0801_1000"
 
 
 # 采集参数
@@ -52,7 +52,7 @@ MAX_SCENES_NUM=10  # 最大处理场景数量
 
 # 创建必要目录
 mkdir -p "$DATASETS_DIR"
-mkdir -p "$SAVE_DATA_DIR"
+mkdir -p "$STAGING_DATA_DIR"
 mkdir -p "$UPLOAD_DIR"
 mkdir -p "$LOGS_DIR"
 
@@ -64,8 +64,8 @@ exec > >(tee -a "$LOG_DIR/main.log") 2>&1
 
 
 # 读取失败场景
-FAILED_SCENES_LOG="$SAVE_DATA_DIR/failed_scenes.txt" # 失败场景记录日志
-FINISHED_SCENES_LOG="$SAVE_DATA_DIR/finished_scenes.txt" # 采集完成场景记录日志
+FAILED_SCENES_LOG="$STAGING_DATA_DIR/failed_scenes.txt" # 失败场景记录日志
+FINISHED_SCENES_LOG="$STAGING_DATA_DIR/finished_scenes.txt" # 采集完成场景记录日志
 
 declare -A failed_scenes_map
 if [ -f "$FAILED_SCENES_LOG" ]; then
@@ -79,10 +79,10 @@ fi
 
 
 # 读取采集完毕的场景
-SCENES_DIR="$DATASETS_DIR/$SCENE_TYPE"
-SAVE_SCENES_DIR="$SAVE_DATA_DIR/$SCENE_TYPE"
+DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
+STAGING_DATASET_DIR="$STAGING_DATA_DIR/$DATASET_NAME"
 
-python3 ./scripts/scene_manager.py move "$SAVE_SCENES_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+python3 ./scripts/scene_manager.py move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
 declare -A finished_scenes_map
 if [ -f "$FINISHED_SCENES_LOG" ]; then
     while IFS= read -r scene_name; do
@@ -170,7 +170,7 @@ while read -r SCENE_DIR; do
     fi
 
     SCENE_NAME=$(basename "$SCENE_DIR")
-    SAVE_SCENE_DIR="$SAVE_SCENES_DIR/$SCENE_NAME"
+    SAVE_SCENE_DIR="$STAGING_DATASET_DIR/$SCENE_NAME"
 
     # TARGET_SCENE_NAME="0001_839920"
     # if [ "$SCENE_NAME" != "$TARGET_SCENE_NAME" ]; then
@@ -221,7 +221,7 @@ while read -r SCENE_DIR; do
     ./scripts/collect_scene.sh \
         "$SRC_DIR" \
         "$SCENE_DIR" \
-        "$SAVE_DATA_DIR" \
+        "$STAGING_DATA_DIR" \
         "$ACTUAL_TASK_GROUPS_NUM" \
         "$TARGETS_NUM" \
         "$FILES_PER_TASK" \
@@ -239,15 +239,15 @@ while read -r SCENE_DIR; do
 
     elif [ "$EXIT_CODE" -eq 1 ]; then
         echo -e "[$(date)] 错误: 文件跳转失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        # echo "$SCENE_NAME | $SCENE_TYPE | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
+        # echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
     elif [ "$EXIT_CODE" -eq 3 ]; then
         echo -e "[$(date)] 错误: 任务组生成失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        echo "$SCENE_NAME | $SCENE_TYPE | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
+        echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
     elif [ "$EXIT_CODE" -eq 5 ]; then
         echo -e "[$(date)] 错误: 数据采集超时，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        echo "$SCENE_NAME | $SCENE_TYPE | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
+        echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
     
     elif [ "$EXIT_CODE" -eq 7 ]; then
         echo -e "[$(date)] 警告: 切换场景失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
@@ -258,20 +258,20 @@ while read -r SCENE_DIR; do
 
     else
         echo -e "[$(date)] 错误: 出现未知错误，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        # echo "$SCENE_NAME | $SCENE_TYPE | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
+        # echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
     fi
 
-done < <(find "$SCENES_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
+done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
 # 为已完成采集的场景生成指令文件
 while read -r SAVE_SCENE_DIR; do
     python3 ./scripts/generate_instructions.py --scene_dir "$SAVE_SCENE_DIR"
-done < <(find "$SAVE_SCENES_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
+done < <(find "$STAGING_DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
 # 移动场景数据，并记录日志 (仅移动任务组数量大于或等于指定数量的场景)
-python3 ./scripts/scene_manager.py move "$SAVE_SCENES_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+python3 ./scripts/scene_manager.py move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
 
 
 exit 0

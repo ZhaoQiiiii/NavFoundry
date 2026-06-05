@@ -3,11 +3,11 @@
 # 无人机位置和图像记录脚本
 # 当接收到目标点时开始记录无人机位置、姿态和图像
 # 当无人机到达目标点时自动停止记录
-# 数据存储在save_data目录下的递增编号文件夹中
+# 数据存储在 collect_data 目录下的递增编号文件夹中
 # 用法: ./record_odom.sh [记录时长(秒)]
 
 # 设置默认值
-SAVE_DIR="${1:-./temp/single/collect_data}"     # 数据保存路径（可通过参数1传入）
+SAVE_DIR="${1:-./temp/collect_data}"     # 数据保存路径（可通过参数1传入）
 RECORD_DURATION="${2:-10}"            # 默认记录10秒（可通过参数2传入）
 mkdir -p "$SAVE_DIR"
 
@@ -52,7 +52,13 @@ echo "=========================================="
 # 运行记录脚本
 echo "启动位置和图像记录器..."
 echo "等待接收目标点触发信号..."
-cd ./EGO-Planner-v3
+
+# 在 cd 前将相对路径转为绝对路径
+OUTPUT_DIR="$PWD/$OUTPUT_DIR"
+IMAGE_DIR="$PWD/$IMAGE_DIR"
+DATA_FILE="$PWD/$DATA_FILE"
+
+cd ./ros_ws/EGO-Planner-v3
 source devel/setup.bash
 python3 record_cmd_image.py $RECORD_DURATION "$OUTPUT_DIR" "$IMAGE_DIR" "$DATA_FILE"
 

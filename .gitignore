@@ -1,14 +1,17 @@
 build/
 devel/
-src/temp/
-
-datasets/
-save_data/
-upload_data/
-logs/
 
 .idea/
 .vscode/
 __pycache__/
 .catkin_workspace
+.catkin_tools/
 *.pt
+*.pth
+Dockerfile
+
+src/temp/
+datasets/
+staging_data/
+upload_data/
+logs/

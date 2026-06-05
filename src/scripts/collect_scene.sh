@@ -2,7 +2,7 @@
 
 SRC_DIR="$1"
 SCENE_DIR="$2"
-SAVE_DATA_DIR="$3"
+STAGING_DATA_DIR="$3"
 TASK_GROUPS_NUM="$4"
 TARGETS_NUM="$5"
 FILES_PER_TASK="$6"
@@ -12,26 +12,25 @@ UNITY_PID="$8"
 TEMP_DIR="$SRC_DIR/temp" # 临时文件目录
 rm -rf "$TEMP_DIR" && mkdir -p "$TEMP_DIR"
 
-TASK_DIR="$TEMP_DIR/single/tasks"
+TASK_DIR="$TEMP_DIR/tasks"
 ALL_TASK_FILE="$TASK_DIR/all_task.txt" # 所有任务组文件 (临时)
-TASK_FILE="$TEMP_DIR/single/task.txt" # 当前任务组文件 (临时)
+TASK_FILE="$TEMP_DIR/task.txt" # 当前任务组文件 (临时)
 
-TEMP_SAVE_DATA_DIR="$TEMP_DIR/single/collect_data" # 当前任务组数据保存目录 (临时)
-SAVE_ALL_DATA_DIR="$TEMP_DIR/save_data"  # 所有任务组数据保存目录 (临时)
-rm -rf "$TEMP_SAVE_DATA_DIR" "$SAVE_ALL_DATA_DIR"
-mkdir -p "$TEMP_SAVE_DATA_DIR" "$SAVE_ALL_DATA_DIR"
+TEMP_SAVE_DATA_DIR="$TEMP_DIR/collect_data" # 当前任务组数据保存目录 (临时)
+rm -rf "$TEMP_SAVE_DATA_DIR"
+mkdir -p "$TEMP_SAVE_DATA_DIR"
 
-echo "$SCENE_DIR" > "$TEMP_DIR/single/scene.txt"  # 场景目录
+echo "$SCENE_DIR" > "$TEMP_DIR/scene.txt"  # 场景目录
 SCENE_NAME=$(basename "$SCENE_DIR")  # 场景名称
-SCENE_TYPE=$(basename "$(dirname "$SCENE_DIR")")  # 场景类型
+DATASET_NAME=$(basename "$(dirname "$SCENE_DIR")")  # 数据集名称
 DATASETS_DIR=$(dirname "$(dirname "$SCENE_DIR")")  # 数据集目录
-SAVE_SCENE_DIR="$SAVE_DATA_DIR/$SCENE_TYPE/$SCENE_NAME"  # 场景数据保存目录
+SAVE_SCENE_DIR="$STAGING_DATA_DIR/$DATASET_NAME/$SCENE_NAME"  # 场景数据暂存目录
 
 
 echo -e "====================================================="
 echo -e "                 当前场景参数配置"
 echo -e "====================================================="
-echo -e "数据集目录: $DATASETS_DIR"echo -e "采集数据保存目录: $SAVE_DATA_DIR"echo -e "场景类型: $SCENE_TYPE"echo -e "场景名称: $SCENE_NAME"echo -e "\n\n"
+echo -e "数据集目录: $DATASETS_DIR"echo -e "采集数据暂存目录: $STAGING_DATA_DIR"echo -e "数据集名称: $DATASET_NAME"echo -e "场景名称: $SCENE_NAME"echo -e "\n\n"
 
 
 
@@ -75,7 +74,7 @@ if [ -n "$UNITY_PID" ]; then
         if activate_unity $UNITY_PID; then
             echo -e "Unity 窗口激活成功"            
             # 发送场景切换请求
-            if switch_unity_scene "$DATASETS_DIR" "$SCENE_TYPE" "$SCENE_NAME"; then
+            if switch_unity_scene "$DATASETS_DIR" "$DATASET_NAME" "$SCENE_NAME"; then
                 echo -e "发送场景切换请求成功！"                
                 # 等待场景切换完成
                 echo "等待 Unity 场景切换完成..."                if wait_for_scene_switch; then
@@ -193,14 +192,14 @@ while [ $current_group -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
         # 循环执行直到当前任务组收集到足够文件 (TARGET_FILES)
         cycle=1
         while true; do
-            # 获取当前 save_data 目录中的文件夹数量
+            # 获取当前 collect_data 目录中的文件夹数量
             if [ -d "$TEMP_SAVE_DATA_DIR" ]; then
                 CURRENT_FILES=$(find "$TEMP_SAVE_DATA_DIR" -maxdepth 1 -type d ! -path "$TEMP_SAVE_DATA_DIR" | wc -l)
             else
                 CURRENT_FILES=0
             fi
             
-            echo -e "\n[$(date)] 任务组 $current_group - 第 $cycle 次执行"            echo "当前 save_data 中文件数: $CURRENT_FILES / $TARGET_FILES"            
+            echo -e "\n[$(date)] 任务组 $current_group - 第 $cycle 次执行"            echo "当前 collect_data 中文件数: $CURRENT_FILES / $TARGET_FILES"
             # 检查是否已收集足够文件
             if [ $CURRENT_FILES -ge $TARGET_FILES ]; then
                 echo "已收集到 $CURRENT_FILES 个文件，目标为 $TARGET_FILES 个"                
@@ -255,8 +254,8 @@ while [ $current_group -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             cycle=$((cycle + 1))
         done
 
-        # 归档当前任务组数据 (single/collect_data --> save_data)
-        ./scripts/organize_save_data.sh $((DATA_LINES-1)) "$TEMP_SAVE_DATA_DIR" "$SAVE_ALL_DATA_DIR"
+        # 归档当前任务组数据 (collect_data --> staging_data)
+        ./scripts/organize_save_data.sh $((DATA_LINES-1)) "$TEMP_SAVE_DATA_DIR" "$SAVE_SCENE_DIR"
         echo -e "[$(date)] 任务组 $current_group 的执行已完成，共执行了 $((cycle-1)) 次！"        rm -rf "$TEMP_SAVE_DATA_DIR"/*
 
         # 更新 CURRENT_LINE 以处理下一个任务组
@@ -364,66 +363,25 @@ else
     echo -e "\n[$(date)] 所有任务组处理完成！"fi
 
 
-# 将 tasks 文件夹中的所有数据复制到 save_data 中
-echo -e "[$(date)] 正在将 tasks 文件夹复制到 save_data 文件夹中..."cp -r "$TASK_DIR" "$SAVE_ALL_DATA_DIR"
-echo -e "[$(date)] 复制完成！"
 
-# 获取 save_data 文件夹中任务组的最大编号
-if [ -d "$SAVE_SCENE_DIR" ]; then
-    echo -e "\n[$(date)] 目录 $SAVE_SCENE_DIR 已存在，继续添加任务组..."    
-    MAX_NUM=0
-    for dir in "$SAVE_SCENE_DIR"/[0-9]*/; do
-        [ -d "$dir" ] || continue
-        dir_name=$(basename "$dir")
-        [[ "$dir_name" =~ ^[0-9]+$ ]] || continue
-        num=$((10#$dir_name))
-        [ $num -gt $MAX_NUM ] && MAX_NUM=$num
-    done
-    
-    START_NUM=$((MAX_NUM + 1))
-    
-else
-    mkdir -p "$SAVE_SCENE_DIR"
-    START_NUM=1
-    echo -e "\n[$(date)] 创建新目录 $SAVE_SCENE_DIR"fi
+# 将 tasks 文件夹中的数据合并到暂存目录
+echo -e "[$(date)] 正在将 tasks 文件夹合并到暂存目录..."
+TARGET_TASKS="$SAVE_SCENE_DIR/tasks"
+mkdir -p "$TARGET_TASKS"
 
+# all_tasks.txt
+[ -f "$TASK_DIR/all_task.txt" ] && cat "$TASK_DIR/all_task.txt" >> "$TARGET_TASKS/all_task.txt"
 
-# 将 save_data 文件夹中的所有数据移动到指定保存目录，同时处理各个文件夹的编号
-if [ -d "$SAVE_ALL_DATA_DIR" ] && [ "$(ls -A "$SAVE_ALL_DATA_DIR" 2>/dev/null)" ]; then
-    COUNTER=$START_NUM
-    
-    # 处理 Group(1,2,3...) 文件夹
-    for source_dir in $(find "$SAVE_ALL_DATA_DIR" -maxdepth 1 -type d -name "[0-9]*" | sort -V); do
-        if [ "$source_dir" != "$SAVE_ALL_DATA_DIR" ]; then
-            TARGET_DIR="$SAVE_SCENE_DIR/$COUNTER"
-            echo "[$(date)] 移动: $(basename "$source_dir") → $COUNTER"            mv "$source_dir" "$TARGET_DIR"
-            ((COUNTER++))
-        fi
-    done
-    echo -e "[$(date)] 移动完成！新增任务组编号: $START_NUM-$((COUNTER-1))"    
-    # 处理 tasks 文件夹
-    SRC_TASKS="$SAVE_ALL_DATA_DIR/tasks"
-    TARGET_TASKS="$SAVE_SCENE_DIR/tasks"
-    
-    if [ -d "$SRC_TASKS" ]; then
-        mkdir -p "$TARGET_TASKS"
+# prompts.txt
+[ -f "$TASK_DIR/prompts.txt" ] && cat "$TASK_DIR/prompts.txt" >> "$TARGET_TASKS/prompts.txt"
 
-        # all_tasks.txt
-        [ -f "$SRC_TASKS/all_task.txt" ] && cat "$SRC_TASKS/all_task.txt" >> "$TARGET_TASKS/all_task.txt"
+# floor_plan.png
+mv "$TASK_DIR"/floor_plan_*.png "$TARGET_TASKS"/ 2>/dev/null || :
 
-        # prompts.txt
-        [ -f "$SRC_TASKS/prompts.txt" ] && cat "$SRC_TASKS/prompts.txt" >> "$TARGET_TASKS/prompts.txt"
+# floor_plan.pickle
+mv "$TASK_DIR"/floor_plan_*.pickle "$TARGET_TASKS"/ 2>/dev/null || :
 
-        # floor_plan.png
-        mv "$SRC_TASKS"/floor_plan_*.png "$TARGET_TASKS"/ 2>/dev/null || :
-
-        # floor_plan.pickle
-        mv "$SRC_TASKS"/floor_plan_*.pickle "$TARGET_TASKS"/ 2>/dev/null || :
-
-        echo -e "[$(date)] 已更新 tasks 目录中的文本文件！"    fi
-    
-else
-    echo -e "[$(date)] 源目录 $SAVE_ALL_DATA_DIR 不存在或为空！"fi
+echo -e "[$(date)] 已更新 tasks 目录中的文本文件！"
 
 
 # 打印结束信息

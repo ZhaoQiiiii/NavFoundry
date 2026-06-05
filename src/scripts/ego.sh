@@ -1,6 +1,6 @@
 #!/bin/bash
 
-cd ./EGO-Planner-v3
+cd ./ros_ws/EGO-Planner-v3
 source devel/setup.bash
 
 echo "=========================================="

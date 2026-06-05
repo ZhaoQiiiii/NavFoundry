@@ -27,7 +27,8 @@ build_ego_planner() {
     echo "[build] ego-planner workspace: $EGO_PLANNER_WS"
     (
         cd "$EGO_PLANNER_WS"
-        catkin_make -DCMAKE_EXPORT_COMPILE_COMMANDS=1 -DPYTHON_EXECUTABLE=/usr/bin/python3
+        [ ! -d .catkin_tools ] && catkin init
+        catkin build -j$(nproc) -p$(nproc) --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=1 -DPYTHON_EXECUTABLE=/usr/bin/python3
     )
 }
 
@@ -36,7 +37,8 @@ build_ros_unity_bridge() {
     echo "[build] ros-unity-bridge workspace: $ROS_UNITY_BRIDGE_WS"
     (
         cd "$ROS_UNITY_BRIDGE_WS"
-        catkin_make -DCMAKE_EXPORT_COMPILE_COMMANDS=1 -DPYTHON_EXECUTABLE=/usr/bin/python3
+        [ ! -d .catkin_tools ] && catkin init
+        catkin build -j$(nproc) -p$(nproc) --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=1 -DPYTHON_EXECUTABLE=/usr/bin/python3
     )
 }
 
@@ -45,7 +47,8 @@ build_ros_utils() {
     echo "[build] ros_utils workspace: $ROS_UTILS_WS"
     (
         cd "$ROS_UTILS_WS"
-        catkin_make -DCMAKE_EXPORT_COMPILE_COMMANDS=1 -DPYTHON_EXECUTABLE=/usr/bin/python3
+        [ ! -d .catkin_tools ] && catkin init
+        catkin build -j$(nproc) -p$(nproc) --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=1 -DPYTHON_EXECUTABLE=/usr/bin/python3
     )
 }
 

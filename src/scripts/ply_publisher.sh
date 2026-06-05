@@ -1,6 +1,6 @@
 #!/bin/bash
 
-cd ./ros_utils
+cd ./ros_ws/ros_utils
 source devel/setup.bash
 
 SCENE_DIR=${1:-/home/wzq}

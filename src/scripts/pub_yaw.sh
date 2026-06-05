@@ -10,7 +10,7 @@
 # 例如：./pub_yaw.sh -1.57 # 设置目标yaw为-1.57弧度（-90度）
 
 
-cd ./EGO-Planner-v3
+cd ./ros_ws/EGO-Planner-v3
 source devel/setup.bash
 
 ODOM_TOPIC="/unity_rgb_odom0"

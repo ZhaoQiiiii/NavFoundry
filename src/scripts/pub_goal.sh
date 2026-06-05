@@ -80,7 +80,7 @@ echo "最终目标点: ($FINAL_X, $FINAL_Y, $FINAL_Z)"
 echo "=========================================="
 
 echo "正在发送目标点..."
-python3 goal_sender.py $FINAL_X $FINAL_Y $FINAL_Z $ROLL $PITCH $YAW
+python3 "$(dirname "$0")/goal_sender.py" $FINAL_X $FINAL_Y $FINAL_Z $ROLL $PITCH $YAW
 
 echo "=========================================="
 echo "目标点发送完成!"

@@ -36,10 +36,10 @@ trap 'cleanup; exit' EXIT  # 正常退出
 
 
 
-# 记录程序启动前 save_data 目录中的文件夹列表
+# 记录程序启动前 collect_data 目录中的文件夹列表
 PROGRAM_START_DIRS="/tmp/program_start_dirs.txt"
-if [ -d "./temp/single/collect_data" ]; then
-    find ./temp/single/collect_data -maxdepth 1 -type d ! -path ./temp/single/collect_data | sort > "$PROGRAM_START_DIRS"
+if [ -d "./temp/collect_data" ]; then
+    find ./temp/collect_data -maxdepth 1 -type d ! -path ./temp/collect_data | sort > "$PROGRAM_START_DIRS"
 else
     touch "$PROGRAM_START_DIRS"
 fi
@@ -47,14 +47,14 @@ echo "已记录程序启动前的文件夹状态"
 
 
 # 读取 scene.txt 文件配置
-SCENE_DIR=$(head -n 1 ./temp/single/scene.txt)
+SCENE_DIR=$(head -n 1 ./temp/scene.txt)
 echo -e "从 scene.txt 读取到场景路径: $SCENE_DIR"
 
 # 读取 task.txt 文件配置
-TASK_COUNT=$(head -n 1 ./temp/single/task.txt) # 第一行
+TASK_COUNT=$(head -n 1 ./temp/task.txt) # 第一行
 echo -e "从 task.txt 读取到任务数量: $TASK_COUNT"
 
-EGO_PARAMS=$(sed -n "2p" ./temp/single/task.txt) # 第二行
+EGO_PARAMS=$(sed -n "2p" ./temp/task.txt) # 第二行
 echo -e "读取到 ego.sh 参数: $EGO_PARAMS"
 
 YAW_PARAM=$(echo $EGO_PARAMS | awk '{print $NF}') # 第二行最后一个字段
@@ -64,7 +64,7 @@ echo -e "读取到 pub_yaw.sh 参数: $YAW_PARAM"
 declare -a TASK_CONFIGS
 line_num=3
 for ((i=1; i<=TASK_COUNT-1; i++)); do # 第三行到最后一行
-    TASK_CONFIGS[$i]=$(sed -n "${line_num}p" ./temp/single/task.txt)
+    TASK_CONFIGS[$i]=$(sed -n "${line_num}p" ./temp/task.txt)
     ((line_num++))
 done
 
@@ -218,7 +218,7 @@ if [ $TASK_COUNT -gt 1 ]; then
       echo \$PPID > '$CYCLE_PID1';
       echo '正在运行 $SCRIPT_NAME (第 $cycle 轮)...';
       echo '当前工作目录: \$(pwd)';
-      { ./scripts/$SCRIPT_NAME ./temp/single/collect_data; touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/save.log;
+      { ./scripts/$SCRIPT_NAME ./temp/collect_data; touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/save.log;
       echo '$SCRIPT_NAME 完成 (第 $cycle 轮)，等待2秒后关闭...';
       sleep 1;
       " &
@@ -257,10 +257,10 @@ if [ $TASK_COUNT -gt 1 ]; then
             [ -f $CYCLE_PID2 ] && kill -9 $(cat $CYCLE_PID2) 2>/dev/null
             
             # 删除程序启动后创建的所有文件夹
-            if [ -d "./temp/single/collect_data" ] && [ -f "$PROGRAM_START_DIRS" ]; then
+            if [ -d "./temp/collect_data" ] && [ -f "$PROGRAM_START_DIRS" ]; then
                 # 获取当前collect_data目录中的文件夹列表
                 CURRENT_ALL_DIRS="/tmp/current_all_dirs.txt"
-                find ./temp/single/collect_data -maxdepth 1 -type d ! -path ./temp/single/collect_data | sort > "$CURRENT_ALL_DIRS"
+                find ./temp/collect_data -maxdepth 1 -type d ! -path ./temp/collect_data | sort > "$CURRENT_ALL_DIRS"
                 
                 # 找出程序启动后新增的所有文件夹
                 PROGRAM_NEW_DIRS=$(comm -13 "$PROGRAM_START_DIRS" "$CURRENT_ALL_DIRS")
@@ -272,7 +272,7 @@ if [ $TASK_COUNT -gt 1 ]; then
                     
                     # 删除所有符合数字命名规则的新文件夹
                     while IFS= read -r dir; do
-                        if [ -d "$dir" ] && [[ "$dir" =~ ^\./temp/single/collect_data/[0-9]+$ ]]; then
+                        if [ -d "$dir" ] && [[ "$dir" =~ ^\./temp/collect_data/[0-9]+$ ]]; then
                             echo "删除程序启动后创建的文件夹: $dir"
                             rm -rf "$dir"
                             deleted_count=$((deleted_count + 1))
@@ -288,7 +288,7 @@ if [ $TASK_COUNT -gt 1 ]; then
                 # 清理临时文件
                 rm -f "$CURRENT_ALL_DIRS"
             else
-                echo "警告: save_data 目录不存在或程序启动记录文件丢失"
+                echo "警告: collect_data 目录不存在或程序启动记录文件丢失"
             fi
           
             

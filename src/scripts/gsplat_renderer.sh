@@ -1,6 +1,6 @@
 #!/bin/bash
 
-cd ./ros_utils/src/gsplat_renderer/
+cd ./ros_ws/ros_utils/src/gsplat_renderer/
 
 SCENE_DIR="$1"
 PLY_DIR="$SCENE_DIR/3dgs.ply"

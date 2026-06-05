@@ -148,6 +148,8 @@ include_directories(
   ${catkin_INCLUDE_DIRS}
 )
 
+link_directories(${catkin_LIBRARY_DIRS})
+
 ## Declare a cpp library
 # add_library(irobot_msgs
 #   src/${PROJECT_NAME}/irobot_msgs.cpp
