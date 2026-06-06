@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-EGO_PLANNER_WS="$ROOT/ros_ws/EGO-Planner-v3"
+EGO_PLANNER_WS="$ROOT/ros_ws/EGO-Planner"
 ROS_UNITY_BRIDGE_WS="$ROOT/ros_ws/ROS-Unity_bridge"
 ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
 

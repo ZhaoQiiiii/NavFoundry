@@ -3,6 +3,7 @@ devel/
 
 .idea/
 .vscode/
+.claude/
 __pycache__/
 .catkin_workspace
 .catkin_tools/

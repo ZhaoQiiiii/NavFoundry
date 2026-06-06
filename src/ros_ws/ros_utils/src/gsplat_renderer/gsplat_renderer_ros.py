@@ -24,7 +24,7 @@ from std_msgs.msg import Header  # type: ignore
 class GsplatRenderer:
     def __init__(self, ply_file, params_file):
         self.enable_rgb_pub = True
-        self.enable_depth_pub = True
+        self.enable_depth_pub = False
 
         self.lock = threading.Lock()
         self.device = str(torch.device("cuda" if torch.cuda.is_available() else "cpu"))
@@ -41,7 +41,7 @@ class GsplatRenderer:
         # Gaussian Render Params
         self.width = 640
         self.height = 480
-        self.publish_rate = 15.0
+        self.publish_rate = 30.0  # Hz
         self.cx = 321.04638671875
         self.cy = 243.44969177246
         self.fx = 387.22924804687

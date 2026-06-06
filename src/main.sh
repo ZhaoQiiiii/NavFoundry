@@ -1,18 +1,20 @@
 #!/bin/bash
-# cd ~/workspace/GS-Collection-V1/src
+
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"  # 项目根目录 (别动)
 
 # >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 配置项 >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 
 # 基础路径
-SRC_DIR="$HOME/workspace/GS-Collection-V1/src"  # 源代码目录
-DATASETS_DIR="$HOME/workspace/GS-Collection-V1/datasets"  # 原始数据集目录
-STAGING_DATA_DIR="$HOME/workspace/GS-Collection-V1/staging_data" # 导航数据暂存目录
-UPLOAD_DIR="$HOME/workspace/GS-Collection-V1/upload_data"  # 待上传场景保存目录
-LOGS_DIR="$HOME/workspace/GS-Collection-V1/logs"  # 日志保存目录
+SRC_DIR="$PROJECT_ROOT/src"  # 源代码目录
+DATASETS_DIR="$PROJECT_ROOT/datasets"  # 原始数据集目录
+STAGING_DATA_DIR="$PROJECT_ROOT/staging_data" # 导航数据暂存目录
+UPLOAD_DIR="$PROJECT_ROOT/upload_data"  # 待上传场景保存目录
+LOGS_DIR="$PROJECT_ROOT/logs"  # 日志保存目录
 
 
 # Unity (可选)
-UNITY_ENABLED="true"  # true / false
+UNITY_ENABLED="false"  # true / false
+export UNITY_ENABLED
 UNITY_EXE_PATH="$HOME/Unity/Hub/Editor/2022.3.60f1c1/Editor/Unity"  # Unity 可执行文件路径
 UNITY_PROJECT_DIR="$HOME/Unity/workspace/UAV-3DGS-Collect"  # Unity project 目录
 
@@ -26,8 +28,8 @@ DATASET_NAME="InteriorGS_0001_0200"
 
 
 # 采集参数
-TASK_GROUPS_NUM=1  # 任务组数量
-FILES_PER_TASK=1  # 每个任务组的执行次数
+TASK_GROUPS_NUM=10  # 任务组数量
+FILES_PER_TASK=3  # 每个任务组的执行次数
 TARGETS_NUM=5  # 每个任务组中的目标点数量
 
 MAX_SCENES_NUM=10  # 最大处理场景数量
@@ -59,6 +61,7 @@ mkdir -p "$LOGS_DIR"
 
 # 创建运行日志目录
 LOG_DIR="$LOGS_DIR/$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$LOG_DIR"
 export LOG_DIR
 exec > >(tee -a "$LOG_DIR/main.log") 2>&1
 
@@ -82,7 +85,7 @@ fi
 DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
 STAGING_DATASET_DIR="$STAGING_DATA_DIR/$DATASET_NAME"
 
-python3 ./scripts/scene_manager.py move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+python3 "$SRC_DIR/scripts/data_manager.py" move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
 declare -A finished_scenes_map
 if [ -f "$FINISHED_SCENES_LOG" ]; then
     while IFS= read -r scene_name; do
@@ -218,7 +221,7 @@ while read -r SCENE_DIR; do
     fi
 
     # 启动 collect_scene.sh
-    ./scripts/collect_scene.sh \
+    "$SRC_DIR/scripts/collect_scene.sh" \
         "$SRC_DIR" \
         "$SCENE_DIR" \
         "$STAGING_DATA_DIR" \
@@ -266,12 +269,12 @@ done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 # 为已完成采集的场景生成指令文件
 while read -r SAVE_SCENE_DIR; do
-    python3 ./scripts/generate_instructions.py --scene_dir "$SAVE_SCENE_DIR"
+    python3 "$SRC_DIR/scripts/generate_instructions.py" --scene_dir "$SAVE_SCENE_DIR"
 done < <(find "$STAGING_DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
 # 移动场景数据，并记录日志 (仅移动任务组数量大于或等于指定数量的场景)
-python3 ./scripts/scene_manager.py move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+python3 "$SRC_DIR/scripts/data_manager.py" move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
 
 
 exit 0
