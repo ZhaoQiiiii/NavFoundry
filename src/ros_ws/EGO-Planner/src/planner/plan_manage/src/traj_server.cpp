@@ -4,15 +4,18 @@
 #include "quadrotor_msgs/PositionCommand.h"
 #include "std_msgs/Empty.h"
 #include "visualization_msgs/Marker.h"
+#include <perception_utils/perception_utils.h>
 #include <ros/ros.h>
 
 ros::Publisher pos_cmd_pub;
+ros::Publisher cmd_vis_pub;
 
 quadrotor_msgs::PositionCommand cmd;
 double pos_gain[3] = {0, 0, 0};
 double vel_gain[3] = {0, 0, 0};
 
 using ego_planner::UniformBspline;
+using ego_planner::PerceptionUtils;
 
 bool receive_traj_ = false;
 vector<UniformBspline> traj_;
@@ -23,6 +26,9 @@ int traj_id_;
 // yaw control
 double last_yaw_, last_yaw_dot_;
 double time_forward_;
+
+// FOV visualization
+shared_ptr<PerceptionUtils> percep_utils_;
 
 void bsplineCallback(ego_planner::BsplineConstPtr msg) {
   // parse pos traj
@@ -143,6 +149,9 @@ std::pair<double, double> calculate_yaw(double t_cur, Eigen::Vector3d &pos, ros:
   return yaw_yawdot;
 }
 
+void drawFOV(const std::vector<Eigen::Vector3d> &list1, const std::vector<Eigen::Vector3d> &list2,
+             ros::Publisher &pub, double r = 1.0, double g = 0.0, double b = 0.0);
+
 void cmdCallback(const ros::TimerEvent &e) {
   /* no publishing before receive traj_ */
   if (!receive_traj_)
@@ -205,6 +214,56 @@ void cmdCallback(const ros::TimerEvent &e) {
   last_yaw_ = cmd.yaw;
 
   pos_cmd_pub.publish(cmd);
+
+  // FOV visualization
+  percep_utils_->setPose(pos, yaw_yawdot.first);
+  vector<Eigen::Vector3d> l1, l2;
+  percep_utils_->getFOV(l1, l2);
+  drawFOV(l1, l2, cmd_vis_pub);
+}
+
+void drawFOV(const std::vector<Eigen::Vector3d> &list1, const std::vector<Eigen::Vector3d> &list2,
+             ros::Publisher &pub, double r, double g, double b) {
+  visualization_msgs::Marker mk;
+  mk.header.frame_id = "world";
+  mk.header.stamp = ros::Time::now();
+  mk.id = 0;
+  mk.ns = "current_pose";
+  mk.type = visualization_msgs::Marker::LINE_LIST;
+  mk.pose.orientation.x = 0.0;
+  mk.pose.orientation.y = 0.0;
+  mk.pose.orientation.z = 0.0;
+  mk.pose.orientation.w = 1.0;
+  mk.color.r = r;
+  mk.color.g = g;
+  mk.color.b = b;
+  mk.color.a = 1.0;
+  mk.scale.x = 0.04;
+  mk.scale.y = 0.04;
+  mk.scale.z = 0.04;
+
+  // Clean old marker
+  mk.action = visualization_msgs::Marker::DELETE;
+  pub.publish(mk);
+
+  if (list1.size() == 0)
+    return;
+
+  // Pub new marker
+  geometry_msgs::Point pt;
+  for (int i = 0; i < int(list1.size()); ++i) {
+    pt.x = list1[i](0);
+    pt.y = list1[i](1);
+    pt.z = list1[i](2);
+    mk.points.push_back(pt);
+
+    pt.x = list2[i](0);
+    pt.y = list2[i](1);
+    pt.z = list2[i](2);
+    mk.points.push_back(pt);
+  }
+  mk.action = visualization_msgs::Marker::ADD;
+  pub.publish(mk);
 }
 
 int main(int argc, char **argv) {
@@ -215,6 +274,7 @@ int main(int argc, char **argv) {
   ros::Subscriber bspline_sub = node.subscribe("planning/bspline", 10, bsplineCallback);
 
   pos_cmd_pub = node.advertise<quadrotor_msgs::PositionCommand>("/position_cmd", 50);
+  cmd_vis_pub = node.advertise<visualization_msgs::Marker>("planning/position_cmd_vis", 10);
 
   ros::Timer cmd_timer = node.createTimer(ros::Duration(0.01), cmdCallback);
 
@@ -230,6 +290,9 @@ int main(int argc, char **argv) {
   nh.param("traj_server/time_forward", time_forward_, -1.0);
   last_yaw_ = 0.0;
   last_yaw_dot_ = 0.0;
+
+  // Init PerceptionUtils for FOV visualization
+  percep_utils_.reset(new PerceptionUtils(node));
 
   ros::Duration(1.0).sleep();
 

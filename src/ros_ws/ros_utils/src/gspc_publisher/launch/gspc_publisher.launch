@@ -6,7 +6,7 @@
     <param name="ply_file" value="$(arg ply_file_name)"/>
 
     <!-- 全局点云 -->
-    <param name="topic_name" value="/ply_points"/> 
+    <param name="topic_name" value="/global_points"/> 
     <param name="point_rate_hz" value="1.0"/>
     <param name="enable_downsample" value="true"/>
     <param name="leaf_size" value="0.05"/> 

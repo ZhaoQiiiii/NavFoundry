@@ -6,7 +6,8 @@ if [ -z "$SRC_DIR" ]; then
     SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 fi
 
-max_timeout=30  # 超时时间 (s)
+# max_timeout=30  # 超时时间 (s)
+max_timeout=1000  # 超时时间 (s)
 
 # tmux 会话名
 SESSION_NAME="collect_group"
