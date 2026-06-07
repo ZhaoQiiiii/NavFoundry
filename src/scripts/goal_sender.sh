@@ -81,7 +81,10 @@ echo "=========================================="
 
 echo "正在发送目标点..."
 python3 "$(dirname "$0")/goal_sender.py" $FINAL_X $FINAL_Y $FINAL_Z $ROLL $PITCH $YAW
+GOAL_EXIT_CODE=$?
 
 echo "=========================================="
-echo "目标点发送完成!"
+echo "目标点发送完成! (exit=$GOAL_EXIT_CODE)"
 echo "=========================================="
+
+exit $GOAL_EXIT_CODE

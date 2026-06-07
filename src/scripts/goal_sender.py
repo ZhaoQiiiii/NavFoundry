@@ -13,6 +13,7 @@ import rospy
 import tf.transformations
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry
+from std_msgs.msg import Bool
 
 
 def main():
@@ -55,6 +56,7 @@ def main():
     rospy.loginfo("目标点已发送: (%.3f, %.3f, %.3f) yaw=%.3f  |  等待到达...", tx, ty, tz, yaw)
 
     # ---------- 2. 等待到达 ----------
+    reached_pub = rospy.Publisher('/target_reached', Bool, queue_size=1, latch=True)
     reached = {"flag": False, "last_dist": float("inf")}
 
     def odom_cb(msg: Odometry):
@@ -72,7 +74,8 @@ def main():
 
     while not rospy.is_shutdown():
         if reached["flag"]:
-            rospy.loginfo("已到达目标点! 距离 %.3fm < %.3fm", reached["last_dist"], threshold)
+            reached_pub.publish(Bool(data=True))
+            rospy.loginfo("已到达目标点! 距离 %.3fm < %.3fm (已通知 data_saver)", reached["last_dist"], threshold)
             sys.exit(0)
 
         elapsed = (rospy.Time.now() - start).to_sec()

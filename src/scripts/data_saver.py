@@ -12,7 +12,7 @@ from cv_bridge import CvBridge
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import Image, CompressedImage
-from std_msgs.msg import Bool
+from std_msgs.msg import Bool  # /target_reached subscriber
 
 
 class PositionImageRecorder:
@@ -34,17 +34,12 @@ class PositionImageRecorder:
 
         self.target = None
         self.target_count = 0
-        self.pos_close_tolerance = 0.1
-        self.pos_range_tolerance = 1.0
-        self.pos_variation_tolerance = 0.1
-        self.last_pos = None
-        self.last_pos_diff = None
-        self.within_range_count = 0
-        self.within_range_count_max = 10
         self.reached_target = False
+        self.reached_time = None    # 收到 /target_reached 信号的时间戳
 
         self.extra_frames_count = 0
-        self.max_extra_frames = 5  # 达到目标点后所保存的图像帧数
+        self.max_extra_frames = 5       # 达到目标点后所保存的图像帧数
+        self.reached_delay = 2.0        # 收到信号后延迟多久才开始记录额外帧 (秒)
         self.output_dir = output_dir
         self.odom_topic = '/drone_0_visual_slam/odom'
 
@@ -119,12 +114,11 @@ class PositionImageRecorder:
 
             self.syncers[cam_id] = ts
 
-        # Target Subsciber
+        # Target Subscriber
         with open(self.target_file, 'w') as f:
             f.write("目标点ID,时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W\n")
         rospy.Subscriber("/uav_actions", PoseStamped, self.goal_callback)
-        self.reached_pub = rospy.Publisher('/target_reached', Bool, queue_size=10)
-        self.reached_status = False
+        rospy.Subscriber('/target_reached', Bool, self.reached_callback)
 
         # 打印信息
         rospy.loginfo("位置和图像记录器已初始化！")
@@ -139,6 +133,14 @@ class PositionImageRecorder:
             print("深度图像将存储在:")
             for cam_id, depth_dir in self.depth_camera_dirs.items():
                 print(f"  {self.cam_names[cam_id]}深度摄像头: {os.path.basename(depth_dir)}/")
+
+    def reached_callback(self, msg):
+        """接收 goal_sender 的统一到达信号"""
+        if not self.recording or self.reached_target:
+            return
+        self.reached_time = rospy.Time.now().to_sec()
+        self.reached_target = True
+        print(f"✓ 收到 /target_reached 信号! {self.reached_delay:.0f}s 后开始记录额外帧...")
 
     def goal_callback(self, target):
         with self.lock:
@@ -238,74 +240,19 @@ class PositionImageRecorder:
                     else:
                         self.file.write(f"{color_filename}\n")
 
-                    # 检查是否抵达目标点
-                    if self.target is not None and not self.reached_target:
-                        if self.check_reached(pos, ori):
-                            print("✓ 已到达目标点! 将额外记录2帧后停止...")
-                            self.reached_target = True
-
-                    # 检查是否需要额外记录
+                    # 收到到达信号后，延迟再记额外帧（避免与 Goal Sender 同步完成）
                     if self.reached_target:
-                        self.extra_frames_count += 1
-                        print(f"✓ 额外记录第 {self.extra_frames_count} 帧")
+                        elapsed = rospy.Time.now().to_sec() - self.reached_time
+                        if elapsed >= self.reached_delay:
+                            self.extra_frames_count += 1
+                            print(f"✓ 额外记录第 {self.extra_frames_count}/{self.max_extra_frames} 帧")
 
-                        if self.extra_frames_count >= self.max_extra_frames:
-                            print(f"✓ 已完成额外记录 {self.max_extra_frames} 帧! 将停止记录...")
-                            self.stop_recording(f"已到达目标点并完成额外记录{self.max_extra_frames}帧")
+                            if self.extra_frames_count >= self.max_extra_frames:
+                                print(f"✓ 已完成额外记录 {self.max_extra_frames} 帧! 将停止记录...")
+                                self.stop_recording(f"已到达目标点并完成额外记录{self.max_extra_frames}帧")
 
             except Exception as e:
                 rospy.logerr(f"处理摄像头 {camera_id} 数据时出错: {str(e)}")
-
-    def check_reached(self, position, orientation):
-        if self.target is None: return False
-
-        # Pos Diff
-        current_pos = np.array([position.x, position.y, position.z])
-        target_posx = self.target['position'].x
-        target_posy = self.target['position'].y
-        target_posz = self.target['position'].z
-        target_pos = np.array([target_posx, target_posy, target_posz])
-        pos_diff = np.linalg.norm(current_pos - target_pos)
-
-        # Pos within Range
-        if (self.last_pos is not None
-                and self.last_pos_diff is not None
-                and pos_diff < self.pos_range_tolerance
-                and self.last_pos_diff < self.pos_range_tolerance
-                and np.linalg.norm(current_pos - self.last_pos) < self.pos_variation_tolerance):
-            self.within_range_count = self.within_range_count + 1
-        else:
-            self.within_range_count = 0
-        self.last_pos = current_pos
-        self.last_pos_diff = pos_diff
-
-        pos_reached = (pos_diff < self.pos_close_tolerance or
-                       self.within_range_count > self.within_range_count_max)
-
-        # Yaw Diff (unnecessary)
-        def quaternion_to_yaw(q):
-            siny_cosp = 2 * (q.w * q.z + q.x * q.y)
-            cosy_cosp = 1 - 2 * (q.y * q.y + q.z * q.z)
-            return np.arctan2(siny_cosp, cosy_cosp)
-
-        def normalized_angle_diff(a, b):
-            return ((a - b + np.pi) % (2 * np.pi)) - np.pi
-
-        current_yaw = quaternion_to_yaw(orientation)
-        target_yaw = quaternion_to_yaw(self.target['orientation'])
-        yaw_diff = abs(normalized_angle_diff(current_yaw, target_yaw))
-        yaw_reached = True
-
-        print("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!")
-        print(f"pos_diff:{pos_diff:.10f}")
-        print(f"current_pos:{position.x:.10f}, {position.y:.10f}, {position.z:.10f}")
-        print(f"target_pos:{target_posx:.10f}, {target_posy:.10f}, {target_posz:.10f}\n")
-
-        print(f"yaw_diff:{yaw_diff:.10f}")
-        print(f"current_yaw:{current_yaw:.10f}, target_yaw:{target_yaw:.10f}")
-        print("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!")
-
-        return pos_reached & yaw_reached
 
     def stop_recording(self, reason):
         if not self.recording: return
@@ -317,13 +264,7 @@ class PositionImageRecorder:
         if self.file:
             self.file.close()
 
-        if self.reached_target:
-            self.reached_target = False
-            reached_msg = Bool()
-            reached_msg.data = True
-            self.reached_pub.publish(reached_msg)
-            print("✓ 已发布目标点到达消息！")
-
+        self.reached_target = False
         print(f"✓ 记录完成! 数据保存在 {self.output_dir}")
         print(f"位置数据: {os.path.basename(self.data_file)}")
         print(f"目标点数据: {os.path.basename(self.target_file)}")

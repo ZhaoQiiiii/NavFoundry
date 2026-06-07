@@ -6,8 +6,7 @@ if [ -z "$SRC_DIR" ]; then
     SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 fi
 
-# max_timeout=30  # 超时时间 (s)
-max_timeout=600  # 超时时间 (s)
+max_timeout=30  # 超时时间 (s)
 
 # tmux 会话名
 SESSION_NAME="collect_group"
@@ -21,14 +20,8 @@ PUB_COMMAND_DONE_FILE="/tmp/pub_command_done"
 
 rm -f /tmp/save_*_done /tmp/pub_command_done
 
-# ------------------------------------------------------------------
+
 # 在 tmux 会话中创建新窗口并发送命令
-#   用法: launch_tmux_window <窗口名> <命令字符串>
-#   原理:
-#     1. 创建 tmux 窗口，使用默认 shell（交互式 bash，自动 source .bashrc → ROS 环境）
-#     2. 等 shell 初始化完成后，用 send-keys 发送命令文本
-#     3. 命令末尾嵌入真正的换行符（0x0A）充当 Enter，不依赖 tmux 键名（C-m / Enter）
-# ------------------------------------------------------------------
 launch_tmux_window() {
     local WINDOW_NAME="$1"
     local COMMANDS="$2"
@@ -47,9 +40,8 @@ launch_tmux_window() {
     tmux send-keys -t "${SESSION_NAME}:${WINDOW_NAME}" "$FLAT"
 }
 
-# ------------------------------------------------------------------
+
 # 清理函数：关闭整个 tmux 会话，所有窗口一并回收
-# ------------------------------------------------------------------
 cleanup() {
     echo -e "\n正在关闭所有程序和 tmux 会话..."
 
@@ -241,7 +233,7 @@ if [ $TASK_COUNT -gt 1 ]; then
          sleep 1;"
     sleep 0.5
 
-    echo "等待第 $cycle 轮 $SCRIPT_TITLE 和 $PUB_TITLE 运行完成..."
+    echo "等待第 $cycle 轮 $PUB_TITLE 和 $SCRIPT_TITLE 运行完成..."
     timeout_counter=0
     task_stuck=false
 
@@ -259,7 +251,7 @@ if [ $TASK_COUNT -gt 1 ]; then
         if [ -f $PUB_COMMAND_DONE_FILE ]; then
             pub_status="✓"
         fi
-        echo "第 $cycle 轮状态: $SCRIPT_TITLE $save_status | $PUB_TITLE $pub_status (${timeout_counter}/${max_timeout}s)"
+        echo "第 $cycle 轮状态: $PUB_TITLE $pub_status | $SCRIPT_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
         if [ $timeout_counter -ge $max_timeout ]; then
             echo "警告：第 $cycle 轮任务运行超过 ${max_timeout} 秒，判定为卡住状态"
