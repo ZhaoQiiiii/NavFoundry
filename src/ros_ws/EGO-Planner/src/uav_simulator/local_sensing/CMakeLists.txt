@@ -77,7 +77,7 @@ else(ENABLE_CUDA)
   include_directories(
     SYSTEM 
     ${catkin_INCLUDE_DIRS}
-    ${Eigen_INCLUDE_DIRS}.
+    ${EIGEN3_INCLUDE_DIRS}
   )
 
   add_executable(

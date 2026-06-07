@@ -21,6 +21,42 @@ require_dir() {
     fi
 }
 
+# ---------- ccache support ----------
+if command -v ccache &>/dev/null; then
+    export CCACHE_DIR="${CCACHE_DIR:-$HOME/.ccache}"
+    export CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-10G}"
+    CCACHE_FLAGS="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+    echo "[info] ccache enabled (max ${CCACHE_MAXSIZE}, dir ${CCACHE_DIR})"
+else
+    CCACHE_FLAGS=""
+    echo "[info] ccache not found — install 'ccache' for faster rebuilds" >&2
+fi
+
+# ---------- shared cmake args ----------
+# -Wl,--as-needed  : skip linking unused shared libs
+# -Wl,-s           : strip debug symbols in release (faster linking)
+CMAKE_ARGS=(
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=1
+    -DPYTHON_EXECUTABLE=/usr/bin/python3
+    -DCMAKE_CXX_FLAGS="-Wl,--as-needed"
+    $CCACHE_FLAGS
+)
+
+NPROC="$(nproc)"
+CATKIN_JOBS="-j${NPROC} -p${NPROC}"
+
+# ---------- env cache helper ----------
+enable_env_cache() {
+    local ws="$1"
+    (
+        cd "$ws"
+        if ! grep -q 'use_env_cache: true' .catkin_tools/profiles/default/build.yaml 2>/dev/null; then
+            catkin config --env-cache
+            echo "[info] env-cache enabled for $(basename "$ws")"
+        fi
+    )
+}
+
 
 build_ego_planner() {
     require_dir "$EGO_PLANNER_WS"
@@ -28,7 +64,8 @@ build_ego_planner() {
     (
         cd "$EGO_PLANNER_WS"
         [ ! -d .catkin_tools ] && catkin init
-        catkin build -j$(nproc) -p$(nproc) --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=1 -DPYTHON_EXECUTABLE=/usr/bin/python3
+        enable_env_cache "$EGO_PLANNER_WS"
+        catkin build $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
     )
 }
 
@@ -38,7 +75,8 @@ build_ros_unity_bridge() {
     (
         cd "$ROS_UNITY_BRIDGE_WS"
         [ ! -d .catkin_tools ] && catkin init
-        catkin build -j$(nproc) -p$(nproc) --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=1 -DPYTHON_EXECUTABLE=/usr/bin/python3
+        enable_env_cache "$ROS_UNITY_BRIDGE_WS"
+        catkin build $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
     )
 }
 
@@ -48,7 +86,8 @@ build_ros_utils() {
     (
         cd "$ROS_UTILS_WS"
         [ ! -d .catkin_tools ] && catkin init
-        catkin build -j$(nproc) -p$(nproc) --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=1 -DPYTHON_EXECUTABLE=/usr/bin/python3
+        enable_env_cache "$ROS_UTILS_WS"
+        catkin build $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
     )
 }
 

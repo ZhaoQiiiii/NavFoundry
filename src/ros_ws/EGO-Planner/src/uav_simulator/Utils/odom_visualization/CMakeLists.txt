@@ -154,15 +154,15 @@ include_directories(
 ## Declare a cpp executable
 add_executable(odom_visualization src/odom_visualization.cpp)
 
-## Add cmake target dependencies of the executable/library
-## as an example, message headers may need to be generated before nodes
-# add_dependencies(multi_map_visualization multi_map_server_messages_cpp)
-
-## Specify libraries to link a library or executable target against
 target_link_libraries(odom_visualization
    ${catkin_LIBRARIES}
    ${ARMADILLO_LIBRARIES}
-   pose_utils
+)
+
+## History path visualization (matching ego-planner-v3)
+add_executable(fake_visualize_history_path src/fake_visualize_history_path.cpp)
+target_link_libraries(fake_visualize_history_path
+   ${catkin_LIBRARIES}
 )
 
 #############

@@ -41,7 +41,8 @@ RUN rm -f /etc/apt/sources.list.d/cuda.list /etc/apt/sources.list.d/nvidia-ml.li
         curl \
         wget \
         tmux \
-        pkg-config && \
+        pkg-config \
+        ccache && \
     echo 'Etc/UTC' > /etc/timezone && \
     ln -sf /usr/share/zoneinfo/Etc/UTC /etc/localtime && \
     locale-gen en_US.UTF-8 && \
@@ -206,6 +207,8 @@ RUN echo "source /opt/ros/noetic/setup.bash" >> /root/.bashrc && \
 ENV NVIDIA_VISIBLE_DEVICES=all
 ENV NVIDIA_DRIVER_CAPABILITIES=graphics,display,compute,utility
 ENV DISABLE_ROS1_EOL_WARNINGS=1
+ENV CCACHE_DIR=/workspace/.ccache
+ENV CCACHE_MAXSIZE=10G
 
 WORKDIR /workspace
 CMD ["/bin/bash"]
