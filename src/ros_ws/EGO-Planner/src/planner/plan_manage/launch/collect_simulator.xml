@@ -55,7 +55,7 @@
   <!-- History path visualization                                   -->
   <!-- ============================================================ -->
   <node pkg="odom_visualization" type="fake_visualize_history_path" name="visualize_history_path" output="screen">
-    <param name="cmd_topic" value="planning/pos_cmd"/>
+    <param name="cmd_topic" value="/planning/pos_cmd"/>
   </node>
 
   <!-- Disturbance generator (optional, disabled by default)         -->
