@@ -30,7 +30,7 @@ def main():
         exit(1)
 
     prompts_data = []
-    with open(prompts_file, 'r', encoding='utf-8') as f:
+    with open(prompts_file, "r", encoding="utf-8") as f:
         content = f.read()
 
     translation_map = {
@@ -42,23 +42,25 @@ def main():
         "左方": "left",
         "右方": "right",
         "前方": "front",
-        "后方": "rear"
+        "后方": "rear",
     }
 
-    blocks = re.findall(r'Group \d+\n((?:(?!Group).*\n?)*)', content)
+    blocks = re.findall(r"Group \d+\n((?:(?!Group).*\n?)*)", content)
     for block in blocks:
-        raw_instructions = [line.strip() for line in block.strip().split('\n') if line.strip()]
+        raw_instructions = [
+            line.strip() for line in block.strip().split("\n") if line.strip()
+        ]
         clean_and_translated = []
         for inst in raw_instructions:
             # 去除 #ID
-            inst = re.sub(r'\s*#\d+', '', inst)
+            inst = re.sub(r"\s*#\d+", "", inst)
 
             # 翻译中文 (If necessary)
-            if re.search(r'[\u4e00-\u9fa5]', inst):
+            if re.search(r"[\u4e00-\u9fa5]", inst):
                 for ch, en in translation_map.items():
                     if ch in inst:
                         inst = inst.replace(ch, en + " ")
-                inst = re.sub(r'\s+', ' ', inst).strip()
+                inst = re.sub(r"\s+", " ", inst).strip()
             clean_and_translated.append(inst)
         prompts_data.append(clean_and_translated)
 
@@ -74,7 +76,7 @@ def main():
     start_points_map = {}
     scene_counter = 1
 
-    with open(tasks_file, 'r', encoding='utf-8') as f:
+    with open(tasks_file, "r", encoding="utf-8") as f:
         lines = [line.strip() for line in f.readlines() if line.strip()]
 
     i = 0
@@ -85,7 +87,7 @@ def main():
                 if len(data_parts) >= 7:
                     pos = np.array(data_parts[:3]).astype(float)
                     yaw = float(data_parts[-1])
-                    quat = Rotation.from_euler('z', yaw).as_quat()
+                    quat = Rotation.from_euler("z", yaw).as_quat()
                     start_points_map[scene_counter] = np.concatenate([pos, quat])
                     scene_counter += 1
             i += 1
@@ -114,7 +116,11 @@ def main():
             group_path = os.path.join(scene_path, group)
 
             # 遍历 Target 文件夹
-            sub_tasks = [d for d in os.listdir(group_path) if os.path.isdir(os.path.join(group_path, d))]
+            sub_tasks = [
+                d
+                for d in os.listdir(group_path)
+                if os.path.isdir(os.path.join(group_path, d))
+            ]
             for sub_task in sorted(sub_tasks):
                 task_dir = os.path.join(group_path, sub_task)
                 key = f"{scene}/{group}/{sub_task}"
@@ -144,20 +150,24 @@ def main():
             continue
 
         initial_pose = start_points_map[scene_idx]
-        current_scene_keys = [k for k in target_csv_map.keys() if k.startswith(f"{scene_str}/")]
-        all_execs = sorted(list(set(int(k.split('/')[1]) for k in current_scene_keys)))
+        current_scene_keys = [
+            k for k in target_csv_map.keys() if k.startswith(f"{scene_str}/")
+        ]
+        all_execs = sorted(list(set(int(k.split("/")[1]) for k in current_scene_keys)))
 
         for exec_idx in all_execs:
             exec_str = str(exec_idx)
             last_pose = initial_pose
 
             key_prefix = f"{scene_str}/{exec_str}/"
-            matched_keys = sorted([k for k in target_csv_map.keys() if k.startswith(key_prefix)])
+            matched_keys = sorted(
+                [k for k in target_csv_map.keys() if k.startswith(key_prefix)]
+            )
 
             for key in matched_keys:
                 csv_path = target_csv_map[key]
-                df = pd.read_csv(csv_path, sep=r'\s+|,', engine='python', header=None)
-                df[df.columns[0]] = pd.to_numeric(df.iloc[:, 0], errors='coerce')
+                df = pd.read_csv(csv_path, sep=r"\s+|,", engine="python", header=None)
+                df[df.columns[0]] = pd.to_numeric(df.iloc[:, 0], errors="coerce")
                 df = df.dropna(subset=[df.columns[0]])
 
                 if not df.empty:
@@ -176,7 +186,9 @@ def main():
                         quat_relative *= -1
 
                     rel_array = np.concatenate([pos_relative, quat_relative])
-                    targets_AbsPose_map[key] = " ".join([f"{v:.4f}" for v in current_vals])
+                    targets_AbsPose_map[key] = " ".join(
+                        [f"{v:.4f}" for v in current_vals]
+                    )
                     targets_RelPose_map[key] = " ".join([f"{v:.4f}" for v in rel_array])
                     last_pose = current_vals
 
@@ -194,8 +206,10 @@ def main():
         scene_str = str(scene_idx)
         json_data[scene_key] = {}
 
-        current_scene_keys = [k for k in images_path_map.keys() if k.startswith(f"{scene_str}/")]
-        executions = sorted(list(set(int(k.split('/')[1]) for k in current_scene_keys)))
+        current_scene_keys = [
+            k for k in images_path_map.keys() if k.startswith(f"{scene_str}/")
+        ]
+        executions = sorted(list(set(int(k.split("/")[1]) for k in current_scene_keys)))
 
         # 遍历 Execution
         for exec_idx in executions:
@@ -208,13 +222,13 @@ def main():
             if scene_idx in start_points_map:
                 start_pose_array = start_points_map[scene_idx]
                 start_pose_str = " ".join([f"{v:.4f}" for v in start_pose_array])
-            json_data[scene_key][exec_key]["Start"] = {
-                "AbsPose": start_pose_str
-            }
+            json_data[scene_key][exec_key]["Start"] = {"AbsPose": start_pose_str}
 
             # 2. 写入 Targets
             key_prefix = f"{scene_str}/{exec_str}/"
-            matched_keys = sorted([k for k in images_path_map.keys() if k.startswith(key_prefix)])
+            matched_keys = sorted(
+                [k for k in images_path_map.keys() if k.startswith(key_prefix)]
+            )
 
             for j, key in enumerate(matched_keys):
                 target_key = f"Target {j + 1}"
@@ -225,10 +239,10 @@ def main():
                         "AbsPose": abs_pose,
                         "RelPose": rel_pose,
                         "Prompt": current_group_prompts[j],
-                        "ImagePath": images_path_map[key]
+                        "ImagePath": images_path_map[key],
                     }
 
-    with open(json_save_path, 'w', encoding='utf-8') as f:
+    with open(json_save_path, "w", encoding="utf-8") as f:
         json.dump(json_data, f, indent=4, ensure_ascii=False)
     print(f"Instructions JSON 已生成: {json_save_path}")
 

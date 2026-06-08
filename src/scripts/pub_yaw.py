@@ -1,28 +1,12 @@
 #!/usr/bin/env python3
 
-"""
-pub_yaw.py — 原地旋转无人机，使其面向目标点（自闭环 odom 监控版）
-
-用法: python3 pub_yaw.py <target_x> <target_y> [odom_topic] [threshold] [timeout]
-  退出码: 0=旋转完成  1=超时  2=参数错误
-
-流程:
-  1. 从 odom 获取当前位置 + yaw
-  2. 计算 target_heading = atan2(target_y - cy, target_x - cx)
-  3. 发布 Float64(target_heading) 到 /planning/yaw_cmd → traj_server 执行旋转
-  4. 持续监控 odom，直到 |实际yaw - target_heading| < threshold 且稳定 hold_time
-  5. 超时则退出码=1
-
-与 pub_goal.py 风格一致：自己发指令，自己验证完成条件，不依赖 FSM。
-"""
-
 import math
 import sys
 
-import rospy  # type: ignore
-import tf.transformations  # type: ignore
-from nav_msgs.msg import Odometry  # type: ignore
-from std_msgs.msg import Float64  # type: ignore
+import rospy
+import tf.transformations
+from nav_msgs.msg import Odometry
+from std_msgs.msg import Float64
 
 
 def normalize_angle(angle):
@@ -37,8 +21,7 @@ def normalize_angle(angle):
 def main():
     if len(sys.argv) < 3:
         print(
-            "用法: python3 pub_yaw.py <target_x> <target_y>"
-            " [odom_topic] [threshold] [timeout]"
+            "用法: python3 pub_yaw.py <target_x> <target_y> [odom_topic] [threshold] [timeout]"
         )
         sys.exit(2)
 
@@ -50,6 +33,40 @@ def main():
     timeout = float(sys.argv[5]) if len(sys.argv) > 5 else 30.0
 
     rospy.init_node("pub_yaw", anonymous=True, disable_signals=True)
+
+    # 0. 等待无人机悬停稳定（解决启动瞬态 z 掉落问题）
+    rospy.loginfo("等待无人机悬停稳定...")
+    hover_state = {"vz": 99.0}
+    hover_stable_start = None
+
+    def hover_odom_cb(msg):
+        hover_state["vz"] = msg.twist.twist.linear.z
+
+    hover_sub = rospy.Subscriber(odom_topic, Odometry, hover_odom_cb, queue_size=1)
+    hover_rate = rospy.Rate(10)
+    hover_timeout = 15.0
+    hover_start = rospy.Time.now()
+
+    while not rospy.is_shutdown():
+        if abs(hover_state["vz"]) < 0.1:
+            if hover_stable_start is None:
+                hover_stable_start = rospy.Time.now()
+            elif (rospy.Time.now() - hover_stable_start).to_sec() > 0.5:
+                rospy.loginfo("无人机悬停稳定 (vz=%.3f m/s)", hover_state["vz"])
+                break
+        else:
+            hover_stable_start = None
+
+        if (rospy.Time.now() - hover_start).to_sec() > hover_timeout:
+            rospy.logwarn(
+                "等待悬停稳定超时 (%.0fs), vz=%.3f m/s",
+                hover_timeout,
+                hover_state["vz"],
+            )
+            break
+
+        hover_rate.sleep()
+    hover_sub.unregister()
 
     # 1. 获取当前位姿
     rospy.loginfo("正在从 %s 获取里程计数据...", odom_topic)
@@ -67,14 +84,20 @@ def main():
 
     rospy.loginfo(
         "当前位置: (%.3f, %.3f)  当前 yaw: %.4f rad (%.1f°)",
-        cx, cy, current_yaw, math.degrees(current_yaw),
+        cx,
+        cy,
+        current_yaw,
+        math.degrees(current_yaw),
     )
 
     # 2. 计算指向目标点的 heading
     target_heading = math.atan2(target_y - cy, target_x - cx)
     rospy.loginfo(
         "目标点: (%.3f, %.3f)  计算 heading: %.4f rad (%.1f°)",
-        target_x, target_y, target_heading, math.degrees(target_heading),
+        target_x,
+        target_y,
+        target_heading,
+        math.degrees(target_heading),
     )
 
     # 3. 发布 yaw 指令到 /planning/yaw_cmd（traj_server 订阅并执行梯形速度旋转）
@@ -83,7 +106,8 @@ def main():
     rospy.sleep(0.2)
     rospy.loginfo(
         "已发送原地旋转指令: heading=%.4f rad (%.1f°) → /planning/yaw_cmd",
-        target_heading, math.degrees(target_heading),
+        target_heading,
+        math.degrees(target_heading),
     )
 
     # 4. 持续监控 odom，等待 yaw 收敛
@@ -99,7 +123,7 @@ def main():
 
     sub = rospy.Subscriber(odom_topic, Odometry, odom_cb, queue_size=1)
 
-    rate = rospy.Rate(20)  # 20Hz, 够快
+    rate = rospy.Rate(20)
     start = rospy.Time.now()
     last_log = start
 
@@ -112,7 +136,8 @@ def main():
             elif (rospy.Time.now() - state["stable_start"]).to_sec() >= hold_time:
                 rospy.loginfo(
                     "原地旋转完成! yaw_err=%.4f rad (%.1f°)",
-                    yaw_err, math.degrees(yaw_err),
+                    yaw_err,
+                    math.degrees(yaw_err),
                 )
                 sys.exit(0)
         else:
@@ -124,14 +149,6 @@ def main():
                 "等待旋转完成超时 (%.0fs), 最终 yaw_err=%.4f rad", timeout, yaw_err
             )
             sys.exit(1)
-
-        # 每 3 秒打印进度
-        if (rospy.Time.now() - last_log).to_sec() > 3.0:
-            rospy.loginfo(
-                "等待旋转中... yaw_err=%.4f rad (%.1f°)  %.0f/%.0fs",
-                yaw_err, math.degrees(yaw_err), elapsed, timeout,
-            )
-            last_log = rospy.Time.now()
 
         rate.sleep()
 

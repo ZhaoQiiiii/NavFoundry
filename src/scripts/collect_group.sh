@@ -1,18 +1,14 @@
 #!/bin/bash
 
-# 项目源码目录
-SRC_DIR="$1"
+SRC_DIR="$1" # 项目源码目录
 if [ -z "$SRC_DIR" ]; then
     SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 fi
 
 max_timeout=30  # 超时时间 (s)
+SESSION_NAME="collect_group" # tmux 会话名
 
-# tmux 会话名
-SESSION_NAME="collect_group"
-
-# 日志目录
-LOG_DIR="${LOG_DIR:-$SRC_DIR/temp/logs}"
+LOG_DIR="${LOG_DIR:-$SRC_DIR/temp/logs}" # 日志目录
 mkdir -p "$LOG_DIR"
 
 SAVE_DONE_FILE="/tmp/save_done"

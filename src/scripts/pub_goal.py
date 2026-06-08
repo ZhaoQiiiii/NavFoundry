@@ -3,11 +3,11 @@
 import math
 import sys
 
-import rospy  # type: ignore
-import tf.transformations  # type: ignore
-from geometry_msgs.msg import PoseStamped  # type: ignore
-from nav_msgs.msg import Odometry  # type: ignore
-from std_msgs.msg import Bool  # type: ignore
+import rospy
+import tf.transformations
+from geometry_msgs.msg import PoseStamped
+from nav_msgs.msg import Odometry
+from std_msgs.msg import Bool
 
 
 def main():

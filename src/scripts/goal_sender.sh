@@ -21,7 +21,9 @@ ROLL=${8:-0.0}
 PITCH=${9:-0.0}
 YAW=${10:-0.0}
 
-if [ "$MODE" -eq 1 ]; then # 长方形区域随机模式
+
+# 长方形区域随机模式
+if [ "$MODE" -eq 1 ]; then
     BASE_X=$PARAM2
     BASE_Y=$PARAM3
     BASE_Z=$PARAM4
@@ -47,13 +49,14 @@ if [ "$MODE" -eq 1 ]; then # 长方形区域随机模式
 
     echo "随机偏移量: X=$OFFSET_X, Y=$OFFSET_Y, Z=$OFFSET_Z"
 
-elif [ "$MODE" -eq 2 ]; then # 扇形区域随机模式
+# 扇形区域随机模式
+elif [ "$MODE" -eq 2 ]; then
     CENTER_X=$PARAM2
     CENTER_Y=$PARAM3
     CENTER_Z=$PARAM4
-    THETA1=$PARAM5 # 小角
-    THETA2=$PARAM6 # 大角
-    RADIUS=$PARAM7 # 半径
+    THETA1=$PARAM5
+    THETA2=$PARAM6
+    RADIUS=$PARAM7
 
     echo "模式: 扇形区域随机"
     echo "圆心坐标: ($CENTER_X, $CENTER_Y, $CENTER_Z)"
@@ -79,6 +82,7 @@ fi
 echo -e "最终目标点: ($FINAL_X, $FINAL_Y, $FINAL_Z)\n"
 
 
+# 原地旋转朝向目标点
 echo "正在原地旋转，面向目标点 ($FINAL_X, $FINAL_Y)..."
 if ! python3 "$(dirname "$0")/pub_yaw.py" "$FINAL_X" "$FINAL_Y"; then
     echo "错误: 原地旋转失败！"
@@ -87,12 +91,11 @@ fi
 echo "旋转完成！"
 
 
-# 通知 data_saver 可以开始记录
+# 通知 data_saver 开始记录
 touch ${ROTATION_DONE_FILE:-/tmp/rotation_done}
 
 
+# 向目标点移动
 echo "正在发送目标点..."
 python3 "$(dirname "$0")/pub_goal.py" $FINAL_X $FINAL_Y $FINAL_Z $ROLL $PITCH $YAW
 echo "目标点发送完成!"
-
-exit $GOAL_EXIT_CODE

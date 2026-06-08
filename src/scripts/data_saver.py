@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
+import os
+import sys
+import threading
+from typing import Literal
+
 import cv2
 import message_filters
 import numpy as np
-import os
 import rospy
-import sys
-import threading
 from cv_bridge import CvBridge
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry
-from sensor_msgs.msg import Image, CompressedImage
-from std_msgs.msg import Bool  # /target_reached subscriber
-from typing import Literal
+from sensor_msgs.msg import CompressedImage, Image
+from std_msgs.msg import Bool
 
 
 class PositionImageRecorder:
@@ -22,8 +23,18 @@ class PositionImageRecorder:
         self.save_frequency = 15  # 数据记录频率 (Hz)
         self.save_period = 1.0 / self.save_frequency
 
-        self.cam_names = {'camera0': '前', 'camera1': '后', 'camera2': '左', 'camera3': '右'}
-        self.last_save_stamps = {'camera0': 0.0, 'camera1': 0.0, 'camera2': 0.0, 'camera3': 0.0}
+        self.cam_names = {
+            "camera0": "前",
+            "camera1": "后",
+            "camera2": "左",
+            "camera3": "右",
+        }
+        self.last_save_stamps = {
+            "camera0": 0.0,
+            "camera1": 0.0,
+            "camera2": 0.0,
+            "camera3": 0.0,
+        }
 
         self.lock = threading.Lock()
         self.data_file = data_file
@@ -34,46 +45,49 @@ class PositionImageRecorder:
         self.target = None
         self.target_count = 0
         self.reached_target = False
-        self.reached_time = None  # 收到 /target_reached 信号的时间戳
+        self.reached_time = None
 
         self.extra_frames_count = 0
         self.max_extra_frames = 5  # 达到目标点后所保存的图像帧数
         self.reached_delay = 2.0  # 收到信号后延迟多久才开始记录额外帧 (秒)
         self.output_dir = output_dir
-        self.odom_topic = '/drone_0_visual_slam/odom'
+        self.odom_topic = "/drone_0_visual_slam/odom"
 
         # RGB Camera
-        self.rgb_topic_suffix = '_gsplat/image/rgb/raw'
-        self.rgb_encoding: Literal['Image', 'Compressed'] = 'Image'
-        # self.rgb_topic_suffix = 'color/image/compressed'  # Unity
-        # self.rgb_encoding: Literal['Image', 'Compressed'] = 'Compressed'
+        self.rgb_topic_suffix = "_gsplat/image/rgb/raw"
+        self.rgb_encoding: Literal["Image", "Compressed"] = "Image"
         self.image_dir = image_dir
 
         os.makedirs(self.image_dir, exist_ok=True)
-        self.image_counters = {'camera0': 0, 'camera1': 0, 'camera2': 0, 'camera3': 0}
+        self.image_counters = {"camera0": 0, "camera1": 0, "camera2": 0, "camera3": 0}
         self.camera_dirs = {
-            'camera0': os.path.join(self.image_dir, 'front'),
-            'camera1': os.path.join(self.image_dir, 'back'),
-            'camera2': os.path.join(self.image_dir, 'left'),
-            'camera3': os.path.join(self.image_dir, 'right')
+            "camera0": os.path.join(self.image_dir, "front"),
+            "camera1": os.path.join(self.image_dir, "back"),
+            "camera2": os.path.join(self.image_dir, "left"),
+            "camera3": os.path.join(self.image_dir, "right"),
         }
         for camera_dir in self.camera_dirs.values():
             os.makedirs(camera_dir, exist_ok=True)
 
         # Depth Camera
         self.record_depth = False  # Enable depth images recording!
-        self.depth_topic_suffix = '_gsplat/image/depth/raw'
-        self.depth_encoding: Literal['Image', 'Compressed'] = 'Image'
+        self.depth_topic_suffix = "_gsplat/image/depth/raw"
+        self.depth_encoding: Literal["Image", "Compressed"] = "Image"
         self.depth_dir = os.path.join(os.path.dirname(image_dir), "depth_images")
 
         if self.record_depth:
             os.makedirs(self.depth_dir, exist_ok=True)
-            self.depth_counters = {'camera0': 0, 'camera1': 0, 'camera2': 0, 'camera3': 0}
+            self.depth_counters = {
+                "camera0": 0,
+                "camera1": 0,
+                "camera2": 0,
+                "camera3": 0,
+            }
             self.depth_camera_dirs = {
-                'camera0': os.path.join(self.depth_dir, 'front'),
-                'camera1': os.path.join(self.depth_dir, 'back'),
-                'camera2': os.path.join(self.depth_dir, 'left'),
-                'camera3': os.path.join(self.depth_dir, 'right')
+                "camera0": os.path.join(self.depth_dir, "front"),
+                "camera1": os.path.join(self.depth_dir, "back"),
+                "camera2": os.path.join(self.depth_dir, "left"),
+                "camera3": os.path.join(self.depth_dir, "right"),
             }
             for depth_camera_dir in self.depth_camera_dirs.values():
                 os.makedirs(depth_camera_dir, exist_ok=True)
@@ -87,37 +101,46 @@ class PositionImageRecorder:
         odom_sub = message_filters.Subscriber(self.odom_topic, Odometry)
 
         for cam_id in self.cam_names.keys():
-            rgb_encoding = Image if self.rgb_encoding == 'Image' else CompressedImage
-            color_sub = message_filters.Subscriber(f'/{cam_id}{self.rgb_topic_suffix}', rgb_encoding)
+            rgb_encoding = Image if self.rgb_encoding == "Image" else CompressedImage
+            color_sub = message_filters.Subscriber(
+                f"/{cam_id}{self.rgb_topic_suffix}", rgb_encoding
+            )
 
             if self.record_depth:
-                depth_encoding = Image if self.rgb_encoding == 'Image' else CompressedImage
-                depth_sub = message_filters.Subscriber(f'/{cam_id}{self.depth_topic_suffix}', depth_encoding)
+                depth_encoding = (
+                    Image if self.rgb_encoding == "Image" else CompressedImage
+                )
+                depth_sub = message_filters.Subscriber(
+                    f"/{cam_id}{self.depth_topic_suffix}", depth_encoding
+                )
                 subscribers = [color_sub, depth_sub, odom_sub]
             else:
                 subscribers = [color_sub, odom_sub]
 
             ts = message_filters.ApproximateTimeSynchronizer(
-                subscribers,
-                queue_size=10,
-                slop=0.1,
-                allow_headerless=True
+                subscribers, queue_size=10, slop=0.1, allow_headerless=True
             )
 
             if self.record_depth:
-                ts.registerCallback(lambda color_msg, depth_msg, odom_msg, cid=cam_id:
-                                    self.sync_callback(color_msg, depth_msg, odom_msg, cid))
+                ts.registerCallback(
+                    lambda color_msg, depth_msg, odom_msg, cid=cam_id: self.sync_callback(
+                        color_msg, depth_msg, odom_msg, cid
+                    )
+                )
             else:
-                ts.registerCallback(lambda color_msg, odom_msg, cid=cam_id:
-                                    self.sync_callback(color_msg, None, odom_msg, cid))
+                ts.registerCallback(
+                    lambda color_msg, odom_msg, cid=cam_id: self.sync_callback(
+                        color_msg, None, odom_msg, cid
+                    )
+                )
 
             self.syncers[cam_id] = ts
 
         # Target Subscriber
-        with open(self.target_file, 'w') as f:
+        with open(self.target_file, "w") as f:
             f.write("目标点ID,时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W\n")
         rospy.Subscriber("/uav_actions", PoseStamped, self.goal_callback)
-        rospy.Subscriber('/target_reached', Bool, self.reached_callback)
+        rospy.Subscriber("/target_reached", Bool, self.reached_callback)
 
         # 打印信息
         rospy.loginfo("位置和图像记录器已初始化！")
@@ -131,7 +154,9 @@ class PositionImageRecorder:
         if self.record_depth:
             print("深度图像将存储在:")
             for cam_id, depth_dir in self.depth_camera_dirs.items():
-                print(f"  {self.cam_names[cam_id]}深度摄像头: {os.path.basename(depth_dir)}/")
+                print(
+                    f"  {self.cam_names[cam_id]}深度摄像头: {os.path.basename(depth_dir)}/"
+                )
 
     def reached_callback(self, msg):
         """接收 goal_sender 的统一到达信号"""
@@ -139,23 +164,26 @@ class PositionImageRecorder:
             return
         self.reached_time = rospy.Time.now().to_sec()
         self.reached_target = True
-        print(f"✓ 收到 /target_reached 信号! {self.reached_delay:.0f}s 后开始记录额外帧...")
+        print(
+            f"✓ 收到 /target_reached 信号! {self.reached_delay:.0f}s 后开始记录额外帧..."
+        )
 
     def goal_callback(self, target):
         with self.lock:
             # Case 1: Just use the preset initial goal
-            if self.recording or self.reached_target: return
+            if self.recording or self.reached_target:
+                return
 
             # Case 2: EGO may modify target when collide with obs
             # if self.reached_target: return
 
             self.target = {
-                'position': target.pose.position,
-                'orientation': target.pose.orientation
+                "position": target.pose.position,
+                "orientation": target.pose.orientation,
             }
 
             # target_points.csv
-            with open(self.target_file, 'a') as f:  # add
+            with open(self.target_file, "a") as f:  # add
                 self.target_count += 1
                 pos = target.pose.position
                 ori = target.pose.orientation
@@ -163,16 +191,22 @@ class PositionImageRecorder:
                 f.write(f"{target.header.stamp.to_sec():.3f},")
                 f.write(f"{pos.x:.3f},{pos.y:.3f},{pos.z:.3f},")
                 f.write(f"{ori.x:.6f},{ori.y:.6f},{ori.z:.6f},{ori.w:.6f}\n")
-            print(f"✓ 已保存目标点 #{self.target_count} 到 {os.path.basename(self.target_file)}")
+            print(
+                f"✓ 已保存目标点 #{self.target_count} 到 {os.path.basename(self.target_file)}"
+            )
             print(f"目标点位置: X={pos.x:.2f}, Y={pos.y:.2f}, Z={pos.z:.2f}")
 
             # data.csv
             if not self.recording:
-                self.file = open(self.data_file, 'w')
+                self.file = open(self.data_file, "w")
                 if not self.record_depth:
-                    self.file.write("时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像\n")
+                    self.file.write(
+                        "时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像\n"
+                    )
                 else:
-                    self.file.write("时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像,前深度图像\n")
+                    self.file.write(
+                        "时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像,前深度图像\n"
+                    )
 
                 self.recording = True  # 开始记录数据！
                 self.start_recording_time = rospy.Time.now().to_sec()
@@ -181,15 +215,21 @@ class PositionImageRecorder:
 
     def sync_callback(self, color_msg, depth_msg, odom_msg, camera_id):
         with self.lock:
-            if not self.recording: return
+            if not self.recording:
+                return
 
             # 控制数据记录频率
             current_stamp = max(
                 color_msg.header.stamp.to_sec() if color_msg.header.stamp else 0,
-                depth_msg.header.stamp.to_sec() if self.record_depth and depth_msg and depth_msg.header.stamp else 0,
-                odom_msg.header.stamp.to_sec() if odom_msg.header.stamp else 0
+                (
+                    depth_msg.header.stamp.to_sec()
+                    if self.record_depth and depth_msg and depth_msg.header.stamp
+                    else 0
+                ),
+                odom_msg.header.stamp.to_sec() if odom_msg.header.stamp else 0,
             )
-            if current_stamp - self.last_save_stamps[camera_id] < self.save_period: return
+            if current_stamp - self.last_save_stamps[camera_id] < self.save_period:
+                return
             self.last_save_stamps[camera_id] = current_stamp
 
             # 尝试保存数据
@@ -197,7 +237,7 @@ class PositionImageRecorder:
                 cam_name = self.cam_names[camera_id]
 
                 # RGB Image
-                if self.rgb_encoding == 'Image':
+                if self.rgb_encoding == "Image":
                     cv_color = self.bridge.imgmsg_to_cv2(color_msg, "bgr8")
                 else:
                     cv_color = self.bridge.compressed_imgmsg_to_cv2(color_msg, "rgb8")
@@ -209,29 +249,41 @@ class PositionImageRecorder:
                 # Depth Image
                 depth_filename = None
                 if self.record_depth and depth_msg is not None:
-                    if self.depth_encoding == 'Image':
+                    if self.depth_encoding == "Image":
                         cv_depth = self.bridge.imgmsg_to_cv2(depth_msg, "passthrough")
                     else:
-                        cv_depth = self.bridge.compressed_imgmsg_to_cv2(depth_msg, "passthrough")
+                        cv_depth = self.bridge.compressed_imgmsg_to_cv2(
+                            depth_msg, "passthrough"
+                        )
                     cv_depth = np.nan_to_num(cv_depth, nan=0.0, posinf=0.0, neginf=0.0)
                     cv_depth = np.clip(cv_depth, 0.0, None)  # 只去掉负值
                     depth_mm = cv_depth * 1000.0
                     depth_16bit_raw = np.clip(depth_mm, 0, 65535).astype(np.uint16)
-                    depth_filename = f"depth_{camera_id}_{self.depth_counters[camera_id]:05d}.png"
-                    depth_path = os.path.join(self.depth_camera_dirs[camera_id], depth_filename)
+                    depth_filename = (
+                        f"depth_{camera_id}_{self.depth_counters[camera_id]:05d}.png"
+                    )
+                    depth_path = os.path.join(
+                        self.depth_camera_dirs[camera_id], depth_filename
+                    )
                     cv2.imwrite(depth_path, depth_16bit_raw)
                     self.depth_counters[camera_id] += 1
-                    print(f"✓ 已同步保存{cam_name}摄像头: {color_filename}, 深度: {depth_filename}")
+                    print(
+                        f"✓ 已同步保存{cam_name}摄像头: {color_filename}, 深度: {depth_filename}"
+                    )
                 else:
                     print(f"✓ 已保存{cam_name}摄像头: {color_filename}")
 
                 # Save data.csv
-                if camera_id == 'camera0':
+                if camera_id == "camera0":
                     # 保存轨迹数据
-                    current_time = odom_msg.header.stamp.to_sec() - self.start_recording_time
+                    current_time = (
+                        odom_msg.header.stamp.to_sec() - self.start_recording_time
+                    )
                     pos = odom_msg.pose.pose.position
                     ori = odom_msg.pose.pose.orientation
-                    self.file.write(f"{current_time:.3f},{pos.x:.3f},{pos.y:.3f},{pos.z:.3f},")
+                    self.file.write(
+                        f"{current_time:.3f},{pos.x:.3f},{pos.y:.3f},{pos.z:.3f},"
+                    )
                     self.file.write(f"{ori.x:.6f},{ori.y:.6f},{ori.z:.6f},{ori.w:.6f},")
 
                     if self.record_depth and depth_filename is not None:
@@ -244,17 +296,24 @@ class PositionImageRecorder:
                         elapsed = rospy.Time.now().to_sec() - self.reached_time
                         if elapsed >= self.reached_delay:
                             self.extra_frames_count += 1
-                            print(f"✓ 额外记录第 {self.extra_frames_count}/{self.max_extra_frames} 帧")
+                            print(
+                                f"✓ 额外记录第 {self.extra_frames_count}/{self.max_extra_frames} 帧"
+                            )
 
                             if self.extra_frames_count >= self.max_extra_frames:
-                                print(f"✓ 已完成额外记录 {self.max_extra_frames} 帧! 将停止记录...")
-                                self.stop_recording(f"已到达目标点并完成额外记录{self.max_extra_frames}帧")
+                                print(
+                                    f"✓ 已完成额外记录 {self.max_extra_frames} 帧! 将停止记录..."
+                                )
+                                self.stop_recording(
+                                    f"已到达目标点并完成额外记录{self.max_extra_frames}帧"
+                                )
 
             except Exception as e:
                 rospy.logerr(f"处理摄像头 {camera_id} 数据时出错: {str(e)}")
 
     def stop_recording(self, reason):
-        if not self.recording: return
+        if not self.recording:
+            return
         self.recording = False  # 结束数据记录！
         self.target = None
         self.target_count = 0
@@ -288,14 +347,16 @@ class PositionImageRecorder:
         rospy.signal_shutdown(reason)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     if len(sys.argv) < 4:
         print("参数错误，请依次传入: 输出目录、图像目录、数据文件！")
         print("使用方法: python3 data_saver.py <output_dir> <image_dir> <data_file>")
         sys.exit(1)
 
-    rospy.init_node('position_image_recorder')
-    recorder = PositionImageRecorder(output_dir=sys.argv[1], image_dir=sys.argv[2], data_file=sys.argv[3])
+    rospy.init_node("position_image_recorder")
+    recorder = PositionImageRecorder(
+        output_dir=sys.argv[1], image_dir=sys.argv[2], data_file=sys.argv[3]
+    )
 
     try:
         rospy.spin()
