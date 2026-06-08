@@ -5,10 +5,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <geometry_msgs/PoseStamped.h>
 #include <iostream>
 #include <nav_msgs/Path.h>
 #include <ros/ros.h>
 #include <sensor_msgs/Imu.h>
+#include <std_msgs/Bool.h>
 #include <std_msgs/Empty.h>
 #include <vector>
 #include <visualization_msgs/Marker.h>
@@ -49,6 +51,7 @@ private:
   int waypoint_num_;
   double planning_horizen_, planning_horizen_time_;
   double emergency_time_;
+  int safe_pt_max_grid_;
 
   // Planning data
   bool trigger_, have_target_, have_odom_, have_new_target_;
@@ -70,6 +73,8 @@ private:
   ros::Timer exec_timer_, safety_timer_;
   ros::Subscriber waypoint_sub_, odom_sub_;
   ros::Publisher replan_pub_, new_pub_, bspline_pub_, data_disp_pub_;
+  ros::Publisher traj_done_pub_, goal_abandoned_pub_;
+  ros::Publisher uav_actions_pub_;
 
   // ROS callbacks
   void execFSMCallback(const ros::TimerEvent &e);
@@ -79,7 +84,8 @@ private:
 
   // Helper functions
   bool callReboundReplan(bool flag_use_poly_init, bool flag_randomPolyTraj);
-  bool callEmergencyStop(Eigen::Vector3d stop_pos);                         
+  bool callReboundReplanWps(const std::vector<Eigen::Vector3d> &waypoints);
+  bool callEmergencyStop(Eigen::Vector3d stop_pos);
   bool planFromCurrentTraj();
 
   void changeFSMExecState(FSM_EXEC_STATE new_state, string pos_call);

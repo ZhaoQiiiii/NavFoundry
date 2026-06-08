@@ -420,6 +420,131 @@ bool EGOPlannerManager::reboundReplan(Eigen::Vector3d start_pt, Eigen::Vector3d 
   return true;
 }
 
+bool EGOPlannerManager::reboundReplanWps(Eigen::Vector3d start_pt, Eigen::Vector3d start_vel,
+                                          Eigen::Vector3d start_acc, Eigen::Vector3d local_target_pt,
+                                          Eigen::Vector3d local_target_vel,
+                                          const std::vector<Eigen::Vector3d> &waypoints) {
+
+  static int count = 0;
+  std::cout << endl << "[rebo replan wps]: -------------------------------------" << count++ << std::endl;
+  cout.precision(3);
+  cout << "start: " << start_pt.transpose() << ", " << start_vel.transpose()
+       << "\ngoal:" << local_target_pt.transpose() << ", " << local_target_vel.transpose()
+       << " wps_size:" << waypoints.size() << endl;
+
+  if ((start_pt - local_target_pt).norm() < 0.2) {
+    cout << "Close to goal" << endl;
+    continous_failures_count_++;
+    return false;
+  }
+
+  if (waypoints.size() < 2) {
+    ROS_ERROR("reboundReplanWps: need at least 2 waypoints (start + end).");
+    continous_failures_count_++;
+    return false;
+  }
+
+  ros::Time t_start = ros::Time::now();
+
+  // Build min-snap trajectory from provided waypoints
+  Eigen::MatrixXd pos(3, waypoints.size());
+  for (size_t i = 0; i < waypoints.size(); ++i)
+    pos.col(i) = waypoints[i];
+
+  double total_dist = 0;
+  for (size_t i = 1; i < waypoints.size(); ++i)
+    total_dist += (waypoints[i] - waypoints[i - 1]).norm();
+  double total_time = total_dist / pp_.max_vel_ * 1.2;
+  if (total_time < 0.5) total_time = 0.5;
+
+  Eigen::VectorXd t_seg(waypoints.size() - 1);
+  for (size_t i = 1; i < waypoints.size(); ++i)
+    t_seg(i - 1) = total_time * (waypoints[i] - waypoints[i - 1]).norm() / total_dist;
+
+  PolynomialTraj gl_traj;
+  if (waypoints.size() >= 3) {
+    gl_traj = PolynomialTraj::minSnapTraj(pos, start_vel, local_target_vel,
+                                          start_acc, Eigen::Vector3d::Zero(), t_seg);
+  } else {
+    gl_traj = PolynomialTraj::one_segment_traj_gen(start_pt, start_vel, start_acc,
+                                                    local_target_pt, local_target_vel,
+                                                    Eigen::Vector3d::Zero(), t_seg(0));
+  }
+
+  // Sample waypoints from min-snap trajectory
+  double ts = pp_.ctrl_pt_dist / pp_.max_vel_ * 1.2;
+  vector<Eigen::Vector3d> point_set;
+  vector<Eigen::Vector3d> start_end_derivatives;
+  bool flag_too_far;
+  double time = t_seg.sum();
+  ts *= 1.5;
+
+  do {
+    ts /= 1.5;
+    point_set.clear();
+    flag_too_far = false;
+    Eigen::Vector3d last_pt = gl_traj.evaluate(0);
+    double t;
+    for (t = 0; t < time; t += ts) {
+      Eigen::Vector3d pt = gl_traj.evaluate(t);
+      if ((last_pt - pt).norm() > pp_.ctrl_pt_dist * 1.5) {
+        flag_too_far = true;
+        break;
+      }
+      last_pt = pt;
+      point_set.push_back(pt);
+    }
+  } while (flag_too_far || point_set.size() < 7);
+
+  start_end_derivatives.push_back(gl_traj.evaluateVel(0));
+  start_end_derivatives.push_back(local_target_vel);
+  start_end_derivatives.push_back(gl_traj.evaluateAcc(0));
+  start_end_derivatives.push_back(gl_traj.evaluateAcc(time - ts));
+
+  // Generate B-spline control points from the waypoints
+  Eigen::MatrixXd ctrl_pts;
+  UniformBspline::parameterizeToBspline(ts, point_set, start_end_derivatives, ctrl_pts);
+
+  // STEP 2: Optimize
+  vector<vector<Eigen::Vector3d>> a_star_pathes;
+  bool flag_step_1_success =
+      bspline_optimizer_rebound_->BsplineOptimizeTrajRebound(ctrl_pts, ts);
+  cout << "first_optimize_step_success=" << flag_step_1_success << endl;
+
+  if (!flag_step_1_success) {
+    continous_failures_count_++;
+    return false;
+  }
+
+  UniformBspline pos_traj = UniformBspline(ctrl_pts, 3, ts);
+
+  // STEP 3: Refine
+  double ratio;
+  bool flag_step_2_success = true;
+  Eigen::MatrixXd optimal_control_points;
+
+  if (true) {
+    ratio = 1.0;
+    flag_step_2_success = refineTrajAlgo(pos_traj, start_end_derivatives, ratio, ts, optimal_control_points);
+    if (flag_step_2_success)
+      pos_traj = UniformBspline(optimal_control_points, 3, ts);
+  }
+
+  if (!flag_step_2_success) {
+    printf("\033[34mThis refined trajectory hits obstacles.\n\033[0m");
+    continous_failures_count_++;
+    return false;
+  }
+
+  // STEP 4: Save planning results
+  updateTrajInfo(pos_traj, ros::Time::now());
+  cout << "total time:\033[42m" << (ros::Time::now() - t_start).toSec()
+       << "\033[0m" << endl;
+
+  continous_failures_count_ = 0;
+  return true;
+}
+
 bool EGOPlannerManager::EmergencyStop(Eigen::Vector3d stop_pos) {
   Eigen::MatrixXd control_points(3, 6);
   for (int i = 0; i < 6; i++) {
@@ -481,6 +606,92 @@ void EGOPlannerManager::reparamBspline(UniformBspline &bspline, vector<Eigen::Ve
     point_set.push_back(bspline.evaluateDeBoorT(time));
   }
   UniformBspline::parameterizeToBspline(dt, point_set, start_end_derivative, ctrl_pts);
+}
+
+//
+// Helper functions
+//
+
+bool EGOPlannerManager::getNearbySafePt(const Eigen::Vector3d unsafe_pt, const int max_grid,
+                                         Eigen::Vector3d &safe_pt) {
+  const double reso = grid_map_->getResolution();
+  for (int expand = 1; expand <= max_grid; ++expand) {
+    for (int x = -expand; x <= expand; x++)
+      for (int y = -expand; y <= expand; y++)
+        for (int z = -expand; z <= expand; z++) {
+          Eigen::Vector3d test_pt = unsafe_pt + Eigen::Vector3d(x, y, z) * reso;
+          if (grid_map_->getInflateOccupancy(test_pt) <= 0) {
+            safe_pt = test_pt;
+            return true;
+          }
+        }
+  }
+  return false;
+}
+
+Eigen::Vector3d EGOPlannerManager::genAdaptiveRandomMidPt(const Eigen::Vector3d start_pt,
+                                                            const Eigen::Vector3d end_pt) {
+  Eigen::Vector3d glb_dir = (end_pt - start_pt).normalized();
+  Eigen::Vector3d horiz_dir = ((start_pt - end_pt).cross(Eigen::Vector3d(0, 0, 1))).normalized();
+  Eigen::Vector3d vert_dir = ((start_pt - end_pt).cross(horiz_dir)).normalized();
+  double path_total_len = (end_pt - start_pt).norm();
+
+  // Adaptive scale: wider search as failures accumulate
+  double scale = -0.978 / (continous_failures_count_ + 0.989) + 0.989;
+
+  Eigen::Vector3d random_mid_pt =
+      (start_pt + glb_dir * path_total_len / 2.0) +
+      (((double)rand()) / RAND_MAX - 0.5) * path_total_len * horiz_dir * 0.8 * scale +
+      (((double)rand()) / RAND_MAX - 0.5) * path_total_len * vert_dir * 0.4 * scale;
+
+  return random_mid_pt;
+}
+
+std::vector<Eigen::Vector3d> EGOPlannerManager::genRayInitPath(const Eigen::Vector3d start_pt,
+                                                                const Eigen::Vector3d end_pt) {
+  // Simplified ray sampling: cast rays on a mid-plane ellipse, pick the safest.
+  Eigen::Vector3d dir = (end_pt - start_pt).normalized();
+  Eigen::Vector3d u_dir = dir.cross(Eigen::Vector3d(0, 0, 1.0)).normalized();
+  Eigen::Vector3d v_dir = u_dir.cross(dir).normalized();
+  Eigen::Vector3d mid = (start_pt + end_pt) / 2.0;
+
+  struct Ray {
+    Eigen::Vector3d wp;
+    double score;
+  };
+  std::vector<Ray> rays;
+
+  const double major_axis = 2.0, minor_axis = 1.0, step = 0.5;
+  for (double u = -major_axis; u <= major_axis; u += step)
+    for (double v = -minor_axis; v <= minor_axis; v += step) {
+      double devi2 = (u / major_axis) * (u / major_axis) + (v / minor_axis) * (v / minor_axis);
+      if (devi2 > 1.001) continue;
+      Eigen::Vector3d wp = mid + u_dir * u + v_dir * v;
+      // Score: count obstacle-free sample points along path (fewer occupied = higher score)
+      double score = 0;
+      Eigen::Vector3d step_dir = (wp - start_pt).normalized();
+      double seg_len1 = (wp - start_pt).norm();
+      for (double d = 0; d < seg_len1; d += 0.3) {
+        if (grid_map_->getInflateOccupancy(start_pt + step_dir * d) <= 0)
+          score += 1.0;
+      }
+      step_dir = (end_pt - wp).normalized();
+      double seg_len2 = (end_pt - wp).norm();
+      for (double d = 0; d < seg_len2; d += 0.3) {
+        if (grid_map_->getInflateOccupancy(wp + step_dir * d) <= 0)
+          score += 1.0;
+      }
+      rays.push_back({wp, score});
+    }
+
+  if (rays.empty()) return {start_pt, end_pt};
+
+  // Pick best ray
+  Ray *best = &rays[0];
+  for (auto &r : rays)
+    if (r.score > best->score) best = &r;
+
+  return {start_pt, best->wp, end_pt};
 }
 
 } // namespace ego_planner

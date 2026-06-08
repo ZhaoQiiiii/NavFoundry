@@ -16,6 +16,7 @@ void EGOReplanFSM::init(ros::NodeHandle &nh) {
   nh.param("fsm/planning_horizon", planning_horizen_, -1.0);
   nh.param("fsm/planning_horizen_time", planning_horizen_time_, -1.0);
   nh.param("fsm/emergency_time_", emergency_time_, 1.0);
+  nh.param("fsm/safe_pt_max_grid", safe_pt_max_grid_, 5);
 
   nh.param("fsm/waypoint_num", waypoint_num_, -1);
   for (int i = 0; i < waypoint_num_; i++) {
@@ -37,6 +38,9 @@ void EGOReplanFSM::init(ros::NodeHandle &nh) {
 
   bspline_pub_ = nh.advertise<ego_planner::Bspline>("/planning/bspline", 10);
   data_disp_pub_ = nh.advertise<ego_planner::DataDisp>("/planning/data_display", 100);
+  traj_done_pub_ = nh.advertise<std_msgs::Bool>("/traj_done", 1);
+  goal_abandoned_pub_ = nh.advertise<std_msgs::Bool>("/goal_abandoned", 1);
+  uav_actions_pub_ = nh.advertise<geometry_msgs::PoseStamped>("/goal_adjusted", 1, true);  // latch=true
 
   if (target_type_ == TARGET_TYPE::MANUAL_TARGET) {
     waypoint_sub_ = nh.subscribe("/waypoint_generator/waypoints", 1, &EGOReplanFSM::waypointCallback, this);
@@ -97,14 +101,82 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
     start_vel_ = odom_vel_;
     start_acc_.setZero();
 
-    bool success = callReboundReplan(true, !timesOfConsecutiveStateCalls().first == 1);
-    if (success) {
-      changeFSMExecState(EXEC_TRAJ, "FSM");
-      flag_escape_emergency_ = true;
+    // Safety: adjust start / goal if they sit inside inflated obstacles
+    auto map = planner_manager_->grid_map_;
+    if (map && map->getInflateOccupancy(start_pt_) > 0) {
+      Eigen::Vector3d safe_pt;
+      if (planner_manager_->getNearbySafePt(start_pt_, safe_pt_max_grid_, safe_pt)) {
+        ROS_WARN("[FSM] Start point in obstacle! Adjusted by %.2fm",
+                 (safe_pt - start_pt_).norm());
+        start_pt_ = safe_pt;
+      }
+    }
+    if (map && map->getInflateOccupancy(end_pt_) > 0) {
+      Eigen::Vector3d safe_pt;
+      if (planner_manager_->getNearbySafePt(end_pt_, safe_pt_max_grid_, safe_pt)) {
+        ROS_WARN("[FSM] Goal in obstacle! Adjusted by %.2fm",
+                 (safe_pt - end_pt_).norm());
+        end_pt_ = safe_pt;
+        // 通知 pub_goal / data_saver 目标已调整
+        geometry_msgs::PoseStamped adjusted_goal;
+        adjusted_goal.header.stamp = ros::Time::now();
+        adjusted_goal.header.frame_id = "world";
+        adjusted_goal.pose.position.x = end_pt_(0);
+        adjusted_goal.pose.position.y = end_pt_(1);
+        adjusted_goal.pose.position.z = end_pt_(2);
+        adjusted_goal.pose.orientation.w = 1.0;
+        uav_actions_pub_.publish(adjusted_goal);
+      }
     }
 
-    else {
-      changeFSMExecState(GEN_NEW_TRAJ, "FSM");
+    // 4-stage cascade, each stage increases randomness
+    bool success = false;
+    static int consec_failures = 0;
+    constexpr int MAX_CONSEC_FAILURES = 200; // ~2s at 10ms
+
+    // Stage 1: polynomial init (straight line)
+    success = callReboundReplan(true, false);
+
+    // Stage 2: polynomial + adaptive random midpoint
+    if (!success) {
+      // Replace planner_manager's internal random mid-pt with adaptive one
+      Eigen::Vector3d mid = planner_manager_->genAdaptiveRandomMidPt(start_pt_, end_pt_);
+      std::vector<Eigen::Vector3d> wps = {start_pt_, mid, end_pt_};
+      success = callReboundReplanWps(wps);
+    }
+
+    // Stage 3: pure random init
+    if (!success)
+      success = callReboundReplan(false, true);
+
+    // Stage 4: ray-sampled safe path
+    if (!success) {
+      std::vector<Eigen::Vector3d> ray_path =
+          planner_manager_->genRayInitPath(start_pt_, end_pt_);
+      success = callReboundReplanWps(ray_path);
+    }
+
+    if (success) {
+      consec_failures = 0;
+      changeFSMExecState(EXEC_TRAJ, "FSM");
+      flag_escape_emergency_ = true;
+    } else {
+      consec_failures++;
+      if (consec_failures > MAX_CONSEC_FAILURES) {
+        ROS_WARN("[FSM] GEN_NEW_TRAJ failed %d times. Abandoning unreachable goal (%d > %d).",
+                 consec_failures, consec_failures, MAX_CONSEC_FAILURES);
+        {
+          std_msgs::Bool abandon_msg;
+          abandon_msg.data = true;
+          goal_abandoned_pub_.publish(abandon_msg);
+        }
+        consec_failures = 0;
+        have_target_ = false;
+        have_new_target_ = false;
+        changeFSMExecState(WAIT_TARGET, "FSM");
+      } else {
+        changeFSMExecState(GEN_NEW_TRAJ, "FSM");
+      }
     }
 
     break;
@@ -120,6 +192,11 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
     Eigen::Vector3d pos = info->position_traj_.evaluateDeBoorT(t_cur);
 
     if (t_cur > info->duration_ - 1e-2) {
+      {
+        std_msgs::Bool done_msg;
+        done_msg.data = true;
+        traj_done_pub_.publish(done_msg);
+      }
       have_target_ = false;
       changeFSMExecState(WAIT_TARGET, "FSM");
       return;
@@ -321,6 +398,45 @@ bool EGOReplanFSM::callReboundReplan(bool flag_use_poly_init, bool flag_randomPo
     bspline_pub_.publish(bspline);
 
     // Display
+    visualization_->displayOptimalList(info->position_traj_.get_control_points(), 0);
+  }
+
+  return plan_success;
+}
+
+bool EGOReplanFSM::callReboundReplanWps(const std::vector<Eigen::Vector3d> &waypoints) {
+  // Like callReboundReplan but uses explicit waypoints (from ray sampling / adaptive mid-pt)
+  getLocalTarget();
+
+  bool plan_success = planner_manager_->reboundReplanWps(
+      start_pt_, start_vel_, start_acc_, local_target_pt_, local_target_vel_, waypoints);
+  have_new_target_ = false;
+
+  if (plan_success) {
+    LocalTrajData *info = &planner_manager_->local_data_;
+
+    ego_planner::Bspline bspline;
+    bspline.order = 3;
+    bspline.start_time = info->start_time_;
+    bspline.traj_id = info->traj_id_;
+
+    Eigen::MatrixXd pos_pts = info->position_traj_.getControlPoint();
+    bspline.pos_pts.reserve(pos_pts.cols());
+    for (int i = 0; i < pos_pts.cols(); ++i) {
+      geometry_msgs::Point pt;
+      pt.x = pos_pts(0, i);
+      pt.y = pos_pts(1, i);
+      pt.z = pos_pts(2, i);
+      bspline.pos_pts.push_back(pt);
+    }
+
+    Eigen::VectorXd knots = info->position_traj_.getKnot();
+    bspline.knots.reserve(knots.rows());
+    for (int i = 0; i < knots.rows(); ++i) {
+      bspline.knots.push_back(knots(i));
+    }
+
+    bspline_pub_.publish(bspline);
     visualization_->displayOptimalList(info->position_traj_.get_control_points(), 0);
   }
 

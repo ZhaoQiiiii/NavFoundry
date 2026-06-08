@@ -22,6 +22,9 @@ public:
 
   bool reboundReplan(Eigen::Vector3d start_pt, Eigen::Vector3d start_vel, Eigen::Vector3d start_acc,
                      Eigen::Vector3d end_pt, Eigen::Vector3d end_vel, bool flag_polyInit, bool flag_randomPolyTraj);
+  bool reboundReplanWps(Eigen::Vector3d start_pt, Eigen::Vector3d start_vel, Eigen::Vector3d start_acc,
+                         Eigen::Vector3d end_pt, Eigen::Vector3d end_vel,
+                         const std::vector<Eigen::Vector3d> &waypoints);
   bool EmergencyStop(Eigen::Vector3d stop_pos);
   bool planGlobalTraj(const Eigen::Vector3d &start_pos, const Eigen::Vector3d &start_vel,
                       const Eigen::Vector3d &start_acc, const Eigen::Vector3d &end_pos, const Eigen::Vector3d &end_vel,
@@ -52,6 +55,10 @@ private:
                       Eigen::MatrixXd &optimal_control_points);
 
 public:
+  // Obstacle recovery and adaptive path initialization
+  bool getNearbySafePt(const Eigen::Vector3d unsafe_pt, const int max_grid, Eigen::Vector3d &safe_pt);
+  Eigen::Vector3d genAdaptiveRandomMidPt(const Eigen::Vector3d start_pt, const Eigen::Vector3d end_pt);
+  std::vector<Eigen::Vector3d> genRayInitPath(const Eigen::Vector3d start_pt, const Eigen::Vector3d end_pt);
   typedef unique_ptr<EGOPlannerManager> Ptr;
 };
 
