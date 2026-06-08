@@ -20,7 +20,7 @@ class PositionImageRecorder:
         self.recording = False
         self.start_recording_time = None
         self.last_recording_time = None
-        self.save_frequency = 15  # 数据记录频率 (Hz)
+        self.save_frequency = 10  # 数据记录频率 (Hz)
         self.save_period = 1.0 / self.save_frequency
 
         self.cam_names = {
@@ -46,10 +46,11 @@ class PositionImageRecorder:
         self.target_count = 0
         self.reached_target = False
         self.reached_time = None
+        self.extra_frame_timer = None
 
         self.extra_frames_count = 0
         self.max_extra_frames = 5  # 达到目标点后所保存的图像帧数
-        self.reached_delay = 2.0  # 收到信号后延迟多久才开始记录额外帧 (秒)
+        self.reached_delay = 0.5  # 收到信号后延迟多久才开始记录额外帧 (秒)
         self.output_dir = output_dir
         self.odom_topic = "/drone_0_visual_slam/odom"
 
@@ -140,6 +141,7 @@ class PositionImageRecorder:
         with open(self.target_file, "w") as f:
             f.write("目标点ID,时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W\n")
         rospy.Subscriber("/uav_actions", PoseStamped, self.goal_callback)
+        rospy.Subscriber("/goal_adjusted", PoseStamped, self.goal_callback)
         rospy.Subscriber("/target_reached", Bool, self.reached_callback)
 
         # 打印信息
@@ -168,14 +170,17 @@ class PositionImageRecorder:
             f"✓ 收到 /target_reached 信号! {self.reached_delay:.0f}s 后开始记录额外帧..."
         )
 
+        # 启动独立定时器驱动额外帧计数，不依赖任何特定 camera 的回调频率
+        self.extra_frame_timer = rospy.Timer(
+            rospy.Duration(self.save_period),
+            self.extra_frame_tick,
+        )
+
     def goal_callback(self, target):
         with self.lock:
-            # Case 1: Just use the preset initial goal
-            if self.recording or self.reached_target:
+            # 到达后不再接受新目标
+            if self.reached_target:
                 return
-
-            # Case 2: EGO may modify target when collide with obs
-            # if self.reached_target: return
 
             self.target = {
                 "position": target.pose.position,
@@ -291,25 +296,23 @@ class PositionImageRecorder:
                     else:
                         self.file.write(f"{color_filename}\n")
 
-                    # 收到到达信号后，延迟再记额外帧（避免与 Goal Sender 同步完成）
-                    if self.reached_target:
-                        elapsed = rospy.Time.now().to_sec() - self.reached_time
-                        if elapsed >= self.reached_delay:
-                            self.extra_frames_count += 1
-                            print(
-                                f"✓ 额外记录第 {self.extra_frames_count}/{self.max_extra_frames} 帧"
-                            )
-
-                            if self.extra_frames_count >= self.max_extra_frames:
-                                print(
-                                    f"✓ 已完成额外记录 {self.max_extra_frames} 帧! 将停止记录..."
-                                )
-                                self.stop_recording(
-                                    f"已到达目标点并完成额外记录{self.max_extra_frames}帧"
-                                )
-
             except Exception as e:
                 rospy.logerr(f"处理摄像头 {camera_id} 数据时出错: {str(e)}")
+
+    def extra_frame_tick(self, event):
+        """独立于 camera 回调的额外帧定时器"""
+        if not self.reached_target or not self.recording:
+            return
+        elapsed = rospy.Time.now().to_sec() - self.reached_time
+        if elapsed < self.reached_delay:
+            return
+
+        self.extra_frames_count += 1
+        print(f"✓ 额外记录第 {self.extra_frames_count}/{self.max_extra_frames} 帧")
+
+        if self.extra_frames_count >= self.max_extra_frames:
+            print(f"✓ 已完成额外记录 {self.max_extra_frames} 帧! 将停止记录...")
+            self.stop_recording(f"已到达目标点并完成额外记录{self.max_extra_frames}帧")
 
     def stop_recording(self, reason):
         if not self.recording:

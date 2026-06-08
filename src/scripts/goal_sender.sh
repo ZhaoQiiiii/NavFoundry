@@ -97,5 +97,8 @@ touch ${ROTATION_DONE_FILE:-/tmp/rotation_done}
 
 # 向目标点移动
 echo "正在发送目标点..."
-python3 "$(dirname "$0")/pub_goal.py" $FINAL_X $FINAL_Y $FINAL_Z $ROLL $PITCH $YAW
+if ! python3 "$(dirname "$0")/pub_goal.py" $FINAL_X $FINAL_Y $FINAL_Z $ROLL $PITCH $YAW; then
+    echo "错误: 目标点发送失败！"
+    exit 1
+fi
 echo "目标点发送完成!"
