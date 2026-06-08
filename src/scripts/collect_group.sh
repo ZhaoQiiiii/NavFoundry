@@ -6,20 +6,21 @@ if [ -z "$SRC_DIR" ]; then
     SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 fi
 
-# max_timeout=30  # 超时时间 (s)
-max_timeout=1000  # 超时时间 (s)
+max_timeout=30  # 超时时间 (s)
 
 # tmux 会话名
 SESSION_NAME="collect_group"
 
-# 日志目录（优先使用外部导出的 LOG_DIR，否则使用默认路径）
+# 日志目录
 LOG_DIR="${LOG_DIR:-$SRC_DIR/temp/logs}"
 mkdir -p "$LOG_DIR"
 
-SAVE_DONE_FILE="/tmp/save_perching_done"
+SAVE_DONE_FILE="/tmp/save_done"
 PUB_COMMAND_DONE_FILE="/tmp/pub_command_done"
+ROTATION_DONE_FILE="/tmp/rotation_done"
+export ROTATION_DONE_FILE
 
-rm -f /tmp/save_*_done /tmp/pub_command_done
+rm -f $SAVE_DONE_FILE $PUB_COMMAND_DONE_FILE $ROTATION_DONE_FILE
 
 
 # 在 tmux 会话中创建新窗口并发送命令
@@ -33,10 +34,8 @@ launch_tmux_window() {
         tmux new-window -d -t "$SESSION_NAME" -n "$WINDOW_NAME"
     fi
 
-    # 等待交互式 shell 初始化完成（source .bashrc、显示提示符）
     sleep 0.5
 
-    # 压缩格式化换行为空格 + 末尾追加一个真正换行符作为 Enter 执行
     local FLAT="${COMMANDS//$'\n'/ }"$'\n'
     tmux send-keys -t "${SESSION_NAME}:${WINDOW_NAME}" "$FLAT"
 }
@@ -48,7 +47,7 @@ cleanup() {
 
     tmux kill-session -t "$SESSION_NAME" 2>/dev/null
 
-    rm -f /tmp/save_*_done /tmp/pub_command_done \
+    rm -f $SAVE_DONE_FILE $PUB_COMMAND_DONE_FILE $ROTATION_DONE_FILE \
           /tmp/program_start_dirs.txt /tmp/current_all_dirs.txt
     echo -e "所有程序已终止！\n"
     sleep 1
@@ -89,9 +88,6 @@ echo -e "从 task.txt 读取到任务数量: $TASK_COUNT"
 EGO_PARAMS=$(sed -n "2p" "$SRC_DIR/temp/task.txt") # 第二行
 echo -e "读取到 ego_planner.sh 参数: $EGO_PARAMS"
 
-YAW_PARAM=$(echo $EGO_PARAMS | awk '{print $NF}') # 第二行最后一个字段
-echo -e "读取到 pub_yaw.sh 参数: $YAW_PARAM"
-
 
 declare -a TASK_CONFIGS
 line_num=3
@@ -109,7 +105,6 @@ launch_tmux_window "EGO" \
     "echo '=== EGO-Planner 启动 (\$(date)) ===';
      $SRC_DIR/scripts/ego_planner.sh $EGO_PARAMS 2>&1 | tee -a $LOG_DIR/ego_planner.log;
      echo '=== EGO-Planner 结束 (\$(date)) ===';"
-sleep 1
 
 if [ "${UNITY_ENABLED:-false}" = "true" ]; then
 echo "启动 TCP..."
@@ -117,7 +112,6 @@ launch_tmux_window "TCP" \
     "echo '=== TCP 启动 (\$(date)) ===';
      $SRC_DIR/scripts/tcp.sh 2>&1 | tee -a $LOG_DIR/tcp.log;
      echo '=== TCP 结束 (\$(date)) ===';"
-sleep 1
 fi
 
 echo "启动 Gsplat Renderer..."
@@ -125,35 +119,19 @@ launch_tmux_window "Gsplat-Renderer" \
     "echo '=== Gsplat Renderer 启动 (\$(date)) ===';
      $SRC_DIR/scripts/gsplat_renderer.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gsplat_renderer.log;
      echo '=== Gsplat Renderer 结束 (\$(date)) ===';"
-sleep 1
 
 echo "启动 GSPC Publisher..."
 launch_tmux_window "GSPC-Publiser" \
     "echo '=== GSPC Publisher 启动 (\$(date)) ===';
      $SRC_DIR/scripts/gspc_publisher.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
      echo '=== GSPC Publisher 结束 (\$(date)) ===';"
-sleep 1
 
 echo "启动 Rviz..."
 launch_tmux_window "Rviz" \
     "echo '=== Rviz 启动 (\$(date)) ===';
      cd $SRC_DIR/ros_ws/EGO-Planner && source devel/setup.bash && roslaunch ego_planner rviz.launch;
      echo '=== Rviz 结束 (\$(date)) ===';"
-sleep 1
 
-
-# echo "启动 Yaw..."
-# launch_tmux_window "Yaw" \
-#     "echo '=== pub_yaw 启动 (\$(date)) ===';
-#      ./scripts/pub_yaw.sh $YAW_PARAM 2>&1 | tee -a $LOG_DIR/pub_yaw.log;"
-# sleep 1
-
-
-# echo "启动 Perching..."
-# launch_tmux_window "Perching" \
-#     "echo '=== perching 启动 (\$(date)) ===';
-#      ./scripts/perching.sh 2>&1 | tee -a $LOG_DIR/perching.log;"
-# sleep 1
 
 
 echo "开始执行循环任务..."
@@ -166,7 +144,6 @@ if [ $TASK_COUNT -gt 1 ]; then
     TASK_CONFIG=(${TASK_CONFIGS[$cycle]}) # 读取 TASK_CONFIGS 当前行
     TASK_TYPE=${TASK_CONFIG[0]}
 
-    # 设置 Save 和 Pub 参数
     if [ "$TASK_TYPE" = "1" ]; then
       SCRIPT_NAME="data_saver.sh"
       SCRIPT_TITLE="Data Saver"
@@ -185,51 +162,32 @@ if [ $TASK_COUNT -gt 1 ]; then
       echo '已到达目标点' && \
       touch $PUB_COMMAND_DONE_FILE"
 
-    elif [ "$TASK_TYPE" = "2" ]; then
-      SCRIPT_NAME="save_perching.sh"
-      SCRIPT_TITLE="Save Perching"
-
-      PARAMS=(${TASK_CONFIG[@]:1})
-      FIRST_PARAM=$((${PARAMS[0]} - 1))
-
-      TARGET_X=${PARAMS[1]}
-      TARGET_Y=${PARAMS[2]}
-      TARGET_Z=${PARAMS[3]}
-      TARGET_YAW=0.0
-      PUB_COMMAND="$SRC_DIR/scripts/pub_perching.sh $FIRST_PARAM ${PARAMS[@]:1};
-                  echo '等待到达perching目标位置...'; touch $PUB_COMMAND_DONE_FILE"
-      PUB_TITLE="Pub Perching"
-
-    elif [ "$TASK_TYPE" = "3" ]; then
-      SCRIPT_NAME="save_yaw.sh"
-      SCRIPT_TITLE="Save Yaw"
-      PUB_COMMAND="$SRC_DIR/scripts/pub_yaw.sh ${TASK_CONFIG[@]:1}; touch $PUB_COMMAND_DONE_FILE"
-      PUB_TITLE="Pub Yaw"
-
     else
       echo "错误: 未知的任务类型 $TASK_TYPE"
       continue
     fi
 
     echo "第 $cycle 轮：启动 $SCRIPT_TITLE 和 $PUB_TITLE..."
-    rm -f $SAVE_DONE_FILE $PUB_COMMAND_DONE_FILE
+    rm -f $SAVE_DONE_FILE $PUB_COMMAND_DONE_FILE $ROTATION_DONE_FILE
 
-    # 启动 Pub Goal 终端
+    # 启动 Goal Sender
     echo "启动 $PUB_TITLE (第 $cycle 轮)..."
     CYCLE_WIN2="Pub-${cycle}"
     launch_tmux_window "$CYCLE_WIN2" \
         "echo '=== $PUB_TITLE (轮次 $cycle) 启动 (\$(date)) ===';
-         { $PUB_COMMAND; } 2>&1 | tee -a $LOG_DIR/pub_goal.log;
+         { $PUB_COMMAND; } 2>&1 | tee -a $LOG_DIR/goal_sender.log;
          echo '=== $PUB_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
          sleep 2;"
     sleep 0.5
 
-    # 启动 Data Saver 终端
+    # 启动 Data Saver（等待原地旋转完成后才开始记录）
     echo "启动 $SCRIPT_TITLE (第 $cycle 轮)..."
     CYCLE_WIN1="Save-${cycle}"
     launch_tmux_window "$CYCLE_WIN1" \
-        "echo '=== $SCRIPT_TITLE (轮次 $cycle) 启动 (\$(date)) ===';
-         { $SRC_DIR/scripts/$SCRIPT_NAME $SRC_DIR/temp/collect_data; touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
+        "echo '=== $SCRIPT_TITLE (轮次 $cycle) 等待旋转完成 (\$(date)) ===';
+         while [ ! -f $ROTATION_DONE_FILE ]; do sleep 0.2; done;
+         echo '=== 旋转完成，开始记录数据 (\$(date)) ===';
+         { $SRC_DIR/scripts/$SCRIPT_NAME $SRC_DIR/temp/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
          echo '=== $SCRIPT_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
          sleep 1;"
     sleep 0.5
@@ -239,7 +197,7 @@ if [ $TASK_COUNT -gt 1 ]; then
     task_stuck=false
 
 
-    # 检查 Save 和 Pub 终端是否运行完成
+    # 检查 Goal Sender 和 Data Saver 终端是否运行完成
     while [ ! -f $SAVE_DONE_FILE ] || [ ! -f $PUB_COMMAND_DONE_FILE ]; do
         sleep 1
         timeout_counter=$((timeout_counter + 1))
@@ -295,7 +253,7 @@ if [ $TASK_COUNT -gt 1 ]; then
 
 
             # 清理标记文件
-            rm -f $SAVE_DONE_FILE $PUB_COMMAND_DONE_FILE
+            rm -f $SAVE_DONE_FILE $PUB_COMMAND_DONE_FILE $ROTATION_DONE_FILE
 
             echo "由于第 $cycle 轮任务卡住，准备退出循环！"
             task_stuck=true

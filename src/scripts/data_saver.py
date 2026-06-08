@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-import os
-import sys
-import threading
-from typing import Literal
-
 import cv2
 import message_filters
 import numpy as np
+import os
 import rospy
+import sys
+import threading
 from cv_bridge import CvBridge
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import Image, CompressedImage
 from std_msgs.msg import Bool  # /target_reached subscriber
+from typing import Literal
 
 
 class PositionImageRecorder:
@@ -35,11 +34,11 @@ class PositionImageRecorder:
         self.target = None
         self.target_count = 0
         self.reached_target = False
-        self.reached_time = None    # 收到 /target_reached 信号的时间戳
+        self.reached_time = None  # 收到 /target_reached 信号的时间戳
 
         self.extra_frames_count = 0
-        self.max_extra_frames = 5       # 达到目标点后所保存的图像帧数
-        self.reached_delay = 2.0        # 收到信号后延迟多久才开始记录额外帧 (秒)
+        self.max_extra_frames = 5  # 达到目标点后所保存的图像帧数
+        self.reached_delay = 2.0  # 收到信号后延迟多久才开始记录额外帧 (秒)
         self.output_dir = output_dir
         self.odom_topic = '/drone_0_visual_slam/odom'
 

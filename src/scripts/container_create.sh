@@ -42,14 +42,21 @@ fi
 # 4. 后台启动新容器（以宿主机用户身份运行，解决文件权限问题）
 echo "   -> 正在创建新容器..."
 
+# 获取宿主机 docker 组 GID（容器内用户需要此权限访问 docker.sock）
+DOCKER_GID=$(getent group docker | cut -d: -f3)
+echo "   -> Docker 组 GID: ${DOCKER_GID}"
+
 docker run -it -d \
     --gpus all \
     --name "${CONTAINER_NAME}" \
     --net=host \
     --ipc=host \
     --user "${REAL_UID}:${REAL_GID}" \
+    --group-add ${DOCKER_GID} \
     -e "HOME=/home/${REAL_USER}" \
     -e "USER=${REAL_USER}" \
+    -e "HOST_PROJECT_DIR=${PROJECT_DIR}" \
+    -e "CONTAINER_PROJECT_DIR=/workspace/${PROJECT_NAME}" \
     -e "NVIDIA_DRIVER_CAPABILITIES=all" \
     -e "DISPLAY=${DISPLAY:-:0}" \
     -e "QT_X11_NO_MITSHM=1" \
@@ -61,11 +68,12 @@ docker run -it -d \
     -v "/etc/group:/etc/group:ro" \
     -v "${REAL_HOME}/.ssh:/home/${REAL_USER}/.ssh:rw" \
     -v "${PROJECT_DIR}:/workspace/${PROJECT_NAME}:rw" \
+    -v /var/run/docker.sock:/var/run/docker.sock \
     "${IMAGE_NAME}" \
     /bin/bash
 
 
-# 5. 为用户创建 home 目录并初始化 .bashrc（容器内首次设置）
+# 5. 为用户创建 home 目录并初始化 .bashrc
 echo "   -> 初始化用户环境..."
 docker exec -u 0 "${CONTAINER_NAME}" bash -c "
     USER_NAME='${REAL_USER}'

@@ -3,9 +3,11 @@
 #include "nav_msgs/Odometry.h"
 #include "quadrotor_msgs/PositionCommand.h"
 #include "std_msgs/Empty.h"
+#include "std_msgs/Float64.h"
 #include "visualization_msgs/Marker.h"
 #include <perception_utils/perception_utils.h>
 #include <ros/ros.h>
+#include <cmath>
 
 ros::Publisher pos_cmd_pub;
 ros::Publisher cmd_vis_pub;
@@ -26,6 +28,18 @@ int traj_id_;
 // yaw control
 double last_yaw_, last_yaw_dot_;
 double time_forward_;
+
+// Yaw rate/acceleration limits (rad/s, rad/s^2), loaded from ROS params
+double yaw_vel_limit_ = M_PI / 4.0;   // 45 deg/s default
+double yaw_acc_limit_ = M_PI / 3.0;   // 60 deg/s^2 default
+
+// Direct yaw command (for in-place rotation)
+bool has_yaw_cmd_ = false;
+double desired_yaw_ = 0.0;
+
+// Odom tracking for hover position (used during in-place rotation)
+Eigen::Vector3d hover_pos_(0, 0, 0);
+bool has_hover_pos_ = false;
 
 // FOV visualization
 shared_ptr<PerceptionUtils> percep_utils_;
@@ -152,10 +166,100 @@ std::pair<double, double> calculate_yaw(double t_cur, Eigen::Vector3d &pos, ros:
 void drawFOV(const std::vector<Eigen::Vector3d> &list1, const std::vector<Eigen::Vector3d> &list2,
              ros::Publisher &pub, double r = 1.0, double g = 0.0, double b = 0.0);
 
+void odomCallback(const nav_msgs::OdometryConstPtr &msg) {
+    hover_pos_(0) = msg->pose.pose.position.x;
+    hover_pos_(1) = msg->pose.pose.position.y;
+    hover_pos_(2) = msg->pose.pose.position.z;
+    has_hover_pos_ = true;
+}
+
+void yawCmdCallback(const std_msgs::Float64ConstPtr &msg) {
+    desired_yaw_ = msg->data;
+    has_yaw_cmd_ = true;
+    ROS_INFO("[Traj server]: Received yaw cmd: %.2f rad (%.1f deg)", desired_yaw_, desired_yaw_ * 180.0 / M_PI);
+}
+
+// Trapezoidal yaw step toward `desired_yaw_`. Returns true once the target
+// is within ~0.6 deg AND the current yaw_dot is at rest, so the caller can
+// clear `has_yaw_cmd_`. Updates `last_yaw_`/`last_yaw_dot_` in place.
+bool stepYawTrapezoid(double dt) {
+    constexpr double POS_EPS = 0.01;  // ~0.6 deg
+    constexpr double VEL_EPS = 0.02;  // rad/s
+
+    double d_yaw = desired_yaw_ - last_yaw_;
+    if (d_yaw > M_PI) d_yaw -= 2 * M_PI;
+    if (d_yaw < -M_PI) d_yaw += 2 * M_PI;
+
+    // Distance we'd cover decelerating to rest from current velocity.
+    double stop_dist = (last_yaw_dot_ * last_yaw_dot_) / (2.0 * yaw_acc_limit_);
+    if (last_yaw_dot_ < 0) stop_dist = -stop_dist;
+    double d_remain = d_yaw - stop_dist;
+
+    // Cruise speed that respects both vel cap and "decelerate-to-zero".
+    double yaw_dot_target;
+    if (std::fabs(d_remain) < 1e-3) {
+        yaw_dot_target = 0.0;
+    } else if (d_remain > 0) {
+        yaw_dot_target = std::min(yaw_vel_limit_, std::sqrt(2.0 * yaw_acc_limit_ * d_remain));
+    } else {
+        yaw_dot_target = -std::min(yaw_vel_limit_, std::sqrt(2.0 * yaw_acc_limit_ * (-d_remain)));
+    }
+
+    // Acceleration-limited ramp toward yaw_dot_target.
+    double max_dv = yaw_acc_limit_ * dt;
+    double dv = yaw_dot_target - last_yaw_dot_;
+    if (dv > max_dv) dv = max_dv;
+    if (dv < -max_dv) dv = -max_dv;
+    double yaw_dot = last_yaw_dot_ + dv;
+    if (yaw_dot > yaw_vel_limit_) yaw_dot = yaw_vel_limit_;
+    if (yaw_dot < -yaw_vel_limit_) yaw_dot = -yaw_vel_limit_;
+
+    double yaw = last_yaw_ + yaw_dot * dt;
+    if (yaw > M_PI) yaw -= 2 * M_PI;
+    if (yaw < -M_PI) yaw += 2 * M_PI;
+
+    last_yaw_ = yaw;
+    last_yaw_dot_ = yaw_dot;
+
+    return std::fabs(d_yaw) < POS_EPS && std::fabs(yaw_dot) < VEL_EPS;
+}
+
 void cmdCallback(const ros::TimerEvent &e) {
-  /* no publishing before receive traj_ */
-  if (!receive_traj_)
+  /* Handle in-place yaw rotation when no trajectory is active */
+  if (!receive_traj_) {
+    if (!has_yaw_cmd_ || !has_hover_pos_)
+      return;
+
+    static ros::Time time_last_yaw;
+    static bool time_last_yaw_init = false;
+    if (!time_last_yaw_init) {
+      time_last_yaw = ros::Time::now();
+      time_last_yaw_init = true;
+    }
+    double dt = (ros::Time::now() - time_last_yaw).toSec();
+    if (dt < 1e-4 || dt > 1.0) dt = 0.01;
+    time_last_yaw = ros::Time::now();
+
+    if (stepYawTrapezoid(dt)) {
+      has_yaw_cmd_ = false;
+      ROS_INFO("[Traj server]: Yaw reached target (pre-trajectory).");
+    }
+
+    ros::Time time_now = ros::Time::now();
+    cmd.header.stamp = time_now;
+    cmd.header.frame_id = "world";
+    cmd.trajectory_flag = quadrotor_msgs::PositionCommand::TRAJECTORY_STATUS_READY;
+    cmd.trajectory_id = traj_id_;
+    cmd.position.x = hover_pos_(0);
+    cmd.position.y = hover_pos_(1);
+    cmd.position.z = hover_pos_(2);
+    cmd.velocity.x = 0; cmd.velocity.y = 0; cmd.velocity.z = 0;
+    cmd.acceleration.x = 0; cmd.acceleration.y = 0; cmd.acceleration.z = 0;
+    cmd.yaw = last_yaw_;
+    cmd.yaw_dot = last_yaw_dot_;
+    pos_cmd_pub.publish(cmd);
     return;
+  }
 
   ros::Time time_now = ros::Time::now();
   double t_cur = (time_now - start_time_).toSec();
@@ -182,8 +286,21 @@ void cmdCallback(const ros::TimerEvent &e) {
     vel.setZero();
     acc.setZero();
 
-    yaw_yawdot.first = last_yaw_;
-    yaw_yawdot.second = 0;
+    double dt_hover = (time_now - time_last).toSec();
+    if (dt_hover < 1e-4) dt_hover = 0.01;
+
+    if (has_yaw_cmd_) {
+      if (stepYawTrapezoid(dt_hover)) {
+        has_yaw_cmd_ = false;
+        ROS_INFO("[Traj server]: Yaw reached target (hover).");
+      }
+      yaw_yawdot.first = last_yaw_;
+      yaw_yawdot.second = last_yaw_dot_;
+    } else {
+      last_yaw_dot_ = 0.0;
+      yaw_yawdot.first = last_yaw_;
+      yaw_yawdot.second = 0;
+    }
 
     pos_f = pos;
   } else {
@@ -272,6 +389,8 @@ int main(int argc, char **argv) {
   ros::NodeHandle nh("~");
 
   ros::Subscriber bspline_sub = node.subscribe("planning/bspline", 10, bsplineCallback);
+  ros::Subscriber yaw_cmd_sub = node.subscribe("/planning/yaw_cmd", 10, yawCmdCallback);
+  ros::Subscriber odom_sub = node.subscribe("/odom_world", 10, odomCallback);
 
   pos_cmd_pub = node.advertise<quadrotor_msgs::PositionCommand>("/position_cmd", 50);
   cmd_vis_pub = node.advertise<visualization_msgs::Marker>("planning/position_cmd_vis", 10);
@@ -291,12 +410,22 @@ int main(int argc, char **argv) {
   last_yaw_ = 0.0;
   last_yaw_dot_ = 0.0;
 
+  // Gentle in-place rotation limits
+  double max_yaw_vel_deg = 45.0;
+  double max_yaw_acc_deg = 60.0;
+  nh.param("traj_server/max_yaw_vel", max_yaw_vel_deg, max_yaw_vel_deg);
+  nh.param("traj_server/max_yaw_acc", max_yaw_acc_deg, max_yaw_acc_deg);
+  yaw_vel_limit_ = std::fabs(max_yaw_vel_deg) * M_PI / 180.0;
+  yaw_acc_limit_ = std::fabs(max_yaw_acc_deg) * M_PI / 180.0;
+  if (yaw_vel_limit_ < 1e-3) yaw_vel_limit_ = M_PI / 4.0;
+  if (yaw_acc_limit_ < 1e-3) yaw_acc_limit_ = M_PI / 3.0;
+
   // Init PerceptionUtils for FOV visualization
   percep_utils_.reset(new PerceptionUtils(node));
 
   ros::Duration(1.0).sleep();
 
-  ROS_WARN("[Traj server]: ready.");
+  ROS_WARN("[Traj server]: ready. (yaw_cmd subscriber active on /planning/yaw_cmd)");
 
   ros::spin();
 

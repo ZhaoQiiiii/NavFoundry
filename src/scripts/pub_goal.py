@@ -1,24 +1,20 @@
 #!/usr/bin/env python3
-"""
-goal_sender.py — 发送目标点 + 等待无人机到达
 
-用法: python3 goal_sender.py <x> <y> <z> <roll> <pitch> <yaw> [odom_topic] [threshold] [timeout]
-  退出码: 0=到达  1=超时  2=参数错误
-"""
-
-import sys
 import math
+import sys
 
-import rospy
-import tf.transformations
-from geometry_msgs.msg import PoseStamped
-from nav_msgs.msg import Odometry
-from std_msgs.msg import Bool
+import rospy  # type: ignore
+import tf.transformations  # type: ignore
+from geometry_msgs.msg import PoseStamped  # type: ignore
+from nav_msgs.msg import Odometry  # type: ignore
+from std_msgs.msg import Bool  # type: ignore
 
 
 def main():
     if len(sys.argv) < 7:
-        print("用法: python3 goal_sender.py <x> <y> <z> <roll> <pitch> <yaw> [odom_topic] [threshold] [timeout]")
+        print(
+            "用法: python3 pub_goal.py <x> <y> <z> <roll> <pitch> <yaw> [odom_topic] [threshold] [timeout]"
+        )
         sys.exit(2)
 
     tx = float(sys.argv[1])
@@ -34,10 +30,8 @@ def main():
 
     rospy.init_node("goal_sender", anonymous=True, disable_signals=True)
 
-    # ---------- 1. 发送目标点 ----------
-    # latch=True: data_saver.py 晚订阅也能收到; 延迟3s等它初始化
+    # 1. 发送目标点
     pub = rospy.Publisher("/uav_actions", PoseStamped, queue_size=1, latch=True)
-    rospy.sleep(3.0)
 
     goal = PoseStamped()
     goal.header.stamp = rospy.Time.now()
@@ -53,10 +47,12 @@ def main():
     pub.publish(goal)
     rospy.sleep(0.5)
 
-    rospy.loginfo("目标点已发送: (%.3f, %.3f, %.3f) yaw=%.3f  |  等待到达...", tx, ty, tz, yaw)
+    rospy.loginfo(
+        "目标点已发送: (%.3f, %.3f, %.3f) yaw=%.3f  |  等待到达...", tx, ty, tz, yaw
+    )
 
-    # ---------- 2. 等待到达 ----------
-    reached_pub = rospy.Publisher('/target_reached', Bool, queue_size=1, latch=True)
+    # 2. 等待到达
+    reached_pub = rospy.Publisher("/target_reached", Bool, queue_size=1, latch=True)
     reached = {"flag": False, "last_dist": float("inf")}
 
     def odom_cb(msg: Odometry):
@@ -75,19 +71,19 @@ def main():
     while not rospy.is_shutdown():
         if reached["flag"]:
             reached_pub.publish(Bool(data=True))
-            rospy.loginfo("已到达目标点! 距离 %.3fm < %.3fm (已通知 data_saver)", reached["last_dist"], threshold)
+            rospy.loginfo(
+                "已到达目标点! 距离 %.3fm < %.3fm (已通知 data_saver)",
+                reached["last_dist"],
+                threshold,
+            )
             sys.exit(0)
 
         elapsed = (rospy.Time.now() - start).to_sec()
         if elapsed > timeout:
-            rospy.logwarn("等待到达超时 (%.0fs), 最终距离 %.3fm", timeout, reached["last_dist"])
+            rospy.logwarn(
+                "等待到达超时 (%.0fs), 最终距离 %.3fm", timeout, reached["last_dist"]
+            )
             sys.exit(1)
-
-        # 每 5 秒打印进度
-        if (rospy.Time.now() - last_log).to_sec() > 5.0:
-            rospy.loginfo("距目标 %.3fm (阈值 %.3fm)  |  %.0f/%.0fs",
-                          reached["last_dist"], threshold, elapsed, timeout)
-            last_log = rospy.Time.now()
 
         rate.sleep()
 

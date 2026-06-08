@@ -97,10 +97,6 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
     start_vel_ = odom_vel_;
     start_acc_.setZero();
 
-    // Eigen::Vector3d rot_x = odom_orient_.toRotationMatrix().block(0, 0, 3, 1);
-    // start_yaw_(0) = atan2(rot_x(1), rot_x(0));
-    // start_yaw_(1) = start_yaw_(2) = 0.0;
-
     bool success = callReboundReplan(true, !timesOfConsecutiveStateCalls().first == 1);
     if (success) {
       changeFSMExecState(EXEC_TRAJ, "FSM");

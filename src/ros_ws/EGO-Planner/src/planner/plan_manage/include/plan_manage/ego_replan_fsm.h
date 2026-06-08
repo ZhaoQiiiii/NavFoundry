@@ -58,9 +58,9 @@ private:
   Eigen::Vector3d odom_pos_, odom_vel_, odom_acc_;
   Eigen::Quaterniond odom_orient_;
 
-  Eigen::Vector3d init_pt_, start_pt_, start_vel_, start_acc_, start_yaw_; 
-  Eigen::Vector3d end_pt_, end_vel_;                                      
-  Eigen::Vector3d local_target_pt_, local_target_vel_;                     
+  Eigen::Vector3d init_pt_, start_pt_, start_vel_, start_acc_, start_yaw_;
+  Eigen::Vector3d end_pt_, end_vel_;
+  Eigen::Vector3d local_target_pt_, local_target_vel_;
   int current_wp_;
 
   bool flag_escape_emergency_;

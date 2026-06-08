@@ -76,15 +76,23 @@ else
     exit 1
 fi
 
-echo "最终目标点: ($FINAL_X, $FINAL_Y, $FINAL_Z)"
-echo "=========================================="
+echo -e "最终目标点: ($FINAL_X, $FINAL_Y, $FINAL_Z)\n"
+
+
+echo "正在原地旋转，面向目标点 ($FINAL_X, $FINAL_Y)..."
+if ! python3 "$(dirname "$0")/pub_yaw.py" "$FINAL_X" "$FINAL_Y"; then
+    echo "错误: 原地旋转失败！"
+    exit 1
+fi
+echo "旋转完成！"
+
+
+# 通知 data_saver 可以开始记录
+touch ${ROTATION_DONE_FILE:-/tmp/rotation_done}
+
 
 echo "正在发送目标点..."
-python3 "$(dirname "$0")/goal_sender.py" $FINAL_X $FINAL_Y $FINAL_Z $ROLL $PITCH $YAW
-GOAL_EXIT_CODE=$?
-
-echo "=========================================="
-echo "目标点发送完成! (exit=$GOAL_EXIT_CODE)"
-echo "=========================================="
+python3 "$(dirname "$0")/pub_goal.py" $FINAL_X $FINAL_Y $FINAL_Z $ROLL $PITCH $YAW
+echo "目标点发送完成!"
 
 exit $GOAL_EXIT_CODE

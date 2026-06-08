@@ -51,13 +51,14 @@ elif [ -f "$PLY_FILE" ]; then
     echo -e "文件信息: $PLY_INFO\n"
 else
     echo "未找到 3dgs.ply 文件，开始生成..."
-    splat-transform $COMPRESSED_PLY_FILE $PLY_FILE
 
-    # sudo docker run --rm \
-    #     -v "$SCENE_DIR:/workspace" \
-    #     splat-transform \
-    #     /workspace/3dgs_compressed.ply \
-    #     /workspace/3dgs.ply
+    HOST_SCENE_DIR="${SCENE_DIR//$CONTAINER_PROJECT_DIR/$HOST_PROJECT_DIR}"
+
+    docker run --rm \
+      -v "$HOST_SCENE_DIR:/workspace" \
+      splat-transform \
+      /workspace/3dgs_compressed.ply \
+      /workspace/3dgs.ply
 
     if [ -f "$PLY_FILE" ]; then
         echo -e "3dgs.ply 文件生成成功！"
