@@ -216,6 +216,12 @@ if [ $TASK_COUNT -gt 1 ]; then
         fi
         echo "第 $cycle 轮状态: $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
+        # 检查 EGO-Planner 进程是否崩溃
+        if ! pgrep -f "ego_planner_node" > /dev/null 2>&1; then
+            echo "警告：EGO-Planner 进程已崩溃，提前终止当前轮次"
+            exit 1
+        fi
+
         if [ $timeout_counter -ge $max_timeout ]; then
             echo "警告：第 $cycle 轮任务运行超过 ${max_timeout} 秒，判定为卡住状态"
             echo "开始清理程序启动后创建的所有文件夹..."
@@ -277,7 +283,7 @@ if [ $TASK_COUNT -gt 1 ]; then
 
         rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE
 
-        echo "第 $cycle 轮完成，等待2秒后启动下一轮..."
+        echo "第 $cycle 轮完成，等待 2 秒后启动下一轮..."
         sleep 2
     fi
   done

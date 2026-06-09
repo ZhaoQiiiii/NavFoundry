@@ -17,14 +17,14 @@ def main():
     args = parser.parse_args()
 
     scene_dir = args.scene_dir
-    tasks_dir = os.path.join(scene_dir, "tasks")
+    scene_plans_dir = os.path.join(scene_dir, "scene_plans")
     parent_dir = os.path.dirname(os.path.abspath(scene_dir))
 
     #
     # 1. Extract Prompts
     #
 
-    prompts_file = os.path.join(tasks_dir, "prompts.txt")
+    prompts_file = os.path.join(scene_plans_dir, "prompts.txt")
     if not os.path.exists(prompts_file):
         print(f"错误: 找不到文件 {prompts_file}")
         exit(1)
@@ -68,7 +68,7 @@ def main():
     # 2. Extract Start Point form Task Description
     #
 
-    tasks_file = os.path.join(tasks_dir, "all_tasks.txt")
+    tasks_file = os.path.join(scene_plans_dir, "all_tasks.txt")
     if not os.path.exists(tasks_file):
         print(f"错误: 找不到文件 {tasks_file}")
         exit(1)
@@ -197,7 +197,7 @@ def main():
     #
 
     json_data = {}
-    json_save_path = os.path.join(tasks_dir, "instructions.json")
+    json_save_path = os.path.join(scene_plans_dir, "instructions.json")
 
     # 遍历 Group
     for i, current_group_prompts in enumerate(prompts_data):

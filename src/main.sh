@@ -28,14 +28,14 @@ DATASET_NAME="InteriorGS_0001_0200"
 
 
 # 采集参数
-TASK_GROUPS_NUM=10  # 任务组数量
-SAMPLES_PER_TARGET=3  # 每个目标点的采样次数
-TARGETS_NUM=5  # 每个任务组中的目标点数量
+TASK_GROUPS_NUM=5  # 任务组数量
+EXECUTIONS_NUM=1  # 每个任务组的执行次数
+TARGETS_NUM=3  # 每次执行时的目标点数量
 
 MAX_SCENES_NUM=10  # 最大处理场景数量
 
 # Note1: 
-# - 轨迹段数 = 任务组数量 * 每个任务组中的目标点数量 * 每个任务组的执行次数
+# - 轨迹段数 = 任务组数量 * 每个任务组的执行次数 * 每次执行时的目标点数量
 # - 这里 "任务组数量" 是指用户一共想要采集的任务组总数，而不是单次运行程序想要采集的任务组数量！
 # - 本采集环境会自动检测当前场景已经采集的任务组数量，并在此基础上继续采集，直到达到用户设置的 "任务组数量" 为止！
 
@@ -63,7 +63,10 @@ mkdir -p "$LOGS_DIR"
 LOG_DIR="$LOGS_DIR/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
 export LOG_DIR
+trap '' PIPE    # 防止 tee 被 SIGINT 杀死后管道断裂导致 SIGPIPE 终止脚本
+trap '' SIGINT  # 暂时忽略 SIGINT，让 tee 继承 SIG_IGN 不被 Ctrl+C 杀死
 exec > >(tee -a "$LOG_DIR/main.log") 2>&1
+trap ':' SIGINT # 恢复 SIGINT 处理，捕获避免直接终止，让 cleanup 逻辑能够执行
 
 
 # 读取失败场景
@@ -227,7 +230,7 @@ while read -r SCENE_DIR; do
         "$STAGING_DATA_DIR" \
         "$ACTUAL_TASK_GROUPS_NUM" \
         "$TARGETS_NUM" \
-        "$SAMPLES_PER_TARGET" \
+        "$EXECUTIONS_NUM" \
         "$START_ID" \
         "$UNITY_PID"
     
@@ -273,10 +276,10 @@ while read -r SCENE_DIR; do
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
-# 为已完成采集的场景生成指令文件
-while read -r SAVE_SCENE_DIR; do
-    python3 "$SRC_DIR/scripts/generate_instructions.py" --scene_dir "$SAVE_SCENE_DIR"
-done < <(find "$STAGING_DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
+# # 为已完成采集的场景生成指令文件
+# while read -r SAVE_SCENE_DIR; do
+#     python3 "$SRC_DIR/scripts/generate_instructions.py" --scene_dir "$SAVE_SCENE_DIR"
+# done < <(find "$STAGING_DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
 # 移动场景数据，并记录日志 (仅移动任务组数量大于或等于指定数量的场景)

@@ -6,15 +6,15 @@ import shutil
 from datetime import datetime
 
 
-def count_folders_except_tasks(directory):
-    """统计目录中除tasks外的文件夹数量"""
+def count_folders_except_plans(directory):
+    """统计目录中除scene_plans外的文件夹数量"""
     if not os.path.exists(directory):
         return 0, []
     all_items = os.listdir(directory)
     folders = [
         item
         for item in all_items
-        if os.path.isdir(os.path.join(directory, item)) and item != "tasks"
+        if os.path.isdir(os.path.join(directory, item)) and item != "scene_plans"
     ]
     return len(folders), folders
 
@@ -70,7 +70,7 @@ def scan_and_print_stats(args):
 
     for scene_name in scenes:
         scene_path = os.path.join(base_dir, scene_name)
-        task_count, _ = count_folders_except_tasks(scene_path)
+        task_count, _ = count_folders_except_plans(scene_path)
         status = "✅" if task_count >= task_groups_num else ""
         print(f"{scene_name}: {task_count} 个任务组 {status}")
 
@@ -110,7 +110,7 @@ def move_scenes(args):
 
     for scene_name in all_source_scenes:
         scene_path = os.path.join(base_dir, scene_name)
-        task_count, _ = count_folders_except_tasks(scene_path)
+        task_count, _ = count_folders_except_plans(scene_path)
         if task_count >= task_groups_num:
             new_scenes.append(scene_name)
 
@@ -156,7 +156,7 @@ def update_only(args):
 
     for scene_name in all_source_scenes:
         scene_path = os.path.join(base_dir, scene_name)
-        task_count, _ = count_folders_except_tasks(scene_path)
+        task_count, _ = count_folders_except_plans(scene_path)
         if task_count >= task_groups_num:
             new_scenes.append(scene_name)
 
