@@ -794,12 +794,12 @@ def generate_targets_path(
 def targets_path_to_txt(path):
     # Convert target paths to txt (targets path --> all_tasks)
 
-    # 5                                                     # 总行数
-    # 0.00 0.00 1.50                                        # 初始位置
-    # 2.687 1.359 1.500 0.00 0.00 0.20 0.00 0.00 0.471      # 目标点1
-    # 4.526 -2.434 1.500 0.00 0.00 0.20 0.00 0.00 -1.115    # 目标点2
-    # -0.584 -3.389 1.500 0.00 0.00 0.20 0.00 0.00 -2.957   # 目标点3
-    # -2.505 -2.127 1.500 0.00 0.00 0.20 0.00 0.00 2.588    # 目标点4
+    # 5                                           # 总行数
+    # 0.00 0.00 1.50                              # 初始位置
+    # 2.687 1.359 1.500 0.20 0.20 0.20 0.471      # 目标点1
+    # 4.526 -2.434 1.500 0.20 0.20 0.20 -1.115    # 目标点2
+    # -0.584 -3.389 1.500 0.20 0.20 0.20 -2.957   # 目标点3
+    # -2.505 -2.127 1.500 0.20 0.20 0.20 2.588    # 目标点4
 
     # 总行数
     txt_content = [str(len(path))]
@@ -809,7 +809,7 @@ def targets_path_to_txt(path):
     start_pos = start_node["pos"]
     txt_content.append(f"{start_pos[0]:.2f} {start_pos[1]:.2f} {start_pos[2]:.2f}")
 
-    # 目标点  # 格式：x y z x_range y_range z_range roll pitch yaw
+    # 目标点  # 格式：x y z x_range y_range z_range yaw
     for i in range(1, len(path)):
         node = path[i]
         target_pos = node["pos"]
@@ -817,7 +817,7 @@ def targets_path_to_txt(path):
         line = (
             f"{target_pos[0]:.3f} {target_pos[1]:.3f} {target_pos[2]:.3f} "
             f"{disturb_pos[0]:.2f} {disturb_pos[1]:.2f} {disturb_pos[2]:.2f} "
-            f"0.00 0.00 {target_yaw:.3f}"
+            f"{target_yaw:.3f}"
         )
         txt_content.append(line)
 

@@ -95,9 +95,9 @@ def goal_adjusted_callback(target_pt, fsm_signals, reached):
 
 
 def main():
-    if len(sys.argv) < 7:
+    if len(sys.argv) < 5:
         print(
-            "用法: python3 pub_goal.py <x> <y> <z> <roll> <pitch> <yaw> "
+            "用法: python3 pub_goal.py <x> <y> <z> <yaw> "
             "[odom_topic] [dist_threshold] [vel_threshold] [hold_time]"
         )
         sys.exit(2)
@@ -105,14 +105,12 @@ def main():
     tx = float(sys.argv[1])
     ty = float(sys.argv[2])
     tz = float(sys.argv[3])
-    roll = float(sys.argv[4])
-    pitch = float(sys.argv[5])
-    yaw = float(sys.argv[6])
+    yaw = float(sys.argv[4])
 
-    odom_topic = sys.argv[7] if len(sys.argv) > 7 else "/drone_0_visual_slam/odom"
-    dist_threshold = float(sys.argv[8]) if len(sys.argv) > 8 else 0.3
-    vel_threshold = float(sys.argv[9]) if len(sys.argv) > 9 else 0.1
-    hold_time = float(sys.argv[10]) if len(sys.argv) > 10 else 0.5
+    odom_topic = sys.argv[5] if len(sys.argv) > 5 else "/drone_0_visual_slam/odom"
+    dist_threshold = float(sys.argv[6]) if len(sys.argv) > 6 else 0.3
+    vel_threshold = float(sys.argv[7]) if len(sys.argv) > 7 else 0.1
+    hold_time = float(sys.argv[8]) if len(sys.argv) > 8 else 0.5
 
     rospy.init_node("goal_sender", anonymous=True, disable_signals=True)
 
@@ -162,7 +160,7 @@ def main():
     goal.pose.position.x = tx
     goal.pose.position.y = ty
     goal.pose.position.z = tz
-    q = tf.transformations.quaternion_from_euler(roll, pitch, yaw)
+    q = tf.transformations.quaternion_from_euler(0, 0, yaw)
     goal.pose.orientation.x = q[0]
     goal.pose.orientation.y = q[1]
     goal.pose.orientation.z = q[2]
