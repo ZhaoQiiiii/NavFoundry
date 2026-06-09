@@ -1,11 +1,5 @@
 #!/bin/bash
 
-# 无人机位置和图像记录脚本
-# 当接收到目标点时开始记录无人机位置、姿态和图像
-# 当无人机到达目标点时自动停止记录
-# 数据存储在 collect_data 目录下的递增编号文件夹中
-# 用法: ./record_odom.sh [记录时长(秒)]
-
 SAVE_DIR="${1:-./temp/collect_data}" # 设置数据保存路径（可通过参数传入）
 mkdir -p "$SAVE_DIR"
 

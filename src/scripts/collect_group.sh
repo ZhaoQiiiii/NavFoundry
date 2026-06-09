@@ -12,11 +12,11 @@ LOG_DIR="${LOG_DIR:-$SRC_DIR/temp/logs}" # 日志目录
 mkdir -p "$LOG_DIR"
 
 SAVE_DONE_FILE="/tmp/save_done"
-PUB_COMMAND_DONE_FILE="/tmp/pub_command_done"
-ROTATION_DONE_FILE="/tmp/rotation_done"
-export ROTATION_DONE_FILE
+PUB_GOAL_DONE_FILE="/tmp/pub_goal_done"
+PUB_YAW_DONE_FILE="/tmp/pub_yaw_done"
+export PUB_YAW_DONE_FILE
 
-rm -f $SAVE_DONE_FILE $PUB_COMMAND_DONE_FILE $ROTATION_DONE_FILE
+rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE
 
 
 # 在 tmux 会话中创建新窗口并发送命令
@@ -43,7 +43,7 @@ cleanup() {
 
     tmux kill-session -t "$SESSION_NAME" 2>/dev/null
 
-    rm -f $SAVE_DONE_FILE $PUB_COMMAND_DONE_FILE $ROTATION_DONE_FILE \
+    rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE \
           /tmp/program_start_dirs.txt /tmp/current_all_dirs.txt
     echo -e "所有程序已终止！\n"
     sleep 1
@@ -82,7 +82,7 @@ TASK_COUNT=$(head -n 1 "$SRC_DIR/temp/task.txt") # 第一行
 echo -e "从 task.txt 读取到任务数量: $TASK_COUNT"
 
 EGO_PARAMS=$(sed -n "2p" "$SRC_DIR/temp/task.txt") # 第二行
-echo -e "读取到 ego_planner.sh 参数: $EGO_PARAMS"
+echo -e "从 task.txt 读取到初始位置: $EGO_PARAMS"
 
 
 declare -a TASK_CONFIGS
@@ -95,6 +95,19 @@ done
 
 echo "任务配置读取完成..."
 echo "启动核心程序..."
+
+echo "启动 roscore..."
+launch_tmux_window "ROSCORE" \
+    "echo '=== roscore 启动 (\$(date)) ===';
+     roscore;
+     echo '=== roscore 结束 (\$(date)) ===';"
+
+for i in $(seq 1 30); do
+    if rostopic list &>/dev/null; then
+        break
+    fi
+    sleep 1
+done
 
 echo "启动 EGO-Planner..."
 launch_tmux_window "EGO" \
@@ -131,70 +144,64 @@ launch_tmux_window "Rviz" \
 
 
 echo "开始执行循环任务..."
-cycle=0
 task_stuck=false
+
+DATA_SAVER_TITLE="Data Saver"
+GOAL_SENDER_TITLE="Goal Sender"
 
 if [ $TASK_COUNT -gt 1 ]; then
   for cycle in $(seq 1 $((TASK_COUNT-1))); do # 从 task.txt 第三行开始读取配置
 
+    # 清除上轮次的标记文件
+    rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE
+
+    # 读取当前轮次的任务配置
     TASK_CONFIG=(${TASK_CONFIGS[$cycle]}) # 读取 TASK_CONFIGS 当前行
-    TASK_TYPE=${TASK_CONFIG[0]}
 
-    if [ "$TASK_TYPE" = "1" ]; then
-      SCRIPT_NAME="data_saver.sh"
-      SCRIPT_TITLE="Data Saver"
+    GOAL_PARAMS=(${TASK_CONFIG[@]})
+    LAST_PARAM="${TASK_CONFIG[${#TASK_CONFIG[@]}-1]}"
 
-      GOAL_PARAMS=(${TASK_CONFIG[@]:1})
-      LAST_PARAM="${TASK_CONFIG[${#TASK_CONFIG[@]}-1]}"
+    TARGET_X=${GOAL_PARAMS[0]}
+    TARGET_Y=${GOAL_PARAMS[1]}
+    TARGET_Z=${GOAL_PARAMS[2]}
+    TARGET_YAW=$LAST_PARAM
 
-      TARGET_X=${GOAL_PARAMS[1]}
-      TARGET_Y=${GOAL_PARAMS[2]}
-      TARGET_Z=${GOAL_PARAMS[3]}
-      TARGET_YAW=$LAST_PARAM
-
-      PUB_TITLE="Goal Sender"
-
-      PUB_COMMAND="$SRC_DIR/scripts/goal_sender.sh ${TASK_CONFIG[@]:1} && \
-      echo '已到达目标点' && \
-      touch $PUB_COMMAND_DONE_FILE"
-
-    else
-      echo "错误: 未知的任务类型 $TASK_TYPE"
-      continue
-    fi
-
-    echo "第 $cycle 轮：启动 $SCRIPT_TITLE 和 $PUB_TITLE..."
-    rm -f $SAVE_DONE_FILE $PUB_COMMAND_DONE_FILE $ROTATION_DONE_FILE
+    echo "第 $cycle 轮：启动 $DATA_SAVER_TITLE 和 $GOAL_SENDER_TITLE..."
 
     # 启动 Goal Sender
-    echo "启动 $PUB_TITLE (第 $cycle 轮)..."
-    CYCLE_WIN2="Pub-${cycle}"
-    launch_tmux_window "$CYCLE_WIN2" \
-        "echo '=== $PUB_TITLE (轮次 $cycle) 启动 (\$(date)) ===';
+    echo "启动 $GOAL_SENDER_TITLE (第 $cycle 轮)..."
+    CYCLE_WIN1="Pub-${cycle}"
+
+    PUB_COMMAND="$SRC_DIR/scripts/goal_sender.sh ${TASK_CONFIG[@]} && \
+    echo '已到达目标点' && \
+    touch $PUB_GOAL_DONE_FILE"
+
+    launch_tmux_window "$CYCLE_WIN1" \
+        "echo '=== $GOAL_SENDER_TITLE (轮次 $cycle) 启动 (\$(date)) ===';
          { $PUB_COMMAND; } 2>&1 | tee -a $LOG_DIR/goal_sender.log;
-         echo '=== $PUB_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
+         echo '=== $GOAL_SENDER_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
          sleep 2;"
     sleep 0.5
 
     # 启动 Data Saver（等待原地旋转完成后才开始记录）
-    echo "启动 $SCRIPT_TITLE (第 $cycle 轮)..."
-    CYCLE_WIN1="Save-${cycle}"
-    launch_tmux_window "$CYCLE_WIN1" \
-        "echo '=== $SCRIPT_TITLE (轮次 $cycle) 等待旋转完成 (\$(date)) ===';
-         while [ ! -f $ROTATION_DONE_FILE ]; do sleep 0.5; done;
+    echo "启动 $DATA_SAVER_TITLE (第 $cycle 轮)..."
+    CYCLE_WIN2="Save-${cycle}"
+    launch_tmux_window "$CYCLE_WIN2" \
+        "echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 等待旋转完成 (\$(date)) ===';
+         while [ ! -f $PUB_YAW_DONE_FILE ]; do sleep 0.5; done;
          echo '=== 旋转完成，开始记录数据 (\$(date)) ===';
-         { $SRC_DIR/scripts/$SCRIPT_NAME $SRC_DIR/temp/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
-         echo '=== $SCRIPT_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
+         { $SRC_DIR/scripts/data_saver.sh $SRC_DIR/temp/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
+         echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
          sleep 1;"
     sleep 0.5
 
-    echo "等待第 $cycle 轮 $PUB_TITLE 和 $SCRIPT_TITLE 运行完成..."
+    echo "等待第 $cycle 轮 $GOAL_SENDER_TITLE 和 $DATA_SAVER_TITLE 运行完成..."
     timeout_counter=0
     task_stuck=false
 
 
     # 检查 Goal Sender 和 Data Saver 终端是否运行完成
-    while [ ! -f $SAVE_DONE_FILE ] || [ ! -f $PUB_COMMAND_DONE_FILE ]; do
+    while [ ! -f $SAVE_DONE_FILE ] || [ ! -f $PUB_GOAL_DONE_FILE ]; do
         sleep 1
         timeout_counter=$((timeout_counter + 1))
 
@@ -203,10 +210,10 @@ if [ $TASK_COUNT -gt 1 ]; then
         if [ -f $SAVE_DONE_FILE ]; then
             save_status="✓"
         fi
-        if [ -f $PUB_COMMAND_DONE_FILE ]; then
+        if [ -f $PUB_GOAL_DONE_FILE ]; then
             pub_status="✓"
         fi
-        echo "第 $cycle 轮状态: $PUB_TITLE $pub_status | $SCRIPT_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
+        echo "第 $cycle 轮状态: $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
         if [ $timeout_counter -ge $max_timeout ]; then
             echo "警告：第 $cycle 轮任务运行超过 ${max_timeout} 秒，判定为卡住状态"
@@ -249,7 +256,7 @@ if [ $TASK_COUNT -gt 1 ]; then
 
 
             # 清理标记文件
-            rm -f $SAVE_DONE_FILE $PUB_COMMAND_DONE_FILE $ROTATION_DONE_FILE
+            rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE
 
             echo "由于第 $cycle 轮任务卡住，准备退出循环！"
             task_stuck=true
@@ -264,12 +271,12 @@ if [ $TASK_COUNT -gt 1 ]; then
     fi
 
     # 正常完成时对文件进行清理
-    if [ -f $SAVE_DONE_FILE ] && [ -f $PUB_COMMAND_DONE_FILE ]; then
-        echo "第 $cycle 轮 $SCRIPT_TITLE 和 $PUB_TITLE 均已完成"
+    if [ -f $SAVE_DONE_FILE ] && [ -f $PUB_GOAL_DONE_FILE ]; then
+        echo "第 $cycle 轮 $DATA_SAVER_TITLE 和 $GOAL_SENDER_TITLE 均已完成"
 
-        rm -f $SAVE_DONE_FILE $PUB_COMMAND_DONE_FILE
+        rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE
 
-        echo "第 $cycle 轮（类型 $TASK_TYPE）完成，等待2秒后启动下一轮..."
+        echo "第 $cycle 轮完成，等待2秒后启动下一轮..."
         sleep 2
     fi
   done

@@ -12,8 +12,7 @@ import sys
 import matplotlib.pyplot as plt
 import numpy as np
 import trimesh
-from matplotlib.patches import FancyArrowPatch
-from matplotlib.patches import Polygon
+from matplotlib.patches import FancyArrowPatch, Polygon
 from pxr import Usd, UsdGeom
 from shapely.geometry import MultiPolygon as ShapelyMultiPolygon
 from shapely.geometry import Point
@@ -25,22 +24,23 @@ flat_thr = 0.1  # 扁平度阈值
 height_thr = [0.2, 2.0]  # 高度阈值
 area_thr = 0.8  # 面积占比阈值
 cover_thr = 0.75  # 重叠面积比例阈值
-banned_labels = ['house']  # 禁止出现的标签
+banned_labels = ["house"]  # 禁止出现的标签
 
 dist_thr = [2.0, 10.0]  # 相邻目标点之间的距离阈值
 offset_pos = 0.5  # 目标点位置偏移量
 max_obs_dist = 1.0  # 最大观测距离 (目标点位置 -> 中心点位置)
-disturb_pos = [0.2, 0.2, 0.0]  # 目标点位置扰动值 (尽量不设置z轴扰动，依靠设计的规则生成高度即可)
+disturb_pos = [0.2, 0.2, 0.0]  # 目标点位置扰动值
 
 
 #
 # Main Func
 #
 
+
 def read_labels_data(labels_json):
     # Convert labels json to labels data
 
-    with open(labels_json, 'r', encoding='utf-8') as file:
+    with open(labels_json, "r", encoding="utf-8") as file:
         labels = json.load(file)
 
     label_data = {}
@@ -48,7 +48,9 @@ def read_labels_data(labels_json):
         if "label" in item and "bounding_box" in item:
             label = item["label"]
             label = str(label).strip().lower()  # 去除多余空格，统一小写
-            label = label.replace('_', ' ').replace('  ', ' ')  # 替换下划线和多余空格为单个空格
+            label = label.replace("_", " ").replace(
+                "  ", " "
+            )  # 替换下划线和多余空格为单个空格
 
             ins_id = item.get("ins_id", "N/A")
             bbox = item["bounding_box"]
@@ -56,10 +58,7 @@ def read_labels_data(labels_json):
             if label not in label_data:  # Necessary!
                 label_data[label] = []
 
-            label_data[label].append({
-                "ins_id": ins_id,
-                "bbox": bbox
-            })
+            label_data[label].append({"ins_id": ins_id, "bbox": bbox})
 
     return label_data
 
@@ -105,12 +104,20 @@ def generate_trimesh(load_target):
                 curr = 0
                 for c in counts:
                     for i in range(1, c - 1):
-                        faces.append([indices_np[curr], indices_np[curr + i], indices_np[curr + i + 1]])
+                        faces.append(
+                            [
+                                indices_np[curr],
+                                indices_np[curr + i],
+                                indices_np[curr + i + 1],
+                            ]
+                        )
                     curr += c
                 faces = np.array(faces)
 
             # 将当前 Mesh 添加到列表中
-            meshes.append(trimesh.Trimesh(vertices=world_pts, faces=faces, process=False))
+            meshes.append(
+                trimesh.Trimesh(vertices=world_pts, faces=faces, process=False)
+            )
 
     # 3. 合并所有提取到的 Mesh
     if not meshes:
@@ -136,7 +143,8 @@ def clean_struc_data(struc_data, labels_data):
 
     # 使用 Douglas-Peucker 算法简化多边形顶点
     def simplify_polygon_vertices(points, tolerance=0.01):
-        if len(points) < 4: return points
+        if len(points) < 4:
+            return points
 
         # 确保闭合
         if points[0] != points[-1]:
@@ -144,11 +152,16 @@ def clean_struc_data(struc_data, labels_data):
 
         # 创建并简化多边形
         poly = ShapelyPolygon(points)
-        if not poly.is_valid: poly = poly.buffer(0)
+        if not poly.is_valid:
+            poly = poly.buffer(0)
         simplified_poly = poly.simplify(tolerance, preserve_topology=True)
 
         # 提取顶点 (排除闭合点)
-        return list(simplified_poly.exterior.coords)[:-1] if not simplified_poly.is_empty else points
+        return (
+            list(simplified_poly.exterior.coords)[:-1]
+            if not simplified_poly.is_empty
+            else points
+        )
 
     # 开始简化 rooms 多边形
     for room_id, room in enumerate(cleaned_struc_data["rooms"]):
@@ -156,13 +169,17 @@ def clean_struc_data(struc_data, labels_data):
         points = [(float(p[0]), float(p[1])) for p in vertices]
         # print(f"房间 {room_id + 1}: 清洗前顶点数: {len(points)}")
 
-        simplified_points = simplify_polygon_vertices(points, tolerance=0.01)  # 使用简化算法
+        simplified_points = simplify_polygon_vertices(
+            points, tolerance=0.01
+        )  # 使用简化算法
 
         if len(simplified_points) < 4:  # 确保至少4个点
             # print(f"房间 {room_id + 1}: 简化后点太少({len(simplified_points)})，使用原始点")
             simplified_points = points
 
-        cleaned_struc_data["rooms"][room_id]["profile"] = [[float(x), float(y)] for x, y in simplified_points]
+        cleaned_struc_data["rooms"][room_id]["profile"] = [
+            [float(x), float(y)] for x, y in simplified_points
+        ]
         # print(f"房间 {room_id + 1}: 原始顶点数 {len(points)} → 简化后 {len(simplified_points)}")
 
     #
@@ -178,7 +195,9 @@ def clean_struc_data(struc_data, labels_data):
         if not room_polygon.is_valid:
             room_polygon = make_valid(room_polygon)
             if isinstance(room_polygon, ShapelyMultiPolygon):
-                room_polygon = max(room_polygon.geoms, key=lambda p: p.area)  # 选择面积最大多边形作为当前房间的表示
+                room_polygon = max(
+                    room_polygon.geoms, key=lambda p: p.area
+                )  # 选择面积最大多边形作为当前房间的表示
 
         if room_polygon.area < room_min_area:
             # print(f"房间 {i + 1} 面积 {room_polygon.area:.2f} 小于阈值 {room_min_area}，已跳过")
@@ -204,7 +223,7 @@ def clean_struc_data(struc_data, labels_data):
         dx = x2 - x1
         dy = y2 - y1
 
-        length = np.sqrt(dx ** 2 + dy ** 2)
+        length = np.sqrt(dx**2 + dy**2)
         ux = dx / length if length > 0 else 1
         uy = dy / length if length > 0 else 0
         vx = -uy
@@ -215,7 +234,7 @@ def clean_struc_data(struc_data, labels_data):
             [x1 + vx * half_thickness, y1 + vy * half_thickness],
             [x2 + vx * half_thickness, y2 + vy * half_thickness],
             [x2 - vx * half_thickness, y2 - vy * half_thickness],
-            [x1 - vx * half_thickness, y1 - vy * half_thickness]
+            [x1 - vx * half_thickness, y1 - vy * half_thickness],
         ]
 
         wall_polygon = ShapelyPolygon(vertices)
@@ -236,12 +255,12 @@ def clean_struc_data(struc_data, labels_data):
     for label, items in labels_data_buffer.items():
         if label in banned_labels:
             for hole_item in items:
-                cur_keys = list(cleaned_struc_data['walls'].keys())
+                cur_keys = list(cleaned_struc_data["walls"].keys())
                 start_idx = max(cur_keys) + 1 if cur_keys else 1
 
-                new_walls_polys = generate_walls_polygons(hole_item['bbox'])
+                new_walls_polys = generate_walls_polygons(hole_item["bbox"])
                 for i, polygon in enumerate(new_walls_polys):
-                    cleaned_struc_data['walls'][start_idx + i] = polygon
+                    cleaned_struc_data["walls"][start_idx + i] = polygon
                     new_walls_ids.append(start_idx + i)
                 continue
 
@@ -257,7 +276,9 @@ def clean_struc_data(struc_data, labels_data):
     #
 
     holes_dict = {}
-    ins_ids_list = [int(item['ins_id']) for label in labels_data_buffer.values() for item in label]
+    ins_ids_list = [
+        int(item["ins_id"]) for label in labels_data_buffer.values() for item in label
+    ]
     start_id = (max(ins_ids_list) if ins_ids_list else 0) + 1  # 获取 holes 起始编号
 
     for i, hole in enumerate(cleaned_struc_data["holes"]):
@@ -267,17 +288,27 @@ def clean_struc_data(struc_data, labels_data):
         hole_profile = hole["profile"]
         if len(hole_profile) != 4:
             points = np.array(hole_profile)
-            min_z, max_z = np.min(points[:, 2]), np.max(points[:, 2])  # 获取 hole 最小和最大高度
+            min_z, max_z = np.min(points[:, 2]), np.max(
+                points[:, 2]
+            )  # 获取 hole 最小和最大高度
 
             # 使用 PCA 找到 XY 平面上的主要方向
             points_xy = points[:, :2]  # 提取 xy 坐标
             cov_matrix = np.cov(points_xy.T)  # 计算协方差矩阵
-            eigenvalues, eigenvectors = np.linalg.eig(cov_matrix)  # 计算特征值和特征向量
-            main_direction = eigenvectors[:, np.argmax(eigenvalues)]  # 主方向向量 (最大特征值对应的特征向量)
-            main_direction = main_direction / np.linalg.norm(main_direction)  # 归一化主方向向量
+            eigenvalues, eigenvectors = np.linalg.eig(
+                cov_matrix
+            )  # 计算特征值和特征向量
+            main_direction = eigenvectors[
+                :, np.argmax(eigenvalues)
+            ]  # 主方向向量 (最大特征值对应的特征向量)
+            main_direction = main_direction / np.linalg.norm(
+                main_direction
+            )  # 归一化主方向向量
 
             centroid = np.mean(points_xy, axis=0)  # 计算质心
-            proj_main = np.dot(points_xy - centroid, main_direction)  # 计算所有点在主方向上的投影长度
+            proj_main = np.dot(
+                points_xy - centroid, main_direction
+            )  # 计算所有点在主方向上的投影长度
 
             min_idx = np.argmin(proj_main)  # 投影最小的点索引
             max_idx = np.argmax(proj_main)  # 投影最大的点索引
@@ -290,15 +321,16 @@ def clean_struc_data(struc_data, labels_data):
                 [endpoint1[0], endpoint1[1], min_z],
                 [endpoint2[0], endpoint2[1], min_z],
                 [endpoint2[0], endpoint2[1], max_z],
-                [endpoint1[0], endpoint1[1], max_z]
+                [endpoint1[0], endpoint1[1], max_z],
             ]
 
         # 创建单个 hole 的字典
         bbox = get_bbox_from_plane(hole["profile"], hole["thickness"])
-        hole_dict = {'ins_id': start_id, 'bbox': bbox}
+        hole_dict = {"ins_id": start_id, "bbox": bbox}
         start_id += 1
 
-        if hole_type not in holes_dict: holes_dict[hole_type] = []  # 为没有标签的 holes 创建空字典
+        if hole_type not in holes_dict:
+            holes_dict[hole_type] = []  # 为没有标签的 holes 创建空字典
         holes_dict[hole_type].append(hole_dict)
 
     cleaned_struc_data["holes"] = holes_dict  # replace!
@@ -311,12 +343,12 @@ def clean_struc_data(struc_data, labels_data):
     # 5、修正 holes 的 bbox 大小 (使其厚度略大于所属 walls 的厚度)
     #
 
-    walls_polygons = cleaned_struc_data['walls']
-    holes_set = list(set([label for label in cleaned_struc_data['holes']]))
+    walls_polygons = cleaned_struc_data["walls"]
+    holes_set = list(set([label for label in cleaned_struc_data["holes"]]))
     for label in holes_set:
-        holes_items = cleaned_struc_data['holes'][label]
+        holes_items = cleaned_struc_data["holes"][label]
         for hole_item in holes_items:
-            hole_bbox = hole_item['bbox']
+            hole_bbox = hole_item["bbox"]
             hole_points = get_bbox_plane(hole_bbox)
             hole_polygon = ShapelyPolygon([(p[0], p[1]) for p in hole_points])
 
@@ -326,17 +358,22 @@ def clean_struc_data(struc_data, labels_data):
                 if hole_polygon.intersects(wall_poly):
                     intersect = hole_polygon.intersection(wall_poly)  # 计算相交区域
                     if intersect.area > 0:
-                        intersect_walls.append({
-                            'wall_id': wall_id,
-                            'wall_poly': wall_poly,
-                            'intersect_area': intersect.area,
-                            'is_new_wall': wall_id in new_walls_ids
-                        })
+                        intersect_walls.append(
+                            {
+                                "wall_id": wall_id,
+                                "wall_poly": wall_poly,
+                                "intersect_area": intersect.area,
+                                "is_new_wall": wall_id in new_walls_ids,
+                            }
+                        )
 
-            if not intersect_walls: continue
-            intersect_walls.sort(key=lambda x: (-x['is_new_wall'], -x['intersect_area']))  # 复合键排序
+            if not intersect_walls:
+                continue
+            intersect_walls.sort(
+                key=lambda x: (-x["is_new_wall"], -x["intersect_area"])
+            )  # 复合键排序
             selected_wall = intersect_walls[0]
-            wall_poly = selected_wall['wall_poly']
+            wall_poly = selected_wall["wall_poly"]
 
             # 计算 walls 的中心点, 厚度, 方向向量
             coords = list(wall_poly.exterior.coords)
@@ -348,10 +385,14 @@ def clean_struc_data(struc_data, labels_data):
 
             wall_length1 = np.linalg.norm(wall_p1 - wall_p0)
             wall_length2 = np.linalg.norm(wall_p2 - wall_p1)
-            thickness = round(wall_length1 if wall_length1 <= wall_length2 else wall_length2, 2)
+            thickness = round(
+                wall_length1 if wall_length1 <= wall_length2 else wall_length2, 2
+            )
             new_thickness = thickness + 0.05  # 厚度
 
-            wall_main_dir = wall_p2 - wall_p1 if wall_length1 <= wall_length2 else wall_p1 - wall_p0
+            wall_main_dir = (
+                wall_p2 - wall_p1 if wall_length1 <= wall_length2 else wall_p1 - wall_p0
+            )
             wall_main_dir = wall_main_dir / np.linalg.norm(wall_main_dir)  # 方向向量
 
             # 计算 holes 的长度
@@ -371,7 +412,9 @@ def clean_struc_data(struc_data, labels_data):
             hole_center_x, hole_center_y, hole_center_z = get_bbox_center(hole_bbox)
             hole_center = np.array([hole_center_x, hole_center_y])
             proj_length = np.dot(hole_center - wall_center[:2], wall_main_dir[:2])
-            hole_center_proj = np.array(wall_center[:2] + proj_length * wall_main_dir[:2], dtype=np.float64)
+            hole_center_proj = np.array(
+                wall_center[:2] + proj_length * wall_main_dir[:2], dtype=np.float64
+            )
 
             # 计算 holes 在 wall 方向向量上的 2D 平面 (profile)
             dir_vec = np.array(wall_main_dir[:2], dtype=np.float64)
@@ -383,12 +426,12 @@ def clean_struc_data(struc_data, labels_data):
                 [endpoint1[0], endpoint1[1], z_min],
                 [endpoint2[0], endpoint2[1], z_min],
                 [endpoint2[0], endpoint2[1], z_max],
-                [endpoint1[0], endpoint1[1], z_max]
+                [endpoint1[0], endpoint1[1], z_max],
             ]
 
             # 根据 profile 和 thickness 计算新的 hole bbox，并存放在 struc_data 中
             bbox = get_bbox_from_plane(hole_profile, new_thickness)
-            hole_item['bbox'] = bbox
+            hole_item["bbox"] = bbox
 
     return cleaned_struc_data
 
@@ -449,7 +492,7 @@ def clean_labels_data(labels_data, struc_data):
                 continue
 
             area_flag = True
-            for room_id, room_poly in struc_data_buffer['rooms'].items():
+            for room_id, room_poly in struc_data_buffer["rooms"].items():
                 center = Point(x_center, y_center)
                 if room_poly.contains(center) and area / room_poly.area > area_thr:
                     area_flag = False
@@ -476,7 +519,8 @@ def clean_labels_data(labels_data, struc_data):
     # 将 cleaned_labels_data 中的 items 铺开，并按照 area 从大到小排序
     sorted_items = []
     for label, items in cleaned_labels_data.items():
-        if label in holes_set: continue
+        if label in holes_set:
+            continue
 
         for item in items:
             bbox = item["bbox"]
@@ -486,8 +530,8 @@ def clean_labels_data(labels_data, struc_data):
             size_y = max(y_coords) - min(y_coords)
             area = size_x * size_y
 
-            sorted_items.append({'label': label, 'item': item, 'area': area})
-    sorted_items.sort(key=lambda x: x['area'], reverse=True)
+            sorted_items.append({"label": label, "item": item, "area": area})
+    sorted_items.sort(key=lambda x: x["area"], reverse=True)
 
     # 检查两两 bbox 的重叠面积，大于阈值则选择面积较大者
     def compute_max_cover_ratio(bbox1, bbox2):
@@ -519,18 +563,20 @@ def clean_labels_data(labels_data, struc_data):
 
     kept_items = []
     for cur_item in sorted_items:
-        cur_bbox = cur_item['item']['bbox']
-        cur_area = cur_item['area']
+        cur_bbox = cur_item["item"]["bbox"]
+        cur_area = cur_item["area"]
 
         should_add = True
         indices_to_remove = []
 
         # 检查与所有已保留 bbox 的重叠
         for i, kept_item in enumerate(kept_items):
-            kept_bbox = kept_item['item']['bbox']
-            kept_area = kept_item['area']
+            kept_bbox = kept_item["item"]["bbox"]
+            kept_area = kept_item["area"]
 
-            max_cover_ratio = compute_max_cover_ratio(kept_bbox, cur_bbox)  # 计算最大覆盖比例
+            max_cover_ratio = compute_max_cover_ratio(
+                kept_bbox, cur_bbox
+            )  # 计算最大覆盖比例
 
             if max_cover_ratio > cover_thr:
                 if cur_area > kept_area:
@@ -540,19 +586,21 @@ def clean_labels_data(labels_data, struc_data):
                     break
 
         if should_add:  # 如果决定添加当前bbox，先移除所有被它"取代"的较小bbox
-            for i in sorted(indices_to_remove, reverse=True):  # 从后往前移除，避免索引错乱
+            for i in sorted(
+                indices_to_remove, reverse=True
+            ):  # 从后往前移除，避免索引错乱
                 kept_items.pop(i)
             kept_items.append(cur_item)
 
-    kept_items.sort(key=lambda x: x['area'], reverse=True)  # 按面积从大到小排序输出
+    kept_items.sort(key=lambda x: x["area"], reverse=True)  # 按面积从大到小排序输出
 
     # 将 kept_items 重组回 cleaned_labels_data
     cleaned_labels_data = {}
     for item in kept_items:
-        label = item['label']
+        label = item["label"]
         if label not in cleaned_labels_data:
             cleaned_labels_data[label] = []
-        cleaned_labels_data[label].append(item['item'])
+        cleaned_labels_data[label].append(item["item"])
 
     # print(f"已合并同场景 items，当前标签数: {len(cleaned_labels_data)}")
     # for label, items in list(cleaned_labels_data.items()):
@@ -563,7 +611,7 @@ def clean_labels_data(labels_data, struc_data):
     #
 
     for label in holes_set:
-        cleaned_labels_data[label] = struc_data_buffer['holes'][label]
+        cleaned_labels_data[label] = struc_data_buffer["holes"][label]
 
     # print(f"已保留或添加 struc_data 中的 holes 标签，当前标签数: {len(cleaned_labels_data)}")
     # for label, items in list(cleaned_labels_data.items()):
@@ -572,7 +620,9 @@ def clean_labels_data(labels_data, struc_data):
     return cleaned_labels_data
 
 
-def generate_targets_path(labels_data, struc_data, targets_num, meshes=None, intersector=None):
+def generate_targets_path(
+    labels_data, struc_data, targets_num, meshes=None, intersector=None
+):
     # Note: Cleaning data before generation
     labels_data_buffer = copy.deepcopy(labels_data)
     struc_data_buffer = copy.deepcopy(struc_data)
@@ -585,7 +635,7 @@ def generate_targets_path(labels_data, struc_data, targets_num, meshes=None, int
     max_attempts = 20
     start_height = 1.50
 
-    rooms = list(struc_data_buffer['rooms'].items())
+    rooms = list(struc_data_buffer["rooms"].items())
     random.shuffle(rooms)
 
     def get_random_point(polygon, min_distance=1.5):
@@ -595,7 +645,10 @@ def generate_targets_path(labels_data, struc_data, targets_num, meshes=None, int
             y = random.uniform(min_y, max_y)
             point = Point(x, y)
 
-            if polygon.contains(point) and polygon.boundary.distance(point) >= min_distance:
+            if (
+                polygon.contains(point)
+                and polygon.boundary.distance(point) >= min_distance
+            ):
                 return [x, y]
 
         centroid = polygon.centroid
@@ -612,7 +665,7 @@ def generate_targets_path(labels_data, struc_data, targets_num, meshes=None, int
             if valid_pos:
                 for label, items in labels_data_buffer.items():
                     for item in items:
-                        if check_bbox_inside(sample_pos, item['bbox'], dimension="3D"):
+                        if check_bbox_inside(sample_pos, item["bbox"], dimension="3D"):
                             valid_pos = False
                             break
                     if not valid_pos:
@@ -657,7 +710,9 @@ def generate_targets_path(labels_data, struc_data, targets_num, meshes=None, int
     start_node = {"id": 0, "pos": start_pos, "item": None}
     targets_path = [start_node]  # 添加起始位置
 
-    labels_list = [label for label, item in labels_data_buffer.items()]  # 获取当前所有标签 (string set)
+    labels_list = [
+        label for label, item in labels_data_buffer.items()
+    ]  # 获取当前所有标签 (string set)
     count = 0  # 计数已选中的 items
     selected_items_set = set()  # 记录已选中的 items ids
     last_pos = start_pos  # 记录上一个目标点的位置
@@ -676,7 +731,7 @@ def generate_targets_path(labels_data, struc_data, targets_num, meshes=None, int
             random.shuffle(items)  # 增加 items 随机性
 
             for item in items:
-                item_id = item['ins_id']
+                item_id = item["ins_id"]
                 if item_id in selected_items_set:
                     continue
 
@@ -686,7 +741,9 @@ def generate_targets_path(labels_data, struc_data, targets_num, meshes=None, int
 
                 # Check 2: 距离检查
                 cur_pos = calculate_target_pos(last_pos, item)
-                distance = float(np.linalg.norm(np.array(cur_pos) - np.array(last_pos)))  # 3D Dist
+                distance = float(
+                    np.linalg.norm(np.array(cur_pos) - np.array(last_pos))
+                )  # 3D Dist
                 # distance = float(np.linalg.norm(np.array(cur_pos[:2]) - np.array(last_pos[:2])))  # 2D Dist
                 if distance < dist_thr[0] or distance > dist_thr[1]:
                     continue
@@ -696,14 +753,27 @@ def generate_targets_path(labels_data, struc_data, targets_num, meshes=None, int
                     if not check_visibility_meshes(last_pos, item, intersector):
                         continue
                 else:
-                    if not check_visibility_meta(last_pos, item, struc_data, labels_data):
+                    if not check_visibility_meta(
+                        last_pos, item, struc_data, labels_data
+                    ):
                         continue
 
                 # 构造路径节点 (id + pos + yaw + item)
                 cur_center = get_bbox_center(item["bbox"])  # 3D center point
-                cur_yaw = calculate_target_yaw(cur_pos, [cur_center[0], cur_center[1]])  # yaw
-                selected_item = {"label": label, "ins_id": item["ins_id"], "bbox": item["bbox"]}  # item
-                node = {"id": count + 1, "pos": cur_pos, "yaw": cur_yaw, "item": selected_item}
+                cur_yaw = calculate_target_yaw(
+                    cur_pos, [cur_center[0], cur_center[1]]
+                )  # yaw
+                selected_item = {
+                    "label": label,
+                    "ins_id": item["ins_id"],
+                    "bbox": item["bbox"],
+                }  # item
+                node = {
+                    "id": count + 1,
+                    "pos": cur_pos,
+                    "yaw": cur_yaw,
+                    "item": selected_item,
+                }
                 targets_path.append(node)
 
                 # 更新数据
@@ -724,37 +794,45 @@ def generate_targets_path(labels_data, struc_data, targets_num, meshes=None, int
 def targets_path_to_txt(path):
     # Convert target paths to txt (targets path --> all_tasks)
 
-    # 5                                                         # 总行数
-    # 0.00 0.00 1.50 0.00 0.00 0.00 0.00                        # 初始位置
-    # 1 1 2.687 1.359 1.500 0.00 0.00 0.20 0.00 0.00 0.471      # 目标点1
-    # 1 1 4.526 -2.434 1.500 0.00 0.00 0.20 0.00 0.00 -1.115    # 目标点2
-    # 1 1 -0.584 -3.389 1.500 0.00 0.00 0.20 0.00 0.00 -2.957   # 目标点3
-    # 1 1 -2.505 -2.127 1.500 0.00 0.00 0.20 0.00 0.00 2.588    # 目标点4
+    # 5                                                     # 总行数
+    # 0.00 0.00 1.50                                        # 初始位置
+    # 2.687 1.359 1.500 0.00 0.00 0.20 0.00 0.00 0.471      # 目标点1
+    # 4.526 -2.434 1.500 0.00 0.00 0.20 0.00 0.00 -1.115    # 目标点2
+    # -0.584 -3.389 1.500 0.00 0.00 0.20 0.00 0.00 -2.957   # 目标点3
+    # -2.505 -2.127 1.500 0.00 0.00 0.20 0.00 0.00 2.588    # 目标点4
 
     # 总行数
     txt_content = [str(len(path))]
 
-    # 初始位置  # 格式：x y z x_range y_range z_range yaw
+    # 初始位置  # 格式：x y z yaw
     start_node = path[0]
     start_pos = start_node["pos"]
-    txt_content.append(f"{start_pos[0]:.2f} {start_pos[1]:.2f} {start_pos[2]:.2f} 0.00 0.00 0.00 0.00")
+    txt_content.append(f"{start_pos[0]:.2f} {start_pos[1]:.2f} {start_pos[2]:.2f}")
 
-    # 目标点  # 格式：1 1 x y z x_range y_range z_range roll pitch yaw
+    # 目标点  # 格式：x y z x_range y_range z_range roll pitch yaw
     for i in range(1, len(path)):
         node = path[i]
         target_pos = node["pos"]
         target_yaw = node["yaw"]
-        line = f"1 1 {target_pos[0]:.3f} {target_pos[1]:.3f} {target_pos[2]:.3f} " \
-               f"{disturb_pos[0]:.2f} {disturb_pos[1]:.2f} {disturb_pos[2]:.2f} " \
-               f"0.00 0.00 {target_yaw:.3f}"
+        line = (
+            f"{target_pos[0]:.3f} {target_pos[1]:.3f} {target_pos[2]:.3f} "
+            f"{disturb_pos[0]:.2f} {disturb_pos[1]:.2f} {disturb_pos[2]:.2f} "
+            f"0.00 0.00 {target_yaw:.3f}"
+        )
         txt_content.append(line)
 
     targets_txt = "\n".join(txt_content)
     return targets_txt
 
 
-def plot_floor_plan(labels_data, struc_data, targets_path, scene_name,
-                    image_png_path=None, image_pickle_path=None):
+def plot_floor_plan(
+    labels_data,
+    struc_data,
+    targets_path,
+    scene_name,
+    image_png_path=None,
+    image_pickle_path=None,
+):
     fig, ax = plt.subplots(figsize=(16, 10))
 
     #
@@ -762,16 +840,30 @@ def plot_floor_plan(labels_data, struc_data, targets_path, scene_name,
     #
 
     # colors_rooms = plt.get_cmap('tab10')(np.linspace(0, 1, min(10, len(struc_data["rooms"]))))
-    colors_rooms = plt.get_cmap('tab10')(np.linspace(0, 1, len(struc_data["rooms"])))
+    colors_rooms = plt.get_cmap("tab10")(np.linspace(0, 1, len(struc_data["rooms"])))
 
     for i, room in struc_data["rooms"].items():
         vertices = list(room.exterior.coords)
-        polygon = Polygon(vertices, closed=True, alpha=0.5, linewidth=2, zorder=1, label=f'room {i}',
-                          facecolor=colors_rooms[i % len(colors_rooms)], edgecolor=colors_rooms[i % len(colors_rooms)])
+        polygon = Polygon(
+            vertices,
+            closed=True,
+            alpha=0.5,
+            linewidth=2,
+            zorder=1,
+            label=f"room {i}",
+            facecolor=colors_rooms[i % len(colors_rooms)],
+            edgecolor=colors_rooms[i % len(colors_rooms)],
+        )
         ax.add_patch(polygon)
 
         for j, vertex in enumerate(vertices):
-            ax.plot(vertex[0], vertex[1], 'o', color=colors_rooms[i % len(colors_rooms)], markersize=4)
+            ax.plot(
+                vertex[0],
+                vertex[1],
+                "o",
+                color=colors_rooms[i % len(colors_rooms)],
+                markersize=4,
+            )
 
     #
     # Walls
@@ -780,8 +872,16 @@ def plot_floor_plan(labels_data, struc_data, targets_path, scene_name,
     colors_walls = "grey"
     for i, wall in struc_data["walls"].items():
         vertices = list(wall.exterior.coords)
-        wall_polygon = Polygon(vertices, closed=True, facecolor=colors_walls, edgecolor='grey',
-                               linewidth=1, alpha=1, zorder=2, label='wall')
+        wall_polygon = Polygon(
+            vertices,
+            closed=True,
+            facecolor=colors_walls,
+            edgecolor="grey",
+            linewidth=1,
+            alpha=1,
+            zorder=2,
+            label="wall",
+        )
         ax.add_patch(wall_polygon)
 
         # Show ID
@@ -795,53 +895,96 @@ def plot_floor_plan(labels_data, struc_data, targets_path, scene_name,
 
     # Nodes
     for i, node in enumerate(targets_path):
-        color = 'red' if node['id'] == 0 else 'green'
-        label = 'start' if node['id'] == 0 else 'target'
-        markersize = 8 if node['id'] == 0 else 6
+        color = "red" if node["id"] == 0 else "green"
+        label = "start" if node["id"] == 0 else "target"
+        markersize = 8 if node["id"] == 0 else 6
 
         # pos
-        ax.plot(node['pos'][0], node['pos'][1], marker='o', color=color,
-                markersize=markersize, linestyle='none', zorder=500, label=label)
+        ax.plot(
+            node["pos"][0],
+            node["pos"][1],
+            marker="o",
+            color=color,
+            markersize=markersize,
+            linestyle="none",
+            zorder=500,
+            label=label,
+        )
 
         # yaw
         if i > 0:
-            cur_pos = np.array([node['pos'][0], node['pos'][1]])
-            yaw_rad = node['yaw']
+            cur_pos = np.array([node["pos"][0], node["pos"][1]])
+            yaw_rad = node["yaw"]
             dir_vec = np.array([np.cos(yaw_rad), np.sin(yaw_rad)])
 
             arrow_length = 0.5
             arrow_end = cur_pos + dir_vec * arrow_length
-            arrow = FancyArrowPatch(cur_pos, arrow_end, arrowstyle='->', color='green', linewidth=1.5,
-                                    linestyle='--', mutation_scale=12, zorder=500)
+            arrow = FancyArrowPatch(
+                cur_pos,
+                arrow_end,
+                arrowstyle="->",
+                color="green",
+                linewidth=1.5,
+                linestyle="--",
+                mutation_scale=12,
+                zorder=500,
+            )
             ax.add_patch(arrow)
 
     # Lines
     for i in range(len(targets_path) - 1):
-        start_pos = targets_path[i]['pos']
-        end_pos = targets_path[i + 1]['pos']
-        arrow = FancyArrowPatch(start_pos, end_pos, arrowstyle='->', color='orange', linewidth=1.5,
-                                mutation_scale=12, zorder=500)
+        start_pos = targets_path[i]["pos"]
+        end_pos = targets_path[i + 1]["pos"]
+        arrow = FancyArrowPatch(
+            start_pos,
+            end_pos,
+            arrowstyle="->",
+            color="orange",
+            linewidth=1.5,
+            mutation_scale=12,
+            zorder=500,
+        )
         ax.add_patch(arrow)
 
     # Items
     items_id = []
     for node in targets_path:
-        if node['id'] == 0: continue
+        if node["id"] == 0:
+            continue
 
-        center_x, center_y, center_z = get_bbox_center(node['item']['bbox'])
-        items_id.append(node['item']['ins_id'])
+        center_x, center_y, center_z = get_bbox_center(node["item"]["bbox"])
+        items_id.append(node["item"]["ins_id"])
 
         width = 0.8
         height = 0.5
         angle = 0
 
         t = np.linspace(0, 2 * np.pi, 100)
-        ellipse_x = center_x + width * np.cos(t) * np.cos(angle) - height * np.sin(t) * np.sin(angle)
-        ellipse_y = center_y + width * np.cos(t) * np.sin(angle) + height * np.sin(t) * np.cos(angle)
+        ellipse_x = (
+            center_x
+            + width * np.cos(t) * np.cos(angle)
+            - height * np.sin(t) * np.sin(angle)
+        )
+        ellipse_y = (
+            center_y
+            + width * np.cos(t) * np.sin(angle)
+            + height * np.sin(t) * np.cos(angle)
+        )
 
-        ax.plot(ellipse_x, ellipse_y, color='red', linestyle='--', alpha=0.7, linewidth=1.5)
-        ax.text(center_x, center_y + 0.3, f"{node['id']}", color='red', fontsize=10,
-                fontweight='bold', ha='center', va='center', zorder=500)
+        ax.plot(
+            ellipse_x, ellipse_y, color="red", linestyle="--", alpha=0.7, linewidth=1.5
+        )
+        ax.text(
+            center_x,
+            center_y + 0.3,
+            f"{node['id']}",
+            color="red",
+            fontsize=10,
+            fontweight="bold",
+            ha="center",
+            va="center",
+            zorder=500,
+        )
 
     #
     # Labels
@@ -863,7 +1006,10 @@ def plot_floor_plan(labels_data, struc_data, targets_path, scene_name,
                     center_y = sum(bottom_y) / 4
 
                     # 按角度排序，确保多边形正确闭合
-                    angles = [np.arctan2(bottom_y[i] - center_y, bottom_x[i] - center_x) for i in range(4)]
+                    angles = [
+                        np.arctan2(bottom_y[i] - center_y, bottom_x[i] - center_x)
+                        for i in range(4)
+                    ]
                     sorted_indices = np.argsort(angles)
 
                     sorted_x = [bottom_x[i] for i in sorted_indices]
@@ -872,41 +1018,69 @@ def plot_floor_plan(labels_data, struc_data, targets_path, scene_name,
                     vertices = list(zip(sorted_x, sorted_y))
 
                     if label in holes_set:
-                        items_polygon = Polygon(vertices, closed=True, facecolor='none', edgecolor='black',
-                                                linewidth=1.5, alpha=1, zorder=300)
+                        items_polygon = Polygon(
+                            vertices,
+                            closed=True,
+                            facecolor="none",
+                            edgecolor="black",
+                            linewidth=1.5,
+                            alpha=1,
+                            zorder=300,
+                        )
                     else:
-                        items_polygon = Polygon(vertices, closed=True, facecolor='none', edgecolor='black',
-                                                linewidth=1.5, alpha=1, zorder=300)
+                        items_polygon = Polygon(
+                            vertices,
+                            closed=True,
+                            facecolor="none",
+                            edgecolor="black",
+                            linewidth=1.5,
+                            alpha=1,
+                            zorder=300,
+                        )
                     ax.add_patch(items_polygon)
 
-                    label_text_color = 'red' if ins_id in items_id else 'black'
+                    label_text_color = "red" if ins_id in items_id else "black"
                     # ax.text(center_x, center_y, f'{ins_id}', color=label_text_color, fontsize=6,
                     #         fontweight='bold', ha='center', va='center', zorder=300)
-                    ax.text(center_x, center_y, f'{label}', color=label_text_color, fontsize=6,
-                            fontweight='bold', ha='center', va='center', zorder=300)
+                    ax.text(
+                        center_x,
+                        center_y,
+                        f"{label}",
+                        color=label_text_color,
+                        fontsize=6,
+                        fontweight="bold",
+                        ha="center",
+                        va="center",
+                        zorder=300,
+                    )
 
     # Plot Configuration
-    ax.set_xlabel('X axis')
-    ax.set_ylabel('Y axis')
+    ax.set_xlabel("X axis")
+    ax.set_ylabel("Y axis")
     ax.set_title(scene_name)
     ax.grid(True, alpha=1)
 
     def process_legend(ax):
         handles, labels = ax.get_legend_handles_labels()
         by_label = dict(zip(labels, handles))
-        ax.legend(by_label.values(), by_label.keys(), loc='upper left',
-                  bbox_to_anchor=(1.02, 1), borderaxespad=0.)
+        ax.legend(
+            by_label.values(),
+            by_label.keys(),
+            loc="upper left",
+            bbox_to_anchor=(1.02, 1),
+            borderaxespad=0.0,
+        )
 
     process_legend(ax)
-    ax.set_aspect('equal', adjustable='box')
+    ax.set_aspect("equal", adjustable="box")
 
     # Save Polt Png & Pickle
     if image_png_path:
-        plt.savefig(image_png_path, dpi=300, bbox_inches='tight')
+        plt.savefig(image_png_path, dpi=300, bbox_inches="tight")
 
     if image_pickle_path:
-        with open(image_pickle_path, 'wb') as file:
-            pickle.dump(fig, file)  # type:ignore
+        with open(image_pickle_path, "wb") as file:
+            pickle.dump(fig, file)  # type: ignore
 
     plt.close(fig)
     return fig
@@ -914,11 +1088,11 @@ def plot_floor_plan(labels_data, struc_data, targets_path, scene_name,
 
 def generate_prompts(group_id, targets_path):
     start_yaw = 0.0
-    prompts = ['Group ' + str(group_id)]
+    prompts = ["Group " + str(group_id)]
 
     for i in range(len(targets_path) - 1):
-        cur_yaw = math.degrees(start_yaw if i == 0 else targets_path[i]['yaw'])
-        next_yaw = math.degrees(targets_path[i + 1]['yaw'])
+        cur_yaw = math.degrees(start_yaw if i == 0 else targets_path[i]["yaw"])
+        next_yaw = math.degrees(targets_path[i + 1]["yaw"])
         yaw_diff = (next_yaw - cur_yaw + 180) % 360 - 180  # Norm (-180 ~ 180)
 
         if 30 < yaw_diff <= 60:
@@ -940,8 +1114,8 @@ def generate_prompts(group_id, targets_path):
         else:  # 150 < yaw_diff <= 180 or -180 <= yaw_diff < 150
             direction = "rear"
 
-        next_id = targets_path[i + 1]['item']['ins_id']
-        next_label = targets_path[i + 1]['item']['label']
+        next_id = targets_path[i + 1]["item"]["ins_id"]
+        next_label = targets_path[i + 1]["item"]["label"]
         prompts.append(f"Move to the {direction} {next_label} #{next_id}")
 
     prompts_txt = "\n".join(prompts)
@@ -951,6 +1125,7 @@ def generate_prompts(group_id, targets_path):
 #
 # Tool Func
 #
+
 
 def generate_walls_polygons(bbox):
     # Based on <bounging box> to generate <walls polygons> (For banned labels)
@@ -970,7 +1145,7 @@ def generate_walls_polygons(bbox):
         [x_max, y_min - half_thickness],
         [x_max, y_min + half_thickness],
         [x_min, y_min + half_thickness],
-        [x_min, y_min - half_thickness]
+        [x_min, y_min - half_thickness],
     ]
     walls_polygons.append(ShapelyPolygon(polygon1))
 
@@ -980,7 +1155,7 @@ def generate_walls_polygons(bbox):
         [x_max + half_thickness, y_min],
         [x_max + half_thickness, y_max],
         [x_max - half_thickness, y_max],
-        [x_max - half_thickness, y_min]  # 闭合多边形
+        [x_max - half_thickness, y_min],  # 闭合多边形
     ]
     walls_polygons.append(ShapelyPolygon(polygon2))
 
@@ -990,7 +1165,7 @@ def generate_walls_polygons(bbox):
         [x_min, y_max - half_thickness],
         [x_min, y_max + half_thickness],
         [x_max, y_max + half_thickness],
-        [x_max, y_max - half_thickness]  # 闭合多边形
+        [x_max, y_max - half_thickness],  # 闭合多边形
     ]
     walls_polygons.append(ShapelyPolygon(polygon3))
 
@@ -1000,7 +1175,7 @@ def generate_walls_polygons(bbox):
         [x_min - half_thickness, y_max],
         [x_min - half_thickness, y_min],
         [x_min + half_thickness, y_min],
-        [x_min + half_thickness, y_max]  # 闭合多边形
+        [x_min + half_thickness, y_max],  # 闭合多边形
     ]
     walls_polygons.append(ShapelyPolygon(polygon4))
 
@@ -1008,7 +1183,7 @@ def generate_walls_polygons(bbox):
 
 
 def check_visibility_meshes(cur_pos, next_item, intersector):
-    bbox = next_item['bbox']
+    bbox = next_item["bbox"]
 
     # bbox 中心点
     center_x, center_y, center_z = get_bbox_center(bbox)
@@ -1032,15 +1207,17 @@ def check_visibility_meshes(cur_pos, next_item, intersector):
 
 def check_visibility_meta(cur_pos, next_item, struc_data, labels_data):
     # 检查 cur_pos 与 next_item 之间的可视性
-    next_bbox = next_item['bbox']
-    next_item_id = next_item['ins_id']
+    next_bbox = next_item["bbox"]
+    next_item_id = next_item["ins_id"]
 
-    def check_ray_validity(cur_pos, next_pos, next_item_id, struc_data, labels_data, sample_step=0.1):
+    def check_ray_validity(
+        cur_pos, next_pos, next_item_id, struc_data, labels_data, sample_step=0.1
+    ):
         # 检查两点之间射线的有效性
 
         # 提取 rooms & walls & holes polygons
-        rooms_polygons = list(struc_data['rooms'].values())
-        walls_polygons = list(struc_data['walls'].values())
+        rooms_polygons = list(struc_data["rooms"].values())
+        walls_polygons = list(struc_data["walls"].values())
 
         holes_polygons = []
         holes_set = list(set([label for label in struc_data["holes"]]))
@@ -1048,11 +1225,14 @@ def check_visibility_meta(cur_pos, next_item, struc_data, labels_data):
             if label in holes_set:
                 for item in items:
                     # 特殊处理: 当前 item 只有被选中时才可视，其他情况下不可视
-                    if label == 'window' and item['ins_id'] != next_item_id: continue
+                    if label == "window" and item["ins_id"] != next_item_id:
+                        continue
                     # if label == 'door' and item['ins_id'] != next_item_id: continue
 
-                    points_plane = get_bbox_plane(item['bbox'])
-                    holes_polygons.append(ShapelyPolygon([(p[0], p[1]) for p in points_plane]))
+                    points_plane = get_bbox_plane(item["bbox"])
+                    holes_polygons.append(
+                        ShapelyPolygon([(p[0], p[1]) for p in points_plane])
+                    )
 
         # 采样点检查
         # case1: inside labels bboxes -> False
@@ -1072,10 +1252,12 @@ def check_visibility_meta(cur_pos, next_item, struc_data, labels_data):
             sample_point = Point(sample_x, sample_y)
 
             for label, items in labels_data.items():
-                if label in holes_set: continue
+                if label in holes_set:
+                    continue
                 for item in items:
-                    if item['ins_id'] == next_item_id: continue
-                    if check_bbox_inside(sample_pos, item['bbox']):
+                    if item["ins_id"] == next_item_id:
+                        continue
+                    if check_bbox_inside(sample_pos, item["bbox"]):
                         return False  # case1
 
             in_any_wall = False
@@ -1122,8 +1304,7 @@ def check_ray_collision(cur_pos, next_pos, intersector):
         return True
 
     locations, _, _ = intersector.intersects_location(
-        ray_origins=[ray_origin],
-        ray_directions=[ray_vec / ray_len]
+        ray_origins=[ray_origin], ray_directions=[ray_vec / ray_len]
     )
 
     if len(locations) > 0:
@@ -1141,9 +1322,9 @@ def check_bbox_inside(point, bbox, dimension="3D"):
 
     epsilon = 1e-6
     point_x, point_y, point_z = point
-    inside_x = (min_x - epsilon <= point_x <= max_x + epsilon)
-    inside_y = (min_y - epsilon <= point_y <= max_y + epsilon)
-    inside_z = (min_z - epsilon <= point_z <= max_z + epsilon)
+    inside_x = min_x - epsilon <= point_x <= max_x + epsilon
+    inside_y = min_y - epsilon <= point_y <= max_y + epsilon
+    inside_z = min_z - epsilon <= point_z <= max_z + epsilon
 
     if dimension == "2D":
         return inside_x and inside_y
@@ -1166,7 +1347,7 @@ def get_bbox_center(bbox):
 
     first_point = bbox[0]
 
-    if 'z' in first_point:  # 3D
+    if "z" in first_point:  # 3D
         xs = [p["x"] for p in bbox]
         ys = [p["y"] for p in bbox]
         zs = [p["z"] for p in bbox]
@@ -1187,8 +1368,8 @@ def get_bbox_center(bbox):
 def get_bbox_plane(bbox):
     # Get sorted point of bbox plane (Anti-ClockWise)
 
-    points = [(p['x'], p['y'], p['z']) for p in bbox]
-    min_z = min(p['z'] for p in bbox)
+    points = [(p["x"], p["y"], p["z"]) for p in bbox]
+    min_z = min(p["z"] for p in bbox)
     points_plane = [p for p in points if abs(p[2] - min_z) < 1e-6]
 
     centroid_x = sum(p[0] for p in points_plane) / len(points_plane)
@@ -1197,7 +1378,9 @@ def get_bbox_plane(bbox):
     def angle_from_centroid(point):
         return math.atan2(point[1] - centroid_y, point[0] - centroid_x)
 
-    points_plane_sorted = sorted(points_plane, key=angle_from_centroid)  # 按角度逆时针排序
+    points_plane_sorted = sorted(
+        points_plane, key=angle_from_centroid
+    )  # 按角度逆时针排序
     return points_plane_sorted
 
 
@@ -1225,7 +1408,7 @@ def get_bbox_from_plane(profile, thickness, tolerance=1e-6):
 
     dx = x2 - x1
     dy = y2 - y1
-    length = np.sqrt(dx ** 2 + dy ** 2)
+    length = np.sqrt(dx**2 + dy**2)
 
     ux = dx / length if length > 0 else 1  # 主方向向量
     uy = dy / length if length > 0 else 0
@@ -1242,7 +1425,7 @@ def get_bbox_from_plane(profile, thickness, tolerance=1e-6):
         [x1 + vx * half_thickness, y1 + vy * half_thickness, z2],  # 顶面左上后
         [x2 + vx * half_thickness, y2 + vy * half_thickness, z2],  # 顶面右上后
         [x2 - vx * half_thickness, y2 - vy * half_thickness, z2],  # 顶面右上前
-        [x1 - vx * half_thickness, y1 - vy * half_thickness, z2]  # 顶面左上前
+        [x1 - vx * half_thickness, y1 - vy * half_thickness, z2],  # 顶面左上前
     ]
 
     bbox = []
@@ -1275,11 +1458,8 @@ def calculate_target_pos(cur_pos, item, offset_pos=0.5, max_obs_dist=2.0):
     segment_dir = segment_vec / segment_len
 
     # 3. 寻找射线与 2D BBox 矩形边界的交点
-    intersect_t = float('inf')
-    faces = [
-        (0, x_min), (0, x_max),
-        (1, y_min), (1, y_max)
-    ]
+    intersect_t = float("inf")
+    faces = [(0, x_min), (0, x_max), (1, y_min), (1, y_max)]
 
     for axis_idx, plane_val in faces:
         if abs(segment_dir[axis_idx]) < 1e-10:
@@ -1299,12 +1479,12 @@ def calculate_target_pos(cur_pos, item, offset_pos=0.5, max_obs_dist=2.0):
                     intersect_t = t
 
     # 如果没找到交点，则取边缘位置
-    closest_t = intersect_t if intersect_t != float('inf') else segment_len
+    closest_t = intersect_t if intersect_t != float("inf") else segment_len
 
     # 4. 计算理想的观测距离 (Desired distance)
     width = x_max - x_min
     height = y_max - y_min
-    diag_dist_2d = np.sqrt(width ** 2 + height ** 2)
+    diag_dist_2d = np.sqrt(width**2 + height**2)
     dist_desired = min((diag_dist_2d / 2.0) + offset_pos, 1.5)
 
     # 5. 计算从中心点向后退的距离
@@ -1333,8 +1513,10 @@ def main():
     # Bash
     if len(sys.argv) < 6:
         print("参数错误!")
-        print("使用方法: python3 targets_generator.py "
-              "<groups_num> <targets_num> <scene_path> <tasks_path> <start_id>")
+        print(
+            "使用方法: python3 nav_targets_generator.py "
+            "<groups_num> <targets_num> <scene_path> <tasks_path> <start_id>"
+        )
         sys.exit(1)
     groups_num, targets_num, scene_path, tasks_path, start_id = sys.argv[1:6]
 
@@ -1383,7 +1565,7 @@ def main():
         exit(1)
 
     # Read Meta
-    with open(struc_file, 'r', encoding='utf-8') as file:
+    with open(struc_file, "r", encoding="utf-8") as file:
         struc_data = json.load(file)
     labels_data = read_labels_data(labels_file)
 
@@ -1425,43 +1607,57 @@ def main():
     while valid_groups_num < groups_num and failed_count < max_attempts:
         # Targets Path
         print(f"正在生成第 {valid_groups_num + 1}/{groups_num} 组任务...")
-        targets_path = generate_targets_path(cleaned_labels_data, cleaned_struc_data, targets_num, meshes, intersector)
+        targets_path = generate_targets_path(
+            cleaned_labels_data, cleaned_struc_data, targets_num, meshes, intersector
+        )
 
         if len(targets_path) < targets_num + 1:
             failed_count += 1
-            print(f"× 任务组生成失败, 尝试重新生成！ (失败次数: {failed_count}/{max_attempts})\n")
+            print(
+                f"× 任务组生成失败, 尝试重新生成！ (失败次数: {failed_count}/{max_attempts})\n"
+            )
             continue
 
         valid_groups_num += 1
-        print(f"✓ 成功生成第 {valid_groups_num}/{groups_num} 组有效任务！ (目标点数量: {len(targets_path) - 1})\n")
+        print(
+            f"✓ 成功生成第 {valid_groups_num}/{groups_num} 组有效任务！ (目标点数量: {len(targets_path) - 1})\n"
+        )
 
         task_contents.append(targets_path_to_txt(targets_path))
 
         # Floor Plan
         image_png_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
         image_pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
-        plot_floor_plan(cleaned_labels_data, cleaned_struc_data, targets_path, scene_name,
-                        image_png_path, image_pickle_path)
+        plot_floor_plan(
+            cleaned_labels_data,
+            cleaned_struc_data,
+            targets_path,
+            scene_name,
+            image_png_path,
+            image_pickle_path,
+        )
 
         # Prompts
         prompts_content.append(generate_prompts(start_id, targets_path))
         start_id += 1
 
     if valid_groups_num < groups_num:
-        print(f"警告: 只生成 {valid_groups_num}/{groups_num} 个有效任务组！ (最大失败尝试次数: {max_attempts})")
+        print(
+            f"警告: 只生成 {valid_groups_num}/{groups_num} 个有效任务组！ (最大失败尝试次数: {max_attempts})"
+        )
 
     #
     # 3. Write description files for task groups
     #
 
     # all_tasks.txt
-    tasks_contents = "\n".join(task_contents) + '\n'
-    with open(tasks_file, 'w', encoding='utf-8') as f:
+    tasks_contents = "\n".join(task_contents) + "\n"
+    with open(tasks_file, "w", encoding="utf-8") as f:
         f.write(tasks_contents)
 
     # prompts.txt
-    prompts_content = "\n".join(prompts_content) + '\n'
-    with open(prompts_file, 'w', encoding='utf-8') as f:
+    prompts_content = "\n".join(prompts_content) + "\n"
+    with open(prompts_file, "w", encoding="utf-8") as f:
         f.write(prompts_content)
 
 

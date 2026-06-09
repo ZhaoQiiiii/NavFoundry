@@ -125,9 +125,7 @@ fi
 # 生成目标点
 rm -rf "$TASK_DIR"
 mkdir -p "$TASK_DIR"
-python3 "$SRC_DIR/gs_dev/Nav-Targets_Generator/targets_generator.py" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $TASK_DIR $START_ID
-
-# bash ./scripts/nav-targets_generator.sh $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $TASK_DIR $START_ID
+python3 "$SRC_DIR/gs_dev/Targets_Generator/nav_targets_generator.py" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $TASK_DIR $START_ID
 
 
 if [ ! -f "$ALL_TASK_FILE" ]; then
