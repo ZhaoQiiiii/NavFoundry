@@ -29,7 +29,7 @@ DATASET_NAME="InteriorGS_0001_0200"
 
 # 采集参数
 TASK_GROUPS_NUM=10  # 任务组数量
-FILES_PER_TASK=3  # 每个任务组的执行次数
+SAMPLES_PER_TARGET=3  # 每个目标点的采样次数
 TARGETS_NUM=5  # 每个任务组中的目标点数量
 
 MAX_SCENES_NUM=10  # 最大处理场景数量
@@ -227,7 +227,7 @@ while read -r SCENE_DIR; do
         "$STAGING_DATA_DIR" \
         "$ACTUAL_TASK_GROUPS_NUM" \
         "$TARGETS_NUM" \
-        "$FILES_PER_TASK" \
+        "$SAMPLES_PER_TARGET" \
         "$START_ID" \
         "$UNITY_PID"
     

@@ -17,6 +17,7 @@ void EGOReplanFSM::init(ros::NodeHandle &nh) {
   nh.param("fsm/planning_horizen_time", planning_horizen_time_, -1.0);
   nh.param("fsm/emergency_time_", emergency_time_, 1.0);
   nh.param("fsm/safe_pt_max_grid", safe_pt_max_grid_, 5);
+  nh.param("fsm/arrive_thresh", arrive_thresh_, 0.3);
 
   nh.param("fsm/waypoint_num", waypoint_num_, -1);
   for (int i = 0; i < waypoint_num_; i++) {
@@ -40,7 +41,7 @@ void EGOReplanFSM::init(ros::NodeHandle &nh) {
   data_disp_pub_ = nh.advertise<ego_planner::DataDisp>("/planning/data_display", 100);
   traj_done_pub_ = nh.advertise<std_msgs::Bool>("/traj_done", 1);
   goal_abandoned_pub_ = nh.advertise<std_msgs::Bool>("/goal_abandoned", 1);
-  uav_actions_pub_ = nh.advertise<geometry_msgs::PoseStamped>("/goal_adjusted", 1, true);  // latch=true
+  uav_actions_pub_ = nh.advertise<geometry_msgs::PoseStamped>("/goal_adjusted", 1);
 
   if (target_type_ == TARGET_TYPE::MANUAL_TARGET) {
     waypoint_sub_ = nh.subscribe("/waypoint_generator/waypoints", 1, &EGOReplanFSM::waypointCallback, this);
@@ -127,6 +128,21 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
         adjusted_goal.pose.orientation.w = 1.0;
         uav_actions_pub_.publish(adjusted_goal);
       }
+    }
+
+    // Already close enough to goal — skip planning, declare done
+    if ((start_pt_ - end_pt_).norm() < arrive_thresh_) {
+      ROS_INFO("[FSM] Already at goal (%.2fm < %.2fm), skipping planning.",
+               (start_pt_ - end_pt_).norm(), arrive_thresh_);
+      {
+        std_msgs::Bool done_msg;
+        done_msg.data = true;
+        traj_done_pub_.publish(done_msg);
+      }
+      have_target_ = false;
+      have_new_target_ = false;
+      changeFSMExecState(WAIT_TARGET, "FSM");
+      break;
     }
 
     // 4-stage cascade, each stage increases randomness

@@ -168,13 +168,14 @@ def main():
     goal.pose.orientation.z = q[2]
     goal.pose.orientation.w = q[3]
     pub.publish(goal)
-    rospy.sleep(0.5)
 
     rospy.loginfo(
         "目标点已发送: (%.3f, %.3f, %.3f) yaw=%.3f  |  "
         "等待减速停稳 (dist<%.2fm, speed<%.2fm/s, hold=%.1fs)..."
         % (tx, ty, tz, yaw, dist_threshold, vel_threshold, hold_time)
     )
+
+    rospy.sleep(0.5)
 
     # 3. 等待到达
     reached_pub = rospy.Publisher("/target_reached", Bool, queue_size=1, latch=True)

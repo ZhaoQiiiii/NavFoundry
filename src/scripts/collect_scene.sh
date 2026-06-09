@@ -5,7 +5,7 @@ SCENE_DIR="$2"
 STAGING_DATA_DIR="$3"
 TASK_GROUPS_NUM="$4"
 TARGETS_NUM="$5"
-FILES_PER_TASK="$6"
+SAMPLES_PER_TARGET="$6"
 START_ID="$7"
 UNITY_PID="$8"
 
@@ -220,9 +220,9 @@ while [ $current_group -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
         echo "已将第 $CURRENT_LINE-$END_LINE 行数据写入 task.txt"
         echo "task.txt 内容:"
         cat "$TASK_FILE"
-        # 计算目标文件数量 (任务组数量 * 每个任务组执行次数)
-        TARGET_FILES=$((FILES_PER_TASK * (DATA_LINES-1)))
-        echo "任务组 $current_group 目标文件数: $TARGET_FILES (每个任务 $FILES_PER_TASK 个文件)"
+        # 计算目标文件数量 (目标点数 * 每目标采样次数)
+        TARGET_FILES=$((SAMPLES_PER_TARGET * (DATA_LINES-1)))
+        echo "任务组 $current_group 目标文件数: $TARGET_FILES (每目标 $SAMPLES_PER_TARGET 次采样)"
         # 循环执行直到当前任务组收集到足够文件 (TARGET_FILES)
         cycle=1
         while true; do

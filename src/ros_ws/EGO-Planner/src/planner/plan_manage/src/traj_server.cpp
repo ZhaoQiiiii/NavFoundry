@@ -82,8 +82,11 @@ void bsplineCallback(ego_planner::BsplineConstPtr msg) {
 
   traj_duration_ = traj_[0].getTimeSum();
 
+  bool is_first_traj = !receive_traj_;
   receive_traj_ = true;
-  has_yaw_cmd_ = false;  // yaw 指令已消费，轨迹结束后不再重复旋转
+  if (is_first_traj) {
+    has_yaw_cmd_ = false;  // 首次轨迹消费预对准 yaw 指令，replan 不重复消费
+  }
 }
 
 std::pair<double, double> calculate_yaw(double t_cur, Eigen::Vector3d &pos, ros::Time &time_now,

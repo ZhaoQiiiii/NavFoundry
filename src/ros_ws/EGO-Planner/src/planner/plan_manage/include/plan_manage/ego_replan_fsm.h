@@ -52,6 +52,7 @@ private:
   double planning_horizen_, planning_horizen_time_;
   double emergency_time_;
   int safe_pt_max_grid_;
+  double arrive_thresh_;
 
   // Planning data
   bool trigger_, have_target_, have_odom_, have_new_target_;

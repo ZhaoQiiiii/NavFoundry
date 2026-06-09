@@ -181,7 +181,7 @@ if [ $TASK_COUNT -gt 1 ]; then
     CYCLE_WIN1="Save-${cycle}"
     launch_tmux_window "$CYCLE_WIN1" \
         "echo '=== $SCRIPT_TITLE (轮次 $cycle) 等待旋转完成 (\$(date)) ===';
-         while [ ! -f $ROTATION_DONE_FILE ]; do sleep 0.2; done;
+         while [ ! -f $ROTATION_DONE_FILE ]; do sleep 0.5; done;
          echo '=== 旋转完成，开始记录数据 (\$(date)) ===';
          { $SRC_DIR/scripts/$SCRIPT_NAME $SRC_DIR/temp/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
          echo '=== $SCRIPT_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
