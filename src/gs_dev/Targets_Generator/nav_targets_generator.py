@@ -791,18 +791,18 @@ def generate_targets_path(
     return targets_path
 
 
-def targets_path_to_txt(path):
+def targets_path_to_txt(path, group_id):
     # Convert target paths to txt (targets path --> all_tasks)
 
-    # 5                                           # 总行数
+    # Group 1
     # 0.00 0.00 1.50                              # 初始位置
     # 2.687 1.359 1.500 0.20 0.20 0.20 0.471      # 目标点1
     # 4.526 -2.434 1.500 0.20 0.20 0.20 -1.115    # 目标点2
     # -0.584 -3.389 1.500 0.20 0.20 0.20 -2.957   # 目标点3
     # -2.505 -2.127 1.500 0.20 0.20 0.20 2.588    # 目标点4
 
-    # 总行数
-    txt_content = [str(len(path))]
+    # 任务组序号
+    txt_content = [f"Group {group_id}"]
 
     # 初始位置  # 格式：x y z yaw
     start_node = path[0]
@@ -1623,7 +1623,7 @@ def main():
             f"✓ 成功生成第 {valid_groups_num}/{groups_num} 组有效任务！ (目标点数量: {len(targets_path) - 1})\n"
         )
 
-        task_contents.append(targets_path_to_txt(targets_path))
+        task_contents.append(targets_path_to_txt(targets_path, start_id))
 
         # Floor Plan
         image_png_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")

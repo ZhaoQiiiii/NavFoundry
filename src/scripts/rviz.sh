@@ -1,3 +1,4 @@
-cd ./ros_ws/EGO-Planner-v3
+#!/bin/bash
+cd ./ros_ws/EGO-Planner
 source devel/setup.bash
-roslaunch mission_fsm rviz.launch
+roslaunch ego_planner rviz.launch

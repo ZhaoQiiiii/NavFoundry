@@ -5,7 +5,7 @@ if [ -z "$SRC_DIR" ]; then
     SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 fi
 
-max_timeout=30  # 超时时间 (s)
+max_timeout=45  # 超时时间 (s)
 SESSION_NAME="collect_group" # tmux 会话名
 
 LOG_DIR="${LOG_DIR:-$SRC_DIR/temp/logs}" # 日志目录
@@ -79,16 +79,16 @@ SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt")
 echo -e "从 scene.txt 读取到场景路径: $SCENE_DIR"
 
 # 读取 task.txt 文件配置
-TASK_COUNT=$(head -n 1 "$SRC_DIR/temp/task.txt") # 第一行
+TASK_COUNT=$(wc -l < "$SRC_DIR/temp/task.txt") # 总行数
 echo -e "从 task.txt 读取到任务数量: $TASK_COUNT"
 
-EGO_PARAMS=$(sed -n "2p" "$SRC_DIR/temp/task.txt") # 第二行
+EGO_PARAMS=$(sed -n "1p" "$SRC_DIR/temp/task.txt") # 第一行 = 初始位置
 echo -e "从 task.txt 读取到初始位置: $EGO_PARAMS"
 
 
 declare -a TASK_CONFIGS
-line_num=3
-for ((i=1; i<=TASK_COUNT-1; i++)); do # 第三行到最后一行
+line_num=2
+for ((i=1; i<=TASK_COUNT-1; i++)); do # 第二行到最后一行 = 目标点
     TASK_CONFIGS[$i]=$(sed -n "${line_num}p" "$SRC_DIR/temp/task.txt")
     ((line_num++))
 done
@@ -113,33 +113,33 @@ done
 echo "启动 EGO-Planner..."
 launch_tmux_window "EGO" \
     "echo '=== EGO-Planner 启动 (\$(date)) ===';
-     $SRC_DIR/scripts/ego_planner.sh $EGO_PARAMS 2>&1 | tee -a $LOG_DIR/ego_planner.log;
+     bash $SRC_DIR/scripts/ego_planner.sh $EGO_PARAMS 2>&1 | tee -a $LOG_DIR/ego_planner.log;
      echo '=== EGO-Planner 结束 (\$(date)) ===';"
 
 if [ "${UNITY_ENABLED:-false}" = "true" ]; then
 echo "启动 TCP..."
 launch_tmux_window "TCP" \
     "echo '=== TCP 启动 (\$(date)) ===';
-     $SRC_DIR/scripts/tcp.sh 2>&1 | tee -a $LOG_DIR/tcp.log;
+     bash $SRC_DIR/scripts/tcp.sh 2>&1 | tee -a $LOG_DIR/tcp.log;
      echo '=== TCP 结束 (\$(date)) ===';"
 fi
 
 echo "启动 Gsplat Renderer..."
 launch_tmux_window "Gsplat-Renderer" \
     "echo '=== Gsplat Renderer 启动 (\$(date)) ===';
-     $SRC_DIR/scripts/gsplat_renderer.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gsplat_renderer.log;
+     bash $SRC_DIR/scripts/gsplat_renderer.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gsplat_renderer.log;
      echo '=== Gsplat Renderer 结束 (\$(date)) ===';"
 
 echo "启动 GSPC Publisher..."
 launch_tmux_window "GSPC-Publiser" \
     "echo '=== GSPC Publisher 启动 (\$(date)) ===';
-     $SRC_DIR/scripts/gspc_publisher.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
+     bash $SRC_DIR/scripts/gspc_publisher.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
      echo '=== GSPC Publisher 结束 (\$(date)) ===';"
 
 echo "启动 Rviz..."
 launch_tmux_window "Rviz" \
     "echo '=== Rviz 启动 (\$(date)) ===';
-     cd $SRC_DIR/ros_ws/EGO-Planner && source devel/setup.bash && roslaunch ego_planner rviz.launch;
+     bash $SRC_DIR/scripts/rviz.sh;
      echo '=== Rviz 结束 (\$(date)) ===';"
 
 

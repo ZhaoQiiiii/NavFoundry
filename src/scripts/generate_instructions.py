@@ -81,7 +81,7 @@ def main():
 
     i = 0
     while i < len(lines):
-        if lines[i].isdigit():
+        if lines[i].startswith("Group "):
             if i + 1 < len(lines):
                 data_parts = lines[i + 1].split()
                 if len(data_parts) >= 7:
@@ -92,7 +92,7 @@ def main():
                     scene_counter += 1
             i += 1
             while i < len(lines):
-                if lines[i].isdigit():
+                if lines[i].startswith("Group "):
                     break
                 i += 1
         else:

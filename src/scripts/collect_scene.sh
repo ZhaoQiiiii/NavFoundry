@@ -167,14 +167,13 @@ while [ $CURRENT_LINE -le $TOTAL_LINES ]; do
         continue
     fi
 
-    # 跳过数字行和数据行
-    if [[ "$LINE_CONTENT" =~ ^[0-9]+$ ]]; then
-        DATA_LINES="$LINE_CONTENT"
+    # 匹配 Group N 行作为任务组头
+    if [[ "$LINE_CONTENT" =~ ^Group\ ([0-9]+) ]]; then
         TASK_GROUPS=$((TASK_GROUPS + 1))
-        echo "找到任务组 $TASK_GROUPS: 包含 $DATA_LINES 行数据（从第 $CURRENT_LINE 行开始）"
-        CURRENT_LINE=$((CURRENT_LINE + DATA_LINES + 1))
+        echo "找到任务组 $TASK_GROUPS（从第 $CURRENT_LINE 行开始）"
+        CURRENT_LINE=$((CURRENT_LINE + TARGETS_NUM + 2))
     else
-        echo "警告: 第 $CURRENT_LINE 行不是有效的数字: $LINE_CONTENT"
+        echo "警告: 第 $CURRENT_LINE 行不是有效的任务组头: $LINE_CONTENT"
         CURRENT_LINE=$((CURRENT_LINE + 1))
     fi
 done
@@ -204,28 +203,28 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
     fi
 
     # 开始处理任务组
-    if [[ "$LINE_CONTENT" =~ ^[0-9]+$ ]]; then
+    if [[ "$LINE_CONTENT" =~ ^Group\ ([0-9]+) ]]; then
         CURRENT_GROUP=$((CURRENT_GROUP + 1))
 
         # 检查当前任务组编号是否小于 START_GROUP
         if [ $CURRENT_GROUP -lt $START_GROUP ]; then
             echo "跳过第 $CURRENT_GROUP 个任务组"
-            CURRENT_LINE=$((CURRENT_LINE + LINE_CONTENT + 1))
+            CURRENT_LINE=$((CURRENT_LINE + TARGETS_NUM + 2))
             continue
         fi
 
-        # 读取当前任务组数据的行数 (数字行)
-        DATA_LINES="$LINE_CONTENT"
+        # 读取当前任务组数据（跳过 Group N 行，数据行数 = TARGETS_NUM + 1）
+        DATA_LINES=$((TARGETS_NUM + 1))
         echo -e "\n[$(date)] 处理第 $CURRENT_GROUP/$TASK_GROUPS 个任务组"
         echo "当前任务组包含 $DATA_LINES 行数据"
-        # 提取整个数据块（包括数字行）到 task.txt
+        # 提取数据块到 task.txt（跳过 Group 行，纯数据不含数字行头）
         END_LINE=$((CURRENT_LINE + DATA_LINES))
-        sed -n "${CURRENT_LINE},${END_LINE}p" "$ALL_TASK_FILE" > "$TASK_FILE"
-        echo "已将第 $CURRENT_LINE-$END_LINE 行数据写入 task.txt"
+        sed -n "$((CURRENT_LINE + 1)),${END_LINE}p" "$ALL_TASK_FILE" > "$TASK_FILE"
+        echo "已将第 $((CURRENT_LINE + 1))-$END_LINE 行数据写入 task.txt"
         echo "task.txt 内容:"
         cat "$TASK_FILE"
         # 计算目标文件数量 (目标点数 * 每目标采样次数)
-        TARGET_FILES=$((SAMPLES_PER_TARGET * (DATA_LINES-1)))
+        TARGET_FILES=$((SAMPLES_PER_TARGET * TARGETS_NUM))
         echo "任务组 $CURRENT_GROUP 目标文件数: $TARGET_FILES (每目标 $SAMPLES_PER_TARGET 次采样)"
         # 循环执行直到当前任务组收集到足够文件 (TARGET_FILES)
         cycle=1
@@ -323,7 +322,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
         fi
 
     else
-        # 如果 all_tasks.txt 当前行不是数字行，则跳过
+        # 当前行不是任务组头，跳过
         CURRENT_LINE=$((CURRENT_LINE + 1))
     fi
 done
@@ -343,7 +342,7 @@ trim_tasks_by_timeout_groups() {
 
     # ---- all_tasks.txt ----
     if [ -f "$task_dir/all_tasks.txt" ]; then
-        local tmp_file="${all_task_file}.tmp"
+        local tmp_file="$task_dir/all_tasks_tmp.txt"
         > "$tmp_file"
         local group=1
         local line_num=1
@@ -351,8 +350,8 @@ trim_tasks_by_timeout_groups() {
 
         while [ $line_num -le $total_lines ]; do
             local first_line=$(sed -n "${line_num}p" "$task_dir/all_tasks.txt")
-            if [[ "$first_line" =~ ^[0-9]+$ ]]; then
-                local block_lines="$first_line"
+            if [[ "$first_line" =~ ^Group\ ([0-9]+) ]]; then
+                local block_lines=$((targets_num + 1))
                 if [ -z "${timeout_set[$group]}" ]; then
                     sed -n "${line_num},$((line_num + block_lines))p" "$task_dir/all_tasks.txt" >> "$tmp_file"
                 fi
@@ -368,7 +367,7 @@ trim_tasks_by_timeout_groups() {
 
     # ---- prompts.txt ----
     if [ -f "$task_dir/prompts.txt" ]; then
-        local tmp_file="${prompts_file}.tmp"
+        local tmp_file="$task_dir/prompts_tmp.txt"
         > "$tmp_file"
         local group=1
         local kept=1
