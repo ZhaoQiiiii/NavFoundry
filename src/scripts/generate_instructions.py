@@ -68,7 +68,7 @@ def main():
     # 2. Extract Start Point form Task Description
     #
 
-    tasks_file = os.path.join(tasks_dir, "all_task.txt")
+    tasks_file = os.path.join(tasks_dir, "all_tasks.txt")
     if not os.path.exists(tasks_file):
         print(f"错误: 找不到文件 {tasks_file}")
         exit(1)

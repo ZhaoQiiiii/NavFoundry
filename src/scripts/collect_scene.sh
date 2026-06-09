@@ -13,7 +13,7 @@ TEMP_DIR="$SRC_DIR/temp" # 临时文件目录
 rm -rf "$TEMP_DIR" && mkdir -p "$TEMP_DIR"
 
 TASK_DIR="$TEMP_DIR/tasks"
-ALL_TASK_FILE="$TASK_DIR/all_task.txt" # 所有任务组文件 (临时)
+ALL_TASK_FILE="$TASK_DIR/all_tasks.txt" # 所有任务组文件 (临时)
 TASK_FILE="$TEMP_DIR/task.txt" # 当前任务组文件 (临时)
 
 TEMP_SAVE_DATA_DIR="$TEMP_DIR/collect_data" # 当前任务组数据保存目录 (临时)
@@ -135,7 +135,7 @@ if [ ! -f "$ALL_TASK_FILE" ]; then
 fi
 
 TOTAL_LINES=$(awk 'END {print NR}' "$ALL_TASK_FILE")
-echo "all_task.txt 总行数: $TOTAL_LINES"
+echo "all_tasks.txt 总行数: $TOTAL_LINES"
 VALID_GROUPS_NUM=$((TOTAL_LINES / (TARGETS_NUM + 2)))
 echo "生成的有效任务组数量: $VALID_GROUPS_NUM"
 if [ $VALID_GROUPS_NUM -lt $TASK_GROUPS_NUM ]; then
@@ -184,11 +184,17 @@ echo "总任务组数: $TASK_GROUPS"
 # 循环处理每个任务组
 START_GROUP=0
 CURRENT_LINE=1
-current_group=0
-TIMEOUT_FLAG="false"
+CURRENT_GROUP=0
+
+TIMEOUT_GROUPS_FILE="$TEMP_DIR/timeout_groups.txt"
+> "$TIMEOUT_GROUPS_FILE"
+
+SUCCESSFUL_GROUPS=0
+FAILED_GROUPS=0
+
 INTERRUPT_FLAG="false"
 
-while [ $current_group -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ]; do
+while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ]; do
     # 跳过空行
     LINE_CONTENT=$(sed -n "${CURRENT_LINE}p" "$ALL_TASK_FILE")
     if [ -z "$LINE_CONTENT" ]; then
@@ -199,18 +205,18 @@ while [ $current_group -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
 
     # 开始处理任务组
     if [[ "$LINE_CONTENT" =~ ^[0-9]+$ ]]; then
-        current_group=$((current_group + 1))
+        CURRENT_GROUP=$((CURRENT_GROUP + 1))
 
         # 检查当前任务组编号是否小于 START_GROUP
-        if [ $current_group -lt $START_GROUP ]; then
-            echo "跳过第 $current_group 个任务组"
+        if [ $CURRENT_GROUP -lt $START_GROUP ]; then
+            echo "跳过第 $CURRENT_GROUP 个任务组"
             CURRENT_LINE=$((CURRENT_LINE + LINE_CONTENT + 1))
             continue
         fi
 
         # 读取当前任务组数据的行数 (数字行)
         DATA_LINES="$LINE_CONTENT"
-        echo -e "\n[$(date)] 处理第 $current_group/$TASK_GROUPS 个任务组"
+        echo -e "\n[$(date)] 处理第 $CURRENT_GROUP/$TASK_GROUPS 个任务组"
         echo "当前任务组包含 $DATA_LINES 行数据"
         # 提取整个数据块（包括数字行）到 task.txt
         END_LINE=$((CURRENT_LINE + DATA_LINES))
@@ -220,7 +226,7 @@ while [ $current_group -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
         cat "$TASK_FILE"
         # 计算目标文件数量 (目标点数 * 每目标采样次数)
         TARGET_FILES=$((SAMPLES_PER_TARGET * (DATA_LINES-1)))
-        echo "任务组 $current_group 目标文件数: $TARGET_FILES (每目标 $SAMPLES_PER_TARGET 次采样)"
+        echo "任务组 $CURRENT_GROUP 目标文件数: $TARGET_FILES (每目标 $SAMPLES_PER_TARGET 次采样)"
         # 循环执行直到当前任务组收集到足够文件 (TARGET_FILES)
         cycle=1
         while true; do
@@ -231,7 +237,7 @@ while [ $current_group -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 CURRENT_FILES=0
             fi
 
-            echo -e "\n[$(date)] 任务组 $current_group - 第 $cycle 次执行"
+            echo -e "\n[$(date)] 任务组 $CURRENT_GROUP - 第 $cycle 次执行"
             echo "当前 collect_data 中文件数: $CURRENT_FILES / $TARGET_FILES"
             # 检查是否已收集足够文件
             if [ $CURRENT_FILES -ge $TARGET_FILES ]; then
@@ -273,18 +279,18 @@ while [ $current_group -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             # 处理 collect_group.sh 退出码
             EXIT_CODE=$?
             if [ $EXIT_CODE -eq 0 ]; then
-                echo -e "[$(date)] 任务组 $current_group | 第 $cycle 次执行正常退出！\n"
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行正常退出！\n"
             elif [ $EXIT_CODE -eq 1 ]; then
-                echo -e "[$(date)] 任务组 $current_group | 第 $cycle 次执行采集超时！\n"
-                TIMEOUT_FLAG="true"
-                break 2
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行采集超时！\n"
+                GROUP_TIMEOUT="true"
+                break
 
             elif [ $EXIT_CODE -eq 130 ]; then
-                echo -e "[$(date)] 任务组 $current_group | 第 $cycle 次执行被用户中断！\n"
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行被用户中断！\n"
                 INTERRUPT_FLAG="true"
                 break 2
             else
-                echo -e "[$(date)] 任务组 $current_group | 第 $cycle 次执行出现异常错误！ (退出码: $EXIT_CODE) \n"
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行出现异常错误！ (退出码: $EXIT_CODE) \n"
                 exit 99
             fi
 
@@ -294,14 +300,24 @@ while [ $current_group -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             cycle=$((cycle + 1))
         done
 
-        # 归档当前任务组数据 (collect_data --> staging_data)
-        "$SRC_DIR/scripts/organize_save_data.sh" $((DATA_LINES-1)) "$TEMP_SAVE_DATA_DIR" "$SAVE_SCENE_DIR"
-        echo -e "[$(date)] 任务组 $current_group 的执行已完成，共执行了 $((cycle-1)) 次！"
-        rm -rf "$TEMP_SAVE_DATA_DIR"/*
+        # 处理内层循环结束：区分成功/超时
+        if [ "$GROUP_TIMEOUT" = "true" ]; then
+            echo -e "[$(date)] 任务组 $CURRENT_GROUP 超时，丢弃残余数据，记录并继续"
+            echo "$CURRENT_GROUP" >> "$TIMEOUT_GROUPS_FILE"
+            rm -rf "$TEMP_SAVE_DATA_DIR"/*
+            FAILED_GROUPS=$((FAILED_GROUPS + 1))
+            GROUP_TIMEOUT="false"
+        else
+            # 归档当前任务组数据 (collect_data --> staging_data)
+            "$SRC_DIR/scripts/organize_save_data.sh" $((DATA_LINES-1)) "$TEMP_SAVE_DATA_DIR" "$SAVE_SCENE_DIR"
+            echo -e "[$(date)] 任务组 $CURRENT_GROUP 的执行已完成，共执行了 $((cycle-1)) 次！"
+            rm -rf "$TEMP_SAVE_DATA_DIR"/*
+            SUCCESSFUL_GROUPS=$((SUCCESSFUL_GROUPS + 1))
+        fi
 
         # 更新 CURRENT_LINE 以处理下一个任务组
         CURRENT_LINE=$((CURRENT_LINE + DATA_LINES + 1))
-        if [ $current_group -lt $TASK_GROUPS ]; then
+        if [ $CURRENT_GROUP -lt $TASK_GROUPS ]; then
             echo -e "[$(date)] 等待0.5秒后处理下一个任务组..."
             sleep 0.5
         fi
@@ -313,137 +329,139 @@ while [ $current_group -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
 done
 
 
-# 检查任务组处理循环结束信息
-if [ "$INTERRUPT_FLAG" = "true" ] || [ "$TIMEOUT_FLAG" = "true" ]; then
+# 后处理：根据超时记录裁剪 tasks 目录中的文件
+trim_tasks_by_timeout_groups() {
+    local timeout_groups_file="$1"
+    local task_dir="$2"
+    local targets_num="$3"
 
-    # 裁剪 tasks 文件夹中的数据 (保留前 valid_group_num 个任务组数据)
-    valid_group_num=$((current_group - 1))
-    if [ $valid_group_num -gt 0 ]; then
-        echo -e "[$(date)] 需要保留 $valid_group_num 个已采集完毕的任务组数据！"
-        # all_task.txt
-        if [ -f "$ALL_TASK_FILE" ]; then
-            TEMP_TASK_FILE="$TASK_DIR/all_task_tmp.txt"
-            > "$TEMP_TASK_FILE"
+    # 读取超时组号到关联数组
+    declare -A timeout_set
+    while IFS= read -r g; do
+        [[ -n "$g" ]] && timeout_set["$g"]=1
+    done < "$timeout_groups_file"
 
-            groups_processed=0
-            line_num=1
+    # ---- all_tasks.txt ----
+    if [ -f "$task_dir/all_tasks.txt" ]; then
+        local tmp_file="${all_task_file}.tmp"
+        > "$tmp_file"
+        local group=1
+        local line_num=1
+        local total_lines=$(wc -l < "$task_dir/all_tasks.txt")
 
-            while [ $groups_processed -lt $valid_group_num ] && [ $line_num -le $TOTAL_LINES ]; do
-                line_content=$(sed -n "${line_num}p" "$ALL_TASK_FILE")
-
-                if [[ "$line_content" =~ ^[0-9]+$ ]]; then
-                    data_lines="$line_content"
-                    end_line=$((line_num + data_lines))
-                    sed -n "${line_num},${end_line}p" "$ALL_TASK_FILE" >> "$TEMP_TASK_FILE"
-                    line_num=$((end_line + 1))
-                    groups_processed=$((groups_processed + 1))
-                else
-                    line_num=$((line_num + 1))
+        while [ $line_num -le $total_lines ]; do
+            local first_line=$(sed -n "${line_num}p" "$task_dir/all_tasks.txt")
+            if [[ "$first_line" =~ ^[0-9]+$ ]]; then
+                local block_lines="$first_line"
+                if [ -z "${timeout_set[$group]}" ]; then
+                    sed -n "${line_num},$((line_num + block_lines))p" "$task_dir/all_tasks.txt" >> "$tmp_file"
                 fi
-            done
+                line_num=$((line_num + block_lines + 1))
+                group=$((group + 1))
+            else
+                line_num=$((line_num + 1))
+            fi
+        done
+        mv "$tmp_file" "$task_dir/all_tasks.txt"
+        echo -e "[$(date)] 已从 all_tasks.txt 移除超时任务组"
+    fi
 
-            mv "$TEMP_TASK_FILE" "$ALL_TASK_FILE"
-            echo -e "[$(date)] 已裁剪 all_task.txt！"
-        else
-          echo -e "[$(date)] all_task.txt 文件不存在，跳过裁剪！"
-        fi
+    # ---- prompts.txt ----
+    if [ -f "$task_dir/prompts.txt" ]; then
+        local tmp_file="${prompts_file}.tmp"
+        > "$tmp_file"
+        local group=1
+        local kept=1
+        local in_group=false
+        local lines_in_group=0
 
-
-        # prompts.txt
-        PROMPTS_FILE="$TASK_DIR/prompts.txt"
-        if [ -f "$PROMPTS_FILE" ]; then
-            TEMP_PROMPTS_FILE="$TASK_DIR/prompts_tmp.txt"
-            > "$TEMP_PROMPTS_FILE"
-
-            group_count=0
-            while IFS= read -r line; do
-                if [[ "$line" =~ ^Group\ ([0-9]+) ]]; then
-                    group_count=$((group_count + 1))
-
-                    if [ $group_count -gt $valid_group_num ]; then
-                        break
+        while IFS= read -r line; do
+            if [[ "$line" =~ ^Group\ ([0-9]+) ]]; then
+                in_group=true
+                lines_in_group=0
+                if [ -z "${timeout_set[$group]}" ]; then
+                    echo "Group $kept" >> "$tmp_file"
+                fi
+            elif [ "$in_group" = true ]; then
+                lines_in_group=$((lines_in_group + 1))
+                if [ -z "${timeout_set[$group]}" ]; then
+                    echo "$line" >> "$tmp_file"
+                fi
+                if [ $lines_in_group -ge $targets_num ]; then
+                    if [ -z "${timeout_set[$group]}" ]; then
+                        kept=$((kept + 1))
                     fi
+                    group=$((group + 1))
+                    in_group=false
                 fi
+            fi
+        done < "$task_dir/prompts.txt"
+        mv "$tmp_file" "$task_dir/prompts.txt"
+        echo -e "[$(date)] 已从 prompts.txt 移除超时任务组并重新编号"
+    fi
 
-                if [ $group_count -gt 0 ] && [ $group_count -le $valid_group_num ]; then
-                    echo "$line" >> "$TEMP_PROMPTS_FILE"
+    # ---- floor_plan files ----
+    for ext in png pickle; do
+        local files=($(find "$task_dir" -maxdepth 1 -name "floor_plan_*.$ext" -type f 2>/dev/null | sort -V))
+        if [ ${#files[@]} -gt 0 ]; then
+            local kept=1
+            for f in "${files[@]}"; do
+                local num=$(basename "$f" | sed 's/floor_plan_//' | sed 's/\.'"$ext"'//')
+                if [ -n "${timeout_set[$num]}" ]; then
+                    rm -f "$f"
+                    echo "  删除超时任务组: $(basename "$f")"
+                else
+                    if [ "$num" -ne "$kept" ]; then
+                        mv "$f" "${task_dir}/floor_plan_${kept}.${ext}"
+                        echo "  重编号: $(basename "$f") → floor_plan_${kept}.${ext}"
+                    fi
+                    kept=$((kept + 1))
                 fi
-            done < "$PROMPTS_FILE"
-
-            mv "$TEMP_PROMPTS_FILE" "$PROMPTS_FILE"
-            echo -e "[$(date)] 已裁剪 prompts.txt！"
-        else
-            echo -e "[$(date)] prompts.txt 文件不存在，跳过裁剪！"
-        fi
-
-
-        # floor_plan.png
-        floor_plan_files=($(find "$TASK_DIR" -name "floor_plan_*.png" -type f | sort -V))
-        if [ ${#floor_plan_files[@]} -gt 0 ]; then
-            for ((i=valid_group_num; i<${#floor_plan_files[@]}; i++)); do
-                rm -f "${floor_plan_files[i]}"
             done
-            echo -e "[$(date)] 已裁剪 floor_plan.png 文件！"
-        else
-            echo -e "[$(date)] 没有找到 floor_plan.png 文件！"
+            echo -e "[$(date)] 已整理 floor_plan.$ext 文件"
         fi
+    done
+}
 
-        # floor_plan.pickle
-        floor_plan_pickle_files=($(find "$TASK_DIR" -name "floor_plan_*.pickle" -type f | sort -V))
-        if [ ${#floor_plan_pickle_files[@]} -gt 0 ]; then
-            for ((i=valid_group_num; i<${#floor_plan_pickle_files[@]}; i++)); do
-                rm -f "${floor_plan_pickle_files[i]}"
-            done
-            echo -e "[$(date)] 已裁剪 floor_plan.pickle 文件！"
-        else
-            echo -e "[$(date)] 没有找到 floor_plan.pickle 文件！"
-        fi
 
+# 采集数据转移
+merge_tasks_to_staging() {
+    local target_tasks="$SAVE_SCENE_DIR/tasks"
+    mkdir -p "$target_tasks"
+    [ -f "$TASK_DIR/all_tasks.txt" ] && cat "$TASK_DIR/all_tasks.txt" >> "$target_tasks/all_tasks.txt"
+    [ -f "$TASK_DIR/prompts.txt" ] && cat "$TASK_DIR/prompts.txt" >> "$target_tasks/prompts.txt"
+    mv "$TASK_DIR"/floor_plan_*.png "$target_tasks"/ 2>/dev/null || :
+    mv "$TASK_DIR"/floor_plan_*.pickle "$target_tasks"/ 2>/dev/null || :
+    echo -e "[$(date)] 已更新 tasks 目录中的文本文件！"
+}
+
+if [ "$INTERRUPT_FLAG" = "true" ]; then
+    echo -e "\n[$(date)] 程序被用户中断"
+    if [ -s "$TIMEOUT_GROUPS_FILE" ] || [ $SUCCESSFUL_GROUPS -gt 0 ]; then
+        echo -e "[$(date)] 裁剪 tasks 目录以匹配已采集的任务组..."
+        trim_tasks_by_timeout_groups "$TIMEOUT_GROUPS_FILE" "$TASK_DIR" "$TARGETS_NUM"
+    fi
+    merge_tasks_to_staging
+    exit 9
+
+elif [ $FAILED_GROUPS -gt 0 ]; then
+    echo -e "\n[$(date)] 采集完成，$SUCCESSFUL_GROUPS 个成功，$FAILED_GROUPS 个超时"
+    echo -e "[$(date)] 超时任务组: $(tr '\n' ' ' < "$TIMEOUT_GROUPS_FILE")"
+
+    trim_tasks_by_timeout_groups "$TIMEOUT_GROUPS_FILE" "$TASK_DIR" "$TARGETS_NUM"
+    merge_tasks_to_staging
+
+    if [ $SUCCESSFUL_GROUPS -eq 0 ]; then
+        echo -e "\n[$(date)] 当前场景 $SCENE_NAME 所有任务组均超时！"
+        exit 5
     else
-        echo -e "[$(date)] 不存在已采集完毕的任务组，直接跳过当前场景！"
-        if [ "$TIMEOUT_FLAG" = "true" ]; then
-            exit 5
-        elif [ "$INTERRUPT_FLAG" = "true" ]; then
-            exit 9
-        fi
+        echo -e "\n[$(date)] 当前场景 $SCENE_NAME 部分采集完成（$SUCCESSFUL_GROUPS/$((SUCCESSFUL_GROUPS + FAILED_GROUPS))）"
+        exit 4
     fi
 
 else
     echo -e "\n[$(date)] 所有任务组处理完成！"
-fi
-
-
-
-# 将 tasks 文件夹中的数据合并到暂存目录
-echo -e "[$(date)] 正在将 tasks 文件夹合并到暂存目录..."
-TARGET_TASKS="$SAVE_SCENE_DIR/tasks"
-mkdir -p "$TARGET_TASKS"
-
-# all_tasks.txt
-[ -f "$TASK_DIR/all_task.txt" ] && cat "$TASK_DIR/all_task.txt" >> "$TARGET_TASKS/all_task.txt"
-
-# prompts.txt
-[ -f "$TASK_DIR/prompts.txt" ] && cat "$TASK_DIR/prompts.txt" >> "$TARGET_TASKS/prompts.txt"
-
-# floor_plan.png
-mv "$TASK_DIR"/floor_plan_*.png "$TARGET_TASKS"/ 2>/dev/null || :
-
-# floor_plan.pickle
-mv "$TASK_DIR"/floor_plan_*.pickle "$TARGET_TASKS"/ 2>/dev/null || :
-
-echo -e "[$(date)] 已更新 tasks 目录中的文本文件！"
-
-
-# 打印结束信息
-if [ "$INTERRUPT_FLAG" = "true" ]; then
-    echo -e "\n[$(date)] 程序被用户终止，提前结束采集！"
-    exit 9
-
-elif [ "$TIMEOUT_FLAG" = "true" ]; then
-    echo -e "\n[$(date)] 当前场景 $SCENE_NAME 采集超时，提前结束采集！"
-    exit 5
-
-else
+    merge_tasks_to_staging
     echo -e "\n[$(date)] 当前场景 $SCENE_NAME 已采集完成！"
     exit 0
 fi

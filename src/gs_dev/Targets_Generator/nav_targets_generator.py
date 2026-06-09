@@ -1549,7 +1549,7 @@ def main():
     usdz_file = os.path.join(scene_path, f"{scene_name}.usdz")
     usda_file = os.path.join(scene_path, f"{scene_name}.usda")
 
-    tasks_file = os.path.join(tasks_path, "all_task.txt")
+    tasks_file = os.path.join(tasks_path, "all_tasks.txt")
     prompts_file = os.path.join(tasks_path, "prompts.txt")
 
     if os.path.exists(tasks_path):
