@@ -14,9 +14,10 @@ mkdir -p "$LOG_DIR"
 SAVE_DONE_FILE="/tmp/save_done"
 PUB_GOAL_DONE_FILE="/tmp/pub_goal_done"
 PUB_YAW_DONE_FILE="/tmp/pub_yaw_done"
+DATA_SAVER_READY_FILE="/tmp/data_saver_ready"
 export PUB_YAW_DONE_FILE
 
-rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE
+rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
 
 
 # 在 tmux 会话中创建新窗口并发送命令
@@ -43,7 +44,7 @@ cleanup() {
 
     tmux kill-session -t "$SESSION_NAME" 2>/dev/null
 
-    rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE \
+    rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE \
           /tmp/program_start_dirs.txt /tmp/current_all_dirs.txt
     echo -e "所有程序已终止！\n"
     sleep 1
@@ -153,7 +154,7 @@ if [ $TASK_COUNT -gt 1 ]; then
   for cycle in $(seq 1 $((TASK_COUNT-1))); do # 从 task.txt 第三行开始读取配置
 
     # 清除上轮次的标记文件
-    rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE
+    rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
 
     # 读取当前轮次的任务配置
     TASK_CONFIG=(${TASK_CONFIGS[$cycle]}) # 读取 TASK_CONFIGS 当前行
@@ -256,7 +257,7 @@ if [ $TASK_COUNT -gt 1 ]; then
 
 
             # 清理标记文件
-            rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE
+            rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
 
             echo "由于第 $cycle 轮任务卡住，准备退出循环！"
             task_stuck=true

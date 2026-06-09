@@ -176,7 +176,7 @@ def main():
     rospy.sleep(0.5)
 
     # 3. 等待到达
-    reached_pub = rospy.Publisher("/target_reached", Bool, queue_size=1, latch=True)
+    reached_pub = rospy.Publisher("/target_reached", Bool, queue_size=1)
     rate = rospy.Rate(10)
     last_log = rospy.Time.now()
 

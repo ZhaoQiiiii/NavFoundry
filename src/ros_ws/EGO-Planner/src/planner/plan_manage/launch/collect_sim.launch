@@ -73,12 +73,6 @@
 
   </include>
 
-  <!-- Perception utils (FOV visualization, global params for traj_server) -->
-  <param name="perception_utils/top_angle"   value="0.6"  type="double"/>
-  <param name="perception_utils/left_angle"  value="2.36" type="double"/>
-  <param name="perception_utils/right_angle" value="2.36" type="double"/>
-  <param name="perception_utils/max_dist"    value="5.0"  type="double"/>
-  <param name="perception_utils/vis_dist"    value="1.0"  type="double"/>
 
   <!-- trajectory server -->
   <node pkg="ego_planner" name="traj_server" type="traj_server" output="screen">

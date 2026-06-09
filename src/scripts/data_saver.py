@@ -160,6 +160,10 @@ class PositionImageRecorder:
                     f"  {self.cam_names[cam_id]}深度摄像头: {os.path.basename(depth_dir)}/"
                 )
 
+        # 通知 goal_sender：所有订阅已就绪，可以开始发布目标点
+        open("/tmp/data_saver_ready", "w").close()
+        rospy.loginfo("所有订阅已就绪，已通知 goal_sender")
+
     def reached_callback(self, msg):
         """接收 goal_sender 的统一到达信号"""
         if not self.recording or self.reached_target:
@@ -206,11 +210,11 @@ class PositionImageRecorder:
                 self.file = open(self.data_file, "w")
                 if not self.record_depth:
                     self.file.write(
-                        "时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像\n"
+                        "绝对时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像\n"
                     )
                 else:
                     self.file.write(
-                        "时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像,前深度图像\n"
+                        "绝对时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像,前深度图像\n"
                     )
 
                 self.recording = True  # 开始记录数据！
@@ -281,9 +285,7 @@ class PositionImageRecorder:
                 # Save data.csv
                 if camera_id == "camera0":
                     # 保存轨迹数据
-                    current_time = (
-                        odom_msg.header.stamp.to_sec() - self.start_recording_time
-                    )
+                    current_time = odom_msg.header.stamp.to_sec()
                     pos = odom_msg.pose.pose.position
                     ori = odom_msg.pose.pose.orientation
                     self.file.write(
