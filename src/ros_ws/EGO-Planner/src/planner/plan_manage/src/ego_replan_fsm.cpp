@@ -125,7 +125,9 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
         adjusted_goal.pose.position.x = end_pt_(0);
         adjusted_goal.pose.position.y = end_pt_(1);
         adjusted_goal.pose.position.z = end_pt_(2);
-        adjusted_goal.pose.orientation.w = 1.0;
+        double yaw = atan2(end_pt_(1) - odom_pos_(1), end_pt_(0) - odom_pos_(0));
+        adjusted_goal.pose.orientation.z = sin(yaw / 2.0);
+        adjusted_goal.pose.orientation.w = cos(yaw / 2.0);
         uav_actions_pub_.publish(adjusted_goal);
       }
     }
