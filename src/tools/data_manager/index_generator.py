@@ -56,7 +56,7 @@ def main():
             inst = re.sub(r"\s*#\d+", "", inst)
 
             # 翻译中文 (If necessary)
-            if re.search(r"[\u4e00-\u9fa5]", inst):
+            if re.search(r"[一-龥]", inst):
                 for ch, en in translation_map.items():
                     if ch in inst:
                         inst = inst.replace(ch, en + " ")
@@ -197,7 +197,7 @@ def main():
     #
 
     json_data = {}
-    json_save_path = os.path.join(scene_plans_dir, "instructions.json")
+    json_save_path = os.path.join(scene_dir, "training_index.json")
 
     # 遍历 Group
     for i, current_group_prompts in enumerate(prompts_data):
@@ -244,7 +244,7 @@ def main():
 
     with open(json_save_path, "w", encoding="utf-8") as f:
         json.dump(json_data, f, indent=4, ensure_ascii=False)
-    print(f"Instructions JSON 已生成: {json_save_path}")
+    print(f"训练索引文件已生成: {json_save_path}")
 
 
 if __name__ == "__main__":

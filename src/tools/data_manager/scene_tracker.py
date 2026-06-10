@@ -49,7 +49,7 @@ def save_scenes_to_file(scenes, scene_file, task_groups_num=10):
 
 
 def scan_and_print_stats(args):
-    """功能1: 打印采集情况"""
+    """扫描并打印采集情况"""
     base_dir = args.dir
     task_groups_num = args.threshold
 
@@ -87,7 +87,7 @@ def scan_and_print_stats(args):
 
 
 def move_scenes(args):
-    """功能2: 移动场景并更新文件"""
+    """移动场景并更新文件"""
     base_dir = args.source
     dest_dir = args.dest
     scene_file = args.file
@@ -140,7 +140,7 @@ def move_scenes(args):
 
 
 def update_only(args):
-    """功能3: 只更新记录文件"""
+    """只更新记录文件"""
     base_dir = args.source
     scene_file = args.file
     task_groups_num = args.threshold
@@ -167,7 +167,7 @@ def update_only(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="导航数据管理工具")
+    parser = argparse.ArgumentParser(description="场景数据跟踪管理工具")
     subparsers = parser.add_subparsers(dest="command", help="可用命令")
 
     # 默认阈值

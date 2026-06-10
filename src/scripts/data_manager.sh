@@ -1,26 +1,39 @@
 #!/bin/bash
+# 数据管理工具集 — 统一调度入口
+# 用法: bash data_manager.sh {scan|move|update|organize|index} [参数...]
 
-# 参数配置
-TRAJ_SAVE_DIR="$HOME/projects/GSSIMV1/data" # 场景采集数据保存目录
+# 示例:
+# - SAVE_SCENES_DIR="..." UPLOAD_SCENES_DIR="..." FINISHED_SCENES_LOG="..."
+# - bash data_manager.sh scan  "$SAVE_SCENES_DIR"
+# - bash data_manager.sh move  "$SAVE_SCENES_DIR" "$UPLOAD_SCENES_DIR" "$FINISHED_SCENES_LOG"
+# - bash data_manager.sh index --scene_dir "$UPLOAD_SCENES_DIR/0001_839920"
 
-# SAVE_SCENES_DIR="$TRAJ_SAVE_DIR/InteriorGS_0001_0200"  # 单一类型场景采集数据保存目录
-# SAVE_SCENES_DIR="$TRAJ_SAVE_DIR/InteriorGS_0201_0400"  
-# SAVE_SCENES_DIR="$TRAJ_SAVE_DIR/InteriorGS_0401_0600"
-SAVE_SCENES_DIR="$TRAJ_SAVE_DIR/InteriorGS_0601_0800"  
-# SAVE_SCENES_DIR="$TRAJ_SAVE_DIR/InteriorGS_0801_1000" 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOLS_DIR="$SCRIPT_DIR/../tools/data_manager"
 
-UPLOAD_SCENES_DIR="$HOME/projects/InteriorGS_collect/uploads"  # 待上传场景保存目录
-FINISHED_SCENES_LOG="$TRAJ_SAVE_DIR/finished_scenes.txt" # 采集完毕场景记录日志
-
-
-# 1. 检查数据采集情况
-# python3 data_manager.py scan $SAVE_SCENES_DIR
-# python3 data_manager.py scan $UPLOAD_SCENES_DIR
-
-
-# 2. 仅更新记录日志
-# python3 data_manager.py update $SAVE_SCENES_DIR $FINISHED_SCENES_LOG
-
-
-# 3. 移动场景文件夹 + 更新记录日志
-python3 data_manager.py move $SAVE_SCENES_DIR $UPLOAD_SCENES_DIR $FINISHED_SCENES_LOG
+case "${1:-}" in
+    scan)
+        shift
+        python3 "$TOOLS_DIR/scene_tracker.py" scan "$@"
+        ;;
+    move)
+        shift
+        python3 "$TOOLS_DIR/scene_tracker.py" move "$@"
+        ;;
+    update)
+        shift
+        python3 "$TOOLS_DIR/scene_tracker.py" update "$@"
+        ;;
+    organize)
+        shift
+        python3 "$TOOLS_DIR/data_organizer.py" "$@"
+        ;;
+    index)
+        shift
+        python3 "$TOOLS_DIR/index_generator.py" "$@"
+        ;;
+    *)
+        echo "用法: data_manager.sh {scan|move|update|organize|index} [参数...]" >&2
+        exit 1
+        ;;
+esac

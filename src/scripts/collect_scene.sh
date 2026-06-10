@@ -128,7 +128,7 @@ fi
 # 生成目标点
 rm -rf "$SCENE_PLANS_DIR"
 mkdir -p "$SCENE_PLANS_DIR"
-python3 "$SRC_DIR/gs_dev/Targets_Generator/nav_targets_generator.py" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
+bash "$SRC_DIR/scripts/targets_generator.sh" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
 
 
 if [ ! -f "$ALL_TASK_FILE" ]; then
@@ -323,7 +323,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             GROUP_TIMEOUT="false"
         else
             # 归档当前任务组数据 (collect_data --> staging_data)
-            "$SRC_DIR/scripts/organize_save_data.sh" $((DATA_LINES-1)) "$TEMP_SAVE_DATA_DIR" "$SAVE_SCENE_DIR"
+            bash "$SRC_DIR/scripts/data_manager.sh" organize $((DATA_LINES-1)) "$TEMP_SAVE_DATA_DIR" "$SAVE_SCENE_DIR"
             echo -e "[$(date)] 任务组 $CURRENT_GROUP 的执行已完成，共执行了 $((cycle-1)) 次！"
             find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
             SUCCESSFUL_GROUPS=$((SUCCESSFUL_GROUPS + 1))
