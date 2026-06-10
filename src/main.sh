@@ -88,7 +88,7 @@ fi
 DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
 STAGING_DATASET_DIR="$STAGING_DATA_DIR/$DATASET_NAME"
 
-python3 "$SRC_DIR/scripts/data_manager.py" move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+bash "$SRC_DIR/scripts/data_manager.sh" move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
 declare -A finished_scenes_map
 if [ -f "$FINISHED_SCENES_LOG" ]; then
     while IFS= read -r scene_name; do
@@ -276,14 +276,13 @@ while read -r SCENE_DIR; do
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
-# # 为已完成采集的场景生成指令文件
-# while read -r SAVE_SCENE_DIR; do
-#     python3 "$SRC_DIR/scripts/generate_instructions.py" --scene_dir "$SAVE_SCENE_DIR"
-# done < <(find "$STAGING_DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
-
-
 # 移动场景数据，并记录日志 (仅移动任务组数量大于或等于指定数量的场景)
-python3 "$SRC_DIR/scripts/data_manager.py" move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+bash "$SRC_DIR/scripts/data_manager.sh" move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+
+# 为已完成采集的场景生成训练索引文件
+while read -r SCENE_DIR; do
+    bash "$SRC_DIR/scripts/data_manager.sh" index --scene_dir "$SCENE_DIR"
+done < <(find "$UPLOAD_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
 exit 0
