@@ -63,6 +63,7 @@ mkdir -p "$LOGS_DIR"
 LOG_DIR="$LOGS_DIR/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
 export LOG_DIR
+
 trap '' PIPE    # 防止 tee 被 SIGINT 杀死后管道断裂导致 SIGPIPE 终止脚本
 trap '' SIGINT  # 暂时忽略 SIGINT，让 tee 继承 SIG_IGN 不被 Ctrl+C 杀死
 exec > >(tee -a "$LOG_DIR/main.log") 2>&1

@@ -19,7 +19,3 @@ roslaunch ego_planner collect_sim.launch \
     init_x:=$INIT_X \
     init_y:=$INIT_Y \
     init_z:=$INIT_Z \
-
-
-
-

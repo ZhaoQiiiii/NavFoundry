@@ -3,14 +3,13 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EGO_PLANNER_WS="$ROOT/ros_ws/EGO-Planner"
-ROS_UNITY_BRIDGE_WS="$ROOT/ros_ws/ROS-Unity_bridge"
 ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
 
-DEFAULT_TARGET="all"  # all | ego-planner | ros-unity-bridge | ros-utils
+DEFAULT_TARGET="all"  # all | ego-planner | ros-utils
 TARGET="${1:-$DEFAULT_TARGET}"
 
 usage() {
-    echo "Usage: bash scripts/build.sh [all|ego-planner|ros-unity-bridge|ros-utils]" >&2
+    echo "Usage: bash scripts/build.sh [all|ego-planner|ros-utils]" >&2
 }
 
 require_dir() {
@@ -69,17 +68,6 @@ build_ego_planner() {
     )
 }
 
-build_ros_unity_bridge() {
-    require_dir "$ROS_UNITY_BRIDGE_WS"
-    echo "[build] ros-unity-bridge workspace: $ROS_UNITY_BRIDGE_WS"
-    (
-        cd "$ROS_UNITY_BRIDGE_WS"
-        [ ! -d .catkin_tools ] && catkin init
-        enable_env_cache "$ROS_UNITY_BRIDGE_WS"
-        catkin build $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
-    )
-}
-
 build_ros_utils() {
     require_dir "$ROS_UTILS_WS"
     echo "[build] ros_utils workspace: $ROS_UTILS_WS"
@@ -95,14 +83,10 @@ build_ros_utils() {
 case "$TARGET" in
     all)
         build_ego_planner
-        build_ros_unity_bridge
         build_ros_utils
         ;;
     ego-planner|ego_planner)
         build_ego_planner
-        ;;
-    ros-unity-bridge|ros_unity_bridge)
-        build_ros_unity_bridge
         ;;
     ros-utils|ros_utils)
         build_ros_utils
