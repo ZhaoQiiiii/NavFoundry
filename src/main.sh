@@ -277,6 +277,9 @@ while read -r SCENE_DIR; do
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
+# 后处理阶段：屏蔽 SIGINT，防止第二次 Ctrl+C 杀死 data_manager 子进程
+trap '' SIGINT
+
 # 移动场景数据，并记录日志 (仅移动任务组数量大于或等于指定数量的场景)
 bash "$SRC_DIR/scripts/data_manager.sh" move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
 

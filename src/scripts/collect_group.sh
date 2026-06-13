@@ -38,10 +38,26 @@ launch_tmux_window() {
 }
 
 
-# 清理函数：关闭整个 tmux 会话，所有窗口一并回收
+# 清理函数：先通知 data_saver.py 优雅退出，再回收 tmux 会话
 cleanup() {
     echo -e "\n正在关闭所有程序和 tmux 会话..."
 
+    # 1. 先通知 data_saver.py 安全退出（排空写入队列、关闭文件）
+    DATA_SAVER_PID=$(pgrep -f "data_saver.py" 2>/dev/null || true)
+    if [ -n "$DATA_SAVER_PID" ]; then
+        echo "正在通知 data_saver 安全退出 (PID: $DATA_SAVER_PID)..."
+        kill -TERM $DATA_SAVER_PID 2>/dev/null || true
+        # 等待最多 3 秒让其排空队列
+        for _ in $(seq 1 30); do
+            if ! kill -0 $DATA_SAVER_PID 2>/dev/null; then
+                echo "data_saver 已安全退出"
+                break
+            fi
+            sleep 0.1
+        done
+    fi
+
+    # 2. 关闭 tmux 会话（清理其余进程）
     tmux kill-session -t "$SESSION_NAME" 2>/dev/null
 
     rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE \

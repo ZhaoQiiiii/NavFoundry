@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import os
 import queue
+import signal
 import sys
 import threading
 from typing import Literal
@@ -101,6 +102,9 @@ class PositionImageRecorder:
         self._write_done_event = threading.Event()
         self._writer_thread = threading.Thread(target=self._writer_loop, daemon=True)
         self._writer_thread.start()
+
+        self._shutting_down = False
+        signal.signal(signal.SIGTERM, self._sigterm_handler)
 
         #
         # ROS Utils
@@ -223,6 +227,34 @@ class PositionImageRecorder:
         if self.file:
             self.file.close()
         self._write_done_event.set()
+
+    # ---- 信号处理与安全退出 ----
+
+    def _sigterm_handler(self, signum, frame):
+        """SIGTERM 信号处理器 — 触发 rospy 安全退出"""
+        if self._shutting_down:
+            return
+        self._shutting_down = True
+        self.recording = False
+        rospy.signal_shutdown("SIGTERM received")
+
+    def shutdown(self):
+        """统一安全退出：排空写入队列，关闭文件"""
+        self.recording = False
+
+        # 通知 writer thread 排空并退出
+        if self._writer_thread.is_alive():
+            try:
+                self.frame_queue.put(None, timeout=1.0)
+            except queue.Full:
+                pass
+            self._writer_thread.join(timeout=10.0)
+
+        # Fallback：writer 未正常关闭文件时兜底
+        if self.file and not self.file.closed:
+            self.file.close()
+
+        print("数据记录器已安全退出.")
 
     # ---- ROS callbacks ----
 
@@ -420,5 +452,6 @@ if __name__ == "__main__":
     try:
         rospy.spin()
     except rospy.ROSInterruptException:
-        # 异步写入线程由 daemon=True 保护，进程退出时自动回收
-        print("脚本被中断! 已保存数据.")
+        pass
+    finally:
+        recorder.shutdown()
