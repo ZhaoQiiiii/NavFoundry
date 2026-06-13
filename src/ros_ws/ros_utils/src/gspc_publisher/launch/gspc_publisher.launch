@@ -1,9 +1,9 @@
 <launch>
-  <arg name="ply_file_name" default="3dgs.ply"/>
+  <arg name="ply_file" default="3dgs.ply"/>
 
   <node pkg="gspc_publisher" type="gspc_publisher_node" name="gspc_publisher_node" output="screen">
     <param name="odom_topic" value="/drone_0_visual_slam/odom"/>
-    <param name="ply_file" value="$(arg ply_file_name)"/>
+    <param name="ply_file" value="$(arg ply_file)"/>
 
     <!-- 全局点云 -->
     <param name="topic_name" value="/global_points"/> 

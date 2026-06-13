@@ -216,9 +216,9 @@ if [ $TASK_COUNT -gt 1 ]; then
         fi
         echo "第 $cycle 轮状态: $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
-        # 检查 EGO-Planner 进程是否崩溃
-        if ! pgrep -f "ego_planner_node" > /dev/null 2>&1; then
-            echo "警告：EGO-Planner 进程已崩溃，提前终止当前轮次"
+        # 检查 EGO-Planner 节点是否正常运行（通过 ROS Master 查询，避免命令行误匹配）
+        if ! rosnode list 2>/dev/null | grep -q "/ego_planner_node"; then
+            echo "警告：EGO-Planner 节点已崩溃或未注册，提前终止当前轮次"
             exit 1
         fi
 

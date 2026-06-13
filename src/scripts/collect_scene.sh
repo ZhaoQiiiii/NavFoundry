@@ -57,11 +57,15 @@ else
 
     HOST_SCENE_DIR="${SCENE_DIR//$CONTAINER_PROJECT_DIR/$HOST_PROJECT_DIR}"
 
-    docker run --rm \
+    if ! docker run --rm \
       -v "$HOST_SCENE_DIR:/workspace" \
       splat-transform \
       /workspace/3dgs_compressed.ply \
-      /workspace/3dgs.ply
+      /workspace/3dgs.ply; then
+        echo -e "[$(date)] 错误: splat-transform Docker 执行失败 (退出码: $?)"
+        echo "请检查: 1) Docker 服务是否运行  2) splat-transform 镜像是否存在"
+        exit 7
+    fi
 
     if [ -f "$PLY_FILE" ]; then
         echo -e "3dgs.ply 文件生成成功！"
@@ -139,6 +143,10 @@ fi
 
 TOTAL_LINES=$(awk 'END {print NR}' "$ALL_TASK_FILE")
 echo "all_tasks.txt 总行数: $TOTAL_LINES"
+
+# 将文件全部读入数组，后续 O(1) 按行号访问，避免 sed 逐行随机读取的 O(n²) 开销
+mapfile -t ALL_LINES < "$ALL_TASK_FILE"
+
 VALID_GROUPS_NUM=$((TOTAL_LINES / (TARGETS_NUM + 2)))
 echo "生成的有效任务组数量: $VALID_GROUPS_NUM"
 if [ $VALID_GROUPS_NUM -lt $TASK_GROUPS_NUM ]; then
@@ -161,7 +169,7 @@ TASK_GROUPS=0
 CURRENT_LINE=1
 
 while [ $CURRENT_LINE -le $TOTAL_LINES ]; do
-    LINE_CONTENT=$(sed -n "${CURRENT_LINE}p" "$ALL_TASK_FILE")
+    LINE_CONTENT="${ALL_LINES[$((CURRENT_LINE - 1))]}"
 
     # 跳过空行
     if [ -z "$LINE_CONTENT" ]; then
@@ -198,7 +206,7 @@ INTERRUPT_FLAG="false"
 
 while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ]; do
     # 跳过空行
-    LINE_CONTENT=$(sed -n "${CURRENT_LINE}p" "$ALL_TASK_FILE")
+    LINE_CONTENT="${ALL_LINES[$((CURRENT_LINE - 1))]}"
     if [ -z "$LINE_CONTENT" ]; then
         echo "跳过第 $CURRENT_LINE 行（空行）"
         CURRENT_LINE=$((CURRENT_LINE + 1))
@@ -223,7 +231,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
         
         # 提取数据块到 task.txt（跳过 Group 行，纯数据不含数字行头）
         END_LINE=$((CURRENT_LINE + DATA_LINES))
-        sed -n "$((CURRENT_LINE + 1)),${END_LINE}p" "$ALL_TASK_FILE" > "$TASK_FILE"
+        printf '%s\n' "${ALL_LINES[@]:$CURRENT_LINE:$DATA_LINES}" > "$TASK_FILE"
         echo "已将第 $((CURRENT_LINE + 1))-$END_LINE 行数据写入 task.txt"
         echo "task.txt 内容:"
         cat "$TASK_FILE"
@@ -309,7 +317,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             echo -e "[$(date)] 任务组 $CURRENT_GROUP 超时，丢弃残余数据，记录并继续"
             # 提取当前任务组的实际组号并记录
             local_seq=1
-            while IFS= read -r _line; do
+            for _line in "${ALL_LINES[@]}"; do
                 if [[ "$_line" =~ ^Group\ ([0-9]+) ]]; then
                     if [ $local_seq -eq $CURRENT_GROUP ]; then
                         echo "${BASH_REMATCH[1]}" >> "$UNCOLLECTED_GROUPS_FILE"
@@ -317,7 +325,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                     fi
                     local_seq=$((local_seq + 1))
                 fi
-            done < "$ALL_TASK_FILE"
+            done
             find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
             FAILED_GROUPS=$((FAILED_GROUPS + 1))
             GROUP_TIMEOUT="false"
@@ -441,14 +449,14 @@ if [ "$INTERRUPT_FLAG" = "true" ]; then
     echo -e "\n[$(date)] 程序被用户中断"
     # 提取未采集任务组的实际组号（非顺序编号）
     local_seq=1
-    while IFS= read -r _line; do
+    for _line in "${ALL_LINES[@]}"; do
         if [[ "$_line" =~ ^Group\ ([0-9]+) ]]; then
             if [ $local_seq -ge $CURRENT_GROUP ] && [ $local_seq -le $TASK_GROUPS ]; then
                 echo "${BASH_REMATCH[1]}" >> "$UNCOLLECTED_GROUPS_FILE"
             fi
             local_seq=$((local_seq + 1))
         fi
-    done < "$ALL_TASK_FILE"
+    done
     if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
         stage_scene_plans
         if [ -s "$UNCOLLECTED_GROUPS_FILE" ]; then

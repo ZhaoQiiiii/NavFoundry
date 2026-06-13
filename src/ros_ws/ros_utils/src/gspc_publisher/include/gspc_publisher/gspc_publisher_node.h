@@ -1,7 +1,7 @@
 #pragma once
 
 #include <Eigen/Geometry>
-#include <cstdint>
+#include <boost/functional/hash.hpp>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -46,11 +46,11 @@ struct BlockKey {
 
 struct BlockKeyHash {
     std::size_t operator()(const BlockKey &k) const noexcept {
-        std::uint64_t a = static_cast<std::uint32_t>(k.ix);
-        std::uint64_t b = static_cast<std::uint32_t>(k.iy);
-        std::uint64_t c = static_cast<std::uint32_t>(k.iz);
-        std::uint64_t h = (a * 73856093u) ^ (b * 19349663u) ^ (c * 83492791u);
-        return static_cast<std::size_t>(h);
+        std::size_t seed = 0;
+        boost::hash_combine(seed, k.ix);
+        boost::hash_combine(seed, k.iy);
+        boost::hash_combine(seed, k.iz);
+        return seed;
     }
 };
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import queue
 import sys
 import threading
 from typing import Literal
@@ -94,6 +95,14 @@ class PositionImageRecorder:
                 os.makedirs(depth_camera_dir, exist_ok=True)
 
         #
+        # 异步写入线程：避免磁盘 I/O 阻塞 ROS 回调
+        #
+        self.frame_queue = queue.Queue(maxsize=200)
+        self._write_done_event = threading.Event()
+        self._writer_thread = threading.Thread(target=self._writer_loop, daemon=True)
+        self._writer_thread.start()
+
+        #
         # ROS Utils
         #
 
@@ -164,6 +173,59 @@ class PositionImageRecorder:
         open("/tmp/data_saver_ready", "w").close()
         rospy.loginfo("所有订阅已就绪，已通知 goal_sender")
 
+    # ---- 异步写入线程 ----
+
+    def _writer_loop(self):
+        """独立线程：从队列取出帧数据，执行磁盘 I/O（cv2.imwrite + file.write）"""
+        while True:
+            item = self.frame_queue.get()
+            if item is None:  # 停止哨兵
+                break
+
+            camera_id, cv_color, cv_depth, color_filename, depth_filename, odom_data = item
+
+            try:
+                cam_name = self.cam_names[camera_id]
+
+                # RGB Image
+                color_path = os.path.join(self.camera_dirs[camera_id], color_filename)
+                cv2.imwrite(color_path, cv_color)
+
+                # Depth Image
+                if self.record_depth and cv_depth is not None:
+                    depth_path = os.path.join(self.depth_camera_dirs[camera_id], depth_filename)
+                    cv2.imwrite(depth_path, cv_depth)
+                    print(
+                        f"✓ 已同步保存{cam_name}摄像头: {color_filename}, 深度: {depth_filename}"
+                    )
+                else:
+                    print(f"✓ 已保存{cam_name}摄像头: {color_filename}")
+
+                # Save data.csv (仅 camera0)
+                if camera_id == "camera0":
+                    pos_x, pos_y, pos_z, ori_x, ori_y, ori_z, ori_w, current_time = odom_data
+                    self.file.write(
+                        f"{current_time:.3f},{pos_x:.3f},{pos_y:.3f},{pos_z:.3f},"
+                    )
+                    self.file.write(f"{ori_x:.6f},{ori_y:.6f},{ori_z:.6f},{ori_w:.6f},")
+
+                    if self.record_depth and depth_filename is not None:
+                        self.file.write(f"{color_filename},{depth_filename}\n")
+                    else:
+                        self.file.write(f"{color_filename}\n")
+
+            except Exception as e:
+                rospy.logerr(f"处理摄像头 {camera_id} 数据时出错: {str(e)}")
+            finally:
+                self.frame_queue.task_done()
+
+        # 哨兵触发：关闭文件，通知主线程
+        if self.file:
+            self.file.close()
+        self._write_done_event.set()
+
+    # ---- ROS callbacks ----
+
     def reached_callback(self, msg):
         """接收 goal_sender 的统一到达信号"""
         if not self.recording or self.reached_target:
@@ -207,7 +269,7 @@ class PositionImageRecorder:
 
             # data.csv
             if not self.recording:
-                self.file = open(self.data_file, "w")
+                self.file = open(self.data_file, "w", buffering=1)
                 if not self.record_depth:
                     self.file.write(
                         "绝对时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像\n"
@@ -223,6 +285,7 @@ class PositionImageRecorder:
                 print("✓ 开始记录位置数据和图像...")
 
     def sync_callback(self, color_msg, depth_msg, odom_msg, camera_id):
+        """ROS 回调：快速转换图像并放入写入队列，不在此处做磁盘 I/O"""
         with self.lock:
             if not self.recording:
                 return
@@ -241,21 +304,17 @@ class PositionImageRecorder:
                 return
             self.last_save_stamps[camera_id] = current_stamp
 
-            # 尝试保存数据
             try:
-                cam_name = self.cam_names[camera_id]
-
-                # RGB Image
+                # RGB Image (CPU 转换，轻量)
                 if self.rgb_encoding == "Image":
                     cv_color = self.bridge.imgmsg_to_cv2(color_msg, "bgr8")
                 else:
                     cv_color = self.bridge.compressed_imgmsg_to_cv2(color_msg, "rgb8")
                 color_filename = f"{camera_id}_{self.image_counters[camera_id]:05d}.jpg"
-                color_path = os.path.join(self.camera_dirs[camera_id], color_filename)
-                cv2.imwrite(color_path, cv_color)
                 self.image_counters[camera_id] += 1
 
-                # Depth Image
+                # Depth Image (CPU 转换，轻量)
+                cv_depth = None
                 depth_filename = None
                 if self.record_depth and depth_msg is not None:
                     if self.depth_encoding == "Image":
@@ -267,37 +326,30 @@ class PositionImageRecorder:
                     cv_depth = np.nan_to_num(cv_depth, nan=0.0, posinf=0.0, neginf=0.0)
                     cv_depth = np.clip(cv_depth, 0.0, None)  # 只去掉负值
                     depth_mm = cv_depth * 1000.0
-                    depth_16bit_raw = np.clip(depth_mm, 0, 65535).astype(np.uint16)
+                    cv_depth = np.clip(depth_mm, 0, 65535).astype(np.uint16)
                     depth_filename = (
                         f"depth_{camera_id}_{self.depth_counters[camera_id]:05d}.png"
                     )
-                    depth_path = os.path.join(
-                        self.depth_camera_dirs[camera_id], depth_filename
-                    )
-                    cv2.imwrite(depth_path, depth_16bit_raw)
                     self.depth_counters[camera_id] += 1
-                    print(
-                        f"✓ 已同步保存{cam_name}摄像头: {color_filename}, 深度: {depth_filename}"
-                    )
-                else:
-                    print(f"✓ 已保存{cam_name}摄像头: {color_filename}")
 
-                # Save data.csv
-                if camera_id == "camera0":
-                    # 保存轨迹数据
-                    current_time = odom_msg.header.stamp.to_sec()
-                    pos = odom_msg.pose.pose.position
-                    ori = odom_msg.pose.pose.orientation
-                    self.file.write(
-                        f"{current_time:.3f},{pos.x:.3f},{pos.y:.3f},{pos.z:.3f},"
-                    )
-                    self.file.write(f"{ori.x:.6f},{ori.y:.6f},{ori.z:.6f},{ori.w:.6f},")
+                # Odometry
+                pos = odom_msg.pose.pose.position
+                ori = odom_msg.pose.pose.orientation
+                current_time = odom_msg.header.stamp.to_sec()
+                odom_data = (
+                    pos.x, pos.y, pos.z,
+                    ori.x, ori.y, ori.z, ori.w,
+                    current_time,
+                )
 
-                    if self.record_depth and depth_filename is not None:
-                        self.file.write(f"{color_filename},{depth_filename}\n")
-                    else:
-                        self.file.write(f"{color_filename}\n")
+                # 将帧数据推入异步写入队列（非阻塞，队列满时最多等 0.5s）
+                self.frame_queue.put(
+                    (camera_id, cv_color, cv_depth, color_filename, depth_filename, odom_data),
+                    timeout=0.5,
+                )
 
+            except queue.Full:
+                rospy.logwarn(f"写入队列已满，丢弃摄像头 {camera_id} 帧")
             except Exception as e:
                 rospy.logerr(f"处理摄像头 {camera_id} 数据时出错: {str(e)}")
 
@@ -324,8 +376,10 @@ class PositionImageRecorder:
         self.target_count = 0
         self.extra_frames_count = 0
 
-        if self.file:
-            self.file.close()
+        # 通知写入线程退出，等待所有队列项写入完成
+        self._write_done_event.clear()
+        self.frame_queue.put(None)  # 停止哨兵
+        self._write_done_event.wait(timeout=10.0)
 
         self.reached_target = False
         print(f"✓ 记录完成! 数据保存在 {self.output_dir}")
@@ -366,6 +420,5 @@ if __name__ == "__main__":
     try:
         rospy.spin()
     except rospy.ROSInterruptException:
-        if recorder.file:
-            recorder.file.close()
+        # 异步写入线程由 daemon=True 保护，进程退出时自动回收
         print("脚本被中断! 已保存数据.")
