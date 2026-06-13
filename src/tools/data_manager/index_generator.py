@@ -84,9 +84,9 @@ def main():
         if lines[i].startswith("Group "):
             if i + 1 < len(lines):
                 data_parts = lines[i + 1].split()
-                if len(data_parts) >= 7:
+                if len(data_parts) >= 3:
                     pos = np.array(data_parts[:3]).astype(float)
-                    yaw = float(data_parts[-1])
+                    yaw = float(data_parts[-1]) if len(data_parts) >= 7 else 0.0
                     quat = Rotation.from_euler("z", yaw).as_quat()
                     start_points_map[scene_counter] = np.concatenate([pos, quat])
                     scene_counter += 1
