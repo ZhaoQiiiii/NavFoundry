@@ -7,7 +7,6 @@ TASK_GROUPS_NUM="$4"
 TARGETS_NUM="$5"
 EXECUTIONS_NUM="$6"
 START_ID="$7"
-UNITY_PID="$8"
 
 trap '' PIPE    # 防止管道断裂导致 SIGPIPE 终止脚本
 trap ':' SIGINT  # 捕获 SIGINT 避免直接终止，让中断后处理逻辑能够执行
@@ -76,57 +75,6 @@ else
         exit 7
     fi
 fi
-
-
-# 切换 Unity 场景
-if [ "$UNITY_ENABLED" = "true" ]; then
-    echo -e "\n正在尝试切换到 Unity 场景: $SCENE_NAME"
-    source "$SRC_DIR/scripts/unity_comm.sh" "$SRC_DIR"  # 加载 Unity 通信函数
-
-    MAX_ATTEMPTS=10
-    ATTEMPT=1
-    SCENE_SWITCHED=false
-
-    while [ $ATTEMPT -le $MAX_ATTEMPTS ] && [ "$SCENE_SWITCHED" = false ]; do
-        echo -e "尝试第 $ATTEMPT/$MAX_ATTEMPTS 次..."
-        # 激活 Unity 窗口
-        if activate_unity $UNITY_PID; then
-            echo -e "Unity 窗口激活成功"
-            # 发送场景切换请求
-            if switch_unity_scene "$DATASETS_DIR" "$DATASET_NAME" "$SCENE_NAME"; then
-                echo -e "发送场景切换请求成功！"
-                # 等待场景切换完成
-                echo "等待 Unity 场景切换完成..."
-                if wait_for_scene_switch; then
-                    echo -e "Unity 场景切换成功！\n"
-                    SCENE_SWITCHED=true
-                else
-                    echo -e "Unity 场景切换超时！"
-                fi
-            else
-                echo -e "发送场景切换请求失败！"
-            fi
-        else
-            echo -e "Unity 窗口激活失败！"
-        fi
-
-        if [ "$SCENE_SWITCHED" = false ] && [ $ATTEMPT -lt $MAX_ATTEMPTS ]; then
-            echo -e "重新尝试切换场景...\n"
-            sleep 1
-        fi
-
-        ATTEMPT=$((ATTEMPT + 1))
-    done
-
-    if [ "$SCENE_SWITCHED" = false ]; then
-        echo -e "Unity 场景切换失败！\n"
-        exit 7
-    fi
-
-else
-    echo -e "\nUnity 被设置为不启动，跳过场景切换！\n\n"
-fi
-
 
 
 # 生成目标点

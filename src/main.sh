@@ -1,10 +1,8 @@
 #!/bin/bash
 
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"  # 项目根目录 (别动)
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"  # 项目根目录
 
-# >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 配置项 >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
-
-# 基础路径
+# 基础路径 (建议别动)
 SRC_DIR="$PROJECT_ROOT/src"  # 源代码目录
 DATASETS_DIR="$PROJECT_ROOT/datasets"  # 原始数据集目录
 STAGING_DATA_DIR="$PROJECT_ROOT/staging_data" # 导航数据暂存目录
@@ -12,12 +10,7 @@ UPLOAD_DIR="$PROJECT_ROOT/upload_data"  # 待上传场景保存目录
 LOGS_DIR="$PROJECT_ROOT/logs"  # 日志保存目录
 
 
-# Unity (可选)
-UNITY_ENABLED="false"  # true / false
-export UNITY_ENABLED
-UNITY_EXE_PATH="$HOME/Unity/Hub/Editor/2022.3.60f1c1/Editor/Unity"  # Unity 可执行文件路径
-UNITY_PROJECT_DIR="$HOME/Unity/workspace/UAV-3DGS-Collect"  # Unity project 目录
-
+# >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 配置项 >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 
 # 数据集名称
 DATASET_NAME="InteriorGS_0001_0200"
@@ -25,6 +18,7 @@ DATASET_NAME="InteriorGS_0001_0200"
 # DATASET_NAME="InteriorGS_0401_0600"
 # DATASET_NAME="InteriorGS_0601_0800"
 # DATASET_NAME="InteriorGS_0801_1000"
+
 
 
 # 采集参数
@@ -48,6 +42,19 @@ MAX_SCENES_NUM=10  # 最大处理场景数量
 # - 请提前确定好一条轨迹的文件大小，然后确保有足够的硬盘空间！
 # - 硬盘如果爆了无法开机，可以进入 Recovery Mode 删除数据！
 # - 或者也可以设置 "最大处理场景数量" 参数，防止采集数据过多导致硬盘爆掉！
+
+
+
+# 第三人称可视化 (Unity)
+UNITY_ENABLED="False"  # True / False
+export UNITY_ENABLED
+
+# 部署流程：
+# - 将 UNITY_ENABLED 设置为 True
+# - 启动 Unity Project，生成并渲染当前场景对应的 3DGS 资产，然后运行 Project
+
+# 注意: 
+# - Unity Project 中渲染的 3DGS 资产需要根据当前采集的场景自行调整，程序不会自动切换
 
 # <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< 配置项 <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -101,64 +108,6 @@ if [ -f "$FINISHED_SCENES_LOG" ]; then
 fi
 
 
-# 启动 Unity Project
-if [ "$UNITY_ENABLED" = "true" ]; then
-    ASSET_DIR="$UNITY_PROJECT_DIR/Assets/GaussianAssets"
-    echo "正在清理 Unity GaussianAssets 目录..."
-
-    if [ ! -d "$ASSET_DIR" ]; then
-        echo -e "GaussianAssets 目录不存在，无需清理！\n"
-        sleep 1
-
-    else
-        echo "正在清空 GaussianAssets 目录..."  
-        if [ "$(ls -A $ASSET_DIR)" ]; then
-            rm -rf "${ASSET_DIR:?}/"* 2>/dev/null
-            rm -rf "${ASSET_DIR:?}/".* 2>/dev/null || true
-            echo -e "GaussianAssets 目录已清空！\n"
-        else
-            echo -e "GaussianAssets 目录文件为空，无需清理！\n"
-        fi
-    fi
-    sleep 1
-
-    echo "正在启动 Unity..."
-    echo "正在关闭所有 Unity 进程..."
-    for pattern in "Unity" "unity"; do
-        pkill -f "$pattern" 2>/dev/null || true
-    done
-    sleep 2
-    echo -e "所有 Unity 进程已关闭！"
-
-    echo -e "正在启动 Unity project..."
-    "$UNITY_EXE_PATH" \
-        -projectPath "$UNITY_PROJECT_DIR" \
-        -executeMethod "LaunchOptions.UnityConfigure" \
-        -workspaceDir="$SRC_DIR" \
-        -persistent \
-        -logFile /tmp/unity_persistent.log &
-
-    UNITY_PID=$!
-    echo -e "Unity 已启动 (PID: $UNITY_PID)\n"
-    sleep 15
-else
-    echo -e "跳过 Unity 启动！\n"
-    UNITY_PID=""
-fi
-
-cleanup() {
-    if [ "$UNITY_ENABLED" = "false" ]; then
-        return
-    fi
-
-    echo "正在清理 Unity 进程..."
-    if [ -n "$UNITY_PID" ] && kill -0 "$UNITY_PID" 2>/dev/null; then
-        echo "正在关闭 Unity 进程 (PID: $UNITY_PID)..."
-        kill "$UNITY_PID" 2>/dev/null || true
-        sleep 5
-    fi
-}
-trap cleanup EXIT
 
 
 
@@ -232,8 +181,7 @@ while read -r SCENE_DIR; do
         "$ACTUAL_TASK_GROUPS_NUM" \
         "$TARGETS_NUM" \
         "$EXECUTIONS_NUM" \
-        "$START_ID" \
-        "$UNITY_PID"
+        "$START_ID"
     
 
     # 处理 collect_scene.sh 退出码
