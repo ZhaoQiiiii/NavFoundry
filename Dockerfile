@@ -188,6 +188,7 @@ RUN unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && \
   empy==3.3.4 \
   defusedxml \
   trimesh \
+  embreex \
   usd-core \
   shapely \
   rtree \

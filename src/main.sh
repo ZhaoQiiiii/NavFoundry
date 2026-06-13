@@ -22,8 +22,8 @@ DATASET_NAME="InteriorGS_0001_0200"
 
 
 # 采集参数
-TASK_GROUPS_NUM=5  # 任务组数量
-EXECUTIONS_NUM=1  # 每个任务组的执行次数
+TASK_GROUPS_NUM=10  # 任务组数量
+EXECUTIONS_NUM=5  # 每个任务组的执行次数
 TARGETS_NUM=3  # 每次执行时的目标点数量
 
 MAX_SCENES_NUM=10  # 最大处理场景数量
@@ -70,6 +70,9 @@ mkdir -p "$LOGS_DIR"
 LOG_DIR="$LOGS_DIR/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
 export LOG_DIR
+
+# 关闭 Python 输出缓冲，使所有 python 子进程的日志实时打印 (含 tmux 窗口内的脚本)
+export PYTHONUNBUFFERED=1
 
 trap '' PIPE    # 防止 tee 被 SIGINT 杀死后管道断裂导致 SIGPIPE 终止脚本
 trap '' SIGINT  # 暂时忽略 SIGINT，让 tee 继承 SIG_IGN 不被 Ctrl+C 杀死

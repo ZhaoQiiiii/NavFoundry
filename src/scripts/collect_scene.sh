@@ -77,6 +77,25 @@ else
 fi
 
 
+# 准备碰撞 mesh (若只有 .usd 则转换为 .ply)
+PLY_MESH="$SCENE_DIR/${SCENE_NAME}_collision.ply"
+USD_MESH="$SCENE_DIR/${SCENE_NAME}_collision.usd"
+
+if [ ! -f "$PLY_MESH" ]; then
+    if [ -f "$USD_MESH" ]; then
+        echo "未找到 .ply 碰撞 mesh，正在从 .usd 转换..."
+        python3 "$SRC_DIR/tools/targets_generator/usd_to_ply.py" "$SCENE_DIR"
+        if [ ! -f "$PLY_MESH" ]; then
+            echo -e "碰撞 mesh 转换失败！\n"
+            exit 7
+        fi
+    else
+        echo -e "碰撞 mesh 不存在 (既无 .ply 也无 .usd)，跳过场景！\n"
+        exit 7
+    fi
+fi
+
+
 # 生成目标点
 rm -rf "$SCENE_PLANS_DIR"
 mkdir -p "$SCENE_PLANS_DIR"
