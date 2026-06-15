@@ -196,34 +196,32 @@ while read -r SCENE_DIR; do
         echo -e "[$(date)] 场景 $SCENE_NAME 采集成功，退出码: $EXIT_CODE"
         echo -e "[$(date)] 已成功采集 $COLLECT_SCENES_COUNT 个场景！(采集场景数量最大限制: $MAX_SCENES_NUM)\n"
 
-    elif [ "$EXIT_CODE" -eq 4 ]; then
+    elif [ "$EXIT_CODE" -eq 1 ]; then
         COLLECT_SCENES_COUNT=$((COLLECT_SCENES_COUNT + 1))
-        echo -e "[$(date)] 警告: 场景 $SCENE_NAME 部分采集成功（有任务组超时），退出码: $EXIT_CODE"      
+        echo -e "[$(date)] 警告: 场景 $SCENE_NAME 部分采集成功（有任务组超时），退出码: $EXIT_CODE"
         echo -e "[$(date)] 已成功采集 $COLLECT_SCENES_COUNT 个场景！(采集场景数量最大限制: $MAX_SCENES_NUM)\n"
 
-    elif [ "$EXIT_CODE" -eq 1 ]; then
-        echo -e "[$(date)] 错误: 文件跳转失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        # echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
-
-    elif [ "$EXIT_CODE" -eq 3 ]; then
-        echo -e "[$(date)] 错误: 任务组生成失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+    elif [ "$EXIT_CODE" -eq 4 ]; then
+        echo -e "[$(date)] 错误: 数据采集超时，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
         echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
     elif [ "$EXIT_CODE" -eq 5 ]; then
-        echo -e "[$(date)] 错误: 数据采集超时，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        # echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
-    
-    elif [ "$EXIT_CODE" -eq 7 ]; then
-        echo -e "[$(date)] 警告: 切换场景失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+        echo -e "[$(date)] 错误: 任务组生成失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+        echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
+
+    elif [ "$EXIT_CODE" -eq 6 ]; then
+        echo -e "[$(date)] 警告: 场景前处理失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
         # echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
-    elif [ "$EXIT_CODE" -eq 9 ]; then
+    elif [ "$EXIT_CODE" -eq 7 ]; then
         echo -e "[$(date)] 警告: 用户提前终止，停止采集，退出码: $EXIT_CODE\n"
         break
 
+    elif [ "$EXIT_CODE" -eq 8 ]; then
+        echo -e "[$(date)] 错误: cd 内部错误，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+
     else
         echo -e "[$(date)] 错误: 出现未知错误，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        # echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
     fi
 
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
