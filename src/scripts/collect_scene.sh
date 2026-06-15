@@ -39,13 +39,15 @@ echo -e "场景名称: $SCENE_NAME\n"
 
 
 
-# 解压缩 3DGS 文件 (if necessary)
+echo -e "=============== 开始场景前处理 ==============="
+
+# 解压缩 3DGS 文件
 COMPRESSED_PLY_FILE="$SCENE_DIR/3dgs_compressed.ply"
 PLY_FILE="$SCENE_DIR/3dgs.ply"
 
 if [ ! -f "$COMPRESSED_PLY_FILE" ]; then
     echo -e "3dgs_compressed.ply 文件不存在！"
-    exit 6
+    exit 12
 
 elif [ -f "$PLY_FILE" ]; then
     echo -e "3dgs.ply 文件已存在于 $SCENE_DIR，跳过生成！"
@@ -76,14 +78,14 @@ else
     if $PENDING_INTERRUPT; then
         echo -e "\n[$(date)] 用户在预处理阶段中断，当前步骤已完成，终止采集！"
         rm -f "$PLY_FILE"  # 清理可能残留的残缺文件
-        exit 7
+        exit 21
     fi
 
     if [ $DOCKER_EXIT -ne 0 ]; then
         echo -e "[$(date)] 错误: splat-transform Docker 执行失败 (退出码: $DOCKER_EXIT)"
         echo "请检查: 1) Docker 服务是否运行  2) splat-transform 镜像是否存在"
         rm -f "$PLY_FILE"  # 清理可能残留的残缺文件
-        exit 6
+        exit 12
     fi
 
     if [ -f "$PLY_FILE" ]; then
@@ -93,7 +95,7 @@ else
     else
         echo -e "3dgs.ply 文件生成失败！"
         rm -f "$PLY_FILE"
-        exit 6
+        exit 12
     fi
 fi
 
@@ -105,7 +107,7 @@ USD_MESH="$SCENE_DIR/${SCENE_NAME}_collision.usd"
 if [ ! -f "$PLY_MESH" ]; then
     if [ -f "$USD_MESH" ]; then
         echo "未找到 .ply 碰撞 mesh，正在从 .usd 转换..."
-        # 子进程忽略 SIGINT 避免中途强杀留残缺文件；父 shell 轮询等待并记录用户是否中断
+
         PENDING_INTERRUPT=false
         trap 'PENDING_INTERRUPT=true' SIGINT
         (
@@ -121,59 +123,56 @@ if [ ! -f "$PLY_MESH" ]; then
         if $PENDING_INTERRUPT; then
             echo -e "\n[$(date)] 用户在预处理阶段中断，当前步骤已完成，终止采集！"
             rm -f "$PLY_MESH"  # 清理可能残留的残缺文件
-            exit 7
+            exit 21
         fi
 
         if [ ! -f "$PLY_MESH" ]; then
             echo -e "碰撞 mesh 转换失败！\n"
             rm -f "$PLY_MESH"  # 清理可能残留的残缺文件
-            exit 6
+            exit 13
         fi
     else
         echo -e "碰撞 mesh 不存在 (既无 .ply 也无 .usd)，跳过场景！\n"
-        exit 6
+        exit 13
     fi
 fi
 
 
-# 生成目标点
+# 生成导航目标点
 rm -rf "$SCENE_PLANS_DIR"
 mkdir -p "$SCENE_PLANS_DIR"
 bash "$SRC_DIR/scripts/targets_generator.sh" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
 GEN_EXIT_CODE=$?
 
-# 用户在目标点生成阶段 Ctrl+C 中断：直接终止程序，不记为失败场景 (下次运行会重新生成)
 if [ $GEN_EXIT_CODE -eq 130 ]; then
     echo -e "\n[$(date)] 用户在目标点生成阶段中断，终止采集！"
-    exit 7
+    exit 21
 fi
-
 
 if [ ! -f "$ALL_TASK_FILE" ]; then
     echo -e "错误: $ALL_TASK_FILE 文件不存在！"
     echo -e "跳过场景: $SCENE_NAME\n\n"
-    exit 5
+    exit 14
 fi
 
+# 将任务文件全部读入数组
 TOTAL_LINES=$(awk 'END {print NR}' "$ALL_TASK_FILE")
-echo "all_tasks.txt 总行数: $TOTAL_LINES"
-
-# 将文件全部读入数组，后续 O(1) 按行号访问，避免 sed 逐行随机读取的 O(n²) 开销
 mapfile -t ALL_LINES < "$ALL_TASK_FILE"
-
 VALID_GROUPS_NUM=$((TOTAL_LINES / (TARGETS_NUM + 2)))
+
 echo "生成的有效任务组数量: $VALID_GROUPS_NUM"
 if [ $VALID_GROUPS_NUM -lt $TASK_GROUPS_NUM ]; then
     echo -e "错误：生成的有效任务组数量不足！"
     echo -e "当前任务组数量: $VALID_GROUPS_NUM/$TASK_GROUPS_NUM"
-    exit 5
+    exit 14
 fi
 
 
 
-echo "=============== 开始数据采集 ==============="
-echo "开始时间: $(date)"
-echo "开始解析任务数据格式..."
+echo -e "=============== 开始数据采集 ==============="
+echo -e "开始时间: $(date)"
+echo -e "开始解析任务数据格式..."
+
 export ROS_MASTER_URI=http://localhost:11311
 export ROS_IP=127.0.0.1
 
@@ -273,7 +272,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 if [ $CURRENT_FILES -gt $TARGET_FILES ]; then
                     EXCESS_FILES=$((CURRENT_FILES - TARGET_FILES))
                     echo "文件数量超过目标 $EXCESS_FILES 个，开始删除多余文件夹..."
-                    cd "$TEMP_SAVE_DATA_DIR" || exit 8
+                    cd "$TEMP_SAVE_DATA_DIR" || exit 22
                     FOLDER_LIST=($(ls -1d */ 2>/dev/null | sed 's/\///g' | grep '^[0-9]\+$' | sort -n))
 
                     for ((i=0; i<EXCESS_FILES; i++)); do
@@ -288,7 +287,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                     done
 
                     CURRENT_FILES=$(find "$TEMP_SAVE_DATA_DIR" -maxdepth 1 -type d ! -path "$TEMP_SAVE_DATA_DIR" ! -name "scene_plans" | wc -l)
-                    cd "$SRC_DIR" || exit 8
+                    cd "$SRC_DIR" || exit 22
                 fi
 
                 # 如果文件数量等于目标数量，则跳出循环，处理下一个任务组
@@ -298,7 +297,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
 
             # 启动 collect_group.sh
             (
-                cd "$SRC_DIR" || exit 8
+                cd "$SRC_DIR" || exit 22
                 "$SRC_DIR/scripts/collect_group.sh" "$SRC_DIR"
             )
 
@@ -480,7 +479,7 @@ if [ "$INTERRUPT_FLAG" = "true" ]; then
     else
         echo -e "[$(date)] 无成功采集的任务组，跳过数据转移"
     fi
-    exit 7
+    exit 21
 
 elif [ $FAILED_GROUPS -gt 0 ]; then
     echo -e "\n[$(date)] 采集完成，$SUCCESSFUL_GROUPS 个成功，$FAILED_GROUPS 个超时"
@@ -493,7 +492,7 @@ elif [ $FAILED_GROUPS -gt 0 ]; then
 
     if [ $SUCCESSFUL_GROUPS -eq 0 ]; then
         echo -e "\n[$(date)] 当前场景 $SCENE_NAME 所有任务组均超时！"
-        exit 4
+        exit 2
     else
         echo -e "\n[$(date)] 当前场景 $SCENE_NAME 部分采集完成（$SUCCESSFUL_GROUPS/$((SUCCESSFUL_GROUPS + FAILED_GROUPS))）"
         exit 1

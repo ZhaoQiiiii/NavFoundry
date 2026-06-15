@@ -113,13 +113,7 @@ fi
 
 
 
-
-
 # 主循环
-echo -e "====================================================="
-echo -e "                 进入场景数据采集循环"
-echo -e "=====================================================\n"
-
 COLLECT_SCENES_COUNT=0 
 
 while read -r SCENE_DIR; do
@@ -201,23 +195,25 @@ while read -r SCENE_DIR; do
         echo -e "[$(date)] 警告: 场景 $SCENE_NAME 部分采集成功（有任务组超时），退出码: $EXIT_CODE"
         echo -e "[$(date)] 已成功采集 $COLLECT_SCENES_COUNT 个场景！(采集场景数量最大限制: $MAX_SCENES_NUM)\n"
 
-    elif [ "$EXIT_CODE" -eq 4 ]; then
+    elif [ "$EXIT_CODE" -eq 2 ]; then
         echo -e "[$(date)] 错误: 数据采集超时，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
         echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
-    elif [ "$EXIT_CODE" -eq 5 ]; then
-        echo -e "[$(date)] 错误: 任务组生成失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+    elif [ "$EXIT_CODE" -eq 12 ]; then
+        echo -e "[$(date)] 错误: 3dgs 解压失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+
+    elif [ "$EXIT_CODE" -eq 13 ]; then
+        echo -e "[$(date)] 错误: collision mesh 准备失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+
+    elif [ "$EXIT_CODE" -eq 14 ]; then
+        echo -e "[$(date)] 错误: 目标点生成失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
         echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
-    elif [ "$EXIT_CODE" -eq 6 ]; then
-        echo -e "[$(date)] 警告: 场景前处理失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        # echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
-
-    elif [ "$EXIT_CODE" -eq 7 ]; then
+    elif [ "$EXIT_CODE" -eq 21 ]; then
         echo -e "[$(date)] 警告: 用户提前终止，停止采集，退出码: $EXIT_CODE\n"
         break
 
-    elif [ "$EXIT_CODE" -eq 8 ]; then
+    elif [ "$EXIT_CODE" -eq 22 ]; then
         echo -e "[$(date)] 错误: cd 内部错误，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
 
     else
