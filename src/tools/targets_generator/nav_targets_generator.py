@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import argparse
 import copy
 import json
 import math
@@ -14,28 +15,21 @@ import numpy as np
 import trimesh
 from matplotlib.patches import FancyArrowPatch, Polygon
 
+# Collision Mesh 相关参数
+drone_height = 1.50  # 无人机相对地面高度 (m)
+start_min_sep = 3.0  # 跨任务组起点最小间隔 (m)
+start_clearance = 0.4  # 起点水平方向最小间隙 (m)
+visibility_margin = 0.1  # 可视性判定的 bbox 扩张余量 (m)
+
+# Targets Path 相关参数
 volume_thr = [0.1, 20]  # 体积阈值
 flat_thr = 0.1  # 扁平度阈值
 height_thr = [0.2, 2.0]  # 高度阈值
 cover_thr = 0.75  # 重叠面积比例阈值
 banned_labels = ["house"]  # 禁止出现的标签
 
-dist_thr = [2.0, 10.0]  # 相邻目标点之间的距离阈值
-disturb_pos = [0.2, 0.2, 0.0]  # 目标点位置扰动值
-
-# Mesh 相关参数
-drone_height = 1.50  # 无人机相对地面高度 (m)
-start_min_sep = 3.0  # 跨任务组起点最小间隔 (m)
-start_clearance = 0.4  # 起点水平方向最小间隙 (m)
-visibility_margin = 0.1  # 可视性判定的 bbox 扩张余量 (m)
-
-# 墙体截面提取参数 (B 抬高切面 → C 竖直连续性 → A bbox 掩膜)
-wall_slice_bottom = 0.4  # 切面带相对地面的下偏移 (m)
-wall_slice_top = 0.2  # 切面带相对天花板的上偏移 (m)
-wall_slice_num = 5  # 切面层数
-wall_grid_res = 0.1  # 占用网格分辨率 (m)
-wall_continuity = 0.8  # 墙格子连续性比例阈值 (出现在 ≥80% 层视为墙)
-wall_keep_ratio = 0.5  # 折线保留阈值 (≥50% 点落在墙格子且非家具)
+dist_thr = [2.0, 10.0]  # 相邻目标点之间的距离阈值 (m)
+disturb_pos = [0.2, 0.2, 0.0]  # 目标点位置扰动值 (m)
 
 
 #
@@ -70,7 +64,7 @@ def read_labels_data(labels_json):
 
 
 def load_mesh(ply_file):
-    # 加载碰撞 mesh (二进制 PLY)，构建射线求交器 (优先 embree 加速)
+    # 加载碰撞 mesh (二进制 PLY)，构建射线求交器 (embree 加速)
 
     meshes = trimesh.load(ply_file, process=False)
 
@@ -87,8 +81,7 @@ def load_mesh(ply_file):
         intersector = trimesh.ray.ray_pyembree.RayMeshIntersector(meshes)
         print("使用 embree 加速射线检测")
     except BaseException:
-        intersector = trimesh.ray.ray_triangle.RayMeshIntersector(meshes)
-        print("embree 不可用，使用三角求交器")
+        exit("embree 不可用: 请安装 pip install embree！")
 
     return meshes, intersector
 
@@ -471,125 +464,14 @@ def targets_path_to_txt(path, group_id):
     return targets_txt
 
 
-def _slice_section_xy(meshes, z):
-    # 单层水平截面 → 世界坐标 2D 折线列表 (失败返回 [])
-    try:
-        section = meshes.section(plane_origin=[0, 0, float(z)], plane_normal=[0, 0, 1])
-        if section is None:
-            return []
-        return [np.array(poly)[:, :2] for poly in section.discrete]
-    except Exception:
-        return []
-
-
-def compute_floor_section(meshes, labels_data):
-    # 提取墙体水平轮廓: B 抬高切面带 → C 竖直连续性(占用网格) → A bbox 掩膜
-    # 返回世界坐标 2D 折线列表 (仅墙体)，失败返回 None
-
-    mb = meshes.bounds
-    z_floor = float(mb[0][2])
-    z_ceil = float(mb[1][2])
-
-    z_lo = z_floor + wall_slice_bottom
-    z_hi = z_ceil - wall_slice_top
-
-    # B: 在切面带内取多层；带退化时回退到单层
-    if z_hi <= z_lo:
-        heights = [z_floor + 0.15]
-    else:
-        heights = list(np.linspace(z_lo, z_hi, wall_slice_num))
-
-    slices = [_slice_section_xy(meshes, h) for h in heights]
-    if not any(slices):
-        return None
-
-    res = wall_grid_res
-
-    def cell(x, y):
-        return (int(math.floor(x / res)), int(math.floor(y / res)))
-
-    # C: 占用网格统计每个格子被多少层切到 (墙体贯通全高 → 各层都切到)
-    counts = {}
-    for layer in slices:
-        touched = set()
-        for line in layer:
-            for k in range(len(line) - 1):
-                p0, p1 = line[k], line[k + 1]
-                seg_len = float(np.linalg.norm(p1 - p0))
-                steps = max(1, int(seg_len / (res * 0.5)))
-                for t in np.linspace(0.0, 1.0, steps + 1):
-                    px = p0[0] + t * (p1[0] - p0[0])
-                    py = p0[1] + t * (p1[1] - p0[1])
-                    touched.add(cell(px, py))
-        for c in touched:
-            counts[c] = counts.get(c, 0) + 1
-
-    n_layers = len(slices)
-    need = max(1, int(math.ceil(wall_continuity * n_layers)))
-    wall_cells = {c for c, n in counts.items() if n >= need}
-    if not wall_cells:
-        return None
-
-    # A: 收集需排除的家具 bbox (XY 范围，排除 banned_labels)
-    furniture_boxes = []
-    for label, items in labels_data.items():
-        if label in banned_labels:
-            continue
-        for item in items:
-            xs, ys, _ = get_bbox_coords(item["bbox"])
-            furniture_boxes.append((min(xs), max(xs), min(ys), max(ys)))
-
-    def in_furniture(x, y):
-        for x0, x1, y0, y1 in furniture_boxes:
-            if x0 <= x <= x1 and y0 <= y <= y1:
-                return True
-        return False
-
-    # 取切面带中部那一层的原始折线，按"墙格子 + 非家具"逐折线保留 (保持线条清晰)
-    base = next((s for s in slices[len(slices) // 2 :] if s), None)
-    if base is None:
-        base = next((s for s in slices if s), [])
-
-    wall_lines = []
-    for line in base:
-        if len(line) < 2:
-            continue
-        total = len(line)
-        in_wall = sum(1 for p in line if cell(p[0], p[1]) in wall_cells)
-        in_furn = sum(1 for p in line if in_furniture(p[0], p[1]))
-        if in_furn / total > (1.0 - wall_keep_ratio):  # 主要落在家具内 → 丢
-            continue
-        if in_wall / total < wall_keep_ratio:  # 连续性不足 → 丢
-            continue
-        wall_lines.append(line)
-
-    return wall_lines if wall_lines else None
-
-
 def plot_floor_plan(
     labels_data,
-    floor_section,
     targets_path,
     scene_name,
     image_png_path=None,
     image_pickle_path=None,
 ):
     fig, ax = plt.subplots(figsize=(16, 10))
-
-    #
-    # Mesh 截面底图
-    #
-
-    if floor_section:
-        for line in floor_section:
-            ax.plot(
-                line[:, 0],
-                line[:, 1],
-                color="grey",
-                linewidth=0.8,
-                alpha=0.6,
-                zorder=1,
-            )
 
     #
     # Path
@@ -1000,23 +882,26 @@ def calculate_target_yaw(p1, p2):
 
 
 def main():
-    # Bash
-    if len(sys.argv) < 6:
-        print("参数错误!")
-        print(
-            "使用方法: python3 nav_targets_generator.py "
-            "<groups_num> <targets_num> <scene_path> <tasks_path> <start_id>"
-        )
-        sys.exit(1)
-    groups_num, targets_num, scene_path, tasks_path, start_id = sys.argv[1:6]
+    # Args
+    parser = argparse.ArgumentParser(description="导航目标点生成器")
+    parser.add_argument("--groups-num", type=int, required=True, help="任务组数量")
+    parser.add_argument("--targets-num", type=int, required=True, help="每组目标点数量")
+    parser.add_argument("--scene-path", required=True, help="场景目录")
+    parser.add_argument("--tasks-path", required=True, help="任务输出目录")
+    parser.add_argument("--start-id", type=int, required=True, help="起始任务组编号")
+    args = parser.parse_args()
+
+    groups_num = args.groups_num
+    targets_num = args.targets_num
+    scene_path = args.scene_path
+    tasks_path = args.tasks_path
+    start_id = args.start_id
 
     #
     # 1. Read & Clean Metadata
     #
 
-    groups_num = int(groups_num)
-    targets_num = int(targets_num)
-    start_id = int(start_id)
+    # 定义数据路径
     scene_name = os.path.basename(os.path.normpath(scene_path))
 
     labels_file = os.path.join(scene_path, "labels.json")
@@ -1029,41 +914,35 @@ def main():
         shutil.rmtree(tasks_path)
     os.makedirs(tasks_path)
 
-    # 输入校验: labels.json 与碰撞 mesh 必须存在
+    # 检查数据是否存在
     if not os.path.exists(labels_file):
         print(f"错误: labels.json 不存在: {labels_file}")
         sys.exit(1)
+
     if not os.path.exists(ply_file):
         print(f"错误: 碰撞 mesh 不存在: {ply_file}")
-        print("请先用 usd_to_ply.py 将 *_collision.usd 转换为 *_collision.ply")
         sys.exit(1)
 
-    # Read Meta
+    # 加载数据 (Labels + Mesh)
     labels_data = read_labels_data(labels_file)
 
-    # Load Mesh
     print("正在加载碰撞 mesh...")
     meshes, intersector = load_mesh(ply_file)
     if meshes is None:
         print(f"错误: 碰撞 mesh 加载失败或为空: {ply_file}")
         sys.exit(1)
-    print(f"加载成功: {len(meshes.faces)} 面")
+    print(f"加载成功: {len(meshes.faces)} 面\n")
 
     # 坐标对齐自检
     if not check_mesh_alignment(meshes, labels_data):
         print("错误: mesh 与 labels.json 坐标系不匹配 (XY 包围盒无重叠)!")
-        print("请检查 usd_to_ply.py 的坐标变换是否正确。")
         sys.exit(1)
 
-    # Clean Meta
+    # 清洗标签数据
     cleaned_labels_data = clean_labels_data(labels_data, meshes, intersector)
 
-    # 预计算墙体截面 (一次，绘图复用；用原始 labels 做家具掩膜更完整)
-    floor_section = compute_floor_section(meshes, labels_data)
-    print("-" * 100 + "\n")
-
     #
-    # 2. Generate Targets Paths & Prompts & Floor Plan
+    # 2. Generate Targets Path & Floor Plan & Prompts
     #
 
     valid_groups_num = 0  # 有效任务组数
@@ -1071,7 +950,7 @@ def main():
     max_attempts = 100  # 最大失败尝试次数
     task_contents = []
     prompts_content = []
-    existing_starts = []  # 跨任务组起点，用于分散
+    existing_starts = []  # 跨任务组起点
 
     while valid_groups_num < groups_num and failed_count < max_attempts:
         # Targets Path
@@ -1100,7 +979,6 @@ def main():
         image_pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
         plot_floor_plan(
             cleaned_labels_data,
-            floor_section,
             targets_path,
             scene_name,
             image_png_path,
@@ -1117,7 +995,7 @@ def main():
         )
 
     #
-    # 3. Write description files for task groups
+    # 3. Write files for task groups
     #
 
     # all_tasks.txt

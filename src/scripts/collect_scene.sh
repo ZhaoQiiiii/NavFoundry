@@ -30,7 +30,7 @@ SAVE_SCENE_DIR="$STAGING_DATA_DIR/$DATASET_NAME/$SCENE_NAME"  # 场景数据暂�
 
 
 echo -e "====================================================="
-echo -e "                 当前场景参数配置"
+echo -e "                     当前场景参数配置"
 echo -e "====================================================="
 echo -e "数据集目录: $DATASETS_DIR"
 echo -e "采集数据暂存目录: $STAGING_DATA_DIR"
@@ -38,8 +38,7 @@ echo -e "数据集名称: $DATASET_NAME"
 echo -e "场景名称: $SCENE_NAME\n"
 
 
-
-echo -e "=============== 开始场景前处理 ==============="
+echo -e "==================== 开始场景前处理 ===================="
 
 # 解压缩 3DGS 文件
 COMPRESSED_PLY_FILE="$SCENE_DIR/3dgs_compressed.ply"
@@ -141,7 +140,7 @@ fi
 # 生成导航目标点
 rm -rf "$SCENE_PLANS_DIR"
 mkdir -p "$SCENE_PLANS_DIR"
-bash "$SRC_DIR/scripts/targets_generator.sh" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
+bash "$SRC_DIR/scripts/targets_generator.sh" nav $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
 GEN_EXIT_CODE=$?
 
 if [ $GEN_EXIT_CODE -eq 130 ]; then

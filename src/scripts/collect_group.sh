@@ -183,10 +183,10 @@ if [ $TASK_COUNT -gt 1 ]; then
     TARGET_Z=${GOAL_PARAMS[2]}
     TARGET_YAW=$LAST_PARAM
 
-    echo "第 $cycle 轮：启动 $DATA_SAVER_TITLE 和 $GOAL_SENDER_TITLE..."
+    echo -e "\n第 $cycle 轮：启动 $DATA_SAVER_TITLE 和 $GOAL_SENDER_TITLE..."
 
     # 启动 Goal Sender
-    echo "启动 $GOAL_SENDER_TITLE (第 $cycle 轮)..."
+    echo -e "启动 $GOAL_SENDER_TITLE (第 $cycle 轮)..."
     CYCLE_WIN1="Pub-${cycle}"
 
     PUB_COMMAND="$SRC_DIR/scripts/goal_sender.sh ${TASK_CONFIG[@]} && \
@@ -201,7 +201,7 @@ if [ $TASK_COUNT -gt 1 ]; then
     sleep 0.5
 
     # 启动 Data Saver（等待原地旋转完成后才开始记录）
-    echo "启动 $DATA_SAVER_TITLE (第 $cycle 轮)..."
+    echo -e "启动 $DATA_SAVER_TITLE (第 $cycle 轮)..."
     CYCLE_WIN2="Save-${cycle}"
     launch_tmux_window "$CYCLE_WIN2" \
         "echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 等待旋转完成 (\$(date)) ===';
@@ -212,7 +212,7 @@ if [ $TASK_COUNT -gt 1 ]; then
          sleep 1;"
     sleep 0.5
 
-    echo "等待第 $cycle 轮 $GOAL_SENDER_TITLE 和 $DATA_SAVER_TITLE 运行完成..."
+    echo -e "等待第 $cycle 轮 $GOAL_SENDER_TITLE 和 $DATA_SAVER_TITLE 运行完成..."
     timeout_counter=0
     task_stuck=false
 
@@ -230,7 +230,7 @@ if [ $TASK_COUNT -gt 1 ]; then
         if [ -f $PUB_GOAL_DONE_FILE ]; then
             pub_status="✓"
         fi
-        echo "第 $cycle 轮状态: $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
+        echo -e `"第 $cycle 轮状态: $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
         # 检查 EGO-Planner 节点是否正常运行（通过 ROS Master 查询，避免命令行误匹配）
         if ! rosnode list 2>/dev/null | grep -q "/ego_planner_node"; then
