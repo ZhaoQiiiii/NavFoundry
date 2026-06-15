@@ -18,7 +18,8 @@ from matplotlib.patches import FancyArrowPatch, Polygon
 # Collision Mesh 相关参数
 drone_height = 1.50  # 无人机相对地面高度 (m)
 start_min_sep = 3.0  # 跨任务组起点最小间隔 (m)
-start_clearance = 0.4  # 起点水平方向最小间隙 (m)
+horizontal_clearance = 0.4  # 水平方向最小间隙 (m)
+vertical_clearance = 0.3  # 头顶最小余量 (m)
 visibility_margin = 0.1  # 可视性判定的 bbox 扩张余量 (m)
 
 # Targets Path 相关参数
@@ -245,27 +246,20 @@ def sample_start_position(
     meshes, intersector, labels_data, existing_starts=None, max_attempts=500
 ):
     # 基于 mesh 射线采样安全的初始位置
-    # 起点固定在飞行高度 drone_height (与目标点 z 一致)，要求下方有支撑地面、
-    # 水平方向有间隙、不落在任何 item bbox 内
+    # 起点固定在飞行高度，要求下方有支撑、点位安全，且与已有起点保持间隔
 
     if existing_starts is None:
         existing_starts = []
 
     mb = meshes.bounds
     z_high = float(mb[1][2]) + 5.0
-    start_z = drone_height  # 飞行高度 (绝对)
-
-    # 8 个水平方向，用于间隙检查
-    horiz_dirs = [
-        [math.cos(a), math.sin(a), 0.0]
-        for a in np.linspace(0, 2 * math.pi, 8, endpoint=False)
-    ]
+    start_z = drone_height
 
     for _ in range(max_attempts):
         x = random.uniform(mb[0][0], mb[1][0])
         y = random.uniform(mb[0][1], mb[1][1])
 
-        # 1. 飞行高度下方必须存在支撑面 (地面或家具)，且不悬空过高
+        # 1. 飞行高度下方必须存在支撑面 (地面或家具)，且不悬空过高 (起点专属)
         locations, _, _ = intersector.intersects_location(
             ray_origins=[[x, y, z_high]], ray_directions=[[0.0, 0.0, -1.0]]
         )
@@ -279,36 +273,14 @@ def sample_start_position(
             continue
 
         drone_pos = [float(x), float(y), start_z]
-        origin_np = np.array(drone_pos)
 
-        # 2. 间隙检查 (8 条水平射线，最近命中需大于阈值)
-        locs2, _, _ = intersector.intersects_location(
-            ray_origins=[drone_pos] * len(horiz_dirs),
-            ray_directions=horiz_dirs,
-            multiple_hits=False,
-        )
-        too_close = False
-        for loc in locs2:
-            if float(np.linalg.norm(loc - origin_np)) < start_clearance:
-                too_close = True
-                break
-        if too_close:
+        # 2. 点位安全检查
+        if not is_point_safe(drone_pos, intersector, labels_data):
             continue
 
-        # 3. 不在任何 item bbox 内
-        in_bbox = False
-        for items in labels_data.values():
-            for item in items:
-                if check_bbox_inside(drone_pos, item["bbox"], dimension="3D"):
-                    in_bbox = True
-                    break
-            if in_bbox:
-                break
-        if in_bbox:
-            continue
-
-        # 4. 与已有起点保持间隔 (跨任务组分散)
+        # 3. 与已有起点保持间隔 (跨任务组分散)
         if existing_starts:
+            origin_np = np.array(drone_pos)
             min_sep = min(
                 float(np.linalg.norm(origin_np - np.array(s))) for s in existing_starts
             )
@@ -340,20 +312,20 @@ def generate_targets_path(
     # 2. 抽样生成目标点路径
     #
 
-    # <标签抽样规则>
-    # 1: 同一个 item 不会被重复选中
-    # 2: item 数量少于目标点数量，则以选中的 items 数量为准
+    # [标签抽样规则]
+    # - 1: 同一个 item 不会被重复选中
+    # - 2: item 数量少于目标点数量，则以选中的 items 数量为准
 
-    # <有效性检查>
-    # 1: 位置检查 (检查上一个目标点是否位于当前 item bbox 中)
-    # 2: 距离检查 (检查上一个目标点与当前目标点之间的距离)
-    # 3: 可视性检查 (基于 mesh 射线检测，首个命中点是否落在目标 bbox 内)
+    # [有效性检查]
+    # - 1: 位置检查 (检查上一个目标点是否位于当前 item bbox 中)
+    # - 2: 距离检查 (检查上一个目标点与当前目标点之间的距离)
+    # - 3: 可视性检查 (基于 mesh 射线检测，首个命中点是否落在目标 bbox 内)
 
-    # <节点数据组成>
-    # id: 节点序号 (起点为0)
-    # pos: 将当前位置与 bbox 中心连线与 bbox 的相交点，往回偏移预设位移量的点
-    # yaw: pos 朝向对应 item bbox 中心的角度
-    # item: 节点对应的 item
+    # [节点数据组成]
+    # - id: 节点序号 (起点为0)
+    # - pos: 将当前位置与 bbox 中心连线与 bbox 的相交点，往回偏移预设位移量的点
+    # - yaw: pos 朝向对应 item bbox 中心的角度
+    # - item: 节点对应的 item
 
     start_node = {"id": 0, "pos": start_pos, "item": None}
     targets_path = [start_node]  # 添加起始位置
@@ -395,6 +367,12 @@ def generate_targets_path(
 
                 # Check 3: 可视性检查 (mesh 射线)
                 if not check_visibility_meshes(last_pos, item, intersector):
+                    continue
+
+                # Check 4: 观测点安全检查 (排除目标自身的 bbox)
+                if not is_point_safe(
+                    cur_pos, intersector, labels_data_buffer, ignore_ins_id=item_id
+                ):
                     continue
 
                 # 构造路径节点 (id + pos + yaw + item)
@@ -736,26 +714,6 @@ def check_visibility_meshes(cur_pos, next_item, intersector):
     return False
 
 
-def check_ray_collision(cur_pos, next_pos, intersector):
-    # 检查射线碰撞 (判断第一个碰撞点的信息)
-
-    ray_origin = np.array(cur_pos)
-    ray_vec = np.array(next_pos) - ray_origin
-    ray_len = float(np.linalg.norm(ray_vec))
-    if ray_len < 1e-6:
-        return True
-
-    locations, _, _ = intersector.intersects_location(
-        ray_origins=[ray_origin], ray_directions=[ray_vec / ray_len]
-    )
-
-    if len(locations) > 0:
-        min_dist = np.min(np.linalg.norm(locations - ray_origin, axis=1))
-        if min_dist < (ray_len - 1e-4):
-            return False
-    return True
-
-
 def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
     x_coords, y_coords, z_coords = get_bbox_coords(bbox)
     min_x, max_x = min(x_coords), max(x_coords)
@@ -774,6 +732,63 @@ def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
         return inside_x and inside_y and inside_z
     else:
         return False
+
+
+def is_point_safe(pos, intersector, labels_data, ignore_ins_id=None):
+    # 判断点是否位于可飞自由空间, 起点与目标点共用
+    # ignore_ins_id: 跳过指定 item 的 bbox 检查 (目标观测点排除目标自身)
+
+    origin = np.array(pos, dtype=np.float64)
+
+    # 1. 不在任何 labels bbox 内
+    for items in labels_data.values():
+        for item in items:
+            if ignore_ins_id is not None and item["ins_id"] == ignore_ins_id:
+                continue
+            if check_bbox_inside(pos, item["bbox"], dimension="3D"):
+                return False
+
+    # 2. 水平间隙 (8 条水平射线，最近命中需 > horizontal_clearance)
+    horiz_dirs = [
+        [math.cos(a), math.sin(a), 0.0]
+        for a in np.linspace(0, 2 * math.pi, 8, endpoint=False)
+    ]
+    locs, _, _ = intersector.intersects_location(
+        ray_origins=[pos] * len(horiz_dirs),
+        ray_directions=horiz_dirs,
+        multiple_hits=False,
+    )
+    for loc in locs:
+        if float(np.linalg.norm(loc - origin)) < horizontal_clearance:
+            return False
+
+    # 3. 头顶余量 (向上 1 条射线，最近命中需 > vertical_clearance)
+    up_locs, _, _ = intersector.intersects_location(
+        ray_origins=[pos], ray_directions=[[0.0, 0.0, 1.0]], multiple_hits=False
+    )
+    for loc in up_locs:
+        if float(np.linalg.norm(loc - origin)) < vertical_clearance:
+            return False
+
+    # 4. 不在实体内
+    if is_point_inside_solid(pos, intersector):
+        return False
+
+    return True
+
+
+def is_point_inside_solid(pos, intersector):
+    # 三轴射线奇偶判定: +X/+Y/+Z 各射一条到无穷远，统计命中数
+    # 命中数为奇数 → 该轴判定点在实体内；≥2 轴为奇数才算在内部 (应对非封闭 mesh)
+
+    _, index_ray, _ = intersector.intersects_location(
+        ray_origins=[pos, pos, pos],
+        ray_directions=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+    )
+    odd_votes = sum(
+        1 for axis in range(3) if np.count_nonzero(index_ray == axis) % 2 == 1
+    )
+    return odd_votes >= 2
 
 
 def get_bbox_coords(bbox):
