@@ -14,6 +14,8 @@ from scipy.spatial.transform import Rotation
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scene_dir", type=Path, required=True)
+    parser.add_argument("--max_group", type=int, required=True, help="最大任务组数量")
+    parser.add_argument("--max_execution", type=int, required=True, help="最大执行次数")
     args = parser.parse_args()
 
     scene_dir = args.scene_dir
@@ -104,14 +106,22 @@ def main():
 
     target_csv_map = {}
     images_path_map = {}
-    scenes = [d for d in os.listdir(scene_dir) if d.isdigit() and 1 <= int(d) <= 10]
+    scenes = [
+        d
+        for d in os.listdir(scene_dir)
+        if d.isdigit() and 1 <= int(d) <= args.max_group
+    ]
 
     # 遍历 Group 文件夹
     for scene in sorted(scenes, key=int):
         scene_path = os.path.join(scene_dir, scene)
 
         # 遍历 Execution 文件夹
-        groups = [d for d in os.listdir(scene_path) if d.isdigit() and 1 <= int(d) <= 3]
+        groups = [
+            d
+            for d in os.listdir(scene_path)
+            if d.isdigit() and 1 <= int(d) <= args.max_execution
+        ]
         for group in sorted(groups, key=int):
             group_path = os.path.join(scene_path, group)
 
