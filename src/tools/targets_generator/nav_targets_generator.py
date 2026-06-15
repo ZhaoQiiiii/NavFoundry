@@ -15,22 +15,26 @@ import numpy as np
 import trimesh
 from matplotlib.patches import FancyArrowPatch, Polygon
 
-# Collision Mesh 相关参数
+# Collision Mesh Params
 drone_height = 1.50  # 无人机相对地面高度 (m)
 start_min_sep = 3.0  # 跨任务组起点最小间隔 (m)
 horizontal_clearance = 0.4  # 水平方向最小间隙 (m)
 vertical_clearance = 0.3  # 头顶最小余量 (m)
 visibility_margin = 0.1  # 可视性判定的 bbox 扩张余量 (m)
 
-# Targets Path 相关参数
-volume_thr = [0.1, 20]  # 体积阈值
+# Targets Path Params
+volume_thr = [0.1, 20]  # 体积阈值 (m^2)
 flat_thr = 0.1  # 扁平度阈值
-height_thr = [0.2, 2.0]  # 高度阈值
+height_thr = [0.2, 2.0]  # 高度阈值 (m)
 cover_thr = 0.75  # 重叠面积比例阈值
 banned_labels = ["house"]  # 禁止出现的标签
 
 dist_thr = [2.0, 10.0]  # 相邻目标点之间的距离阈值 (m)
 disturb_pos = [0.2, 0.2, 0.0]  # 目标点位置扰动值 (m)
+
+camera_hfov = 69.2  # 相机水平视场角 (deg)
+camera_vfov = 54.7  # 相机竖直视场角 (deg)
+obs_dist_thr = [0.8, 3.5]  # 观测点离物体中心的距离范围 (m)
 
 
 #
@@ -299,7 +303,7 @@ def generate_targets_path(
     labels_data_buffer = copy.deepcopy(labels_data)
 
     #
-    # 1. 基于 mesh 生成初始位置
+    # 1. 生成初始位置
     #
 
     start_pos = sample_start_position(
@@ -309,7 +313,7 @@ def generate_targets_path(
         return []
 
     #
-    # 2. 抽样生成目标点路径
+    # 2. 生成目标点路径
     #
 
     # [标签抽样规则]
@@ -353,38 +357,43 @@ def generate_targets_path(
                 if item_id in selected_items_set:
                     continue
 
-                # Check 1: 位置检查 (using bbox)
+                # 计算目标点位置
+                cur_pos = calculate_target_pos(last_pos, item)
+
+                # Check 1: 位置简单检查 (3d bbox)
                 if check_bbox_inside(last_pos, item["bbox"]):
                     continue
 
                 # Check 2: 距离检查
-                cur_pos = calculate_target_pos(last_pos, item)
                 distance = float(
                     np.linalg.norm(np.array(cur_pos) - np.array(last_pos))
                 )  # 3D Dist
                 if distance < dist_thr[0] or distance > dist_thr[1]:
                     continue
 
-                # Check 3: 可视性检查 (mesh 射线)
-                if not check_visibility_meshes(last_pos, item, intersector):
+                # Check 3: 可视性检查 (从真实观测点 cur_pos 出发)
+                if not check_visibility_meshes(cur_pos, item, intersector):
                     continue
 
-                # Check 4: 观测点安全检查 (排除目标自身的 bbox)
+                # Check 4: 观测点安全检查
                 if not is_point_safe(
                     cur_pos, intersector, labels_data_buffer, ignore_ins_id=item_id
                 ):
                     continue
 
                 # 构造路径节点 (id + pos + yaw + item)
-                cur_center = get_bbox_center(item["bbox"])  # 3D center point
+                cur_center = get_bbox_center(item["bbox"])  # pos (3d point)
+
                 cur_yaw = calculate_target_yaw(
                     cur_pos, [cur_center[0], cur_center[1]]
                 )  # yaw
+
                 selected_item = {
                     "label": label,
                     "ins_id": item["ins_id"],
                     "bbox": item["bbox"],
                 }  # item
+
                 node = {
                     "id": count + 1,
                     "pos": cur_pos,
@@ -675,6 +684,26 @@ def generate_prompts(group_id, targets_path):
 #
 
 
+def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
+    x_coords, y_coords, z_coords = get_bbox_coords(bbox)
+    min_x, max_x = min(x_coords), max(x_coords)
+    min_y, max_y = min(y_coords), max(y_coords)
+    min_z, max_z = min(z_coords), max(z_coords)
+
+    epsilon = 1e-6 + margin
+    point_x, point_y, point_z = point
+    inside_x = min_x - epsilon <= point_x <= max_x + epsilon
+    inside_y = min_y - epsilon <= point_y <= max_y + epsilon
+    inside_z = min_z - epsilon <= point_z <= max_z + epsilon
+
+    if dimension == "2D":
+        return inside_x and inside_y
+    elif dimension == "3D":
+        return inside_x and inside_y and inside_z
+    else:
+        return False
+
+
 def check_visibility_meshes(cur_pos, next_item, intersector):
     # 基于 mesh 射线检测的可视性检查
     # 从 cur_pos 射向目标 bbox 中心，判断首个命中点：
@@ -712,26 +741,6 @@ def check_visibility_meshes(cur_pos, next_item, intersector):
         return True
 
     return False
-
-
-def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
-    x_coords, y_coords, z_coords = get_bbox_coords(bbox)
-    min_x, max_x = min(x_coords), max(x_coords)
-    min_y, max_y = min(y_coords), max(y_coords)
-    min_z, max_z = min(z_coords), max(z_coords)
-
-    epsilon = 1e-6 + margin
-    point_x, point_y, point_z = point
-    inside_x = min_x - epsilon <= point_x <= max_x + epsilon
-    inside_y = min_y - epsilon <= point_y <= max_y + epsilon
-    inside_z = min_z - epsilon <= point_z <= max_z + epsilon
-
-    if dimension == "2D":
-        return inside_x and inside_y
-    elif dimension == "3D":
-        return inside_x and inside_y and inside_z
-    else:
-        return False
 
 
 def is_point_safe(pos, intersector, labels_data, ignore_ins_id=None):
@@ -791,6 +800,74 @@ def is_point_inside_solid(pos, intersector):
     return odd_votes >= 2
 
 
+def calculate_target_pos(cur_pos, item):
+    # 观测点 = 沿「中心→来向」方向, 离物体中心 dist_desired 处
+    # dist_desired 由相机 FOV + 物体大小决定，以保证物体能框进画面
+
+    # 1. 提取 BBox 边界信息
+    bbox = item["bbox"]
+    x_range, y_range, z_range = get_bbox_coords(bbox)
+    x_min, x_max = min(x_range), max(x_range)
+    y_min, y_max = min(y_range), max(y_range)
+    z_min, z_max = min(z_range), max(z_range)
+
+    next_center = get_bbox_center(bbox)
+
+    # 2. 计算 2D 方向向量 (cur → center)
+    cur_pos_2d = np.array([cur_pos[0], cur_pos[1]], dtype=np.float64)
+    next_center_2d = np.array([next_center[0], next_center[1]], dtype=np.float64)
+
+    segment_vec = next_center_2d - cur_pos_2d
+    segment_len = float(np.linalg.norm(segment_vec))
+
+    if segment_len < 1e-6:
+        return cur_pos
+
+    segment_dir = segment_vec / segment_len
+
+    # 3. 按相机 FOV + 物体大小算理想观测距离 (离中心)
+    #    水平用 footprint 对角线 (保守), 竖直用物体高度; 取两方向较远者保证框得进画面
+    footprint_w = x_max - x_min
+    footprint_d = y_max - y_min
+    half_diag = math.sqrt(footprint_w**2 + footprint_d**2) / 2.0  # 水平半尺寸
+    half_height = (z_max - z_min) / 2.0  # 竖直半尺寸
+
+    d_h = half_diag / math.tan(math.radians(camera_hfov / 2.0))
+    d_v = half_height / math.tan(math.radians(camera_vfov / 2.0))
+    dist_desired = float(np.clip(max(d_h, d_v), obs_dist_thr[0], obs_dist_thr[1]))
+
+    # 4. 求连线进入 bbox 矩形的边界距离 (用于保证观测点在物体外)
+    closest_t = segment_len
+    for axis_idx, plane_val in [(0, x_min), (0, x_max), (1, y_min), (1, y_max)]:
+        if abs(segment_dir[axis_idx]) < 1e-10:
+            continue
+        t = (plane_val - cur_pos_2d[axis_idx]) / segment_dir[axis_idx]
+        if 0 <= t <= segment_len:
+            other_axis = 1 - axis_idx
+            point_val = cur_pos_2d[other_axis] + t * segment_dir[other_axis]
+            limits = [y_min, y_max] if axis_idx == 0 else [x_min, x_max]
+            if limits[0] - 1e-4 <= point_val <= limits[1] + 1e-4:
+                closest_t = min(closest_t, t)
+    boundary_dist_to_center = segment_len - closest_t  # 边界到中心的距离
+
+    # 5. 离中心距离夹紧: ≥ 边界距离 (不进 bbox), ≤ segment_len (不越过 cur)
+    d_center = float(np.clip(dist_desired, boundary_dist_to_center, segment_len))
+    target_pos_2d = next_center_2d - d_center * segment_dir
+
+    # 6. 计算高度
+    mean_z = (z_min + z_max) / 2.0
+    target_z = mean_z if mean_z > 1.0 else (z_max + 0.1)
+    target_z = float(np.clip(target_z, 1.0, 1.5))
+
+    return [float(target_pos_2d[0]), float(target_pos_2d[1]), target_z]
+
+
+def calculate_target_yaw(p1, p2):
+    dx = p2[0] - p1[0]
+    dy = p2[1] - p1[1]
+    return math.atan2(dy, dx)
+
+
 def get_bbox_coords(bbox):
     x_coords = [point["x"] for point in bbox]
     y_coords = [point["y"] for point in bbox]
@@ -820,80 +897,6 @@ def get_bbox_center(bbox):
         center_y = sum(ys) / len(ys)
         center_z = 1.0
         return center_x, center_y, center_z
-
-
-def calculate_target_pos(cur_pos, item, offset_pos=0.5, max_obs_dist=2.0):
-    # 1. 提取 BBox 边界信息
-    bbox = item["bbox"]
-    x_range, y_range, z_range = get_bbox_coords(bbox)
-    x_min, x_max = min(x_range), max(x_range)
-    y_min, y_max = min(y_range), max(y_range)
-    z_min, z_max = min(z_range), max(z_range)
-
-    next_center = get_bbox_center(bbox)
-
-    # 2. 计算 2D 方向向量
-    cur_pos_2d = np.array([cur_pos[0], cur_pos[1]], dtype=np.float64)
-    next_center_2d = np.array([next_center[0], next_center[1]], dtype=np.float64)
-
-    segment_vec = next_center_2d - cur_pos_2d
-    segment_len = np.linalg.norm(segment_vec)
-
-    if segment_len < 1e-6:
-        return cur_pos
-
-    segment_dir = segment_vec / segment_len
-
-    # 3. 寻找射线与 2D BBox 矩形边界的交点
-    intersect_t = float("inf")
-    faces = [(0, x_min), (0, x_max), (1, y_min), (1, y_max)]
-
-    for axis_idx, plane_val in faces:
-        if abs(segment_dir[axis_idx]) < 1e-10:
-            continue
-
-        # 计算射线到达边界的参数 t
-        t = (plane_val - cur_pos_2d[axis_idx]) / segment_dir[axis_idx]
-
-        # t 必须在当前位置和中心点之间
-        if 0 <= t <= segment_len:
-            other_axis = 1 - axis_idx
-            point_val = cur_pos_2d[other_axis] + t * segment_dir[other_axis]
-
-            limits = [y_min, y_max] if axis_idx == 0 else [x_min, x_max]
-            if limits[0] - 1e-4 <= point_val <= limits[1] + 1e-4:
-                if t < intersect_t:
-                    intersect_t = t
-
-    # 如果没找到交点，则取边缘位置
-    closest_t = intersect_t if intersect_t != float("inf") else segment_len
-
-    # 4. 计算理想的观测距离 (Desired distance)
-    width = x_max - x_min
-    height = y_max - y_min
-    diag_dist_2d = np.sqrt(width**2 + height**2)
-    dist_desired = min((diag_dist_2d / 2.0) + offset_pos, 1.5)
-
-    # 5. 计算从中心点向后退的距离
-    dist_intersect_to_center = segment_len - closest_t
-    back_off_dist = dist_desired - dist_intersect_to_center
-    back_off_dist = min(back_off_dist, max_obs_dist)
-
-    target_t = np.clip(closest_t - back_off_dist, 0, closest_t)
-    target_pos_2d = cur_pos_2d + target_t * segment_dir
-
-    # 6. 计算高度
-    mean_z = (z_min + z_max) / 2.0
-    target_z = mean_z if mean_z > 1.0 else (z_max + 0.1)
-    target_z = np.clip(target_z, 1.0, 1.5)
-
-    return [float(target_pos_2d[0]), float(target_pos_2d[1]), float(target_z)]
-
-
-def calculate_target_yaw(p1, p2):
-    dx = p2[0] - p1[0]
-    dy = p2[1] - p1[1]
-    return math.atan2(dy, dx)
 
 
 def main():
