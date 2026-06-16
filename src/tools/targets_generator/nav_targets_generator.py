@@ -12,10 +12,8 @@ import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
-import trimesh
 from matplotlib.patches import FancyArrowPatch, Polygon
 
-# Collision Mesh Params
 drone_height = 1.50  # 无人机相对地面高度 (m)
 start_min_sep = 3.0  # 跨任务组起点最小间隔 (m)
 horizontal_clearance = 0.4  # 水平方向最小间隙 (m)
@@ -23,7 +21,6 @@ vertical_clearance = 0.3  # 头顶最小余量 (m)
 visibility_margin = 0.1  # 可视性判定的 bbox 扩张余量 (m)
 visibility_ratio_thr = 0.5  # 可视性采样点可见占比阈值
 
-# Targets Path Params
 volume_thr = [0.1, 20]  # 体积阈值 (m^2)
 flat_thr = 0.1  # 扁平度阈值
 height_thr = [0.2, 2.0]  # 高度阈值 (m)
@@ -55,9 +52,7 @@ def read_labels_data(labels_json):
         if "label" in item and "bounding_box" in item:
             label = item["label"]
             label = str(label).strip().lower()  # 去除多余空格，统一小写
-            label = label.replace("_", " ").replace(
-                "  ", " "
-            )  # 替换下划线和多余空格为单个空格
+            label = label.replace("_", " ").replace("  ", " ")  # 替换下划线和多余空格为单个空格
 
             ins_id = item.get("ins_id", "N/A")
             bbox = item["bounding_box"]
@@ -70,53 +65,174 @@ def read_labels_data(labels_json):
     return label_data
 
 
-def load_mesh(ply_file):
-    # 加载碰撞 mesh (二进制 PLY)，构建射线求交器 (embree 加速)
+def load_occ_grid(scene_path, scene_name):
+    # 加载 3dgs 占用栅格 (.bin + .json)，返回 grid_ctx dict
 
-    meshes = trimesh.load(ply_file, process=False)
+    bin_path = os.path.join(scene_path, f"{scene_name}_occ.bin")
+    json_path = os.path.join(scene_path, f"{scene_name}_occ.json")
 
-    # trimesh.load 可能返回 Scene，统一转为单一 Trimesh
-    if isinstance(meshes, trimesh.Scene):
-        meshes = trimesh.util.concatenate(
-            [g for g in meshes.geometry.values() if isinstance(g, trimesh.Trimesh)]
-        )
+    if not os.path.exists(bin_path):
+        print(f"错误: 占用栅格 .bin 不存在: {bin_path}")
+        sys.exit(1)
+    if not os.path.exists(json_path):
+        print(f"错误: 占用栅格 .json 不存在: {json_path}")
+        sys.exit(1)
 
-    if meshes is None or len(meshes.faces) == 0:
-        return None, None
+    with open(json_path, "r", encoding="utf-8") as f:
+        meta = json.load(f)
 
-    try:
-        intersector = trimesh.ray.ray_pyembree.RayMeshIntersector(meshes)
-        print("使用 embree 加速射线检测")
-    except BaseException:
-        exit("embree 不可用: 请安装 pip install embree！")
+    dims = tuple(meta["dims"])  # (nx, ny, nz)
+    occ = np.fromfile(bin_path, dtype=np.uint8).reshape(dims).astype(bool)
+    origin = np.array(meta["origin"], dtype=np.float64)
+    resolution = float(meta["resolution"])
 
-    return meshes, intersector
+    print(f"加载占用栅格: dims={dims}, res={resolution}m, " f"占用格 {int(occ.sum())}/{occ.size}")
 
-
-def check_mesh_alignment(meshes, labels_data):
-    # 对齐自检: mesh 与 labels.json 的 XY 包围盒是否重叠
-
-    xs, ys = [], []
-    for items in labels_data.values():
-        for item in items:
-            x_coords, y_coords, _ = get_bbox_coords(item["bbox"])
-            xs.extend(x_coords)
-            ys.extend(y_coords)
-    if not xs:
-        return True
-
-    mb = meshes.bounds
-    overlap_x = min(mb[1, 0], max(xs)) - max(mb[0, 0], min(xs))
-    overlap_y = min(mb[1, 1], max(ys)) - max(mb[0, 1], min(ys))
-    return overlap_x > 0 and overlap_y > 0
+    return {
+        "occ": occ,
+        "origin": origin,
+        "resolution": resolution,
+        "dims": dims,
+    }
 
 
-def clean_labels_data(labels_data, meshes, intersector):
-    # 基于 mesh 过滤无效 item，并消除重叠过大的 item
+#
+# Grid helpers
+#
+
+
+def world_to_grid(pos, grid_ctx):
+    # 世界坐标 → 栅格索引, 越界返回 (None, None, None)
+
+    origin = grid_ctx["origin"]
+    res = grid_ctx["resolution"]
+    dims = grid_ctx["dims"]
+
+    ix = int(np.floor((pos[0] - origin[0]) / res))
+    iy = int(np.floor((pos[1] - origin[1]) / res))
+    iz = int(np.floor((pos[2] - origin[2]) / res))
+
+    if 0 <= ix < dims[0] and 0 <= iy < dims[1] and 0 <= iz < dims[2]:
+        return ix, iy, iz
+    return None, None, None
+
+
+def world_to_grid_xy(x, y, grid_ctx):
+    # 世界 XY → 栅格索引 (仅 XY), 越界返回 (None, None)
+
+    origin = grid_ctx["origin"]
+    res = grid_ctx["resolution"]
+    dims = grid_ctx["dims"]
+
+    ix = int(np.floor((x - origin[0]) / res))
+    iy = int(np.floor((y - origin[1]) / res))
+
+    if 0 <= ix < dims[0] and 0 <= iy < dims[1]:
+        return ix, iy
+    return None, None
+
+
+def trace_ray_3d(start, direction, max_dist, grid_ctx):
+    # 3D DDA (Amanatides & Woo) 体素遍历
+    # 从 start 沿 direction (需已归一化) 追踪, 最多 max_dist
+    # 返回 (first_hit_xyz, distance) 或 (None, float("inf"))
+
+    occ = grid_ctx["occ"]
+    origin = grid_ctx["origin"]
+    res = grid_ctx["resolution"]
+    dims = grid_ctx["dims"]
+    nx, ny, nz = dims
+
+    start = np.asarray(start, dtype=np.float64)
+    direction = np.asarray(direction, dtype=np.float64)
+
+    if max_dist < 1e-10:
+        ix, iy, iz = world_to_grid(start, grid_ctx)
+        if ix is not None and occ[ix, iy, iz]:
+            hit = origin + (np.array([ix, iy, iz], dtype=np.float64) + 0.5) * res
+            return hit, 0.0
+        return None, float("inf")
+
+    start_grid = (start - origin) / res
+
+    ix = int(np.floor(start_grid[0]))
+    iy = int(np.floor(start_grid[1]))
+    iz = int(np.floor(start_grid[2]))
+
+    # 步进方向
+    step_x = 1 if direction[0] > 0 else (-1 if direction[0] < 0 else 0)
+    step_y = 1 if direction[1] > 0 else (-1 if direction[1] < 0 else 0)
+    step_z = 1 if direction[2] > 0 else (-1 if direction[2] < 0 else 0)
+
+    # tMax: 到下一体素边界的参数距离
+    if step_x != 0:
+        next_x = (ix + 1) if step_x > 0 else ix
+        t_max_x = (next_x * res + origin[0] - start[0]) / direction[0]
+        t_delta_x = res / abs(direction[0])
+    else:
+        t_max_x = float("inf")
+        t_delta_x = float("inf")
+
+    if step_y != 0:
+        next_y = (iy + 1) if step_y > 0 else iy
+        t_max_y = (next_y * res + origin[1] - start[1]) / direction[1]
+        t_delta_y = res / abs(direction[1])
+    else:
+        t_max_y = float("inf")
+        t_delta_y = float("inf")
+
+    if step_z != 0:
+        next_z = (iz + 1) if step_z > 0 else iz
+        t_max_z = (next_z * res + origin[2] - start[2]) / direction[2]
+        t_delta_z = res / abs(direction[2])
+    else:
+        t_max_z = float("inf")
+        t_delta_z = float("inf")
+
+    dist = 0.0
+
+    while dist < max_dist:
+        # 检查当前体素
+        if 0 <= ix < nx and 0 <= iy < ny and 0 <= iz < nz:
+            if occ[ix, iy, iz]:
+                hit = origin + (np.array([ix, iy, iz], dtype=np.float64) + 0.5) * res
+                return hit, dist
+
+        # 步进
+        if t_max_x < t_max_y:
+            if t_max_x < t_max_z:
+                dist = t_max_x
+                if dist >= max_dist:
+                    break
+                ix += step_x
+                t_max_x += t_delta_x
+            else:
+                dist = t_max_z
+                if dist >= max_dist:
+                    break
+                iz += step_z
+                t_max_z += t_delta_z
+        else:
+            if t_max_y < t_max_z:
+                dist = t_max_y
+                if dist >= max_dist:
+                    break
+                iy += step_y
+                t_max_y += t_delta_y
+            else:
+                dist = t_max_z
+                if dist >= max_dist:
+                    break
+                iz += step_z
+                t_max_z += t_delta_z
+
+    return None, float("inf")
+
+
+def clean_labels_data(labels_data):
+    # 基于标签规则过滤无效 item，并消除重叠过大的 item
 
     cleaned_labels_data = copy.deepcopy(labels_data)
-    mb = meshes.bounds
-    z_high = float(mb[1][2]) + 5.0
 
     #
     # 1、剔除无效 items
@@ -128,7 +244,6 @@ def clean_labels_data(labels_data, meshes, intersector):
             bbox = item["bbox"]
 
             x_coords, y_coords, z_coords = get_bbox_coords(bbox)
-            x_center, y_center, z_center = get_bbox_center(bbox)
             size_x = max(x_coords) - min(x_coords)
             size_y = max(y_coords) - min(y_coords)
             size_z = max(z_coords) - min(z_coords)
@@ -146,20 +261,6 @@ def clean_labels_data(labels_data, meshes, intersector):
                 continue
 
             if label in banned_labels:  # 禁止出现
-                continue
-
-            # 中心位于 mesh footprint 内 (AABB 快速判断)
-            if not (
-                mb[0][0] <= x_center <= mb[1][0] and mb[0][1] <= y_center <= mb[1][1]
-            ):
-                continue
-
-            # 中心下方存在地面 (一条向下射线命中场景几何)
-            locations, _, _ = intersector.intersects_location(
-                ray_origins=[[x_center, y_center, z_high]],
-                ray_directions=[[0.0, 0.0, -1.0]],
-            )
-            if len(locations) == 0:
                 continue
 
             valid_items.append(item)
@@ -248,48 +349,53 @@ def clean_labels_data(labels_data, meshes, intersector):
     return cleaned_labels_data
 
 
-def sample_start_position(
-    meshes, intersector, labels_data, existing_starts=None, max_attempts=500
-):
-    # 基于 mesh 射线采样安全的初始位置
+def sample_start_position(grid_ctx, labels_data, existing_starts=None, max_attempts=500):
+    # 基于栅格采样安全的初始位置
     # 起点固定在飞行高度，要求下方有支撑、点位安全，且与已有起点保持间隔
 
     if existing_starts is None:
         existing_starts = []
 
-    mb = meshes.bounds
-    z_high = float(mb[1][2]) + 5.0
+    origin = grid_ctx["origin"]
+    dims = grid_ctx["dims"]
+    res = grid_ctx["resolution"]
+
+    grid_x_max = origin[0] + dims[0] * res
+    grid_y_max = origin[1] + dims[1] * res
     start_z = drone_height
 
     for _ in range(max_attempts):
-        x = random.uniform(mb[0][0], mb[1][0])
-        y = random.uniform(mb[0][1], mb[1][1])
+        x = random.uniform(origin[0], grid_x_max)
+        y = random.uniform(origin[1], grid_y_max)
 
         # 1. 飞行高度下方必须存在支撑面 (地面或家具)，且不悬空过高 (起点专属)
-        locations, _, _ = intersector.intersects_location(
-            ray_origins=[[x, y, z_high]], ray_directions=[[0.0, 0.0, -1.0]]
-        )
-        if len(locations) == 0:
+        ix, iy = world_to_grid_xy(x, y, grid_ctx)
+        if ix is None:
             continue
-        below = locations[locations[:, 2] < start_z - 0.1]
-        if len(below) == 0:
+
+        iz_stop = int((start_z - 0.1 - origin[2]) / res)
+        floor_iz = None
+        for iz in range(min(iz_stop, dims[2] - 1), -1, -1):
+            if grid_ctx["occ"][ix, iy, iz]:
+                floor_iz = iz
+                break
+        if floor_iz is None:
             continue
-        floor_z = float(below[:, 2].max())  # 紧贴飞行高度下方最高的支撑面
+
+        floor_z = origin[2] + (floor_iz + 0.5) * res  # 紧贴飞行高度下方最高的支撑面
         if start_z - floor_z > 3.0:  # 离地过高 (悬空)，跳过
             continue
 
         drone_pos = [float(x), float(y), start_z]
 
         # 2. 点位安全检查
-        if not is_point_safe(drone_pos, intersector, labels_data):
+        if not is_point_safe(drone_pos, grid_ctx, labels_data):
             continue
 
         # 3. 与已有起点保持间隔 (跨任务组分散)
         if existing_starts:
             origin_np = np.array(drone_pos)
-            min_sep = min(
-                float(np.linalg.norm(origin_np - np.array(s))) for s in existing_starts
-            )
+            min_sep = min(float(np.linalg.norm(origin_np - np.array(s))) for s in existing_starts)
             if min_sep < start_min_sep:
                 continue
 
@@ -298,9 +404,7 @@ def sample_start_position(
     return None
 
 
-def generate_targets_path(
-    labels_data, targets_num, meshes, intersector, existing_starts=None
-):
+def generate_targets_path(labels_data, targets_num, grid_ctx, existing_starts=None):
     # Note: Cleaning data before generation
     labels_data_buffer = copy.deepcopy(labels_data)
 
@@ -308,9 +412,7 @@ def generate_targets_path(
     # 1. 生成初始位置
     #
 
-    start_pos = sample_start_position(
-        meshes, intersector, labels_data_buffer, existing_starts
-    )
+    start_pos = sample_start_position(grid_ctx, labels_data_buffer, existing_starts)
     if start_pos is None:
         return []
 
@@ -325,7 +427,7 @@ def generate_targets_path(
     # [有效性检查]
     # - 1: 位置检查 (检查上一个目标点是否位于当前 item bbox 中)
     # - 2: 距离检查 (检查上一个目标点与当前目标点之间的距离)
-    # - 3: 可视性检查 (基于 mesh 射线检测，首个命中点是否落在目标 bbox 内)
+    # - 3: 可视性检查 (基于栅格射线检测，首个命中点是否落在目标 bbox 内)
 
     # [节点数据组成]
     # - id: 节点序号 (起点为0)
@@ -367,28 +469,22 @@ def generate_targets_path(
                     continue
 
                 # Check 2: 距离检查
-                distance = float(
-                    np.linalg.norm(np.array(cur_pos) - np.array(last_pos))
-                )  # 3D Dist
+                distance = float(np.linalg.norm(np.array(cur_pos) - np.array(last_pos)))  # 3D Dist
                 if distance < dist_thr[0] or distance > dist_thr[1]:
                     continue
 
                 # Check 3: 可视性检查 (从真实观测点 cur_pos 出发)
-                if not check_visibility_meshes(cur_pos, item, intersector):
+                if not check_visibility(cur_pos, item, grid_ctx):
                     continue
 
                 # Check 4: 观测点安全检查
-                if not is_point_safe(
-                    cur_pos, intersector, labels_data_buffer, ignore_ins_id=item_id
-                ):
+                if not is_point_safe(cur_pos, grid_ctx, labels_data_buffer, ignore_ins_id=item_id):
                     continue
 
                 # 构造路径节点 (id + pos + yaw + item)
                 cur_center = get_bbox_center(item["bbox"])  # pos (3d point)
 
-                cur_yaw = calculate_target_yaw(
-                    cur_pos, [cur_center[0], cur_center[1]]
-                )  # yaw
+                cur_yaw = calculate_target_yaw(cur_pos, [cur_center[0], cur_center[1]])  # yaw
 
                 selected_item = {
                     "label": label,
@@ -533,20 +629,10 @@ def plot_floor_plan(
         angle = 0
 
         t = np.linspace(0, 2 * np.pi, 100)
-        ellipse_x = (
-            center_x
-            + width * np.cos(t) * np.cos(angle)
-            - height * np.sin(t) * np.sin(angle)
-        )
-        ellipse_y = (
-            center_y
-            + width * np.cos(t) * np.sin(angle)
-            + height * np.sin(t) * np.cos(angle)
-        )
+        ellipse_x = center_x + width * np.cos(t) * np.cos(angle) - height * np.sin(t) * np.sin(angle)
+        ellipse_y = center_y + width * np.cos(t) * np.sin(angle) + height * np.sin(t) * np.cos(angle)
 
-        ax.plot(
-            ellipse_x, ellipse_y, color="red", linestyle="--", alpha=0.7, linewidth=1.5
-        )
+        ax.plot(ellipse_x, ellipse_y, color="red", linestyle="--", alpha=0.7, linewidth=1.5)
         ax.text(
             center_x,
             center_y + 0.3,
@@ -578,10 +664,7 @@ def plot_floor_plan(
                     center_y = sum(bottom_y) / 4
 
                     # 按角度排序，确保多边形正确闭合
-                    angles = [
-                        np.arctan2(bottom_y[i] - center_y, bottom_x[i] - center_x)
-                        for i in range(4)
-                    ]
+                    angles = [np.arctan2(bottom_y[i] - center_y, bottom_x[i] - center_x) for i in range(4)]
                     sorted_indices = np.argsort(angles)
 
                     sorted_x = [bottom_x[i] for i in sorted_indices]
@@ -706,12 +789,12 @@ def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
         return False
 
 
-def check_visibility_meshes(cur_pos, next_item, intersector):
+def check_visibility(cur_pos, next_item, grid_ctx):
     # 多点采样可视性: 从 cur_pos 射向目标 bbox 的 5 个采样点 (中心 + 4 个侧面中心)
-    # 可见占比 ≥ visibility_ratio_thr 即判可视
+    # 使用 3D DDA 追踪占用栅格，可见占比 ≥ visibility_ratio_thr 即判可视
 
     # 单条射线可见判据:
-    # - 无命中 -> 可见 (目标不在 mesh 中，视线通畅)
+    # - 无命中 -> 可见 (目标不在栅格中，视线通畅)
     # - 采样点之前无遮挡 -> 可见 (首个命中 ≥ 到采样点距离 - margin)
     # - 首个命中落在 bbox 内 -> 可见 (命中目标自身)
     # - 否则 -> 被其他几何遮挡，不可见
@@ -740,32 +823,32 @@ def check_visibility_meshes(cur_pos, next_item, intersector):
             continue
         ray_dir = ray_vec / ray_len
 
-        locations, _, _ = intersector.intersects_location(
-            ray_origins=[origin], ray_directions=[ray_dir]
-        )
-        if len(locations) == 0:
+        hit_xyz, hit_dist = trace_ray_3d(origin, ray_dir, ray_len, grid_ctx)
+
+        if hit_xyz is None:
             visible += 1
             continue
 
-        dists = np.linalg.norm(locations - origin, axis=1)
-        first_hit = locations[int(np.argmin(dists))]
-        first_dist = float(np.min(dists))
-
-        if first_dist >= ray_len - visibility_margin:  # 采样点之前无遮挡
+        if hit_dist >= ray_len - visibility_margin:  # 采样点之前无遮挡
             visible += 1
         elif check_bbox_inside(  # 首个命中落在 bbox 内 (命中目标自身)
-            first_hit, bbox, dimension="3D", margin=visibility_margin
+            hit_xyz, bbox, dimension="3D", margin=visibility_margin
         ):
             visible += 1
 
     return (visible / len(samples)) >= visibility_ratio_thr
 
 
-def is_point_safe(pos, intersector, labels_data, ignore_ins_id=None):
+def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None):
     # 判断点是否位于可飞自由空间, 起点与目标点共用
     # ignore_ins_id: 跳过指定 item 的 bbox 检查 (目标观测点排除目标自身)
 
-    origin = np.array(pos, dtype=np.float64)
+    origin_np = np.array(pos, dtype=np.float64)
+
+    # 0. 点必须在栅格范围内 (无法判定则拒绝)
+    ix, iy, iz_start = world_to_grid(pos, grid_ctx)
+    if ix is None:
+        return False
 
     # 1. 不在任何 labels bbox 内
     for items in labels_data.values():
@@ -775,47 +858,28 @@ def is_point_safe(pos, intersector, labels_data, ignore_ins_id=None):
             if check_bbox_inside(pos, item["bbox"], dimension="3D"):
                 return False
 
-    # 2. 水平间隙 (8 条水平射线，最近命中需 > horizontal_clearance)
-    horiz_dirs = [
-        [math.cos(a), math.sin(a), 0.0]
-        for a in np.linspace(0, 2 * math.pi, 8, endpoint=False)
-    ]
-    locs, _, _ = intersector.intersects_location(
-        ray_origins=[pos] * len(horiz_dirs),
-        ray_directions=horiz_dirs,
-        multiple_hits=False,
-    )
-    for loc in locs:
-        if float(np.linalg.norm(loc - origin)) < horizontal_clearance:
+    # 2. 不在实体内 (栅格直接查表)
+    if grid_ctx["occ"][ix, iy, iz_start]:
+        return False
+
+    # 3. 水平间隙 (8 条水平射线，最近命中需 > horizontal_clearance)
+    for a in np.linspace(0, 2 * math.pi, 8, endpoint=False):
+        direction = np.array([math.cos(a), math.sin(a), 0.0], dtype=np.float64)
+        hit_xyz, hit_dist = trace_ray_3d(origin_np, direction, horizontal_clearance, grid_ctx)
+        if hit_xyz is not None and hit_dist < horizontal_clearance:
             return False
 
-    # 3. 头顶余量 (向上 1 条射线，最近命中需 > vertical_clearance)
-    up_locs, _, _ = intersector.intersects_location(
-        ray_origins=[pos], ray_directions=[[0.0, 0.0, 1.0]], multiple_hits=False
+    # 4. 头顶余量 (向上 1 条射线，最近命中需 > vertical_clearance)
+    hit_xyz, hit_dist = trace_ray_3d(
+        origin_np,
+        np.array([0.0, 0.0, 1.0], dtype=np.float64),
+        vertical_clearance,
+        grid_ctx,
     )
-    for loc in up_locs:
-        if float(np.linalg.norm(loc - origin)) < vertical_clearance:
-            return False
-
-    # 4. 不在实体内
-    if is_point_inside_solid(pos, intersector):
+    if hit_xyz is not None and hit_dist < vertical_clearance:
         return False
 
     return True
-
-
-def is_point_inside_solid(pos, intersector):
-    # 三轴射线奇偶判定: +X/+Y/+Z 各射一条到无穷远，统计命中数
-    # 命中数为奇数 → 该轴判定点在实体内；≥2 轴为奇数才算在内部 (应对非封闭 mesh)
-
-    _, index_ray, _ = intersector.intersects_location(
-        ray_origins=[pos, pos, pos],
-        ray_directions=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-    )
-    odd_votes = sum(
-        1 for axis in range(3) if np.count_nonzero(index_ray == axis) % 2 == 1
-    )
-    return odd_votes >= 2
 
 
 def calculate_target_pos(cur_pos, item):
@@ -937,10 +1001,7 @@ def main():
 
     # 定义数据路径
     scene_name = os.path.basename(os.path.normpath(scene_path))
-
     labels_file = os.path.join(scene_path, "labels.json")
-    ply_file = os.path.join(scene_path, f"{scene_name}_collision.ply")
-
     tasks_file = os.path.join(tasks_path, "all_tasks.txt")
     prompts_file = os.path.join(tasks_path, "prompts.txt")
 
@@ -953,27 +1014,14 @@ def main():
         print(f"错误: labels.json 不存在: {labels_file}")
         sys.exit(1)
 
-    if not os.path.exists(ply_file):
-        print(f"错误: 碰撞 mesh 不存在: {ply_file}")
-        sys.exit(1)
-
-    # 加载数据 (Labels + Mesh)
+    # 加载数据 (Labels + 占用栅格)
     labels_data = read_labels_data(labels_file)
 
-    print("正在加载碰撞 mesh...")
-    meshes, intersector = load_mesh(ply_file)
-    if meshes is None:
-        print(f"错误: 碰撞 mesh 加载失败或为空: {ply_file}")
-        sys.exit(1)
-    print(f"加载成功: {len(meshes.faces)} 面\n")
-
-    # 坐标对齐自检
-    if not check_mesh_alignment(meshes, labels_data):
-        print("错误: mesh 与 labels.json 坐标系不匹配 (XY 包围盒无重叠)!")
-        sys.exit(1)
+    print("正在加载 3dgs 占用栅格...")
+    grid_ctx = load_occ_grid(scene_path, scene_name)
 
     # 清洗标签数据
-    cleaned_labels_data = clean_labels_data(labels_data, meshes, intersector)
+    cleaned_labels_data = clean_labels_data(labels_data)
 
     #
     # 2. Generate Targets Path & Floor Plan & Prompts
@@ -989,22 +1037,16 @@ def main():
     while valid_groups_num < groups_num and failed_count < max_attempts:
         # Targets Path
         print(f"正在生成第 {valid_groups_num + 1}/{groups_num} 组任务...")
-        targets_path = generate_targets_path(
-            cleaned_labels_data, targets_num, meshes, intersector, existing_starts
-        )
+        targets_path = generate_targets_path(cleaned_labels_data, targets_num, grid_ctx, existing_starts)
 
         if len(targets_path) < targets_num + 1:
             failed_count += 1
-            print(
-                f"× 任务组生成失败, 尝试重新生成！ (失败次数: {failed_count}/{max_attempts})\n"
-            )
+            print(f"× 任务组生成失败, 尝试重新生成！ (失败次数: {failed_count}/{max_attempts})\n")
             continue
 
         valid_groups_num += 1
         existing_starts.append(targets_path[0]["pos"])
-        print(
-            f"✓ 成功生成第 {valid_groups_num}/{groups_num} 组有效任务！ (目标点数量: {len(targets_path) - 1})\n"
-        )
+        print(f"✓ 成功生成第 {valid_groups_num}/{groups_num} 组有效任务！ (目标点数量: {len(targets_path) - 1})\n")
 
         task_contents.append(targets_path_to_txt(targets_path, start_id))
 
@@ -1024,9 +1066,7 @@ def main():
         start_id += 1
 
     if valid_groups_num < groups_num:
-        print(
-            f"警告: 只生成 {valid_groups_num}/{groups_num} 个有效任务组！ (最大失败尝试次数: {max_attempts})"
-        )
+        print(f"警告: 只生成 {valid_groups_num}/{groups_num} 个有效任务组！ (最大失败尝试次数: {max_attempts})")
 
     #
     # 3. Write files for task groups
