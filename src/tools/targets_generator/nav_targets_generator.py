@@ -21,6 +21,7 @@ start_min_sep = 3.0  # 跨任务组起点最小间隔 (m)
 horizontal_clearance = 0.4  # 水平方向最小间隙 (m)
 vertical_clearance = 0.3  # 头顶最小余量 (m)
 visibility_margin = 0.1  # 可视性判定的 bbox 扩张余量 (m)
+visibility_ratio_thr = 0.5  # 可视性采样点可见占比阈值
 
 # Targets Path Params
 volume_thr = [0.1, 20]  # 体积阈值 (m^2)
@@ -29,12 +30,13 @@ height_thr = [0.2, 2.0]  # 高度阈值 (m)
 cover_thr = 0.75  # 重叠面积比例阈值
 banned_labels = ["house"]  # 禁止出现的标签
 
-dist_thr = [2.0, 10.0]  # 相邻目标点之间的距离阈值 (m)
+dist_thr = [2.5, 10.0]  # 相邻目标点之间的距离阈值 (m)
 disturb_pos = [0.2, 0.2, 0.0]  # 目标点位置扰动值 (m)
 
 camera_hfov = 69.2  # 相机水平视场角 (deg)
 camera_vfov = 54.7  # 相机竖直视场角 (deg)
 obs_dist_thr = [0.8, 3.5]  # 观测点离物体中心的距离范围 (m)
+obs_z_thr = [0.5, 2.0]  # 观测点高度范围 (m)
 
 
 #
@@ -705,42 +707,58 @@ def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
 
 
 def check_visibility_meshes(cur_pos, next_item, intersector):
-    # 基于 mesh 射线检测的可视性检查
-    # 从 cur_pos 射向目标 bbox 中心，判断首个命中点：
-    #   - 无命中            -> 可视 (目标不在 mesh 中，视线通畅)
-    #   - 命中在中心之前无遮挡 -> 可视
-    #   - 命中落在目标 bbox 内 -> 可视 (命中目标自身)
-    #   - 否则              -> 被其他几何遮挡，不可视
+    # 多点采样可视性: 从 cur_pos 射向目标 bbox 的 5 个采样点 (中心 + 4 个侧面中心)
+    # 可见占比 ≥ visibility_ratio_thr 即判可视
+
+    # 单条射线可见判据:
+    # - 无命中 -> 可见 (目标不在 mesh 中，视线通畅)
+    # - 采样点之前无遮挡 -> 可见 (首个命中 ≥ 到采样点距离 - margin)
+    # - 首个命中落在 bbox 内 -> 可见 (命中目标自身)
+    # - 否则 -> 被其他几何遮挡，不可见
 
     bbox = next_item["bbox"]
-    center_x, center_y, center_z = get_bbox_center(bbox)
+    x_coords, y_coords, _ = get_bbox_coords(bbox)
+    x_min, x_max = min(x_coords), max(x_coords)
+    y_min, y_max = min(y_coords), max(y_coords)
+    cx, cy, cz = get_bbox_center(bbox)
 
-    ray_origin = np.array(cur_pos, dtype=np.float64)
-    ray_vec = np.array([center_x, center_y, center_z]) - ray_origin
-    ray_len = float(np.linalg.norm(ray_vec))
-    if ray_len < 1e-6:
-        return True
-    ray_dir = ray_vec / ray_len
+    samples = [
+        [cx, cy, cz],  # 中心
+        [x_min, cy, cz],  # -X 侧面中心
+        [x_max, cy, cz],  # +X 侧面中心
+        [cx, y_min, cz],  # -Y 侧面中心
+        [cx, y_max, cz],  # +Y 侧面中心
+    ]
 
-    locations, _, _ = intersector.intersects_location(
-        ray_origins=[ray_origin], ray_directions=[ray_dir]
-    )
-    if len(locations) == 0:
-        return True
+    origin = np.array(cur_pos, dtype=np.float64)
+    visible = 0
+    for sample in samples:
+        ray_vec = np.array(sample) - origin
+        ray_len = float(np.linalg.norm(ray_vec))
+        if ray_len < 1e-6:
+            visible += 1
+            continue
+        ray_dir = ray_vec / ray_len
 
-    dists = np.linalg.norm(locations - ray_origin, axis=1)
-    first_hit = locations[int(np.argmin(dists))]
-    first_dist = float(np.min(dists))
+        locations, _, _ = intersector.intersects_location(
+            ray_origins=[origin], ray_directions=[ray_dir]
+        )
+        if len(locations) == 0:
+            visible += 1
+            continue
 
-    # 中心之前没有遮挡
-    if first_dist >= ray_len - visibility_margin:
-        return True
+        dists = np.linalg.norm(locations - origin, axis=1)
+        first_hit = locations[int(np.argmin(dists))]
+        first_dist = float(np.min(dists))
 
-    # 首个命中点落在目标 bbox 内 (扩张余量)
-    if check_bbox_inside(first_hit, bbox, dimension="3D", margin=visibility_margin):
-        return True
+        if first_dist >= ray_len - visibility_margin:  # 采样点之前无遮挡
+            visible += 1
+        elif check_bbox_inside(  # 首个命中落在 bbox 内 (命中目标自身)
+            first_hit, bbox, dimension="3D", margin=visibility_margin
+        ):
+            visible += 1
 
-    return False
+    return (visible / len(samples)) >= visibility_ratio_thr
 
 
 def is_point_safe(pos, intersector, labels_data, ignore_ins_id=None):
@@ -854,10 +872,8 @@ def calculate_target_pos(cur_pos, item):
     d_center = float(np.clip(dist_desired, boundary_dist_to_center, segment_len))
     target_pos_2d = next_center_2d - d_center * segment_dir
 
-    # 6. 计算高度
-    mean_z = (z_min + z_max) / 2.0
-    target_z = mean_z if mean_z > 1.0 else (z_max + 0.1)
-    target_z = float(np.clip(target_z, 1.0, 1.5))
+    # 6. 计算高度: 取物体中心高度, 截断到 obs_z_thr
+    target_z = float(np.clip((z_min + z_max) / 2.0, obs_z_thr[0], obs_z_thr[1]))
 
     return [float(target_pos_2d[0]), float(target_pos_2d[1]), target_z]
 
