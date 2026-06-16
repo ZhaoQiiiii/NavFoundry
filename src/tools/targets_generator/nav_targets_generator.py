@@ -26,12 +26,15 @@ cover_thr = 0.75  # 重叠面积比例阈值
 banned_labels = ["house"]  # 禁止出现的标签
 
 start_height = 1.50  # 无人机相对地面高度 (m)
+start_pool_stride = 3  # 起点候选池采样步长 (1=全采样)
 inflation_radius = 0.3  # 栅格膨胀半径 (m)
 clearance_voxels = 2  # 目标点周围自由体素层数 (eg. ±2 → 5×5×5)
 visibility_margin = 0.1  # 可视性判定的 bbox 扩张余量 (m)
 
 dist_thr = [2.5, 7.5]  # 相邻目标点之间的距离阈值 (m)
 disturb_pos = [0.2, 0.2, 0.0]  # 目标点位置扰动值 (m)
+
+max_attempts = 1000  # 最大失败尝试次数
 
 
 #
@@ -324,6 +327,13 @@ def generate_targets_path(labels_data, targets_num, grid_ctx):
         if not found_new_item:
             break
 
+    # 路径去重：检查 item 访问顺序是否与之前任一组完全相同
+    item_order = tuple(node["item"]["ins_id"] for node in targets_path if node["item"] is not None)
+    seen_orders = grid_ctx.setdefault("seen_orders", set())
+    if item_order in seen_orders:
+        return []
+    seen_orders.add(item_order)
+
     return targets_path
 
 
@@ -362,13 +372,7 @@ def targets_path_to_txt(path, group_id):
     return targets_txt
 
 
-def plot_floor_plan(
-    labels_data,
-    targets_path,
-    scene_name,
-    image_png_path=None,
-    image_pickle_path=None,
-):
+def plot_floor_plan(labels_data, targets_path, scene_name, image_png_path=None, image_pickle_path=None):
     # 绘制 2D 平面图 (包含目标点路径、物体边界框、标签标注)
 
     fig, ax = plt.subplots(figsize=(16, 10))
@@ -749,8 +753,9 @@ def sample_start_position(grid_ctx, labels_data):
             return None
 
         pool = []
-        for ix in range(nx):
-            for iy in range(ny):
+        s = start_pool_stride
+        for ix in range(0, nx, s):
+            for iy in range(0, ny, s):
                 # 条件 1: 膨胀栅格中该体素自由
                 if occ_inf[ix, iy, iz_drone]:
                     continue
@@ -786,16 +791,21 @@ def sample_start_position(grid_ctx, labels_data):
 
                 pool.append(pos)
 
+        random.shuffle(pool)
         grid_ctx[pool_key] = pool
+        grid_ctx["start_pool_idx"] = 0
         # print(f"  起点候选池: {len(pool)} 个自由位置 (z={start_z}m)")
 
-    # ---- 阶段 B：从候选池中采样 ----
+    # ---- 阶段 B：从候选池中顺序取用 (保证每组起点不同) ----
     pool = grid_ctx[pool_key]
-    if not pool:
-        print("  警告: 起点候选池为空，无法生成起始位置！")
+    idx = grid_ctx["start_pool_idx"]
+    if idx >= len(pool):
+        print("  警告: 起点候选池已耗尽，无法生成起始位置！")
         return None
 
-    return list(random.choice(pool))
+    pos = list(pool[idx])
+    grid_ctx["start_pool_idx"] = idx + 1
+    return pos
 
 
 def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
@@ -1042,7 +1052,7 @@ def main():
     print("正在加载 3dgs 占用栅格...")
     grid_ctx = load_occ_grid(scene_path, scene_name)
 
-    # 膨胀栅格 (用于安全检查)
+    # 膨胀栅格
     grid_ctx["occ_inflated"] = inflate_grid(grid_ctx["occ"], inflation_radius, grid_ctx["resolution"])
 
     # 清洗标签数据
@@ -1054,7 +1064,6 @@ def main():
 
     valid_groups_num = 0  # 有效任务组数
     failed_count = 0  # 失败次数统计
-    max_attempts = 100  # 最大失败尝试次数
     task_contents = []
     prompts_content = []
 
