@@ -27,8 +27,8 @@ banned_labels = ["house"]  # 禁止出现的标签
 
 start_height = 1.50  # 无人机相对地面高度 (m)
 inflation_radius = 0.3  # 栅格膨胀半径 (m)
+clearance_voxels = 2  # 目标点周围自由体素层数 (eg. ±2 → 5×5×5)
 visibility_margin = 0.1  # 可视性判定的 bbox 扩张余量 (m)
-visibility_ratio_thr = 0.5  # 可视性采样点可见占比阈值
 
 dist_thr = [2.5, 7.5]  # 相邻目标点之间的距离阈值 (m)
 disturb_pos = [0.2, 0.2, 0.0]  # 目标点位置扰动值 (m)
@@ -724,48 +724,78 @@ def trace_ray_3d(start, direction, max_dist, grid_ctx):
     return None, float("inf")
 
 
-def sample_start_position(grid_ctx, labels_data, max_attempts=500):
-    # 采样安全的起始位置，返回 (x, y, z) 或 None
+def sample_start_position(grid_ctx, labels_data):
+    # 两阶段起始点采样
+    # - 阶段 A：枚举 start_height 的所有自由体素构建候选池 (仅首次)
+    # - 阶段 B：从中随机选候选池中选择新的起始点
 
-    origin = grid_ctx["origin"]
-    dims = grid_ctx["dims"]
-    res = grid_ctx["resolution"]
-
-    grid_x_max = origin[0] + dims[0] * res
-    grid_y_max = origin[1] + dims[1] * res
     start_z = start_height
+    pool_key = "start_pool"
 
-    for _ in range(max_attempts):
-        x = random.uniform(origin[0], grid_x_max)
-        y = random.uniform(origin[1], grid_y_max)
+    # ---- 阶段 A：构建候选池 (仅首次) ----
+    if pool_key not in grid_ctx:
+        occ_inf = grid_ctx["occ_inflated"]
+        occ_raw = grid_ctx["occ"]
+        origin = grid_ctx["origin"]
+        dims = grid_ctx["dims"]
+        res = grid_ctx["resolution"]
+        nx, ny, nz = dims
 
-        # 1. 飞行高度下方必须存在支撑面 (地面或家具)，且不悬空过高 (起点专属)
-        ix, iy = world_to_grid([x, y], grid_ctx, dimension="2D")
-        if ix is None:
-            continue
+        # drone_height 对应的 Z 索引
+        iz_drone = int((start_z - origin[2]) / res)
+        if iz_drone < 0 or iz_drone >= nz:
+            print(f"错误: 飞行高度 {start_z}m 超出栅格 Z 范围！")
+            grid_ctx[pool_key] = []
+            return None
 
-        iz_stop = int((start_z - 0.1 - origin[2]) / res)
-        floor_iz = None
-        for iz in range(min(iz_stop, dims[2] - 1), -1, -1):
-            if grid_ctx["occ"][ix, iy, iz]:
-                floor_iz = iz
-                break
-        if floor_iz is None:
-            continue
+        pool = []
+        for ix in range(nx):
+            for iy in range(ny):
+                # 条件 1: 膨胀栅格中该体素自由
+                if occ_inf[ix, iy, iz_drone]:
+                    continue
 
-        floor_z = origin[2] + (floor_iz + 0.5) * res  # 紧贴飞行高度下方最高的支撑面
-        if start_z - floor_z > 3.0:  # 离地过高 (悬空)，跳过
-            continue
+                # 条件 2: 下方存在支撑面 (原始栅格，不悬空 > 3m)
+                floor_iz = None
+                for iz in range(iz_drone - 1, -1, -1):
+                    if occ_raw[ix, iy, iz]:
+                        floor_iz = iz
+                        break
+                if floor_iz is None:
+                    continue
+                floor_z = origin[2] + (floor_iz + 0.5) * res
+                if start_z - floor_z > 3.0:
+                    continue
 
-        drone_pos = [float(x), float(y), start_z]
+                # 条件 3: 不在 label bbox 内
+                wx = origin[0] + (ix + 0.5) * res
+                wy = origin[1] + (iy + 0.5) * res
+                wz = start_z
+                pos = [wx, wy, wz]
 
-        # 2. 点位安全检查
-        if not is_point_safe(drone_pos, grid_ctx, labels_data):
-            continue
+                in_bbox = False
+                for items in labels_data.values():
+                    for item in items:
+                        if check_bbox_inside(pos, item["bbox"], dimension="3D"):
+                            in_bbox = True
+                            break
+                    if in_bbox:
+                        break
+                if in_bbox:
+                    continue
 
-        return drone_pos
+                pool.append(pos)
 
-    return None
+        grid_ctx[pool_key] = pool
+        # print(f"  起点候选池: {len(pool)} 个自由位置 (z={start_z}m)")
+
+    # ---- 阶段 B：从候选池中采样 ----
+    pool = grid_ctx[pool_key]
+    if not pool:
+        print("  警告: 起点候选池为空，无法生成起始位置！")
+        return None
+
+    return list(random.choice(pool))
 
 
 def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
@@ -791,8 +821,8 @@ def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
 
 
 def check_visibility(cur_pos, next_item, grid_ctx):
-    # 多点采样可视性: 从 cur_pos 射向目标 bbox 的 5 个采样点 (中心 + 4 个侧面中心)
-    # 使用 3D DDA 追踪占用栅格，可见占比 ≥ visibility_ratio_thr 即判可视
+    # 7 点采样可视性: 从 cur_pos 射向目标 bbox 的 7 个采样点 (中心 + 6 个面中心)
+    # 使用 3D DDA 追踪占用栅格，全部采样点可见才判可视
 
     # 单条射线可见判据:
     # - 无命中 -> 可见 (目标不在栅格中，视线通畅)
@@ -801,17 +831,20 @@ def check_visibility(cur_pos, next_item, grid_ctx):
     # - 否则 -> 被其他几何遮挡，不可见
 
     bbox = next_item["bbox"]
-    x_coords, y_coords, _ = get_bbox_coords(bbox)
+    x_coords, y_coords, z_coords = get_bbox_coords(bbox)
     x_min, x_max = min(x_coords), max(x_coords)
     y_min, y_max = min(y_coords), max(y_coords)
+    z_min, z_max = min(z_coords), max(z_coords)
     cx, cy, cz = get_bbox_center(bbox)
 
     samples = [
         [cx, cy, cz],  # 中心
-        [x_min, cy, cz],  # -X 侧面中心
-        [x_max, cy, cz],  # +X 侧面中心
-        [cx, y_min, cz],  # -Y 侧面中心
-        [cx, y_max, cz],  # +Y 侧面中心
+        [x_min, cy, cz],  # -X 面中心
+        [x_max, cy, cz],  # +X 面中心
+        [cx, y_min, cz],  # -Y 面中心
+        [cx, y_max, cz],  # +Y 面中心
+        [cx, cy, z_min],  # -Z 面中心
+        [cx, cy, z_max],  # +Z 面中心
     ]
 
     origin = np.array(cur_pos, dtype=np.float64)
@@ -837,15 +870,19 @@ def check_visibility(cur_pos, next_item, grid_ctx):
         ):
             visible += 1
 
-    return (visible / len(samples)) >= visibility_ratio_thr
+    return visible == len(samples)
 
 
 def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None):
     # 判断点是否位于可飞自由空间，起点与目标点共用
-    # 安全检查使用膨胀栅格 (occ_inflated)，O(1) 体素查表即可
+    # 安全检查使用膨胀栅格 (occ_inflated)，O(1) 体素查表 + 邻域净空检查
     # ignore_ins_id: 跳过指定 item 的 bbox 检查 (目标观测点排除目标自身)
 
-    # 0. 点必须在栅格范围内
+    occ_inf = grid_ctx["occ_inflated"]
+    dims = grid_ctx["dims"]
+    c = clearance_voxels
+
+    # 0. 必须在栅格范围内
     ix, iy, iz = world_to_grid(pos, grid_ctx)
     if ix is None:
         return False
@@ -858,8 +895,11 @@ def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None):
             if check_bbox_inside(pos, item["bbox"], dimension="3D"):
                 return False
 
-    # 2. 膨胀栅格查表: 已被占用的体素 = 与障碍物碰撞半径内有冲突
-    if grid_ctx["occ_inflated"][ix, iy, iz]:
+    # 2. 邻域范围内不存在膨胀栅格 (防止 optimizer 将原始目标点偏移)
+    x0, x1 = max(0, ix - c), min(dims[0] - 1, ix + c)
+    y0, y1 = max(0, iy - c), min(dims[1] - 1, iy + c)
+    z0, z1 = max(0, iz - c), min(dims[2] - 1, iz + c)
+    if np.any(occ_inf[x0 : x1 + 1, y0 : y1 + 1, z0 : z1 + 1]):
         return False
 
     return True
