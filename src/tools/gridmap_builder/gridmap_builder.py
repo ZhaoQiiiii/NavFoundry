@@ -1,28 +1,33 @@
 #!/usr/bin/env python3
-"""3DGS 点云 → 全局占用栅格 (offline 预建)
 
-读取场景的 3dgs.ply, 按透明度过滤后体素化, 输出与 ego-planner 同约定的占用栅格:
-  {scene}_occgrid.bin   占用位 (uint8, 0/1; C-order 线性下标 = x*ny*nz + y*nz + z)
-  {scene}_occgrid.json  元数据 (resolution / origin / dims / 过滤参数 ...)
+"""
 
-可选产物:
-  {scene}_occgrid.pcd          占用体素中心点云 (给 PCL 系规划器直接加载)
-  {scene}_occgrid_debug.png    占用体素 3D 散点图 (按高度着色, 验证去噪)
+3DGS 点云 → 全局占据栅格地图
 
-约定:
-  - 存"原始"占用 (不膨胀)。膨胀系数 (= ego-planner 的 obstacles_inflation) 由下游
-    消费者自行应用, 保持单一真源。
-  - 栅格线性下标布局与 ego-planner GridMap::toAddress 一致, 便于 C++ 侧直接读取。
+输入:
+- {scene}/3dgs.ply
+
+输出:
+- {scene}_occ.bin           占用位 (uint8, 0/1; C-order 线性下标 = x*ny*nz + y*nz + z)
+- {scene}_occ.json          元数据 (resolution / origin / dims / 过滤参数 ...)
+- {scene}_occ.pcd           占用体素中心点云 (给 PCL 系规划器直接加载)
+- {scene}_occ_debug.png     占用体素 3D 散点图 (按高度着色, 验证去噪)
 
 用法:
-  python3 gridmap_builder.py --scene-path <scene_dir> [--viz] [--pcd] [--overwrite]
+- python3 gridmap_builder.py --scene-path [--viz] [--pcd] [--overwrite]
+
 """
 
 import argparse
 import json
 import os
 
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
+from mpl_toolkits.mplot3d import Axes3D
 from plyfile import PlyData
 
 
@@ -134,12 +139,6 @@ def write_pcd(occ, origin, resolution, pcd_path):
 def plot_debug_3d(occ, origin, dims, resolution, png_path):
     # 占用体素中心 3D 散点, 按高度着色 (验证去噪与整体结构)
 
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from mpl_toolkits.mplot3d import Axes3D  # noqa: F401 (注册 3d 投影)
-
     ijk = np.argwhere(occ)
     centers = origin + (ijk + 0.5) * resolution
 
@@ -185,7 +184,7 @@ def main():
     scene_path = args.scene_path
     scene_name = os.path.basename(os.path.normpath(scene_path))
     ply_file = os.path.join(scene_path, args.ply_name)
-    out_base = os.path.join(scene_path, f"{scene_name}_occgrid")
+    out_base = os.path.join(scene_path, f"{scene_name}_occ")
 
     if not os.path.exists(ply_file):
         print(f"错误: 点云不存在: {ply_file}")
