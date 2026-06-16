@@ -31,13 +31,11 @@ from mpl_toolkits.mplot3d import Axes3D
 from plyfile import PlyData
 
 
-def load_gs_points(ply_file, opacity_thr):
-    # 读 3dgs.ply 的高斯中心 (x,y,z) + 透明度, 按透明度过滤掉低透明度浮点
-    # opacity 字段是 logit, 需过 sigmoid (与渲染器一致)
+def load_gs_points(ply_file):
+    # 读取 PLY 的高斯中心 xyz (已预去噪, 无需过滤)
 
     plydata = PlyData.read(ply_file)
     v = plydata["vertex"].data
-    names = v.dtype.names
 
     xyz = np.stack(
         [
@@ -48,14 +46,7 @@ def load_gs_points(ply_file, opacity_thr):
         axis=1,
     )
 
-    if "opacity" in names:
-        opacity = 1.0 / (1.0 + np.exp(-v["opacity"].astype(np.float64)))  # sigmoid
-        keep = opacity > opacity_thr
-        xyz = xyz[keep]
-        print(f"透明度过滤: {len(v)} → {len(xyz)} 点 (opacity > {opacity_thr})")
-    else:
-        print("警告: ply 无 opacity 字段, 跳过透明度过滤")
-
+    print(f"加载点云: {len(xyz)} 点")
     return xyz
 
 
@@ -170,10 +161,9 @@ def plot_debug_3d(occ, origin, dims, resolution, png_path):
 
 def main():
     parser = argparse.ArgumentParser(description="3DGS 点云 → 全局占用栅格预建工具")
-    parser.add_argument("--scene-path", required=True, help="场景目录 (含 3dgs.ply)")
-    parser.add_argument("--ply-name", default="3dgs.ply", help="点云文件名")
+    parser.add_argument("--scene-path", required=True, help="场景目录")
+    parser.add_argument("--ply-name", default="3dgs_denoised.ply", help="点云文件名")
     parser.add_argument("--resolution", type=float, default=0.1, help="栅格分辨率 (m), 对齐 planner")
-    parser.add_argument("--opacity-thr", type=float, default=0.3, help="透明度过滤阈值")
     parser.add_argument("--min-pts", type=int, default=3, help="体素占用所需最少点数")
     parser.add_argument("--bounds-pct", type=float, default=0.1, help="边界百分位裁剪 (剔除极端浮点)")
     parser.add_argument("--viz", action="store_true", help="输出 3D 占用散点图")
@@ -193,11 +183,11 @@ def main():
         print(f"已存在 (用 --overwrite 覆盖): {out_base}.bin")
         return
 
-    # 1. 加载 + 过滤
+    # 1. 加载
     print(f"正在加载点云: {ply_file}")
-    xyz = load_gs_points(ply_file, args.opacity_thr)
+    xyz = load_gs_points(ply_file)
     if len(xyz) == 0:
-        print("错误: 过滤后无点, 请调低 --opacity-thr")
+        print("错误: 点云为空")
         return
 
     # 2. 稳健边界 + 体素化
@@ -218,7 +208,6 @@ def main():
         args.resolution,
         {
             "source_ply": args.ply_name,
-            "opacity_thr": args.opacity_thr,
             "min_pts": args.min_pts,
             "bounds_pct": args.bounds_pct,
         },
