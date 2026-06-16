@@ -8,10 +8,10 @@
 - {scene}/3dgs.ply
 
 输出:
-- {scene}_occ.bin           占用位 (uint8, 0/1; C-order 线性下标 = x*ny*nz + y*nz + z)
-- {scene}_occ.json          元数据 (resolution / origin / dims / 过滤参数 ...)
-- {scene}_occ.pcd           占用体素中心点云 (给 PCL 系规划器直接加载)
-- {scene}_occ_debug.png     占用体素 3D 散点图 (按高度着色, 验证去噪)
+- {scene}_occ.bin                   占用位 (uint8, 0/1; C-order 线性下标 = x*ny*nz + y*nz + z)
+- {scene}_occ.json                  元数据 (resolution / origin / dims / 过滤参数 ...)
+- {scene}_occ.pcd (optional)        占用体素中心点云 (给 PCL 系规划器直接加载)
+- {scene}_occ_debug.png (optional)  占用体素 3D 散点图 (按高度着色, 验证去噪)
 
 用法:
 - python3 gridmap_builder.py --scene-path [--viz] [--pcd] [--overwrite]

@@ -13,13 +13,11 @@ import sys
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import FancyArrowPatch, Polygon
+from scipy.ndimage import binary_dilation
 
-drone_height = 1.50  # 无人机相对地面高度 (m)
-start_min_sep = 3.0  # 跨任务组起点最小间隔 (m)
-horizontal_clearance = 0.4  # 水平方向最小间隙 (m)
-vertical_clearance = 0.3  # 头顶最小余量 (m)
-visibility_margin = 0.1  # 可视性判定的 bbox 扩张余量 (m)
-visibility_ratio_thr = 0.5  # 可视性采样点可见占比阈值
+#
+# Global Params
+#
 
 volume_thr = [0.1, 20]  # 体积阈值 (m^2)
 flat_thr = 0.1  # 扁平度阈值
@@ -27,13 +25,13 @@ height_thr = [0.2, 2.0]  # 高度阈值 (m)
 cover_thr = 0.75  # 重叠面积比例阈值
 banned_labels = ["house"]  # 禁止出现的标签
 
-dist_thr = [2.5, 10.0]  # 相邻目标点之间的距离阈值 (m)
-disturb_pos = [0.2, 0.2, 0.0]  # 目标点位置扰动值 (m)
+start_height = 1.50  # 无人机相对地面高度 (m)
+inflation_radius = 0.3  # 栅格膨胀半径 (m)
+visibility_margin = 0.1  # 可视性判定的 bbox 扩张余量 (m)
+visibility_ratio_thr = 0.5  # 可视性采样点可见占比阈值
 
-camera_hfov = 69.2  # 相机水平视场角 (deg)
-camera_vfov = 54.7  # 相机竖直视场角 (deg)
-obs_dist_thr = [0.8, 3.5]  # 观测点离物体中心的距离范围 (m)
-obs_z_thr = [0.5, 2.0]  # 观测点高度范围 (m)
+dist_thr = [2.5, 7.5]  # 相邻目标点之间的距离阈值 (m)
+disturb_pos = [0.2, 0.2, 0.0]  # 目标点位置扰动值 (m)
 
 
 #
@@ -42,7 +40,7 @@ obs_z_thr = [0.5, 2.0]  # 观测点高度范围 (m)
 
 
 def read_labels_data(labels_json):
-    # Convert labels json to labels data
+    # 读取 Labels Json 文件，返回 labels_data dict
 
     with open(labels_json, "r", encoding="utf-8") as file:
         labels = json.load(file)
@@ -94,139 +92,6 @@ def load_occ_grid(scene_path, scene_name):
         "resolution": resolution,
         "dims": dims,
     }
-
-
-#
-# Grid helpers
-#
-
-
-def world_to_grid(pos, grid_ctx):
-    # 世界坐标 → 栅格索引, 越界返回 (None, None, None)
-
-    origin = grid_ctx["origin"]
-    res = grid_ctx["resolution"]
-    dims = grid_ctx["dims"]
-
-    ix = int(np.floor((pos[0] - origin[0]) / res))
-    iy = int(np.floor((pos[1] - origin[1]) / res))
-    iz = int(np.floor((pos[2] - origin[2]) / res))
-
-    if 0 <= ix < dims[0] and 0 <= iy < dims[1] and 0 <= iz < dims[2]:
-        return ix, iy, iz
-    return None, None, None
-
-
-def world_to_grid_xy(x, y, grid_ctx):
-    # 世界 XY → 栅格索引 (仅 XY), 越界返回 (None, None)
-
-    origin = grid_ctx["origin"]
-    res = grid_ctx["resolution"]
-    dims = grid_ctx["dims"]
-
-    ix = int(np.floor((x - origin[0]) / res))
-    iy = int(np.floor((y - origin[1]) / res))
-
-    if 0 <= ix < dims[0] and 0 <= iy < dims[1]:
-        return ix, iy
-    return None, None
-
-
-def trace_ray_3d(start, direction, max_dist, grid_ctx):
-    # 3D DDA (Amanatides & Woo) 体素遍历
-    # 从 start 沿 direction (需已归一化) 追踪, 最多 max_dist
-    # 返回 (first_hit_xyz, distance) 或 (None, float("inf"))
-
-    occ = grid_ctx["occ"]
-    origin = grid_ctx["origin"]
-    res = grid_ctx["resolution"]
-    dims = grid_ctx["dims"]
-    nx, ny, nz = dims
-
-    start = np.asarray(start, dtype=np.float64)
-    direction = np.asarray(direction, dtype=np.float64)
-
-    if max_dist < 1e-10:
-        ix, iy, iz = world_to_grid(start, grid_ctx)
-        if ix is not None and occ[ix, iy, iz]:
-            hit = origin + (np.array([ix, iy, iz], dtype=np.float64) + 0.5) * res
-            return hit, 0.0
-        return None, float("inf")
-
-    start_grid = (start - origin) / res
-
-    ix = int(np.floor(start_grid[0]))
-    iy = int(np.floor(start_grid[1]))
-    iz = int(np.floor(start_grid[2]))
-
-    # 步进方向
-    step_x = 1 if direction[0] > 0 else (-1 if direction[0] < 0 else 0)
-    step_y = 1 if direction[1] > 0 else (-1 if direction[1] < 0 else 0)
-    step_z = 1 if direction[2] > 0 else (-1 if direction[2] < 0 else 0)
-
-    # tMax: 到下一体素边界的参数距离
-    if step_x != 0:
-        next_x = (ix + 1) if step_x > 0 else ix
-        t_max_x = (next_x * res + origin[0] - start[0]) / direction[0]
-        t_delta_x = res / abs(direction[0])
-    else:
-        t_max_x = float("inf")
-        t_delta_x = float("inf")
-
-    if step_y != 0:
-        next_y = (iy + 1) if step_y > 0 else iy
-        t_max_y = (next_y * res + origin[1] - start[1]) / direction[1]
-        t_delta_y = res / abs(direction[1])
-    else:
-        t_max_y = float("inf")
-        t_delta_y = float("inf")
-
-    if step_z != 0:
-        next_z = (iz + 1) if step_z > 0 else iz
-        t_max_z = (next_z * res + origin[2] - start[2]) / direction[2]
-        t_delta_z = res / abs(direction[2])
-    else:
-        t_max_z = float("inf")
-        t_delta_z = float("inf")
-
-    dist = 0.0
-
-    while dist < max_dist:
-        # 检查当前体素
-        if 0 <= ix < nx and 0 <= iy < ny and 0 <= iz < nz:
-            if occ[ix, iy, iz]:
-                hit = origin + (np.array([ix, iy, iz], dtype=np.float64) + 0.5) * res
-                return hit, dist
-
-        # 步进
-        if t_max_x < t_max_y:
-            if t_max_x < t_max_z:
-                dist = t_max_x
-                if dist >= max_dist:
-                    break
-                ix += step_x
-                t_max_x += t_delta_x
-            else:
-                dist = t_max_z
-                if dist >= max_dist:
-                    break
-                iz += step_z
-                t_max_z += t_delta_z
-        else:
-            if t_max_y < t_max_z:
-                dist = t_max_y
-                if dist >= max_dist:
-                    break
-                iy += step_y
-                t_max_y += t_delta_y
-            else:
-                dist = t_max_z
-                if dist >= max_dist:
-                    break
-                iz += step_z
-                t_max_z += t_delta_z
-
-    return None, float("inf")
 
 
 def clean_labels_data(labels_data):
@@ -349,70 +214,16 @@ def clean_labels_data(labels_data):
     return cleaned_labels_data
 
 
-def sample_start_position(grid_ctx, labels_data, existing_starts=None, max_attempts=500):
-    # 基于栅格采样安全的初始位置
-    # 起点固定在飞行高度，要求下方有支撑、点位安全，且与已有起点保持间隔
+def generate_targets_path(labels_data, targets_num, grid_ctx):
+    # 生成目标点路径 (起点 + 目标点), 返回 targets_path list
 
-    if existing_starts is None:
-        existing_starts = []
-
-    origin = grid_ctx["origin"]
-    dims = grid_ctx["dims"]
-    res = grid_ctx["resolution"]
-
-    grid_x_max = origin[0] + dims[0] * res
-    grid_y_max = origin[1] + dims[1] * res
-    start_z = drone_height
-
-    for _ in range(max_attempts):
-        x = random.uniform(origin[0], grid_x_max)
-        y = random.uniform(origin[1], grid_y_max)
-
-        # 1. 飞行高度下方必须存在支撑面 (地面或家具)，且不悬空过高 (起点专属)
-        ix, iy = world_to_grid_xy(x, y, grid_ctx)
-        if ix is None:
-            continue
-
-        iz_stop = int((start_z - 0.1 - origin[2]) / res)
-        floor_iz = None
-        for iz in range(min(iz_stop, dims[2] - 1), -1, -1):
-            if grid_ctx["occ"][ix, iy, iz]:
-                floor_iz = iz
-                break
-        if floor_iz is None:
-            continue
-
-        floor_z = origin[2] + (floor_iz + 0.5) * res  # 紧贴飞行高度下方最高的支撑面
-        if start_z - floor_z > 3.0:  # 离地过高 (悬空)，跳过
-            continue
-
-        drone_pos = [float(x), float(y), start_z]
-
-        # 2. 点位安全检查
-        if not is_point_safe(drone_pos, grid_ctx, labels_data):
-            continue
-
-        # 3. 与已有起点保持间隔 (跨任务组分散)
-        if existing_starts:
-            origin_np = np.array(drone_pos)
-            min_sep = min(float(np.linalg.norm(origin_np - np.array(s))) for s in existing_starts)
-            if min_sep < start_min_sep:
-                continue
-
-        return drone_pos
-
-    return None
-
-
-def generate_targets_path(labels_data, targets_num, grid_ctx, existing_starts=None):
-    # Note: Cleaning data before generation
-    labels_data_buffer = copy.deepcopy(labels_data)
+    labels_data_buffer = copy.deepcopy(labels_data)  # Note: Cleaning data before generation
 
     #
     # 1. 生成初始位置
     #
 
-    start_pos = sample_start_position(grid_ctx, labels_data_buffer, existing_starts)
+    start_pos = sample_start_position(grid_ctx, labels_data_buffer)
     if start_pos is None:
         return []
 
@@ -421,13 +232,14 @@ def generate_targets_path(labels_data, targets_num, grid_ctx, existing_starts=No
     #
 
     # [标签抽样规则]
-    # - 1: 同一个 item 不会被重复选中
-    # - 2: item 数量少于目标点数量，则以选中的 items 数量为准
+    # - 同一个 item 不会被重复选中
+    # - item 数量少于目标点数量，则以选中的 items 数量为准
 
     # [有效性检查]
-    # - 1: 位置检查 (检查上一个目标点是否位于当前 item bbox 中)
-    # - 2: 距离检查 (检查上一个目标点与当前目标点之间的距离)
-    # - 3: 可视性检查 (基于栅格射线检测，首个命中点是否落在目标 bbox 内)
+    # - 位置简单检查: 检查上一个目标点是否位于当前 item bbox 中
+    # - 距离检查: 检查上一个目标点与当前目标点之间的距离
+    # - 可视性检查: 基于栅格射线检测，首个命中点是否落在目标 bbox 内
+    # - 观测点安全检查: 基于栅格检查，观测点周围是否存在障碍物
 
     # [节点数据组成]
     # - id: 节点序号 (起点为0)
@@ -473,7 +285,7 @@ def generate_targets_path(labels_data, targets_num, grid_ctx, existing_starts=No
                 if distance < dist_thr[0] or distance > dist_thr[1]:
                     continue
 
-                # Check 3: 可视性检查 (从真实观测点 cur_pos 出发)
+                # Check 3: 可视性检查
                 if not check_visibility(cur_pos, item, grid_ctx):
                     continue
 
@@ -516,8 +328,9 @@ def generate_targets_path(labels_data, targets_num, grid_ctx, existing_starts=No
 
 
 def targets_path_to_txt(path, group_id):
-    # Convert target paths to txt (targets path --> all_tasks)
+    # 将 targets path 转换为 txt 格式
 
+    # 示例:
     # Group 1
     # 0.00 0.00 1.50                              # 初始位置
     # 2.687 1.359 1.500 0.20 0.20 0.20 0.471      # 目标点1
@@ -556,6 +369,8 @@ def plot_floor_plan(
     image_png_path=None,
     image_pickle_path=None,
 ):
+    # 绘制 2D 平面图 (包含目标点路径、物体边界框、标签标注)
+
     fig, ax = plt.subplots(figsize=(16, 10))
 
     #
@@ -729,6 +544,8 @@ def plot_floor_plan(
 
 
 def generate_prompts(group_id, targets_path):
+    # 生成简单的 prompts 对应于目标点路径，返回 prompts_txt 字符串
+
     start_yaw = 0.0
     prompts = ["Group " + str(group_id)]
 
@@ -765,11 +582,195 @@ def generate_prompts(group_id, targets_path):
 
 
 #
-# Tool Func
+# Helper Func
 #
 
 
+def world_to_grid(point, grid_ctx, dimension="3D"):
+    # 世界坐标 → 栅格索引, 越界返回 None 元组
+
+    # Args:
+    # - point: [x, y] 或 [x, y, z] (取决于 dimension)
+    # - grid_ctx: 栅格上下文字典
+    # - dimension: "2D" 仅 XY, "3D" 完整 XYZ (默认)
+
+    origin = grid_ctx["origin"]
+    res = grid_ctx["resolution"]
+    dims = grid_ctx["dims"]
+
+    ix = int(np.floor((point[0] - origin[0]) / res))
+    iy = int(np.floor((point[1] - origin[1]) / res))
+
+    if dimension == "2D":
+        if 0 <= ix < dims[0] and 0 <= iy < dims[1]:
+            return ix, iy
+        return None, None
+
+    iz = int(np.floor((point[2] - origin[2]) / res))
+    if 0 <= ix < dims[0] and 0 <= iy < dims[1] and 0 <= iz < dims[2]:
+        return ix, iy, iz
+    return None, None, None
+
+
+def inflate_grid(occ, radius, resolution):
+    # 3D 球状膨胀: scipy.ndimage.binary_dilation，膨胀半径 = radius (m)
+
+    r = int(np.ceil(radius / resolution))
+    if r <= 0:
+        return occ.copy()
+
+    # 球形结构元: 距离 ≤ r 的体素
+    y, x, z = np.ogrid[-r : r + 1, -r : r + 1, -r : r + 1]
+    structure = (x**2 + y**2 + z**2) <= r**2
+
+    print(f"正在膨胀栅格: radius={radius}m → {r} 格 (结构元尺寸 {structure.sum()})")
+    return binary_dilation(occ, structure=structure, iterations=1)
+
+
+def trace_ray_3d(start, direction, max_dist, grid_ctx):
+    # 3D DDA (Amanatides & Woo) 体素遍历
+    # - 从 start 沿 direction (需已归一化) 追踪, 最多 max_dist
+    # - 返回 (first_hit_xyz, distance) 或 (None, float("inf"))
+
+    occ = grid_ctx["occ"]
+    origin = grid_ctx["origin"]
+    res = grid_ctx["resolution"]
+    dims = grid_ctx["dims"]
+    nx, ny, nz = dims
+
+    start = np.asarray(start, dtype=np.float64)
+    direction = np.asarray(direction, dtype=np.float64)
+
+    if max_dist < 1e-10:
+        ix, iy, iz = world_to_grid(start, grid_ctx)
+        if ix is not None and occ[ix, iy, iz]:
+            hit = origin + (np.array([ix, iy, iz], dtype=np.float64) + 0.5) * res
+            return hit, 0.0
+        return None, float("inf")
+
+    start_grid = (start - origin) / res
+
+    ix = int(np.floor(start_grid[0]))
+    iy = int(np.floor(start_grid[1]))
+    iz = int(np.floor(start_grid[2]))
+
+    # 步进方向
+    step_x = 1 if direction[0] > 0 else (-1 if direction[0] < 0 else 0)
+    step_y = 1 if direction[1] > 0 else (-1 if direction[1] < 0 else 0)
+    step_z = 1 if direction[2] > 0 else (-1 if direction[2] < 0 else 0)
+
+    # tMax: 到下一体素边界的参数距离
+    if step_x != 0:
+        next_x = (ix + 1) if step_x > 0 else ix
+        t_max_x = (next_x * res + origin[0] - start[0]) / direction[0]
+        t_delta_x = res / abs(direction[0])
+    else:
+        t_max_x = float("inf")
+        t_delta_x = float("inf")
+
+    if step_y != 0:
+        next_y = (iy + 1) if step_y > 0 else iy
+        t_max_y = (next_y * res + origin[1] - start[1]) / direction[1]
+        t_delta_y = res / abs(direction[1])
+    else:
+        t_max_y = float("inf")
+        t_delta_y = float("inf")
+
+    if step_z != 0:
+        next_z = (iz + 1) if step_z > 0 else iz
+        t_max_z = (next_z * res + origin[2] - start[2]) / direction[2]
+        t_delta_z = res / abs(direction[2])
+    else:
+        t_max_z = float("inf")
+        t_delta_z = float("inf")
+
+    dist = 0.0
+
+    while dist < max_dist:
+        # 检查当前体素
+        if 0 <= ix < nx and 0 <= iy < ny and 0 <= iz < nz:
+            if occ[ix, iy, iz]:
+                hit = origin + (np.array([ix, iy, iz], dtype=np.float64) + 0.5) * res
+                return hit, dist
+
+        # 步进
+        if t_max_x < t_max_y:
+            if t_max_x < t_max_z:
+                dist = t_max_x
+                if dist >= max_dist:
+                    break
+                ix += step_x
+                t_max_x += t_delta_x
+            else:
+                dist = t_max_z
+                if dist >= max_dist:
+                    break
+                iz += step_z
+                t_max_z += t_delta_z
+        else:
+            if t_max_y < t_max_z:
+                dist = t_max_y
+                if dist >= max_dist:
+                    break
+                iy += step_y
+                t_max_y += t_delta_y
+            else:
+                dist = t_max_z
+                if dist >= max_dist:
+                    break
+                iz += step_z
+                t_max_z += t_delta_z
+
+    return None, float("inf")
+
+
+def sample_start_position(grid_ctx, labels_data, max_attempts=500):
+    # 采样安全的起始位置，返回 (x, y, z) 或 None
+
+    origin = grid_ctx["origin"]
+    dims = grid_ctx["dims"]
+    res = grid_ctx["resolution"]
+
+    grid_x_max = origin[0] + dims[0] * res
+    grid_y_max = origin[1] + dims[1] * res
+    start_z = start_height
+
+    for _ in range(max_attempts):
+        x = random.uniform(origin[0], grid_x_max)
+        y = random.uniform(origin[1], grid_y_max)
+
+        # 1. 飞行高度下方必须存在支撑面 (地面或家具)，且不悬空过高 (起点专属)
+        ix, iy = world_to_grid([x, y], grid_ctx, dimension="2D")
+        if ix is None:
+            continue
+
+        iz_stop = int((start_z - 0.1 - origin[2]) / res)
+        floor_iz = None
+        for iz in range(min(iz_stop, dims[2] - 1), -1, -1):
+            if grid_ctx["occ"][ix, iy, iz]:
+                floor_iz = iz
+                break
+        if floor_iz is None:
+            continue
+
+        floor_z = origin[2] + (floor_iz + 0.5) * res  # 紧贴飞行高度下方最高的支撑面
+        if start_z - floor_z > 3.0:  # 离地过高 (悬空)，跳过
+            continue
+
+        drone_pos = [float(x), float(y), start_z]
+
+        # 2. 点位安全检查
+        if not is_point_safe(drone_pos, grid_ctx, labels_data):
+            continue
+
+        return drone_pos
+
+    return None
+
+
 def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
+    # 检查点是否位于 bbox 内 (可选 2D XY 或 3D XYZ)
+
     x_coords, y_coords, z_coords = get_bbox_coords(bbox)
     min_x, max_x = min(x_coords), max(x_coords)
     min_y, max_y = min(y_coords), max(y_coords)
@@ -840,13 +841,12 @@ def check_visibility(cur_pos, next_item, grid_ctx):
 
 
 def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None):
-    # 判断点是否位于可飞自由空间, 起点与目标点共用
+    # 判断点是否位于可飞自由空间，起点与目标点共用
+    # 安全检查使用膨胀栅格 (occ_inflated)，O(1) 体素查表即可
     # ignore_ins_id: 跳过指定 item 的 bbox 检查 (目标观测点排除目标自身)
 
-    origin_np = np.array(pos, dtype=np.float64)
-
-    # 0. 点必须在栅格范围内 (无法判定则拒绝)
-    ix, iy, iz_start = world_to_grid(pos, grid_ctx)
+    # 0. 点必须在栅格范围内
+    ix, iy, iz = world_to_grid(pos, grid_ctx)
     if ix is None:
         return False
 
@@ -858,33 +858,15 @@ def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None):
             if check_bbox_inside(pos, item["bbox"], dimension="3D"):
                 return False
 
-    # 2. 不在实体内 (栅格直接查表)
-    if grid_ctx["occ"][ix, iy, iz_start]:
-        return False
-
-    # 3. 水平间隙 (8 条水平射线，最近命中需 > horizontal_clearance)
-    for a in np.linspace(0, 2 * math.pi, 8, endpoint=False):
-        direction = np.array([math.cos(a), math.sin(a), 0.0], dtype=np.float64)
-        hit_xyz, hit_dist = trace_ray_3d(origin_np, direction, horizontal_clearance, grid_ctx)
-        if hit_xyz is not None and hit_dist < horizontal_clearance:
-            return False
-
-    # 4. 头顶余量 (向上 1 条射线，最近命中需 > vertical_clearance)
-    hit_xyz, hit_dist = trace_ray_3d(
-        origin_np,
-        np.array([0.0, 0.0, 1.0], dtype=np.float64),
-        vertical_clearance,
-        grid_ctx,
-    )
-    if hit_xyz is not None and hit_dist < vertical_clearance:
+    # 2. 膨胀栅格查表: 已被占用的体素 = 与障碍物碰撞半径内有冲突
+    if grid_ctx["occ_inflated"][ix, iy, iz]:
         return False
 
     return True
 
 
-def calculate_target_pos(cur_pos, item):
-    # 观测点 = 沿「中心→来向」方向, 离物体中心 dist_desired 处
-    # dist_desired 由相机 FOV + 物体大小决定，以保证物体能框进画面
+def calculate_target_pos(cur_pos, item, offset_pos=0.5, max_obs_dist=2.0):
+    # 观测点 = 沿 cur→bbox 方向, 停在 bbox 边界前 (diag/2 + offset) 处, 回退上限 max_obs_dist
 
     # 1. 提取 BBox 边界信息
     bbox = item["bbox"]
@@ -907,19 +889,8 @@ def calculate_target_pos(cur_pos, item):
 
     segment_dir = segment_vec / segment_len
 
-    # 3. 按相机 FOV + 物体大小算理想观测距离 (离中心)
-    #    水平用 footprint 对角线 (保守), 竖直用物体高度; 取两方向较远者保证框得进画面
-    footprint_w = x_max - x_min
-    footprint_d = y_max - y_min
-    half_diag = math.sqrt(footprint_w**2 + footprint_d**2) / 2.0  # 水平半尺寸
-    half_height = (z_max - z_min) / 2.0  # 竖直半尺寸
-
-    d_h = half_diag / math.tan(math.radians(camera_hfov / 2.0))
-    d_v = half_height / math.tan(math.radians(camera_vfov / 2.0))
-    dist_desired = float(np.clip(max(d_h, d_v), obs_dist_thr[0], obs_dist_thr[1]))
-
-    # 4. 求连线进入 bbox 矩形的边界距离 (用于保证观测点在物体外)
-    closest_t = segment_len
+    # 3. 寻找射线与 2D bbox 矩形边界的交点 (最近进入点)
+    intersect_t = float("inf")
     for axis_idx, plane_val in [(0, x_min), (0, x_max), (1, y_min), (1, y_max)]:
         if abs(segment_dir[axis_idx]) < 1e-10:
             continue
@@ -929,15 +900,27 @@ def calculate_target_pos(cur_pos, item):
             point_val = cur_pos_2d[other_axis] + t * segment_dir[other_axis]
             limits = [y_min, y_max] if axis_idx == 0 else [x_min, x_max]
             if limits[0] - 1e-4 <= point_val <= limits[1] + 1e-4:
-                closest_t = min(closest_t, t)
-    boundary_dist_to_center = segment_len - closest_t  # 边界到中心的距离
+                if t < intersect_t:
+                    intersect_t = t
 
-    # 5. 离中心距离夹紧: ≥ 边界距离 (不进 bbox), ≤ segment_len (不越过 cur)
-    d_center = float(np.clip(dist_desired, boundary_dist_to_center, segment_len))
-    target_pos_2d = next_center_2d - d_center * segment_dir
+    closest_t = intersect_t if intersect_t != float("inf") else segment_len
 
-    # 6. 计算高度: 取物体中心高度, 截断到 obs_z_thr
-    target_z = float(np.clip((z_min + z_max) / 2.0, obs_z_thr[0], obs_z_thr[1]))
+    # 4. 计算理想的观测距离: diag/2 + offset, 不受额外上限约束
+    width = x_max - x_min
+    depth = y_max - y_min
+    diag_dist_2d = math.sqrt(width**2 + depth**2)
+    dist_desired = (diag_dist_2d / 2.0) + offset_pos
+
+    # 5. 从 bbox 边界交点往回退, 截断到 max_obs_dist
+    dist_intersect_to_center = segment_len - closest_t
+    back_off_dist = min(dist_desired - dist_intersect_to_center, max_obs_dist)
+
+    target_t = float(np.clip(closest_t - back_off_dist, 0.0, closest_t))
+    target_pos_2d = cur_pos_2d + target_t * segment_dir
+
+    # 6. 计算高度: 取物体中心高度, 截断到 [1.0, 1.5]
+    mean_z = (z_min + z_max) / 2.0
+    target_z = float(np.clip(mean_z, 1.0, 1.5))
 
     return [float(target_pos_2d[0]), float(target_pos_2d[1]), target_z]
 
@@ -980,7 +963,6 @@ def get_bbox_center(bbox):
 
 
 def main():
-    # Args
     parser = argparse.ArgumentParser(description="导航目标点生成器")
     parser.add_argument("--groups-num", type=int, required=True, help="任务组数量")
     parser.add_argument("--targets-num", type=int, required=True, help="每组目标点数量")
@@ -1014,11 +996,14 @@ def main():
         print(f"错误: labels.json 不存在: {labels_file}")
         sys.exit(1)
 
-    # 加载数据 (Labels + 占用栅格)
+    # 加载数据 (Labels + GridMap)
     labels_data = read_labels_data(labels_file)
 
     print("正在加载 3dgs 占用栅格...")
     grid_ctx = load_occ_grid(scene_path, scene_name)
+
+    # 膨胀栅格 (用于安全检查)
+    grid_ctx["occ_inflated"] = inflate_grid(grid_ctx["occ"], inflation_radius, grid_ctx["resolution"])
 
     # 清洗标签数据
     cleaned_labels_data = clean_labels_data(labels_data)
@@ -1032,12 +1017,11 @@ def main():
     max_attempts = 100  # 最大失败尝试次数
     task_contents = []
     prompts_content = []
-    existing_starts = []  # 跨任务组起点
 
     while valid_groups_num < groups_num and failed_count < max_attempts:
         # Targets Path
         print(f"正在生成第 {valid_groups_num + 1}/{groups_num} 组任务...")
-        targets_path = generate_targets_path(cleaned_labels_data, targets_num, grid_ctx, existing_starts)
+        targets_path = generate_targets_path(cleaned_labels_data, targets_num, grid_ctx)
 
         if len(targets_path) < targets_num + 1:
             failed_count += 1
@@ -1045,7 +1029,6 @@ def main():
             continue
 
         valid_groups_num += 1
-        existing_starts.append(targets_path[0]["pos"])
         print(f"✓ 成功生成第 {valid_groups_num}/{groups_num} 组有效任务！ (目标点数量: {len(targets_path) - 1})\n")
 
         task_contents.append(targets_path_to_txt(targets_path, start_id))
