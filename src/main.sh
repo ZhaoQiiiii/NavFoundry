@@ -1,6 +1,7 @@
 #!/bin/bash
 
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"  # 项目根目录
+# 项目根目录
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # 基础路径 (建议别动)
 SRC_DIR="$PROJECT_ROOT/src"  # 源代码目录

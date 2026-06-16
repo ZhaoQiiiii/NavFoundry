@@ -38,7 +38,7 @@ echo -e "数据集名称: $DATASET_NAME"
 echo -e "场景名称: $SCENE_NAME\n"
 
 
-echo -e "==================== 开始场景前处理 ===================="
+echo -e "==================== 场景前处理 ===================="
 
 # 解压缩 3DGS 文件
 COMPRESSED_PLY_FILE="$SCENE_DIR/3dgs_compressed.ply"
@@ -95,44 +95,6 @@ else
         echo -e "3dgs.ply 文件生成失败！"
         rm -f "$PLY_FILE"
         exit 12
-    fi
-fi
-
-
-# 准备 collision mesh (若只有 .usd 则转换为 .ply)
-PLY_MESH="$SCENE_DIR/${SCENE_NAME}_collision.ply"
-USD_MESH="$SCENE_DIR/${SCENE_NAME}_collision.usd"
-
-if [ ! -f "$PLY_MESH" ]; then
-    if [ -f "$USD_MESH" ]; then
-        echo "未找到 .ply 碰撞 mesh，正在从 .usd 转换..."
-
-        PENDING_INTERRUPT=false
-        trap 'PENDING_INTERRUPT=true' SIGINT
-        (
-            trap '' SIGINT
-            python3 "$SRC_DIR/tools/targets_generator/usd_to_ply.py" "$SCENE_DIR"
-        ) &
-        USD_PID=$!
-        while kill -0 $USD_PID 2>/dev/null; do sleep 0.5; done
-        wait $USD_PID 2>/dev/null
-        USD_EXIT=$?
-        trap ':' SIGINT  # 恢复捕获
-
-        if $PENDING_INTERRUPT; then
-            echo -e "\n[$(date)] 用户在预处理阶段中断，当前步骤已完成，终止采集！"
-            rm -f "$PLY_MESH"  # 清理可能残留的残缺文件
-            exit 21
-        fi
-
-        if [ ! -f "$PLY_MESH" ]; then
-            echo -e "碰撞 mesh 转换失败！\n"
-            rm -f "$PLY_MESH"  # 清理可能残留的残缺文件
-            exit 13
-        fi
-    else
-        echo -e "碰撞 mesh 不存在 (既无 .ply 也无 .usd)，跳过场景！\n"
-        exit 13
     fi
 fi
 

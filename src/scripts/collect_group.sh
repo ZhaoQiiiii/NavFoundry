@@ -230,7 +230,7 @@ if [ $TASK_COUNT -gt 1 ]; then
         if [ -f $PUB_GOAL_DONE_FILE ]; then
             pub_status="✓"
         fi
-        echo -e `"第 $cycle 轮状态: $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
+        echo -e "第 $cycle 轮状态: $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
         # 检查 EGO-Planner 节点是否正常运行（通过 ROS Master 查询，避免命令行误匹配）
         if ! rosnode list 2>/dev/null | grep -q "/ego_planner_node"; then
