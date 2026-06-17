@@ -4,7 +4,7 @@ echo "=========================================="
 echo "  EGO-Planner 启动脚本"
 echo "=========================================="
 
-cd ./ros_ws/EGO-Planner
+cd ./ros_ws/ego-planner-v3
 source devel/setup.bash
 
 INIT_X=${1:-0.0}

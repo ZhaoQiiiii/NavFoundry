@@ -2,14 +2,14 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-EGO_PLANNER_WS="$ROOT/ros_ws/EGO-Planner"
+EGO_PLANNER_WS="$ROOT/ros_ws/ego-planner-v3"
 ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
 
-DEFAULT_TARGET="all"  # all | ego-planner | ros-utils
+DEFAULT_TARGET="all"  # all | ego-planner-v3 | ros-utils
 TARGET="${1:-$DEFAULT_TARGET}"
 
 usage() {
-    echo "Usage: bash scripts/build.sh [all|ego-planner|ros-utils]" >&2
+    echo "Usage: bash scripts/build.sh [all|ego-planner-v3|ros-utils]" >&2
 }
 
 require_dir() {
@@ -59,7 +59,7 @@ enable_env_cache() {
 
 build_ego_planner() {
     require_dir "$EGO_PLANNER_WS"
-    echo "[build] ego-planner workspace: $EGO_PLANNER_WS"
+    echo "[build] ego-planner-v3 workspace: $EGO_PLANNER_WS"
     (
         cd "$EGO_PLANNER_WS"
         [ ! -d .catkin_tools ] && catkin init
@@ -85,7 +85,7 @@ case "$TARGET" in
         build_ego_planner
         build_ros_utils
         ;;
-    ego-planner|ego_planner)
+    ego-planner-v3|ego_planner_v3)
         build_ego_planner
         ;;
     ros-utils|ros_utils)

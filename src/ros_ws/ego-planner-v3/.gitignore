@@ -1,0 +1,53 @@
+# ROS / Catkin build outputs
+build/
+devel/
+logs/
+install/
+
+# CMake generated
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+CTestTestfile.cmake
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.bak
+
+# Compiled / intermediate
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.exe
+*.dll
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+
+# Backup files
+*.cpp~
+*.h~
+*.py~
+
+# OS generated
+.DS_Store
+Thumbs.db
+
+# Docker
+docker-compose.override.yml
+
+# Logs
+*.log
+
+# Environment
+.env
