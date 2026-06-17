@@ -99,19 +99,49 @@ else
 fi
 
 
-# 去噪 3DGS 点云
+# 3DGS 点云去噪
 DENOISED_PLY_FILE="$SCENE_DIR/3dgs_denoised.ply"
-if [ ! -f "$DENOISED_PLY_FILE" ]; then
-    echo "生成去噪点云: $DENOISED_PLY_FILE"
-    python3 "$SRC_DIR/tools/gs_metadata_generator/gs_denoise.py" \
-        --scene-path "$SCENE_DIR" \
-        --ply-name "3dgs.ply"
-    if [ ! -f "$DENOISED_PLY_FILE" ]; then
-        echo "错误: 去噪点云生成失败！"
-        exit 13
-    fi
+
+if [ -f "$DENOISED_PLY_FILE" ]; then
+    echo -e "3dgs_denoised.ply 已存在，跳过去噪！"
+    DENOISED_INFO=$(ls -lh "$DENOISED_PLY_FILE")
+    echo -e "文件信息: $DENOISED_INFO\n"
 else
-    echo "去噪点云已存在: $DENOISED_PLY_FILE，跳过"
+    echo "开始 3DGS 点云去噪..."
+    python3 "$SRC_DIR/tools/gs_metadata_generator/gs_denoise.py" --scene-path "$SCENE_DIR"
+    DENOISE_EXIT=$?
+    if [ $DENOISE_EXIT -ne 0 ]; then
+        echo -e "[$(date)] 错误: gs_denoise 执行失败 (退出码: $DENOISE_EXIT)"
+        exit 14
+    fi
+    if [ ! -f "$DENOISED_PLY_FILE" ]; then
+        echo -e "[$(date)] 错误: 去噪后 PLY 文件未生成: $DENOISED_PLY_FILE"
+        exit 14
+    fi
+    echo -e "3dgs_denoised.ply 生成成功！"
+    DENOISED_SIZE=$(ls -lh "$DENOISED_PLY_FILE" | awk '{print $5}')
+    echo -e "文件大小: $DENOISED_SIZE\n"
+fi
+
+
+# 构建全局占用栅格地图
+OCC_BIN_FILE="$SCENE_DIR/${SCENE_NAME}_occ.bin"
+
+if [ -f "$OCC_BIN_FILE" ]; then
+    echo -e "${SCENE_NAME}_occ.bin 已存在，跳过栅格地图构建！"
+else
+    echo "开始构建全局占用栅格地图..."
+    python3 "$SRC_DIR/tools/gridmap_builder/gridmap_builder.py" --scene-path "$SCENE_DIR"
+    GRIDMAP_EXIT=$?
+    if [ $GRIDMAP_EXIT -ne 0 ]; then
+        echo -e "[$(date)] 错误: gridmap_builder 执行失败 (退出码: $GRIDMAP_EXIT)"
+        exit 14
+    fi
+    if [ ! -f "$OCC_BIN_FILE" ]; then
+        echo -e "[$(date)] 错误: 占用栅格文件未生成: $OCC_BIN_FILE"
+        exit 14
+    fi
+    echo -e "${SCENE_NAME}_occ.bin 生成成功！\n"
 fi
 
 
@@ -283,7 +313,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             if [ $EXIT_CODE -eq 0 ]; then
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行正常退出！\n"
             elif [ $EXIT_CODE -eq 1 ]; then
-                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行采集失败！\n"
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行采集超时！\n"
                 GROUP_TIMEOUT="true"
                 break
 
@@ -302,9 +332,9 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             cycle=$((cycle + 1))
         done
 
-        # 处理内层循环结束
+        # 处理内层循环结束：区分成功/超时
         if [ "$GROUP_TIMEOUT" = "true" ]; then
-            echo -e "[$(date)] 任务组 $CURRENT_GROUP 失败，丢弃残余数据，记录并继续"
+            echo -e "[$(date)] 任务组 $CURRENT_GROUP 超时，丢弃残余数据，记录并继续"
             # 提取当前任务组的实际组号并记录
             local_seq=1
             for _line in "${ALL_LINES[@]}"; do
@@ -459,7 +489,7 @@ if [ "$INTERRUPT_FLAG" = "true" ]; then
     exit 21
 
 elif [ $FAILED_GROUPS -gt 0 ]; then
-    echo -e "\n[$(date)] 采集完成，$SUCCESSFUL_GROUPS 个成功，$FAILED_GROUPS 个失败"
+    echo -e "\n[$(date)] 采集完成，$SUCCESSFUL_GROUPS 个成功，$FAILED_GROUPS 个超时"
     echo -e "[$(date)] 未采集任务组: $(tr '\n' ' ' < "$UNCOLLECTED_GROUPS_FILE")"
 
     if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
@@ -468,7 +498,7 @@ elif [ $FAILED_GROUPS -gt 0 ]; then
     fi
 
     if [ $SUCCESSFUL_GROUPS -eq 0 ]; then
-        echo -e "\n[$(date)] 当前场景 $SCENE_NAME 所有任务组均失败！"
+        echo -e "\n[$(date)] 当前场景 $SCENE_NAME 所有任务组均超时！"
         exit 2
     else
         echo -e "\n[$(date)] 当前场景 $SCENE_NAME 部分采集完成（$SUCCESSFUL_GROUPS/$((SUCCESSFUL_GROUPS + FAILED_GROUPS))）"
