@@ -16,6 +16,7 @@ find_package(catkin REQUIRED COMPONENTS
   sensor_msgs
   visualization_msgs
   nav_msgs
+  tf
   quadrotor_msgs
 )
 
@@ -27,7 +28,7 @@ include_directories(
 )
 
 catkin_package(
-  CATKIN_DEPENDS quadrotor_msgs
+  CATKIN_DEPENDS quadrotor_msgs tf
 )
 
 add_executable(global_planning src/global_planning.cpp)

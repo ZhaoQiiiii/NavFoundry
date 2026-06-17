@@ -1,4 +1,4 @@
 #!/bin/bash
-cd ./ros_ws/ego-planner-v3
+cd "$(dirname "${BASH_SOURCE[0]}")/../ros_ws/gcopter"
 source devel/setup.bash
-roslaunch ego_planner rviz.launch
+roslaunch gcopter rviz.launch

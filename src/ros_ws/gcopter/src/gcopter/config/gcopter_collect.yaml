@@ -6,7 +6,7 @@
 
 # ---- 话题接口 ----
 MapTopic:     '/voxel_map'
-GoalTopic:    '/uav_actions
+GoalTopic:    '/uav_actions'
 OdomTopic:    '/drone_0_visual_slam/odom'
 
 # ---- 地图 ----

@@ -12,7 +12,9 @@
 #include <sensor_msgs/PointCloud2.h>
 #include <nav_msgs/Odometry.h>
 #include <std_msgs/Bool.h>
+#include <std_msgs/Float64.h>
 #include <quadrotor_msgs/PositionCommand.h>
+#include <tf/tf.h>
 
 #include <cmath>
 #include <iostream>
@@ -24,15 +26,16 @@
 #include <limits>
 
 // ============================================================
-//  GCOPTERPlanner — 集成 GCOPTER 全局规划 + FSM + 轨迹执行
+//  GCOPTERPlanner — 集成 GCOPTER 全局规划 + FSM + 轨迹执行 + 偏航控制
 //
-//  替代 ego_planner_node，与采集管线的接口兼容：
-//   订阅: /uav_actions (PoseStamped)  ← pub_goal.py
-//         /voxel_map   (PointCloud2) ← voxel_map_publisher (latched)
-//         /drone_0_visual_slam/odom  ← SO3 simulator
+//  与采集管线的接口兼容：
+//   订阅: /uav_actions                 ← pub_goal.py
+//         /voxel_map  (PointCloud2)    ← voxel_map_publisher (latched)
+//         /drone_0_visual_slam/odom    ← SO3 simulator
+//         /planning/yaw_cmd (Float64)  ← pub_yaw.py
 //   发布: /planning/pos_cmd (PositionCommand) → SO3 controller
-//         /traj_done    (Bool)   → pub_goal.py
-//         /goal_abandoned (Bool) → pub_goal.py
+//         /traj_done      (Bool)   → pub_goal.py
+//         /goal_abandoned (Bool)   → pub_goal.py
 // ============================================================
 
 namespace {
@@ -128,6 +131,9 @@ public:
         odom_sub_ = nh_.subscribe(config_.odomTopic, 1,
                                   &GCOPTERPlanner::odomCallback, this,
                                   ros::TransportHints().tcpNoDelay());
+        yaw_cmd_sub_ = nh_.subscribe("/planning/yaw_cmd", 1,
+                                      &GCOPTERPlanner::yawCmdCallback, this,
+                                      ros::TransportHints().tcpNoDelay());
 
         // --- Publishers ---
         pos_cmd_pub_  = nh_.advertise<quadrotor_msgs::PositionCommand>("/planning/pos_cmd", 50);
@@ -270,6 +276,33 @@ private:
     {
         latest_odom_ = *msg;
         has_odom_ = true;
+    }
+
+    void yawCmdCallback(const std_msgs::Float64::ConstPtr &msg)
+    {
+        target_yaw_ = msg->data;
+        has_yaw_cmd_ = true;
+        yaw_cmd_stamp_ = ros::Time::now();
+        ROS_INFO("Yaw command received: %.2f rad (%.1f deg)",
+                 target_yaw_, target_yaw_ * 180.0 / M_PI);
+    }
+
+    static double extractYaw(const nav_msgs::Odometry &odom)
+    {
+        tf::Quaternion q(odom.pose.pose.orientation.x,
+                         odom.pose.pose.orientation.y,
+                         odom.pose.pose.orientation.z,
+                         odom.pose.pose.orientation.w);
+        double roll, pitch, yaw;
+        tf::Matrix3x3(q).getRPY(roll, pitch, yaw);
+        return yaw;
+    }
+
+    static double normalizeAngle(double angle)
+    {
+        while (angle > M_PI)  angle -= 2.0 * M_PI;
+        while (angle < -M_PI) angle += 2.0 * M_PI;
+        return angle;
     }
 
     // ================================================================
@@ -497,6 +530,18 @@ private:
                             latest_odom_.pose.pose.position.y,
                             latest_odom_.pose.pose.position.z);
 
+        // Yaw: if a yaw command is active, transition toward target yaw
+        double cmd_yaw = last_yaw_;
+        if (has_yaw_cmd_)
+        {
+            double cur_yaw = extractYaw(latest_odom_);
+            double diff = normalizeAngle(target_yaw_ - cur_yaw);
+            // Rate-limited transition: max 1.0 rad/s
+            const double max_rate = 1.0;
+            double step = std::copysign(std::min(std::abs(diff), max_rate * 0.01), diff);
+            cmd_yaw = cur_yaw + step;
+        }
+
         quadrotor_msgs::PositionCommand cmd;
         cmd.header.stamp    = ros::Time::now();
         cmd.header.frame_id = "world";
@@ -515,13 +560,14 @@ private:
         cmd.jerk.x = 0.0;
         cmd.jerk.y = 0.0;
         cmd.jerk.z = 0.0;
-        cmd.yaw     = last_yaw_;
+        cmd.yaw     = cmd_yaw;
         cmd.yaw_dot = 0.0;
 
         cmd.kx[0] = 5.0; cmd.kx[1] = 5.0; cmd.kx[2] = 5.0;
         cmd.kv[0] = 3.0; cmd.kv[1] = 3.0; cmd.kv[2] = 3.0;
 
         pos_cmd_pub_.publish(cmd);
+        last_yaw_ = cmd_yaw;
         last_pos_ = pos;
     }
 
@@ -543,6 +589,7 @@ private:
     ros::Subscriber map_sub_;
     ros::Subscriber goal_sub_;
     ros::Subscriber odom_sub_;
+    ros::Subscriber yaw_cmd_sub_;
 
     // Publishers
     ros::Publisher pos_cmd_pub_;
@@ -570,6 +617,9 @@ private:
 
     // Yaw / position cache
     double last_yaw_{0.0};
+    double target_yaw_{0.0};
+    bool has_yaw_cmd_{false};
+    ros::Time yaw_cmd_stamp_{0.0};
     Eigen::Vector3d last_pos_{Eigen::Vector3d::Zero()};
 };
 

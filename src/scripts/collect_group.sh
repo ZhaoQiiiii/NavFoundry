@@ -126,11 +126,11 @@ for i in $(seq 1 30); do
     sleep 1
 done
 
-echo "启动 GCOPTER Planner..."
+echo "启动 GCOPTER..."
 launch_tmux_window "GCOPTER" \
-    "echo '=== GCOPTER Planner 启动 (\$(date)) ===';
+    "echo '=== GCOPTER 启动 (\$(date)) ===';
      bash $SRC_DIR/scripts/gcopter.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/gcopter.log;
-     echo '=== GCOPTER Planner 结束 (\$(date)) ===';"
+     echo '=== GCOPTER 启动 (\$(date)) ===';"
 
 if [ "${UNITY_ENABLED:-false}" = "true" ]; then
 echo "启动 TCP..."
