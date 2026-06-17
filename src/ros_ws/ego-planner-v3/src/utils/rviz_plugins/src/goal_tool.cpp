@@ -87,8 +87,9 @@ void Goal3DTool::onPoseSet(double x, double y, double z, double theta)
   pub_goal_.publish(goal);
 
   quadrotor_msgs::GoalSet goal_with_id;
-  goal_with_id.to_drone_ids.push_back(1);
-  ROS_WARN_STREAM("goal_with_id.drone_id: "<< goal_with_id.to_drone_ids[0]); //通过single_goal_chosen来指定ID drone
+//  goal_with_id.to_drone_ids.push_back((int)(currentflagZ/1000)-1);
+  goal_with_id.to_drone_ids.push_back((int)(0));
+  ROS_WARN_STREAM("goal_with_id.drone_id: "<< goal_with_id.to_drone_ids[0]);//通过single_goal_chosen来指定ID drone
   geometry_msgs::Point pt;
   pt.x = x; pt.y = y; pt.z = z;
   goal_with_id.goal.push_back(pt);
