@@ -75,7 +75,7 @@
     <param name="grid_map/obstacles_inflation" value="0.1"/>
     <param name="grid_map/local_map_margin" value="10"/>
     <param name="grid_map/enable_virtual_wall" value="false"/>
-    <param name="grid_map/virtual_ceil" value="2.0"/>
+    <param name="grid_map/virtual_ceil" value="3.0"/>
     <param name="grid_map/virtual_ground" value="-0.1"/>
     <param name="grid_map/visual_inflat_map_height" value="2.0"/>
 
@@ -95,7 +95,7 @@
     <param name="grid_map/p_min" value="0.12"/>
     <param name="grid_map/p_max" value="0.90"/>
     <param name="grid_map/p_occ" value="0.80"/>
-    <param name="grid_map/fading_time" value="-1.0"/>
+    <param name="grid_map/fading_time" value="2.0"/>
     <param name="grid_map/min_ray_length" value="0.1"/>
     <param name="grid_map/max_ray_length" value="4.0"/>
     <param name="grid_map/show_occ_time" value="false"/>
@@ -103,6 +103,13 @@
     <param name="grid_map/frame_id" value="world"/>
     <param name="grid_map/hit_accum_max" value="40"/>
     <param name="grid_map/hit_accum_threshold" value="10"/>
+
+    <!-- perception_utils: FOV visualization (matching depth camera ~79°×64°) -->
+    <param name="perception_utils/top_angle" value="0.56" type="double"/>
+    <param name="perception_utils/left_angle" value="0.69" type="double"/>
+    <param name="perception_utils/right_angle" value="0.69" type="double"/>
+    <param name="perception_utils/max_dist" value="5.0" type="double"/>
+    <param name="perception_utils/vis_dist" value="1.0" type="double"/>
 
     <!-- manager params -->
     <param name="manager/max_vel" value="1.0" type="double"/>

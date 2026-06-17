@@ -125,7 +125,7 @@ void TrajServer::cmdFun() {
                 percep_utils_->setPose(pos, yaw_yawdot.first);
                 vector<Eigen::Vector3d> l1, l2;
                 percep_utils_->getFOV(l1, l2);
-                drawFOV(l1, l2, cmd_vis_pub_);
+                drawFOV(l1, l2, cmd_vis_pub_, 0.0, 0.0, 0.0);
             }
         }
     }
@@ -165,7 +165,7 @@ void TrajServer::cmdFun() {
                 percep_utils_->setPose(pos, yaw_yawdot.first);
                 vector<Eigen::Vector3d> l1, l2;
                 percep_utils_->getFOV(l1, l2);
-                drawFOV(l1, l2, cmd_vis_pub_);
+                drawFOV(l1, l2, cmd_vis_pub_, 0.0, 0.0, 0.0);
             }
         }
 
