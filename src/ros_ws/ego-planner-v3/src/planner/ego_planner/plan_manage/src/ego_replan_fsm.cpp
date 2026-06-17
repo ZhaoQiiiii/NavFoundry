@@ -533,7 +533,7 @@ void EGOReplanFSM::RecvBroadcastMINCOTrajCallback(const traj_utils::MINCOTrajCon
             break;
         }
     }
-    if (!far_away || !have_recv_pre_agent_) // Accept a far traj if no previous agent received
+    if (!far_away)
     {
         poly_traj::Trajectory trajectory = MJO.getTraj();
         planner_manager_->traj_.swarm_traj[recv_id].traj = trajectory;
@@ -551,18 +551,6 @@ void EGOReplanFSM::RecvBroadcastMINCOTrajCallback(const traj_utils::MINCOTrajCon
             }
         }
 
-        /* Check if receive agents have lower drone id */
-        if (!have_recv_pre_agent_) {
-            if ((int)planner_manager_->traj_.swarm_traj.size() >= planner_manager_->pp_.drone_id) {
-                for (int i = 0; i < planner_manager_->pp_.drone_id; ++i) {
-                    if (planner_manager_->traj_.swarm_traj[i].drone_id != i) {
-                        break;
-                    }
-
-                    have_recv_pre_agent_ = true;
-                }
-            }
-        }
     } else {
         planner_manager_->traj_.swarm_traj[recv_id].drone_id = -1; // Means this trajectory is invalid
     }

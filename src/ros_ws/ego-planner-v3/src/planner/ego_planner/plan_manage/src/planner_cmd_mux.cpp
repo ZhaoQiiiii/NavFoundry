@@ -43,7 +43,7 @@ private:
     if (!has_elastic_cmd_ || !isFresh(elastic_cmd_stamp_)) return false;
     // 切换到 elastic 后只能转发切换之后收到的新指令，避免上一轮 tracking 缓存被立即送给控制器。
     if (!elastic_mode_start_time_.isZero() && elastic_cmd_stamp_ < elastic_mode_start_time_) return false;
-    if (blocked_elastic_traj_id_ >= 0 && last_elastic_cmd_.trajectory_id == blocked_elastic_traj_id_) return false;
+    if (blocked_elastic_traj_id_ >= 0 && last_elastic_cmd_.trajectory_id == static_cast<unsigned int>(blocked_elastic_traj_id_)) return false;
     return true;
   }
 
@@ -101,7 +101,7 @@ private:
 
   void elasticCmdCallback(const quadrotor_msgs::PositionCommand::ConstPtr& msg) {
     if (active_mode_ == elastic_mode_ && blocked_elastic_traj_id_ >= 0) {
-      if (msg->trajectory_id == blocked_elastic_traj_id_) {
+      if (msg->trajectory_id == static_cast<unsigned int>(blocked_elastic_traj_id_)) {
         ROS_WARN_STREAM_THROTTLE(0.5, "[planner_cmd_mux] drop stale elastic trajectory_id="
                                           << msg->trajectory_id << " after mode switch");
         return;
