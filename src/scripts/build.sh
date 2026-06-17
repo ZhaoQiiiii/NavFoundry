@@ -2,14 +2,14 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-EGO_PLANNER_WS="$ROOT/ros_ws/ego-planner-v3"
 ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
+GCOPTER_WS="$ROOT/ros_ws/gcopter"
 
-DEFAULT_TARGET="all"  # all | ego-planner | ros-utils
+DEFAULT_TARGET="all"  # all | ros-utils | gcopter
 TARGET="${1:-$DEFAULT_TARGET}"
 
 usage() {
-    echo "Usage: bash scripts/build.sh [all|ego-planner|ros-utils]" >&2
+    echo "Usage: bash scripts/build.sh [all|ros-utils|gcopter]" >&2
 }
 
 require_dir() {
@@ -32,8 +32,6 @@ else
 fi
 
 # ---------- shared cmake args ----------
-# -Wl,--as-needed  : skip linking unused shared libs
-# -Wl,-s           : strip debug symbols in release (faster linking)
 CMAKE_ARGS=(
     -DCMAKE_EXPORT_COMPILE_COMMANDS=1
     -DPYTHON_EXECUTABLE=/usr/bin/python3
@@ -57,17 +55,6 @@ enable_env_cache() {
 }
 
 
-build_ego_planner() {
-    require_dir "$EGO_PLANNER_WS"
-    echo "[build] ego-planner workspace: $EGO_PLANNER_WS"
-    (
-        cd "$EGO_PLANNER_WS"
-        [ ! -d .catkin_tools ] && catkin init
-        enable_env_cache "$EGO_PLANNER_WS"
-        catkin build $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
-    )
-}
-
 build_ros_utils() {
     require_dir "$ROS_UTILS_WS"
     echo "[build] ros_utils workspace: $ROS_UTILS_WS"
@@ -79,17 +66,29 @@ build_ros_utils() {
     )
 }
 
+build_gcopter() {
+    require_dir "$GCOPTER_WS"
+    echo "[build] gcopter workspace: $GCOPTER_WS"
+
+    (
+        cd "$GCOPTER_WS"
+        [ ! -d .catkin_tools ] && catkin init
+        enable_env_cache "$GCOPTER_WS"
+        catkin build $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
+    )
+}
+
 
 case "$TARGET" in
     all)
-        build_ego_planner
         build_ros_utils
-        ;;
-    ego-planner|ego_planner)
-        build_ego_planner
+        build_gcopter
         ;;
     ros-utils|ros_utils)
         build_ros_utils
+        ;;
+    gcopter)
+        build_gcopter
         ;;
     *)
         usage

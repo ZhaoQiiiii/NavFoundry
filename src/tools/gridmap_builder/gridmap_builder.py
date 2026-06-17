@@ -88,7 +88,7 @@ def write_grid(occ, origin, dims, resolution, meta_extra, out_base):
         "resolution": float(resolution),
         "origin": [float(origin[0]), float(origin[1]), float(origin[2])],
         "dims": [int(dims[0]), int(dims[1]), int(dims[2])],
-        "layout": "linear = x*ny*nz + y*nz + z (C-order, 同 ego-planner toAddress)",
+        "layout": "linear = x*ny*nz + y*nz + z (C-order)",
         "dtype": "uint8",
         "value": "1=occupied, 0=free (原始占用, 未膨胀)",
         "num_occupied": int(occ.sum()),

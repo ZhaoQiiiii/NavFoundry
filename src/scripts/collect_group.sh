@@ -98,8 +98,8 @@ echo -e "从 scene.txt 读取到场景路径: $SCENE_DIR"
 TASK_COUNT=$(wc -l < "$SRC_DIR/temp/task.txt") # 总行数
 echo -e "从 task.txt 读取到任务数量: $TASK_COUNT"
 
-EGO_PARAMS=$(sed -n "1p" "$SRC_DIR/temp/task.txt") # 第一行 = 初始位置
-echo -e "从 task.txt 读取到初始位置: $EGO_PARAMS"
+INIT_PARAMS=$(sed -n "1p" "$SRC_DIR/temp/task.txt") # 第一行 = 初始位置
+echo -e "从 task.txt 读取到初始位置: $INIT_PARAMS"
 
 
 declare -a TASK_CONFIGS
@@ -126,11 +126,11 @@ for i in $(seq 1 30); do
     sleep 1
 done
 
-echo "启动 EGO-Planner..."
-launch_tmux_window "EGO" \
-    "echo '=== EGO-Planner 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/ego_planner.sh $EGO_PARAMS 2>&1 | tee -a $LOG_DIR/ego_planner.log;
-     echo '=== EGO-Planner 结束 (\$(date)) ===';"
+echo "启动 GCOPTER Planner..."
+launch_tmux_window "GCOPTER" \
+    "echo '=== GCOPTER Planner 启动 (\$(date)) ===';
+     bash $SRC_DIR/scripts/gcopter.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/gcopter.log;
+     echo '=== GCOPTER Planner 结束 (\$(date)) ===';"
 
 if [ "${UNITY_ENABLED:-false}" = "true" ]; then
 echo "启动 TCP..."
@@ -232,9 +232,9 @@ if [ $TASK_COUNT -gt 1 ]; then
         fi
         echo -e "第 $cycle 轮状态: $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
-        # 检查 EGO-Planner 节点是否正常运行（通过 ROS Master 查询，避免命令行误匹配）
-        if ! rosnode list 2>/dev/null | grep -q "ego_planner_node"; then
-            echo "警告：EGO-Planner 节点已崩溃或未注册，提前终止当前轮次"
+        # 检查 GCOPTER 节点是否正常运行（通过 ROS Master 查询，避免命令行误匹配）
+        if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
+            echo "警告：GCOPTER 节点已崩溃或未注册，提前终止当前轮次"
             exit 1
         fi
 

@@ -1,0 +1,50 @@
+<launch>
+  <!-- ======================================================== -->
+  <!--  collect_sim.launch                                      -->
+  <!--  GCOPTER 采集仿真入口                                      -->
+  <!--                                                          -->
+  <!--  接口兼容:                                                 -->
+  <!--    pub_goal.py  → /uav_actions                            -->
+  <!--    pub_yaw.py   → /planning/yaw_cmd                       -->
+  <!--    /traj_done, /goal_abandoned  ← gcopter_node            -->
+  <!-- ======================================================== -->
+
+  <!-- Scene directory (for voxel_map_publisher to find 3dgs_denoised.ply) -->
+  <arg name="scene_dir" default=""/>
+
+  <!-- Initial drone pose (from gcopter_planner.sh) -->
+  <arg name="init_x" default="0.0"/>
+  <arg name="init_y" default="0.0"/>
+  <arg name="init_z" default="1.5"/>
+
+  <!-- Odometry topic -->
+  <arg name="odom_topic" default="/drone_0_visual_slam/odom"/>
+
+  <!-- ======================================================== -->
+  <!--  Voxel Map Publisher (latched, stays alive)                -->
+  <!-- ======================================================== -->
+  <node pkg="gcopter" name="voxel_map_publisher" type="voxel_map_publisher.py" output="screen" required="false">
+    <param name="scene_dir" value="$(arg scene_dir)"/>
+    <param name="ply_name" value="3dgs_denoised.ply"/>
+    <param name="resolution" value="0.1"/>
+    <param name="topic_name" value="/voxel_map"/>
+  </node>
+
+  <!-- ======================================================== -->
+  <!--  GCOPTER Planner Node                                     -->
+  <!-- ======================================================== -->
+  <node pkg="gcopter" name="gcopter_node" type="gcopter_node" output="screen">
+    <rosparam file="$(find gcopter)/config/gcopter_collect.yaml" command="load"/>
+  </node>
+
+  <!-- ======================================================== -->
+  <!--  Simulator + Controller (same as ego-planner-v3)           -->
+  <!-- ======================================================== -->
+  <include file="$(find gcopter)/launch/include/gcopter_simulator.xml">
+    <arg name="init_x_" value="$(arg init_x)"/>
+    <arg name="init_y_" value="$(arg init_y)"/>
+    <arg name="init_z_" value="$(arg init_z)"/>
+    <arg name="odometry_topic" value="$(arg odom_topic)"/>
+  </include>
+
+</launch>
