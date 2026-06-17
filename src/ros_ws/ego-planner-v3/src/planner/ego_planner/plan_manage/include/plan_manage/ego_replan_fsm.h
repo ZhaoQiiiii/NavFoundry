@@ -56,9 +56,7 @@ class EGOReplanFSM {
         REPLAN_TRAJ,
         EXEC_TRAJ,
         EMERGENCY_STOP,
-        SEQUENTIAL_START,
-        CRASH_RECOVER,
-        COMMAND_STOP
+        CRASH_RECOVER
     };
 
     enum TARGET_TYPE { MANUAL_TARGET = 1, EXPLORE_TARGET = 2, PRESET_TARGET = 3, REFENCE_PATH = 4 };
@@ -102,8 +100,8 @@ class EGOReplanFSM {
     ros::Time crash_rec_start_time_;
     ros::Time last_density_eval_time_{ros::Time(0)};
 
-    bool have_trigger_, have_target_, have_odom_, cur_traj_to_cur_target_, have_recv_pre_agent_, touch_goal_,
-        mandatory_stop_, command_stop_;
+    bool have_trigger_, have_target_, have_odom_, cur_traj_to_cur_target_, touch_goal_,
+        mandatory_stop_;
     bool has_been_modified_;
     FSM_EXEC_STATE exec_state_;
 
@@ -114,16 +112,19 @@ class EGOReplanFSM {
 
     Eigen::Vector3d odom_pos_, odom_vel_, odom_acc_; // odometry state
     Eigen::Quaterniond odom_q_;
+    double odom_yaw_{0.0};
     std::vector<Eigen::Vector3d> wps_;
     quadrotor_msgs::EgoPlannerResult ego_plan_result_;
 
     // ROS utils
     ros::NodeHandle node_;
     ros::Timer exec_timer_, safety_timer_;
-    ros::Subscriber waypoint_sub_, odom_sub_, trigger_sub_, broadcast_ploytraj_sub_, mandatory_stop_sub_, command_sub_;
+    ros::Subscriber waypoint_sub_, odom_sub_, trigger_sub_, broadcast_ploytraj_sub_, mandatory_stop_sub_,
+      yaw_cmd_sub_;
     ros::Publisher data_disp_pub_, broadcast_ploytraj_pub_, ground_height_pub_, state_pub_, ego_state_trigger_pub_,
-        uav_actions_pub_;
+        goal_adjusted_pub_;
     ros::Publisher ego_plan_state_pub_;
+    ros::Publisher traj_done_pub_, goal_abandoned_pub_;
 
     // state machine functions
     void execFSMCallback(const ros::TimerEvent &e);
@@ -156,11 +157,11 @@ class EGOReplanFSM {
     void triggerCallback(const geometry_msgs::PoseStampedPtr &msg);
     void RecvBroadcastMINCOTrajCallback(const traj_utils::MINCOTrajConstPtr &msg);
     void polyTraj2ROSMsg(traj_utils::PolyTraj *poly_msg, traj_utils::MINCOTraj *MINCO_msg);
+    void yawCmdCallback(const std_msgs::Float64ConstPtr &msg);
 
     // utils
     void initEgoPlanResult();
     void updateEgoPlanResult(const Eigen::Vector3d goal, PLAN_RET status);
-    void commandCallback(const std_msgs::Empty::ConstPtr &msg);
 
     // ground height measurement
     bool measureGroundHeight() const;

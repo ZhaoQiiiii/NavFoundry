@@ -1,4 +1,7 @@
 #include <plan_manage/ego_replan_fsm.h>
+#include <std_msgs/Float64.h>
+#include <tf2/LinearMath/Matrix3x3.h>
+#include <tf2/LinearMath/Quaternion.h>
 
 namespace ego_planner {
 
@@ -22,13 +25,11 @@ void EGOReplanFSM::init(ros::NodeHandle &nh) {
     exec_state_ = FSM_EXEC_STATE::INIT;
     have_target_ = false;
     have_odom_ = false;
-    have_recv_pre_agent_ = false;
     flag_escape_emergency_ = true;
     flag_wait_crash_rec_ = false;
     mandatory_stop_ = false;
     cur_traj_to_cur_target_ = false;
     has_been_modified_ = false;
-    command_stop_ = false;
 
     nh.param("fsm/flight_type", target_type_, -1); // target_type_ = 2
     nh.param("fsm/emergency_time", emergency_time_, 1.0);
@@ -66,7 +67,7 @@ void EGOReplanFSM::init(ros::NodeHandle &nh) {
     exec_timer_ = nh.createTimer(ros::Duration(0.01), &EGOReplanFSM::execFSMCallback, this);
     odom_sub_ = nh.subscribe("odom_world", 50, &EGOReplanFSM::odometryCallback, this);
     mandatory_stop_sub_ = nh.subscribe("mandatory_stop", 10, &EGOReplanFSM::mandatoryStopCallback, this);
-    command_sub_ = nh.subscribe("/command/emergency_stop", 10, &EGOReplanFSM::commandCallback, this);
+    yaw_cmd_sub_ = nh.subscribe("/planning/yaw_cmd", 1, &EGOReplanFSM::yawCmdCallback, this);
 
     broadcast_ploytraj_pub_ = nh.advertise<traj_utils::MINCOTraj>("planning/broadcast_traj_send", 10);
     broadcast_ploytraj_sub_ = nh.subscribe<traj_utils::MINCOTraj>("planning/broadcast_traj_recv", 100,
@@ -78,7 +79,9 @@ void EGOReplanFSM::init(ros::NodeHandle &nh) {
     state_pub_ = nh.advertise<std_msgs::Int8>("state", 10);
     ego_plan_state_pub_ = nh.advertise<quadrotor_msgs::EgoPlannerResult>("/planning/ego_plan_result", 10);
     ego_state_trigger_pub_ = nh.advertise<std_msgs::Bool>("/planning/ego_state_trigger", 10);
-    uav_actions_pub_ = nh.advertise<geometry_msgs::PoseStamped>("/uav_actions", 10);
+    goal_adjusted_pub_ = nh.advertise<geometry_msgs::PoseStamped>("/goal_adjusted", 10);
+    traj_done_pub_ = nh.advertise<std_msgs::Bool>("/traj_done", 1);
+    goal_abandoned_pub_ = nh.advertise<std_msgs::Bool>("/goal_abandoned", 1);
 
     // ROS_INFO("Wait for 3 seconds.");
     // ros::Time t0 = ros::Time::now();
@@ -121,7 +124,7 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
     // measureGroundHeight();
     // measureGroundHeight2();
 
-    // mondifyInCollisionFinalGoal();
+    mondifyInCollisionFinalGoal();
     checkCollision();
     planningReturnsChk(); 
     evaluateEnvironmentDensity();
@@ -148,24 +151,8 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
             exec_timer_.start();
             return;
         } else {
-            changeFSMExecState(SEQUENTIAL_START, "EGOFSM");
+            changeFSMExecState(GEN_NEW_TRAJ, "EGOFSM");
         }
-        break;
-    }
-
-    case SEQUENTIAL_START: {
-        // for swarm or single drone with drone_id = 0
-
-        if (planner_manager_->pp_.drone_id <= 0 || (planner_manager_->pp_.drone_id >= 1 && have_recv_pre_agent_)) {
-            bool success = planFromGlobalTraj(10); // zx-todo
-            if (success) {
-                changeFSMExecState(EXEC_TRAJ, "EGOFSM");
-            } else {
-                ROS_WARN("Failed to generate the first trajectory, keep trying");
-                changeFSMExecState(SEQUENTIAL_START, "EGOFSM"); // "changeFSMExecState" must be called each time planned
-            }
-        }
-
         break;
     }
 
@@ -271,6 +258,9 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
                 }
 
                 // The navigation task completed
+                std_msgs::Bool traj_done_msg;
+                traj_done_msg.data = true;
+                traj_done_pub_.publish(traj_done_msg);
                 changeFSMExecState(WAIT_TARGET, "EGOFSM");
             }
 
@@ -317,24 +307,6 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
         break;
     }
 
-    case COMMAND_STOP: {
-        if (flag_escape_emergency_) {
-            callEmergencyStop(odom_pos_);
-            flag_escape_emergency_ = false;
-        }
-
-        // 强制停：一直悬停，直到新目标
-        if (command_stop_) {
-            exec_timer_.start();
-            return;
-        }
-
-        if (enable_fail_safe_ && odom_vel_.norm() < 0.1) {
-            changeFSMExecState(GEN_NEW_TRAJ, "EGOFSM");
-        }
-        break;
-    }
-
     case CRASH_RECOVER: {
         if (flag_wait_crash_rec_) {
             if ((ros::Time::now() - crash_rec_start_time_).toSec() > 5.0) // 5.0s time out
@@ -354,6 +326,12 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
                 ROS_ERROR("Totally get stuck in obs! I can do nothing!");
                 have_trigger_ = false;
                 have_target_ = false;
+                {
+                    std_msgs::Bool abandoned_msg;
+                    abandoned_msg.data = true;
+                    goal_abandoned_pub_.publish(abandoned_msg);
+                    ROS_ERROR("Published /goal_abandoned from CRASH_RECOVER.");
+                }
                 changeFSMExecState(WAIT_TARGET, "EGOFSM");
             }
         }
@@ -379,10 +357,12 @@ void EGOReplanFSM::odometryCallback(const nav_msgs::OdometryConstPtr &msg) {
     odom_q_ = Eigen::Quaterniond(msg->pose.pose.orientation.w, msg->pose.pose.orientation.x,
                                  msg->pose.pose.orientation.y, msg->pose.pose.orientation.z);
 
+    // Extract and store yaw from odometry
+    Eigen::Matrix3d M = odom_q_.matrix();
+    odom_yaw_ = atan2(M(1, 0), M(0, 0));
+
     if (!yaw_cmd_.yaw_reach) {
-        Eigen::Matrix3d M = odom_q_.matrix();
-        double yaw = atan2(M(1, 0), M(0, 0));
-        double yaw_err = yaw - yaw_cmd_.des_yaw;
+        double yaw_err = odom_yaw_ - yaw_cmd_.des_yaw;
         if (yaw_err > M_PI)
             yaw_err -= 2 * M_PI;
         if (yaw_err < -M_PI)
@@ -404,14 +384,34 @@ void EGOReplanFSM::waypointCallback(const geometry_msgs::PoseStampedPtr &msg) {
     //   return;
 
     Eigen::Vector3d end_wp;
-    end_wp << msg->pose.position.x, msg->pose.position.y, 1.0;
+    end_wp << msg->pose.position.x, msg->pose.position.y, msg->pose.position.z;
+
+    // Extract yaw from orientation quaternion (pub_goal.py embeds yaw this way)
+    tf2::Quaternion q(msg->pose.orientation.x, msg->pose.orientation.y,
+                      msg->pose.orientation.z, msg->pose.orientation.w);
+    double roll, pitch, yaw;
+    tf2::Matrix3x3(q).getRPY(roll, pitch, yaw);
+    target_yaw_ = yaw;
 
     std::cout << "========================================================<<<<<<<<<<<<<<<<<<<<" << std::endl;
-    ROS_INFO("Received goal: %f, %f, %f", end_wp.x(), end_wp.y(), end_wp.z());
+    ROS_INFO("Received goal: %f, %f, %f, yaw: %f", end_wp.x(), end_wp.y(), end_wp.z(), yaw);
 
-    if (planNextWaypoint(end_wp)) {
+    if (planNextWaypoint(end_wp, yaw, true /* look_forward */)) {
         have_trigger_ = true;
     }
+}
+
+void EGOReplanFSM::yawCmdCallback(const std_msgs::Float64ConstPtr &msg) {
+    double des_yaw = msg->data;
+    // Normalize to [-pi, pi]
+    while (des_yaw > M_PI) des_yaw -= 2 * M_PI;
+    while (des_yaw < -M_PI) des_yaw += 2 * M_PI;
+    ROS_INFO("[Ego-FSM] Received external yaw command: %.4f rad (%.1f deg)",
+             des_yaw, des_yaw * 180.0 / M_PI);
+    traj_server_.setYaw(des_yaw, odom_yaw_, odom_pos_, false /* look_forward */);
+    yaw_cmd_.yaw_reach = false;
+    yaw_cmd_.des_yaw = des_yaw;
+    yaw_cmd_.cmd_time = ros::Time::now();
 }
 
 void EGOReplanFSM::aimCallback(const quadrotor_msgs::EgoGoalSetPtr &msg) {
@@ -432,34 +432,6 @@ void EGOReplanFSM::aimCallback(const quadrotor_msgs::EgoGoalSetPtr &msg) {
 void EGOReplanFSM::triggerCallback(const geometry_msgs::PoseStampedPtr &msg) {
     have_trigger_ = true;
     cout << "Triggered!" << endl;
-}
-
-void EGOReplanFSM::commandCallback(const std_msgs::Empty::ConstPtr &msg) {
-    ROS_WARN("Emergency stop command received");
-
-    // 1) 标记强制停止，关闭自动 fail-safe 逻辑（防止自动重试移动）
-    command_stop_ = true;
-    enable_fail_safe_ = false;
-    flag_escape_emergency_ = true; // 允许立即执行 emergency stop 操作
-
-    // 2) 取消当前目标 / 触发，防止后续再次规划
-    have_target_ = false;
-    have_trigger_ = false;
-
-    // 3) 立刻调用 emergency stop 逻辑（如果已有 odom），这个函数会:
-    //    - 调用 planner_manager_->EmergencyStop(stop_pos)
-    //    - 把 emergency trajectory 通过 traj_server_ 发布出去
-    if (have_odom_) {
-        if (!callEmergencyStop(odom_pos_)) {
-            ROS_ERROR("callEmergencyStop failed!");
-        } else {
-            ROS_WARN("callEmergencyStop executed immediately.");
-        }
-    } else {
-        ROS_WARN("No odom available yet — EMERGENCY stop will be attempted when odom arrives.");
-    }
-    ROS_WARN("Emergency stop command received");
-    changeFSMExecState(COMMAND_STOP, "Command stop");
 }
 
 void EGOReplanFSM::mandatoryStopCallback(const std_msgs::Empty &msg) {
@@ -609,8 +581,8 @@ void EGOReplanFSM::changeFSMExecState(FSM_EXEC_STATE new_state, string pos_call)
         state_pub_.publish(s_m);
     }
 
-    static string state_str[9] = {"INIT",      "WAIT_TARGET",    "GEN_NEW_TRAJ",     "REPLAN_TRAJ",
-                                  "EXEC_TRAJ", "EMERGENCY_STOP", "SEQUENTIAL_START", "CRASH_RECOVER"};
+    static string state_str[7] = {"INIT",      "WAIT_TARGET",    "GEN_NEW_TRAJ",     "REPLAN_TRAJ",
+                                  "EXEC_TRAJ", "EMERGENCY_STOP", "CRASH_RECOVER"};
     int pre_s = int(exec_state_);
     exec_state_ = new_state;
     cout << "[" + pos_call + "] " << "Drone:" << planner_manager_->pp_.drone_id
@@ -618,14 +590,13 @@ void EGOReplanFSM::changeFSMExecState(FSM_EXEC_STATE new_state, string pos_call)
 }
 
 void EGOReplanFSM::printFSMExecState() const {
-    static string state_str[9] = {"INIT",      "WAIT_TARGET",    "GEN_NEW_TRAJ",     "REPLAN_TRAJ",
-                                  "EXEC_TRAJ", "EMERGENCY_STOP", "SEQUENTIAL_START", "CRASH_RECOVER"};
+    static string state_str[7] = {"INIT",      "WAIT_TARGET",    "GEN_NEW_TRAJ",     "REPLAN_TRAJ",
+                                  "EXEC_TRAJ", "EMERGENCY_STOP", "CRASH_RECOVER"};
 
     cout << "\r[FSM]: state: " + state_str[int(exec_state_)] << ", Drone:" << planner_manager_->pp_.drone_id;
 
     // some warnings
-    if (!have_odom_ || !have_target_ || !have_trigger_ || !yaw_cmd_.yaw_reach ||
-        (planner_manager_->pp_.drone_id >= 1 && !have_recv_pre_agent_)) {
+    if (!have_odom_ || !have_target_ || !have_trigger_ || !yaw_cmd_.yaw_reach) {
         cout << ". Waiting for ";
     }
     if (!have_odom_) {
@@ -637,8 +608,8 @@ void EGOReplanFSM::printFSMExecState() const {
     if (!have_trigger_) {
         cout << "trigger,";
     }
-    if (planner_manager_->pp_.drone_id >= 1 && !have_recv_pre_agent_) {
-        cout << "prev traj,";
+    if (!yaw_cmd_.yaw_reach) {
+        cout << "yaw,";
     }
     if (!yaw_cmd_.yaw_reach) {
         cout << "yaw_reach,";
@@ -892,6 +863,12 @@ void EGOReplanFSM::planningReturnsChk() {
             }
 
             /* The navigation task terminated */
+            {
+                std_msgs::Bool abandoned_msg;
+                abandoned_msg.data = true;
+                goal_abandoned_pub_.publish(abandoned_msg);
+                ROS_ERROR("Published /goal_abandoned due to repeated planning failure.");
+            }
             callEmergencyStop(odom_pos_);
             changeFSMExecState(WAIT_TARGET, "RetChk");
         }
@@ -899,10 +876,6 @@ void EGOReplanFSM::planningReturnsChk() {
 }
 
 void EGOReplanFSM::checkCollision() {
-    if (command_stop_) {
-        enable_fail_safe_ = false;
-        return; // 指令悬停期间不做任何安全触发
-    }
     static ros::Time last_chk_time(0);
     ros::Time this_time = ros::Time::now();
     if (last_chk_time.toSec() > 10 && (this_time - last_chk_time).toSec() > 0.3)
@@ -1161,7 +1134,7 @@ out_loop1:;
                 final_goal_ = pt;
                 ROS_WARN("Current in-collision waypoint (%.3f, %.3f %.3f) has been modified to (%.3f, %.3f %.3f)",
                          orig_goal(0), orig_goal(1), orig_goal(2), final_goal_(0), final_goal_(1), final_goal_(2));
-                // ========== 新增：发布到 /uav_actions ==========
+                // ========== 发布调整后目标到 /goal_adjusted ==========
                 geometry_msgs::PoseStamped uav_action_msg;
                 uav_action_msg.header.stamp = ros::Time::now();
                 uav_action_msg.header.frame_id = "world";
@@ -1181,9 +1154,9 @@ out_loop1:;
                 uav_action_msg.pose.orientation.z = q.z();
                 uav_action_msg.pose.orientation.w = q.w();
 
-                // uav_actions_pub_.publish(uav_action_msg);
-                // ROS_WARN("[RC-FSM] Published refined position to /uav_actions: (%.3f, %.3f %.3f)", final_goal_[0],
-                //          final_goal_[1], final_goal_[2]);
+                goal_adjusted_pub_.publish(uav_action_msg);
+                ROS_WARN("[RC-FSM] Published refined position to /goal_adjusted: (%.3f, %.3f %.3f)", final_goal_[0],
+                         final_goal_[1], final_goal_[2]);
 
                 // ========== 新增结束 ==========
                 in_obs_goal_clear = true;
