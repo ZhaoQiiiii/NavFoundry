@@ -2,7 +2,6 @@
     <!-- ======================================================== -->
     <!--  run_in_real.launch                                       -->
     <!--  Main real-world entry point.                             -->
-    <!--  Strictly mirrors the uss-nav obj_nav_real.launch flow:   -->
     <!--    run_in_real.launch                                     -->
     <!--      → include/run_in_real.xml                            -->
     <!--        → include/advanced_param_real.xml  (main node)     -->

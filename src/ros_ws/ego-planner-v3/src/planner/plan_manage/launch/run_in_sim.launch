@@ -2,7 +2,6 @@
     <!-- ======================================================== -->
     <!--  run_in_sim.launch                                        -->
     <!--  Main sim entry point. Pure trajectory planning.          -->
-    <!--  Strictly mirrors the uss-nav obj_nav.launch flow:        -->
     <!--    run_in_sim.launch                                      -->
     <!--      → include/run_in_sim.xml                             -->
     <!--        → include/advanced_param_sim.xml  (main node)      -->

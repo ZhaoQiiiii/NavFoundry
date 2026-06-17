@@ -1,36 +1,31 @@
+#include <quadrotor_msgs/PositionCommand.h>
 #include <ros/ros.h>
 #include <std_msgs/String.h>
-#include <quadrotor_msgs/PositionCommand.h>
 
 #include <string>
 
 class PlannerCmdMux {
-public:
-  PlannerCmdMux()
-      : nh_("~") {
+ public:
+  PlannerCmdMux() : nh_("~") {
     nh_.param("default_mode", active_mode_, std::string("ego"));
     nh_.param("ego_mode", ego_mode_, std::string("ego"));
     nh_.param("elastic_mode", elastic_mode_, std::string("elastic"));
     nh_.param("input_timeout", input_timeout_, 0.5);
 
     cmd_pub_ = nh_.advertise<quadrotor_msgs::PositionCommand>("position_cmd", 20);
-    ego_cmd_sub_ = nh_.subscribe("ego_position_cmd", 20, &PlannerCmdMux::egoCmdCallback, this,
-                                 ros::TransportHints().tcpNoDelay());
+    ego_cmd_sub_ =
+        nh_.subscribe("ego_position_cmd", 20, &PlannerCmdMux::egoCmdCallback, this, ros::TransportHints().tcpNoDelay());
     elastic_cmd_sub_ = nh_.subscribe("elastic_position_cmd", 20, &PlannerCmdMux::elasticCmdCallback, this,
                                      ros::TransportHints().tcpNoDelay());
-    mode_sub_ = nh_.subscribe("mode", 10, &PlannerCmdMux::modeCallback, this,
-                              ros::TransportHints().tcpNoDelay());
+    mode_sub_ = nh_.subscribe("mode", 10, &PlannerCmdMux::modeCallback, this, ros::TransportHints().tcpNoDelay());
 
-    ROS_INFO_STREAM("[planner_cmd_mux] start with mode=" << active_mode_
-                    << ", ego_mode=" << ego_mode_
-                    << ", elastic_mode=" << elastic_mode_
-                    << ", input_timeout=" << input_timeout_);
+    ROS_INFO_STREAM("[planner_cmd_mux] start with mode=" << active_mode_ << ", ego_mode=" << ego_mode_
+                                                         << ", elastic_mode=" << elastic_mode_
+                                                         << ", input_timeout=" << input_timeout_);
   }
 
-private:
-  bool isKnownMode(const std::string& mode) const {
-    return mode == ego_mode_ || mode == elastic_mode_;
-  }
+ private:
+  bool isKnownMode(const std::string& mode) const { return mode == ego_mode_ || mode == elastic_mode_; }
 
   bool isFresh(const ros::Time& stamp) const {
     // input_timeout<=0 表示不检查缓存指令的新鲜度，直接允许转发最后一帧。
@@ -47,8 +42,7 @@ private:
     return true;
   }
 
-  void publishIfActive(const quadrotor_msgs::PositionCommand& cmd,
-                       const std::string& source_mode) {
+  void publishIfActive(const quadrotor_msgs::PositionCommand& cmd, const std::string& source_mode) {
     if (active_mode_ != source_mode) return;
     cmd_pub_.publish(cmd);
   }
@@ -102,8 +96,8 @@ private:
   void elasticCmdCallback(const quadrotor_msgs::PositionCommand::ConstPtr& msg) {
     if (active_mode_ == elastic_mode_ && blocked_elastic_traj_id_ >= 0) {
       if (msg->trajectory_id == blocked_elastic_traj_id_) {
-        ROS_WARN_STREAM_THROTTLE(0.5, "[planner_cmd_mux] drop stale elastic trajectory_id="
-                                          << msg->trajectory_id << " after mode switch");
+        ROS_WARN_STREAM_THROTTLE(
+            0.5, "[planner_cmd_mux] drop stale elastic trajectory_id=" << msg->trajectory_id << " after mode switch");
         return;
       }
       blocked_elastic_traj_id_ = -1;

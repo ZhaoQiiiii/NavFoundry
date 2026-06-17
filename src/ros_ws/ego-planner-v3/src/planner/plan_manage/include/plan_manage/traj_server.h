@@ -42,12 +42,6 @@ namespace ego_planner
         double last_yaw_, last_yawdot_, slowly_flip_yaw_target_, slowly_turn_to_center_target_;
         double time_forward_;
 
-        // 朝向中心点模式（参考 Manual/EGO-Planner 的 face_target_center 逻辑）：
-        // 激活后 yaw 始终指向物体中心点；清除请求延迟到悬停时执行，避免飞行途中 yaw 突变。
-        bool has_face_center_{false};
-        bool pending_clear_face_center_{false};
-        Eigen::Vector3d face_center_{Eigen::Vector3d::Zero()};
-
         double yaw_vel_limit_, yaw_acc_limit_, yaw_vel_low_limit_, yaw_acc_low_limit_;
 
         struct LAST_POS
@@ -83,8 +77,6 @@ namespace ego_planner
         void setYaw(double des_yaw, double cur_yaw, Eigen::Vector3d pos, bool look_forward = true, bool low_speed = false);
         void resetYawLookforward(Eigen::Vector3d pos);
         void syncYawFromOdom(const double yaw, const std::string& source = "");
-        // 设置/清除朝向中心点目标。valid=false 时请求延迟清除（悬停时生效）。
-        void setFaceCenter(const Eigen::Vector3d &center, bool valid);
         void feedDog();
         void resetLastPos(const Eigen::Vector3d pos);
 

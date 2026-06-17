@@ -1,10 +1,12 @@
 #include <plan_manage/ego_replan_fsm.h>
 #include <std_msgs/Bool.h>
+#include <std_msgs/Float64.h>
 #include <tf/tf.h>
 
 #include <cmath>
 
 namespace ego_planner {
+
 void EGOReplanFSM::init(ros::NodeHandle &nh) {
   exec_state_ = FSM_EXEC_STATE::INIT;
   have_target_ = false;
@@ -19,23 +21,18 @@ void EGOReplanFSM::init(ros::NodeHandle &nh) {
 
   pending_goal_finish_trigger_ = false;
   goal_finish_stable_start_time_ = ros::Time(0);
+
   /*  fsm param  */
   nh.param("fsm/flight_type", target_type_, -1);  // target_type_==2
   nh.param("fsm/emergency_time", emergency_time_, 1.0);
   nh.param("fsm/realworld_experiment", flag_realworld_experiment_, false);
   nh.param("fsm/fail_safe", enable_fail_safe_, true);
-  nh.param("fsm/ground_height_measurement", enable_ground_height_measurement_,
-           false);
-  nh.param("fsm/ego_state_trigger_pos_thresh", ego_state_trigger_pos_thresh_,
-           0.30);
-  nh.param("fsm/ego_state_trigger_vel_thresh", ego_state_trigger_vel_thresh_,
-           0.15);
-  nh.param("fsm/ego_state_trigger_acc_thresh", ego_state_trigger_acc_thresh_,
-           0.30);
-  nh.param("fsm/ego_state_trigger_yaw_rate_thresh",
-           ego_state_trigger_yaw_rate_thresh_, 0.20);
-  nh.param("fsm/ego_state_trigger_hold_time", ego_state_trigger_hold_time_,
-           0.20);
+  nh.param("fsm/ground_height_measurement", enable_ground_height_measurement_, false);
+  nh.param("fsm/ego_state_trigger_pos_thresh", ego_state_trigger_pos_thresh_, 0.30);
+  nh.param("fsm/ego_state_trigger_vel_thresh", ego_state_trigger_vel_thresh_, 0.15);
+  nh.param("fsm/ego_state_trigger_acc_thresh", ego_state_trigger_acc_thresh_, 0.30);
+  nh.param("fsm/ego_state_trigger_yaw_rate_thresh", ego_state_trigger_yaw_rate_thresh_, 0.20);
+  nh.param("fsm/ego_state_trigger_hold_time", ego_state_trigger_hold_time_, 0.20);
 
   nh.param("fsm/waypoint_num", waypoint_num_, -1);
   for (int i = 0; i < waypoint_num_; i++) {
@@ -62,43 +59,29 @@ void EGOReplanFSM::init(ros::NodeHandle &nh) {
   initEgoPlanResult();
 
   /* callback */
-  exec_timer_ =
-      nh.createTimer(ros::Duration(0.01), &EGOReplanFSM::execFSMCallback, this);
+  exec_timer_ = nh.createTimer(ros::Duration(0.01), &EGOReplanFSM::execFSMCallback, this);
 
-  odom_sub_ =
-      nh.subscribe("odom_world", 50, &EGOReplanFSM::odometryCallback, this);
-  mandatory_stop_sub_ = nh.subscribe(
-      "mandatory_stop", 10, &EGOReplanFSM::mandatoryStopCallback, this);
-  if_handle_yaw_sub_ = nh.subscribe("if_handle_yaw", 10,
-                                    &EGOReplanFSM::ifHandleYawCallback, this);
-  // 朝向中心点：接收物体中心点（PointStamped），转发给 traj_server。z=NaN
-  // 表示请求清除。
-  face_center_sub_ =
-      nh.subscribe("/planning/face_target_center", 10,
-                   &EGOReplanFSM::faceTargetCenterCallback, this);
+  odom_sub_ = nh.subscribe("odom_world", 50, &EGOReplanFSM::odometryCallback, this);
+  mandatory_stop_sub_ = nh.subscribe("mandatory_stop", 10, &EGOReplanFSM::mandatoryStopCallback, this);
+  if_handle_yaw_sub_ = nh.subscribe("if_handle_yaw", 10, &EGOReplanFSM::ifHandleYawCallback, this);
+  yaw_cmd_sub_ = nh.subscribe("/planning/yaw_cmd", 1, &EGOReplanFSM::yawCmdCallback, this);
 
   /* Use MINCO trajectory to minimize the message size in wireless communication
    */
-  broadcast_ploytraj_pub_ =
-      nh.advertise<traj_utils::MINCOTraj>("planning/broadcast_traj_send", 10);
-  broadcast_ploytraj_sub_ = nh.subscribe<traj_utils::MINCOTraj>(
-      "planning/broadcast_traj_recv", 100,
-      &EGOReplanFSM::RecvBroadcastMINCOTrajCallback, this,
-      ros::TransportHints().tcpNoDelay());
+  broadcast_ploytraj_pub_ = nh.advertise<traj_utils::MINCOTraj>("planning/broadcast_traj_send", 10);
+  broadcast_ploytraj_sub_ = nh.subscribe<traj_utils::MINCOTraj>("planning/broadcast_traj_recv", 100,
+                                                                &EGOReplanFSM::RecvBroadcastMINCOTrajCallback, this,
+                                                                ros::TransportHints().tcpNoDelay());
 
-  data_disp_pub_ =
-      nh.advertise<traj_utils::DataDisp>("planning/data_display", 100);
-  ground_height_pub_ =
-      nh.advertise<std_msgs::Float64>("/ground_height_measurement", 10);
+  data_disp_pub_ = nh.advertise<traj_utils::DataDisp>("planning/data_display", 100);
+  ground_height_pub_ = nh.advertise<std_msgs::Float64>("/ground_height_measurement", 10);
   state_pub_ = nh.advertise<std_msgs::Int8>("state", 10);
-  exec_finish_trigger_pub_ =
-      nh.advertise<std_msgs::Bool>("exec_finish_trigger", 10);
-  ego_plan_state_pub_ = nh.advertise<quadrotor_msgs::EgoPlannerResult>(
-      "/planning/ego_plan_result", 10);
-  ego_state_trigger_pub_ = nh.advertise<quadrotor_msgs::EgoStateTrigger>(
-      "/planning/ego_state_trigger", 10);
-  goal_processed_pub_ =
-      nh.advertise<geometry_msgs::PointStamped>("/planning/goal_processed", 10);
+  exec_finish_trigger_pub_ = nh.advertise<std_msgs::Bool>("exec_finish_trigger", 10);
+  ego_plan_state_pub_ = nh.advertise<quadrotor_msgs::EgoPlannerResult>("/planning/ego_plan_result", 10);
+  ego_state_trigger_pub_ = nh.advertise<quadrotor_msgs::EgoStateTrigger>("/planning/ego_state_trigger", 10);
+  goal_processed_pub_ = nh.advertise<geometry_msgs::PointStamped>("/planning/goal_processed", 10);
+  traj_done_pub_ = nh.advertise<std_msgs::Bool>("/traj_done", 1);
+  goal_abandoned_pub_ = nh.advertise<std_msgs::Bool>("/goal_abandoned", 1);
 
   // ROS_INFO("Wait for 3 seconds.");
   // ros::Time t0 = ros::Time::now();
@@ -110,29 +93,23 @@ void EGOReplanFSM::init(ros::NodeHandle &nh) {
   }
 
   if (target_type_ == TARGET_TYPE::MANUAL_TARGET) {
-    // waypoint_sub_ = nh.subscribe("/goal", 1, &EGOReplanFSM::waypointCallback,
-    // this);
+    waypoint_sub_ = nh.subscribe("/trigger", 1, &EGOReplanFSM::waypointCallback, this);
   } else if (target_type_ == TARGET_TYPE::EXPLORE_TARGET) {
-    waypoint_sub_ =
-        nh.subscribe("local_goal", 10, &EGOReplanFSM::aimCallback, this);
-    waypoint_sub_yaw_preset_sub_ = nh.subscribe(
-        "local_goal_yaw_preset", 10, &EGOReplanFSM::aimCallbackYawPreset, this);
+    waypoint_sub_ = nh.subscribe("local_goal", 10, &EGOReplanFSM::aimCallback, this);
+    waypoint_sub_yaw_preset_sub_ = nh.subscribe("local_goal_yaw_preset", 10, &EGOReplanFSM::aimCallbackYawPreset, this);
   } else if (target_type_ == TARGET_TYPE::PRESET_TARGET) {
-    trigger_sub_ = nh.subscribe("/traj_start_trigger", 1,
-                                &EGOReplanFSM::triggerCallback, this);
+    trigger_sub_ = nh.subscribe("/traj_start_trigger", 1, &EGOReplanFSM::triggerCallback, this);
     readGivenWpsAndPlan();
   } else
     cout << "Wrong target_type_ value! target_type_=" << target_type_ << endl;
 
   // Always subscribe to /bridge/Instruct for direct VLA-Diff waypoint control
   // (bypasses FastExplorationFSM — Instruction → planNextWaypoint directly)
-  instruct_sub_ = nh.subscribe("/bridge/Instruct", 10,
-                               &EGOReplanFSM::instructionCallback, this);
+  instruct_sub_ = nh.subscribe("/bridge/Instruct", 10, &EGOReplanFSM::instructionCallback, this);
 
   // Subscribe to /waypoint_generator/waypoints for orbit/inspection waypoint
   // sequences
-  waypoint_path_sub_ = nh.subscribe("/waypoint_generator/waypoints", 10,
-                                    &EGOReplanFSM::waypointPathCallback, this);
+  waypoint_path_sub_ = nh.subscribe("/waypoint_generator/waypoints", 10, &EGOReplanFSM::waypointPathCallback, this);
 
   ROS_INFO("Planner started.");
 }
@@ -172,18 +149,14 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
           const double vel_norm = odom_vel_.norm();
           const double acc_norm = odom_acc_.norm();
           const double yaw_rate_abs = std::abs(odom_omega_(2));
-          stable_now = goal_dist <= ego_state_trigger_pos_thresh_ &&
-                       vel_norm <= ego_state_trigger_vel_thresh_ &&
-                       acc_norm <= ego_state_trigger_acc_thresh_ &&
-                       yaw_rate_abs <= ego_state_trigger_yaw_rate_thresh_;
+          stable_now = goal_dist <= ego_state_trigger_pos_thresh_ && vel_norm <= ego_state_trigger_vel_thresh_ &&
+                       acc_norm <= ego_state_trigger_acc_thresh_ && yaw_rate_abs <= ego_state_trigger_yaw_rate_thresh_;
         }
 
         if (stable_now) {
-          if (goal_finish_stable_start_time_.isZero())
-            goal_finish_stable_start_time_ = ros::Time::now();
+          if (goal_finish_stable_start_time_.isZero()) goal_finish_stable_start_time_ = ros::Time::now();
 
-          if ((ros::Time::now() - goal_finish_stable_start_time_).toSec() >=
-              ego_state_trigger_hold_time_) {
+          if ((ros::Time::now() - goal_finish_stable_start_time_).toSec() >= ego_state_trigger_hold_time_) {
             quadrotor_msgs::EgoStateTrigger trigger_msg;
             trigger_msg.header.stamp = ros::Time::now();
             trigger_msg.data = true;
@@ -211,8 +184,7 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
 
     case SEQUENTIAL_START:  // for swarm or single drone with drone_id = 0
     {
-      if (planner_manager_->pp_.drone_id <= 0 ||
-          (planner_manager_->pp_.drone_id >= 1 && have_recv_pre_agent_)) {
+      if (planner_manager_->pp_.drone_id <= 0 || (planner_manager_->pp_.drone_id >= 1 && have_recv_pre_agent_)) {
         bool success = planFromGlobalTraj(10);  // zx-todo
         if (success) {
           changeFSMExecState(EXEC_TRAJ, "EGOFSM");
@@ -235,9 +207,8 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
         changeFSMExecState(EXEC_TRAJ, "EGOFSM");
         flag_escape_emergency_ = true;
       } else {
-        changeFSMExecState(
-            GEN_NEW_TRAJ,
-            "EGOFSM");  // "changeFSMExecState" must be called each time planned
+        changeFSMExecState(GEN_NEW_TRAJ,
+                           "EGOFSM");  // "changeFSMExecState" must be called each time planned
       }
       break;
     }
@@ -262,8 +233,7 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
       // bool touch_the_goal = ((local_target_pt_ - final_goal_).norm() < 0.01);
 
       constexpr double EXEC_PROPORTION = 0.5;
-      bool close_to_current_traj_end =
-          t_cur > info->last_opt_cp_time * EXEC_PROPORTION;
+      bool close_to_current_traj_end = t_cur > info->last_opt_cp_time * EXEC_PROPORTION;
       bool close_to_final_goal = (final_goal_ - pos).norm() < no_replan_thresh_;
 
       bool uk_see_alot = false;
@@ -276,17 +246,11 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
         Eigen::VectorXd duras = info->traj.getDurations();
         double dur_total = duras.sum();
         double t_uk = duras.transpose().leftCols(piece_id).sum() +
-                      (piece_id < duras.size()
-                           ? duras(piece_id) * ((double)cpsid_at_piece / K)
-                           : 0.0);
+                      (piece_id < duras.size() ? duras(piece_id) * ((double)cpsid_at_piece / K) : 0.0);
         double reso = map->cur_->getResolution();
         double t_step =
-            reso / ((info->traj.getJuncPos(0) -
-                     info->traj.getJuncPos(info->traj.getPieceNum()))
-                        .norm() /
-                    duras.sum());
-        for (double t = t_uk; t <= t_uk + emergency_time_ && t <= dur_total;
-             t += t_step)  // threshold: emergency time
+            reso / ((info->traj.getJuncPos(0) - info->traj.getJuncPos(info->traj.getPieceNum())).norm() / duras.sum());
+        for (double t = t_uk; t <= t_uk + emergency_time_ && t <= dur_total; t += t_step)  // threshold: emergency time
         {
           Eigen::Vector3d pt = info->traj.getPos(t);
           if (map->getOcc(pt) == GRID_MAP_UNKNOWN_FLAG) {
@@ -294,9 +258,7 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
             for (double xi = -reso; xi <= reso; xi += reso)
               for (double yi = -reso; yi <= reso; yi += reso)
                 for (double zi = -reso; zi <= reso; zi += reso)
-                  if (map->getOcc(pt + Eigen::Vector3d(xi, yi, zi)) ==
-                      GRID_MAP_UNKNOWN_FLAG)
-                    unknown_count++;
+                  if (map->getOcc(pt + Eigen::Vector3d(xi, yi, zi)) == GRID_MAP_UNKNOWN_FLAG) unknown_count++;
             if (unknown_count >= UNKNOWN_COUND_THRES) {
               uk_see_alot = false;
               break;
@@ -316,14 +278,12 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
       //      << " final_goal_=" << final_goal_.transpose() << " pos=" <<
       //      pos.transpose()
       //      << " local_target_pt_=" << local_target_pt_.transpose() << endl;
-      if ((target_type_ == TARGET_TYPE::PRESET_TARGET) &&
-          (wpt_id_ < waypoint_num_ - 1) &&
+      if ((target_type_ == TARGET_TYPE::PRESET_TARGET) && (wpt_id_ < waypoint_num_ - 1) &&
           close_to_final_goal)  // case 2: assign the next waypoint
       {
         wpt_id_++;
         planNextWaypoint(wps_[wpt_id_]);
-      } else if (t_cur >
-                 info->duration - 1e-2)  // case 3: the final waypoint reached
+      } else if (t_cur > info->duration - 1e-2)  // case 3: the final waypoint reached
       {
         if (touch_goal_) {
           have_target_ = false;
@@ -366,16 +326,13 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
       } else if ((uk_see_alot || (!touch_goal_ && close_to_current_traj_end)) &&
                  !close_to_final_goal)  // case 3: time to perform next replan
       {
-        cout << "uk_see_alot=" << uk_see_alot
-             << " case2=" << (!touch_goal_ && close_to_current_traj_end)
+        cout << "uk_see_alot=" << uk_see_alot << " case2=" << (!touch_goal_ && close_to_current_traj_end)
              << " CASE3=" << (final_goal_ - pos).norm() << endl;
         changeFSMExecState(REPLAN_TRAJ, "EGOFSM");
-      } else if (planner_manager_->pp_.desvel_changed_toomuch_ &&
-                 !close_to_final_goal)  // case 4: desired velocity limits
-                                        // changes too much
+      } else if (planner_manager_->pp_.desvel_changed_toomuch_ && !close_to_final_goal)  // case 4: desired velocity
+                                                                                         // limits changes too much
       {
-        cout << "desvel_changed_toomuch_="
-             << planner_manager_->pp_.desvel_changed_toomuch_ << endl;
+        cout << "desvel_changed_toomuch_=" << planner_manager_->pp_.desvel_changed_toomuch_ << endl;
         planner_manager_->pp_.desvel_changed_toomuch_ = false;
         changeFSMExecState(REPLAN_TRAJ, "EGOFSM");
       }
@@ -384,14 +341,12 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
     }
 
     case EMERGENCY_STOP: {
-      cout << " SX" << flag_escape_emergency_ << "|" << enable_fail_safe_ << "|"
-           << odom_vel_.norm() << flush;
+      cout << " SX" << flag_escape_emergency_ << "|" << enable_fail_safe_ << "|" << odom_vel_.norm() << flush;
       if (flag_escape_emergency_)  // Avoiding repeated calls
       {
         callEmergencyStop(odom_pos_);
       } else {
-        if (enable_fail_safe_ && odom_vel_.norm() < 0.1)
-          changeFSMExecState(GEN_NEW_TRAJ, "EGOFSM");
+        if (enable_fail_safe_ && odom_vel_.norm() < 0.1) changeFSMExecState(GEN_NEW_TRAJ, "EGOFSM");
       }
 
       flag_escape_emergency_ = false;
@@ -400,8 +355,7 @@ void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e) {
 
     case CRASH_RECOVER: {
       if (flag_wait_crash_rec_) {
-        if ((ros::Time::now() - crash_rec_start_time_).toSec() >
-            5.0)  // 5.0s time out
+        if ((ros::Time::now() - crash_rec_start_time_).toSec() > 5.0)  // 5.0s time out
         {
           flag_wait_crash_rec_ = false;  // run callCrashRecovery() again
           changeFSMExecState(CRASH_RECOVER, "EGOFSM");
@@ -435,12 +389,15 @@ force_return:;
   exec_timer_.start();
 }
 
-void EGOReplanFSM::changeFSMExecState(FSM_EXEC_STATE new_state,
-                                      string pos_call) {
+void EGOReplanFSM::changeFSMExecState(FSM_EXEC_STATE new_state, string pos_call) {
   if (new_state == WAIT_TARGET && exec_state_ != INIT) {
     std_msgs::Bool exec_finish_trigger_msg;
     exec_finish_trigger_msg.data = true;
     exec_finish_trigger_pub_.publish(exec_finish_trigger_msg);
+    // Also publish /traj_done for old pipeline compatibility
+    std_msgs::Bool traj_done_msg;
+    traj_done_msg.data = true;
+    traj_done_pub_.publish(traj_done_msg);
   }
 
   if (new_state != exec_state_) {
@@ -449,25 +406,19 @@ void EGOReplanFSM::changeFSMExecState(FSM_EXEC_STATE new_state,
     state_pub_.publish(s_m);
   }
 
-  static string state_str[10] = {
-      "INIT",          "WAIT_TARGET", "HANDLE_YAW",     "GEN_NEW_TRAJ",
-      "REPLAN_TRAJ",   "EXEC_TRAJ",   "EMERGENCY_STOP", "SEQUENTIAL_START",
-      "CRASH_RECOVER", "WAIT_YAW"};
+  static string state_str[10] = {"INIT",      "WAIT_TARGET",    "HANDLE_YAW",       "GEN_NEW_TRAJ",  "REPLAN_TRAJ",
+                                 "EXEC_TRAJ", "EMERGENCY_STOP", "SEQUENTIAL_START", "CRASH_RECOVER", "WAIT_YAW"};
   int pre_s = int(exec_state_);
   exec_state_ = new_state;
   cout << "[" + pos_call + "]" << "Drone:" << planner_manager_->pp_.drone_id
-       << ", from " + state_str[pre_s] + " to " + state_str[int(new_state)]
-       << endl;
+       << ", from " + state_str[pre_s] + " to " + state_str[int(new_state)] << endl;
 }
 
 void EGOReplanFSM::printFSMExecState() const {
-  static string state_str[10] = {
-      "INIT",          "WAIT_TARGET", "HANDLE_YAW",     "GEN_NEW_TRAJ",
-      "REPLAN_TRAJ",   "EXEC_TRAJ",   "EMERGENCY_STOP", "SEQUENTIAL_START",
-      "CRASH_RECOVER", "WAIT_YAW"};
+  static string state_str[10] = {"INIT",      "WAIT_TARGET",    "HANDLE_YAW",       "GEN_NEW_TRAJ",  "REPLAN_TRAJ",
+                                 "EXEC_TRAJ", "EMERGENCY_STOP", "SEQUENTIAL_START", "CRASH_RECOVER", "WAIT_YAW"};
 
-  cout << "\r[FSM]: state: " + state_str[int(exec_state_)]
-       << ", Drone:" << planner_manager_->pp_.drone_id;
+  cout << "\r[FSM]: state: " + state_str[int(exec_state_)] << ", Drone:" << planner_manager_->pp_.drone_id;
 
   // some warnings
   if (!have_odom_ || !have_target_ || !have_trigger_ || !yaw_cmd_.yaw_reach ||
@@ -517,8 +468,7 @@ void EGOReplanFSM::evaluateEnvironmentDensity() {
           t_forward /= 2;
           double t = min(t_lc + t_forward, traj->duration);
           satrt_p = traj->traj.getPos(t);
-        } while ((satrt_p - odom_pos_).norm() > 1.3 * DistForward &&
-                 trial_times-- > 0);
+        } while ((satrt_p - odom_pos_).norm() > 1.3 * DistForward && trial_times-- > 0);
       } else {
         satrt_p = traj->traj.getPos(min(t_lc + TimeForward, traj->duration));
       }
@@ -552,10 +502,8 @@ void EGOReplanFSM::planningReturnsChk() {
           "reach the given goal! Wait for the next target.",
           plan_ret_stat_.times, dur, plan_ret_stat_.ret);
 
-      plan_ret_stat_.failure_histroy.push(
-          std::make_pair(plan_ret_stat_.start_time, plan_ret_stat_.ret));
-      while (plan_ret_stat_.failure_histroy.size() > 1000)
-        plan_ret_stat_.failure_histroy.pop();
+      plan_ret_stat_.failure_histroy.push(std::make_pair(plan_ret_stat_.start_time, plan_ret_stat_.ret));
+      while (plan_ret_stat_.failure_histroy.size() > 1000) plan_ret_stat_.failure_histroy.pop();
       plan_ret_stat_.setRet(PLAN_RET::SUCCESS);
 
       have_target_ = false;
@@ -579,6 +527,13 @@ void EGOReplanFSM::planningReturnsChk() {
         gp_msg.point.z = final_goal_.z();
         goal_processed_pub_.publish(gp_msg);
       }
+      // Publish /goal_abandoned for old pipeline compatibility
+      {
+        std_msgs::Bool abandoned_msg;
+        abandoned_msg.data = true;
+        goal_abandoned_pub_.publish(abandoned_msg);
+        ROS_ERROR("Published /goal_abandoned due to repeated planning failure.");
+      }
       callEmergencyStop(odom_pos_);
       changeFSMExecState(WAIT_TARGET, "RetChk");
     }
@@ -589,8 +544,7 @@ void EGOReplanFSM::checkCollision() {
   static ros::Time last_chk_time(0);
   ros::Time this_time = ros::Time::now();
   if (last_chk_time.toSec() > 10 && (this_time - last_chk_time).toSec() > 0.3)
-    ROS_ERROR("[Safety] Check intervel=%f is too big!",
-              (this_time - last_chk_time).toSec());
+    ROS_ERROR("[Safety] Check intervel=%f is too big!", (this_time - last_chk_time).toSec());
   last_chk_time = this_time;
 
   /* --------- collision check data ---------- */
@@ -610,8 +564,7 @@ void EGOReplanFSM::checkCollision() {
   } else
     enable_fail_safe_ = true;
 
-  if (exec_state_ != EXEC_TRAJ && exec_state_ != CRASH_RECOVER &&
-      odom_vel_.norm() < 0.1 &&
+  if (exec_state_ != EXEC_TRAJ && exec_state_ != CRASH_RECOVER && odom_vel_.norm() < 0.1 &&
       map->getOcc(odom_pos_) > 0)  // get stuck in obstacles
   {
     changeFSMExecState(CRASH_RECOVER, "SAFETY");
@@ -622,46 +575,34 @@ void EGOReplanFSM::checkCollision() {
   bool dangerous = false;
   const double should_be_safe_dura = traj->last_opt_cp_time;
   const double forward_look_time = t_cur + 2.0;  // 2.0 seconds
-  const double end_chk_time =
-      planner_manager_->pp_.speed_mode == PlanParameters::MODE::SLOW
-          ? min(max(should_be_safe_dura, forward_look_time), traj->duration)
-          : traj->duration;
-  const double t_step = map->cur_->getResolution() /
-                        ((traj->traj.getJuncPos(0) -
-                          traj->traj.getJuncPos(traj->traj.getPieceNum()))
-                             .norm() /
-                         should_be_safe_dura) /
-                        2;
+  const double end_chk_time = planner_manager_->pp_.speed_mode == PlanParameters::MODE::SLOW
+                                  ? min(max(should_be_safe_dura, forward_look_time), traj->duration)
+                                  : traj->duration;
+  const double t_step =
+      map->cur_->getResolution() /
+      ((traj->traj.getJuncPos(0) - traj->traj.getJuncPos(traj->traj.getPieceNum())).norm() / should_be_safe_dura) / 2;
   int occ = 0;
-  for (double t = t_cur;
-       t <= end_chk_time && !dangerous && occ != GRID_MAP_OUTOFREGION_FLAG;
-       t += t_step) {
+  for (double t = t_cur; t <= end_chk_time && !dangerous && occ != GRID_MAP_OUTOFREGION_FLAG; t += t_step) {
     auto p = traj->traj.getPos(t);
 
     // 1. occupancy check
     occ = map->getOcc(p);
     dangerous |= (occ > 0 && occ < GRID_MAP_OUTOFREGION_FLAG);
-    if (dangerous)
-      cout << "[SAFETY] detect collision at " << p.transpose() << " t=" << t
-           << endl;
+    if (dangerous) cout << "[SAFETY] detect collision at " << p.transpose() << " t=" << t << endl;
 
     // 2. swarm clearance check
     for (size_t id = 0; id < planner_manager_->traj_.swarm_traj.size(); id++) {
       if ((planner_manager_->traj_.swarm_traj.at(id).drone_id != (int)id) ||
-          (planner_manager_->traj_.swarm_traj.at(id).drone_id ==
-           planner_manager_->pp_.drone_id)) {
+          (planner_manager_->traj_.swarm_traj.at(id).drone_id == planner_manager_->pp_.drone_id)) {
         continue;
       }
 
-      double t_X = t + (traj->start_time -
-                        planner_manager_->traj_.swarm_traj.at(id).start_time);
+      double t_X = t + (traj->start_time - planner_manager_->traj_.swarm_traj.at(id).start_time);
       if (t_X > 0 && t_X < planner_manager_->traj_.swarm_traj.at(id).duration) {
-        Eigen::Vector3d swarm_pridicted =
-            planner_manager_->traj_.swarm_traj.at(id).traj.getPos(t_X);
+        Eigen::Vector3d swarm_pridicted = planner_manager_->traj_.swarm_traj.at(id).traj.getPos(t_X);
         double dist = (p - swarm_pridicted).norm();
         double allowed_dist =
-            planner_manager_->getSwarmClearance() +
-            planner_manager_->traj_.swarm_traj.at(id).des_clearance;
+            planner_manager_->getSwarmClearance() + planner_manager_->traj_.swarm_traj.at(id).des_clearance;
         if (dist < allowed_dist * 0.9)  // allow some small error
         {
           ROS_WARN(
@@ -675,14 +616,11 @@ void EGOReplanFSM::checkCollision() {
     }
 
     if (dangerous) {
-      if (t_cur < 0.01)
-        ROS_WARN("Find collision immediately after planning a safe traj?");
+      if (t_cur < 0.01) ROS_WARN("Find collision immediately after planning a safe traj?");
 
       /* Handle the collided case immediately */
       cout << "plan_ret_stat_.ret=" << plan_ret_stat_.ret << endl;
-      bool ret = plan_ret_stat_.ret == PLAN_RET::SUCCESS
-                     ? planFromLocalTraj()
-                     : planFromGlobalTraj(3);
+      bool ret = plan_ret_stat_.ret == PLAN_RET::SUCCESS ? planFromLocalTraj() : planFromGlobalTraj(3);
       if (ret)  // Make a chance
       {
         ROS_INFO("Plan success when detect collision. %f", t / traj->duration);
@@ -690,29 +628,22 @@ void EGOReplanFSM::checkCollision() {
         return;
       } else {
         if (t - t_cur < emergency_time_ ||
-            (p - odom_pos_).norm() <
-                0.5)  // 0.8s of emergency time and 0.5m emergency distance
+            (p - odom_pos_).norm() < 0.5)  // 0.8s of emergency time and 0.5m emergency distance
         {
           if (map->getOcc(odom_pos_) > 0) {
             ROS_ERROR("The drone is in obs, I have no way but only ignore it.");
           } else {
             // make the final chance
-            planner_manager_->pp_.emergency_ =
-                true;  // toggle on emergency mode
-            bool ret = plan_ret_stat_.ret == PLAN_RET::SUCCESS
-                           ? planFromLocalTraj()
-                           : planFromGlobalTraj(3);
-            planner_manager_->pp_.emergency_ =
-                false;  // toggle off emergency mode
+            planner_manager_->pp_.emergency_ = true;  // toggle on emergency mode
+            bool ret = plan_ret_stat_.ret == PLAN_RET::SUCCESS ? planFromLocalTraj() : planFromGlobalTraj(3);
+            planner_manager_->pp_.emergency_ = false;  // toggle off emergency mode
             if (ret) {
-              ROS_INFO("Emergency plan success when detect collision. %f",
-                       t / traj->duration);
+              ROS_INFO("Emergency plan success when detect collision. %f", t / traj->duration);
               changeFSMExecState(EXEC_TRAJ, "SAFETY");
               return;
             } else {
               if (!flag_wait_crash_rec_) {
-                ROS_WARN("Emergency stop! time=%f, occ=[%f %f %f]", t - t_cur,
-                         p(0), p(1), p(2));
+                ROS_WARN("Emergency stop! time=%f, occ=[%f %f %f]", t - t_cur, p(0), p(1), p(2));
                 changeFSMExecState(EMERGENCY_STOP, "SAFETY");
               }
             }
@@ -750,14 +681,12 @@ bool EGOReplanFSM::callCrashRecovery() {
     for (int dx = -step; dx <= step; ++dx)
       for (int dy = -step; dy <= step; ++dy)
         for (int dz = -step; dz <= step; ++dz)
-          if (!(map->getOcc(odom_pos_ + Eigen::Vector3d(reso * dx, reso * dy,
-                                                        reso * dz)) > 0)) {
-            Eigen::Vector3d escape_to = map->cur_->getGridCenter(
-                odom_pos_ + Eigen::Vector3d(reso * dx, reso * dy, reso * dz));
+          if (!(map->getOcc(odom_pos_ + Eigen::Vector3d(reso * dx, reso * dy, reso * dz)) > 0)) {
+            Eigen::Vector3d escape_to =
+                map->cur_->getGridCenter(odom_pos_ + Eigen::Vector3d(reso * dx, reso * dy, reso * dz));
             if (planner_manager_->OnePieceTrajGen(odom_pos_, escape_to)) {
-              ROS_WARN("CrashRecovery: from (%f, %f, %f) to (%f, %f, %f)",
-                       odom_pos_(0), odom_pos_(1), odom_pos_(2), escape_to(0),
-                       escape_to(1), escape_to(2));
+              ROS_WARN("CrashRecovery: from (%f, %f, %f) to (%f, %f, %f)", odom_pos_(0), odom_pos_(1), odom_pos_(2),
+                       escape_to(0), escape_to(1), escape_to(2));
               auto lc_traj = planner_manager_->traj_.local_traj;
               traj_server_.setTrajectory(lc_traj.traj, lc_traj.start_time);
               traj_utils::MINCOTraj MINCO_msg;
@@ -770,22 +699,18 @@ bool EGOReplanFSM::callCrashRecovery() {
   return false;
 }
 
-PLAN_RET EGOReplanFSM::callReboundReplan(bool flag_use_last_optimal,
-                                         bool flag_random_init,
+PLAN_RET EGOReplanFSM::callReboundReplan(bool flag_use_last_optimal, bool flag_random_init,
                                          vector<DensityEvalRayData> *pathes) {
   ros::Time t_s = ros::Time::now();
 
   planner_manager_->computePlanningParams(planner_manager_->pp_.max_vel_);
   // ROS_WARN("Map Lock try");
-  planner_manager_->map_->cur_->LockCopyToOutputAllMap(
-      true);  // to avoid map change during planning
+  planner_manager_->map_->cur_->LockCopyToOutputAllMap(true);  // to avoid map change during planning
   // ROS_WARN("Map Lock done");
-  PLAN_RET plan_success = planner_manager_->reboundReplan(
-      start_pt_, start_vel_, start_acc_, start_jerk_, glb_start_pt_,
-      final_goal_, flag_use_last_optimal, flag_random_init, pathes,
-      touch_goal_);
-  planner_manager_->map_->cur_->LockCopyToOutputAllMap(
-      false);  // allow map change
+  PLAN_RET plan_success =
+      planner_manager_->reboundReplan(start_pt_, start_vel_, start_acc_, start_jerk_, glb_start_pt_, final_goal_,
+                                      flag_use_last_optimal, flag_random_init, pathes, touch_goal_);
+  planner_manager_->map_->cur_->LockCopyToOutputAllMap(false);  // allow map change
 
   ROS_WARN("Map Use=%d", planner_manager_->map_->getMapUse());
 
@@ -807,18 +732,15 @@ PLAN_RET EGOReplanFSM::callReboundReplan(bool flag_use_last_optimal,
 bool EGOReplanFSM::planFromGlobalTraj(const int trial_times /*=1*/) {
   vector<DensityEvalRayData> *all_rays = new vector<DensityEvalRayData>;
   if (getTrajPVAJ("odom")) {
-    if (!planner_manager_->densityEval(start_pt_, final_goal_, NULL, all_rays))
-      all_rays = NULL;
+    if (!planner_manager_->densityEval(start_pt_, final_goal_, NULL, all_rays)) all_rays = NULL;
   } else
     return false;
 
   for (int i = 0; i < trial_times; i++) {
     ROS_INFO("Tried for %d time.", i);
     if (getTrajPVAJ("odom"))
-      if (callReboundReplan(
-              false,
-              !all_rays || plan_ret_stat_.keep_failure_times >= trial_times,
-              all_rays) == PLAN_RET::SUCCESS) {
+      if (callReboundReplan(false, !all_rays || plan_ret_stat_.keep_failure_times >= trial_times, all_rays) ==
+          PLAN_RET::SUCCESS) {
         if (i > 0) ROS_INFO("Tried for %d times when success.", i);
         return true;
       }
@@ -830,10 +752,9 @@ bool EGOReplanFSM::planFromLocalTraj(const int trial_times /*=1*/) {
   PLAN_RET ret = PLAN_RET::DEFAULT_FAIL;
 
   // first trial
-  if (cur_traj_to_cur_target_ &&
-      getTrajPVAJ("traj"))  // zx-todo this logic will make REPLAN_TRAJ state
-                            // plan trajs again and again even it keeps fail. I
-                            // modified REPLAN_TRAJ logic
+  if (cur_traj_to_cur_target_ && getTrajPVAJ("traj"))  // zx-todo this logic will make REPLAN_TRAJ state
+                                                       // plan trajs again and again even it keeps fail. I
+                                                       // modified REPLAN_TRAJ logic
     ret = callReboundReplan(true, false, NULL);
 
   if (ret != PLAN_RET::SUCCESS) {
@@ -874,8 +795,7 @@ bool EGOReplanFSM::getTrajPVAJ(const string data_source) {
     LocalTrajData *info = &planner_manager_->traj_.local_traj;
     double t_cur = ros::Time::now().toSec() - info->start_time;
     if (t_cur > info->duration) {
-      ROS_ERROR("planFromLocalTraj: Traj Exec Time : t_cur=%f > duration=%f",
-                t_cur, info->duration);
+      ROS_ERROR("planFromLocalTraj: Traj Exec Time : t_cur=%f > duration=%f", t_cur, info->duration);
       return false;
     }
     double t_use = t_cur + plan_ret_stat_.succ_calc_time;
@@ -892,9 +812,7 @@ bool EGOReplanFSM::getTrajPVAJ(const string data_source) {
   return true;
 }
 
-bool EGOReplanFSM::planNextWaypoint(const Eigen::Vector3d next_wp,
-                                    const double next_yaw,
-                                    const bool look_forward,
+bool EGOReplanFSM::planNextWaypoint(const Eigen::Vector3d next_wp, const double next_yaw, const bool look_forward,
                                     const bool yaw_low_speed) {
   final_goal_ = next_wp;
   glb_start_pt_ = odom_pos_;
@@ -907,21 +825,18 @@ bool EGOReplanFSM::planNextWaypoint(const Eigen::Vector3d next_wp,
 
   if (exec_state_ == WAIT_TARGET) {
     /*** turn the yaw ***/
-    Eigen::Vector2d dxy =
-        final_goal_.block<2, 1>(0, 0) - odom_pos_.block<2, 1>(0, 0);
+    Eigen::Vector2d dxy = final_goal_.block<2, 1>(0, 0) - odom_pos_.block<2, 1>(0, 0);
     if (dxy.norm() > 0.1 && look_forward)  // 0.1m
     {
       double des_yaw = atan2(dxy(1), dxy(0));
-      yaw_cmd_.yaw_reach =
-          false;  // this will work only if the drone state is WAIT_TARGET
+      yaw_cmd_.yaw_reach = false;  // this will work only if the drone state is WAIT_TARGET
       yaw_cmd_.cmd_time = ros::Time::now();
       yaw_cmd_.des_yaw = des_yaw;
       traj_server_.setYaw(des_yaw, odom_yaw_, odom_pos_, true, yaw_low_speed);
     }
 
     if (!look_forward) {
-      yaw_cmd_.yaw_reach =
-          false;  // this will work only if the drone state is WAIT_TARGET
+      yaw_cmd_.yaw_reach = false;  // this will work only if the drone state is WAIT_TARGET
       yaw_cmd_.cmd_time = ros::Time::now();
       yaw_cmd_.des_yaw = next_yaw;
       traj_server_.setYaw(next_yaw, odom_yaw_, odom_pos_, false, yaw_low_speed);
@@ -929,8 +844,7 @@ bool EGOReplanFSM::planNextWaypoint(const Eigen::Vector3d next_wp,
   }
 
   if (!look_forward) {
-    yaw_cmd_.yaw_reach =
-        false;  // this will work only if the drone state is WAIT_TARGET
+    yaw_cmd_.yaw_reach = false;  // this will work only if the drone state is WAIT_TARGET
     yaw_cmd_.cmd_time = ros::Time::now();
     yaw_cmd_.des_yaw = next_yaw;
     traj_server_.setYaw(next_yaw, odom_yaw_, odom_pos_, false, yaw_low_speed);
@@ -1018,8 +932,7 @@ out_loop1:;
         ROS_WARN(
             "Current in-collision waypoint (%.3f, %.3f %.3f) has been modified "
             "to (%.3f, %.3f %.3f)",
-            orig_goal(0), orig_goal(1), orig_goal(2), final_goal_(0),
-            final_goal_(1), final_goal_(2));
+            orig_goal(0), orig_goal(1), orig_goal(2), final_goal_(0), final_goal_(1), final_goal_(2));
         in_obs_goal_clear = true;
         flag_goal_modified = true;
         break;
@@ -1036,8 +949,7 @@ out_loop1:;
           ROS_WARN(
               "[Weak check]Current in-collision waypoint (%.3f, %.3f %.3f) has "
               "been modified to (%.3f, %.3f %.3f)",
-              orig_goal(0), orig_goal(1), orig_goal(2), final_goal_(0),
-              final_goal_(1), final_goal_(2));
+              orig_goal(0), orig_goal(1), orig_goal(2), final_goal_(0), final_goal_(1), final_goal_(2));
           in_obs_goal_clear = true;
           flag_goal_modified = true;
           break;
@@ -1048,8 +960,7 @@ out_loop1:;
       if (map->getOcc(final_goal_) <= 0) {
         // can't find any goal with enough clearance, just ignore
       } else
-        ROS_ERROR_THROTTLE(
-            1.0, "Can't find any collision-free point on global path.");
+        ROS_ERROR_THROTTLE(1.0, "Can't find any collision-free point on global path.");
     }
   }
 
@@ -1057,17 +968,14 @@ out_loop1:;
   if (touch_goal_) {
     for (size_t id = 0; id < planner_manager_->traj_.swarm_traj.size(); id++) {
       if ((planner_manager_->traj_.swarm_traj.at(id).drone_id != (int)id) ||
-          (planner_manager_->traj_.swarm_traj.at(id).drone_id ==
-           planner_manager_->pp_.drone_id)) {
+          (planner_manager_->traj_.swarm_traj.at(id).drone_id == planner_manager_->pp_.drone_id)) {
         continue;
       }
 
       Eigen::Vector3d others_lc_goal =
-          planner_manager_->traj_.swarm_traj.at(id).traj.getPos(
-              planner_manager_->traj_.swarm_traj.at(id).duration);
+          planner_manager_->traj_.swarm_traj.at(id).traj.getPos(planner_manager_->traj_.swarm_traj.at(id).duration);
       double allowed_dist =
-          planner_manager_->getSwarmClearance() +
-          planner_manager_->traj_.swarm_traj.at(id).des_clearance;
+          planner_manager_->getSwarmClearance() + planner_manager_->traj_.swarm_traj.at(id).des_clearance;
       if ((others_lc_goal - final_goal_).norm() < allowed_dist) {
         bool new_goal_clear = false;
         Eigen::Vector3d orig_goal = final_goal_;
@@ -1081,8 +989,7 @@ out_loop1:;
             ROS_WARN(
                 "Current swarm-collision waypoint (%.3f, %.3f %.3f) has been "
                 "modified to (%.3f, %.3f %.3f)",
-                orig_goal(0), orig_goal(1), orig_goal(2), final_goal_(0),
-                final_goal_(1), final_goal_(2));
+                orig_goal(0), orig_goal(1), orig_goal(2), final_goal_(0), final_goal_(1), final_goal_(2));
             new_goal_clear = true;
             flag_goal_modified = true;
             break;
@@ -1091,8 +998,7 @@ out_loop1:;
 
         if (!new_goal_clear) {
           swarm_collide_goal_clear = false;
-          ROS_ERROR_THROTTLE(
-              1.0, "Can't find any swarm-collision-free point on global path.");
+          ROS_ERROR_THROTTLE(1.0, "Can't find any swarm-collision-free point on global path.");
         }
       }
     }
@@ -1105,30 +1011,47 @@ out_loop1:;
     return false;
 }
 
+void EGOReplanFSM::yawCmdCallback(const std_msgs::Float64ConstPtr &msg) {
+  double des_yaw = msg->data;
+  // Normalize to [-pi, pi]
+  while (des_yaw > M_PI) des_yaw -= 2 * M_PI;
+  while (des_yaw < -M_PI) des_yaw += 2 * M_PI;
+  ROS_INFO("[Ego-FSM] Received external yaw command: %.4f rad (%.1f deg)",
+           des_yaw, des_yaw * 180.0 / M_PI);
+  traj_server_.setYaw(des_yaw, odom_yaw_, odom_pos_, false /* look_forward */, false /* low_speed */);
+  yaw_cmd_.yaw_reach = false;
+  yaw_cmd_.des_yaw = des_yaw;
+  yaw_cmd_.cmd_time = ros::Time::now();
+}
+
 void EGOReplanFSM::waypointCallback(const geometry_msgs::PoseStampedPtr &msg) {
   // if (msg->goal[2] < -0.1)
   //   return;
 
   Eigen::Vector3d end_wp;
-  end_wp << msg->pose.position.x, msg->pose.position.y, 1.0;
+  end_wp << msg->pose.position.x, msg->pose.position.y, msg->pose.position.z;
+
+  // Extract yaw from orientation quaternion (pub_goal.py embeds yaw this way)
+  tf::Quaternion q(msg->pose.orientation.x, msg->pose.orientation.y,
+                   msg->pose.orientation.z, msg->pose.orientation.w);
+  double roll, pitch, yaw;
+  tf::Matrix3x3(q).getRPY(roll, pitch, yaw);
 
   std::cout << "========================================================<<<<<<<"
                "<<<<<<<<<<<<<"
             << std::endl;
-  ROS_INFO("Received goal: %f, %f, %f", end_wp.x(), end_wp.y(), end_wp.z());
+  ROS_INFO("Received goal: %f, %f, %f, yaw: %f", end_wp.x(), end_wp.y(), end_wp.z(), yaw);
 
-  if (planNextWaypoint(end_wp)) {
+  if (planNextWaypoint(end_wp, yaw, true /* look_forward */)) {
     have_trigger_ = true;
   }
 }
 
-void EGOReplanFSM::aimCallbackYawPreset(
-    const quadrotor_msgs::EgoGoalSetPtr &msg) {
+void EGOReplanFSM::aimCallbackYawPreset(const quadrotor_msgs::EgoGoalSetPtr &msg) {
   ROS_INFO(
       "[Ego]: Received goalID: %d, pos: %.1f, %.1f, %.1f, lookforward: %d, "
       "yaw: %.2f",
-      msg->drone_id, msg->goal[0], msg->goal[1], msg->goal[2],
-      (int)msg->look_forward, msg->yaw);
+      msg->drone_id, msg->goal[0], msg->goal[1], msg->goal[2], (int)msg->look_forward, msg->yaw);
   if (msg->drone_id != planner_manager_->pp_.drone_id) return;
   std::cout << "[Ego]: <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << std::endl;
 
@@ -1143,8 +1066,8 @@ void EGOReplanFSM::aimCallbackYawPreset(
 }
 
 void EGOReplanFSM::execAim() {
-  if (abs(odom_yaw_ - aim_direction_) / M_PI * 180 > 10.0 &&
-      (target_pos_ - odom_pos_).norm() > 0.05 && target_look_forward_) {
+  if (abs(odom_yaw_ - aim_direction_) / M_PI * 180 > 10.0 && (target_pos_ - odom_pos_).norm() > 0.05 &&
+      target_look_forward_) {
     ROS_WARN_THROTTLE(0.5,
                       "[Ego-FSM] | Turning Yaw ... (cur yaw : %.2f deg, "
                       "des_yaw : %.2f deg, err : %.2f deg)",
@@ -1154,26 +1077,13 @@ void EGOReplanFSM::execAim() {
 
   } else {
     ROS_INFO("[Ego-FSM] | Yaw Turned, Executing Plan ... ");
-    if (planNextWaypoint(target_pos_, target_yaw_, target_look_forward_,
-                         target_yaw_low_speed_)) {
+    if (planNextWaypoint(target_pos_, target_yaw_, target_look_forward_, target_yaw_low_speed_)) {
       have_trigger_ = true;
     }
   }
 }
 
-void EGOReplanFSM::faceTargetCenterCallback(
-    const geometry_msgs::PointStampedConstPtr &msg) {
-  // z 为 NaN 表示清除朝向中心点模式（延迟到悬停生效）
-  if (std::isnan(msg->point.z)) {
-    traj_server_.setFaceCenter(Eigen::Vector3d::Zero(), false);
-    return;
-  }
-  Eigen::Vector3d center(msg->point.x, msg->point.y, msg->point.z);
-  traj_server_.setFaceCenter(center, true);
-}
-
-void EGOReplanFSM::instructionCallback(
-    const quadrotor_msgs::InstructionConstPtr &msg) {
+void EGOReplanFSM::instructionCallback(const quadrotor_msgs::InstructionConstPtr &msg) {
   // Extract goal from Instruction message (bypass FastExplorationFSM)
   double yaw = 0.0;
   bool look_forward = msg->look_forward;
@@ -1186,10 +1096,8 @@ void EGOReplanFSM::instructionCallback(
     ROS_INFO(
         "[Ego]: Received VLA Instruction TURN_GOAL: %.1f, %.1f, %.1f, "
         "yaw=%.2f, look_forward=%d",
-        final_goal_.x(), final_goal_.y(), final_goal_.z(), yaw,
-        (int)look_forward);
-  } else if (msg->instruction_type ==
-             quadrotor_msgs::Instruction::TURN_WAYPOINT_NAV) {
+        final_goal_.x(), final_goal_.y(), final_goal_.z(), yaw, (int)look_forward);
+  } else if (msg->instruction_type == quadrotor_msgs::Instruction::TURN_WAYPOINT_NAV) {
     if (msg->nav_waypoint.empty()) return;
     const auto &pt = msg->nav_waypoint[0];
     final_goal_ = Eigen::Vector3d(pt.x, pt.y, pt.z);
@@ -1197,8 +1105,7 @@ void EGOReplanFSM::instructionCallback(
     ROS_INFO(
         "[Ego]: Received VLA Instruction TURN_WAYPOINT_NAV: %.1f, %.1f, %.1f, "
         "yaw=%.2f, look_forward=%d",
-        final_goal_.x(), final_goal_.y(), final_goal_.z(), yaw,
-        (int)look_forward);
+        final_goal_.x(), final_goal_.y(), final_goal_.z(), yaw, (int)look_forward);
   } else {
     return;  // ignore other instruction types
   }
@@ -1213,14 +1120,12 @@ void EGOReplanFSM::waypointPathCallback(const nav_msgs::PathConstPtr &msg) {
   if (msg->poses.empty()) return;
 
   const auto &pose = msg->poses[0];
-  Eigen::Vector3d end_wp(pose.pose.position.x, pose.pose.position.y,
-                         pose.pose.position.z);
+  Eigen::Vector3d end_wp(pose.pose.position.x, pose.pose.position.y, pose.pose.position.z);
 
   // Clamp z to a reasonable minimum
   if (end_wp.z() < 0.5) end_wp.z() = 1.0;
 
-  ROS_INFO("[Ego]: Received orbit waypoint: %.1f, %.1f, %.1f", end_wp.x(),
-           end_wp.y(), end_wp.z());
+  ROS_INFO("[Ego]: Received orbit waypoint: %.1f, %.1f, %.1f", end_wp.x(), end_wp.y(), end_wp.z());
 
   initEgoPlanResult();
   if (planNextWaypoint(end_wp)) {
@@ -1232,12 +1137,10 @@ void EGOReplanFSM::aimCallback(const quadrotor_msgs::EgoGoalSetPtr &msg) {
   ROS_INFO(
       "[Ego]: Received goalID: %d, pos: %.1f, %.1f, %.1f, lookforward: %d, "
       "yaw: %.2f, yaw_low_speed: %d",
-      msg->drone_id, msg->goal[0], msg->goal[1], msg->goal[2],
-      (int)msg->look_forward, msg->yaw, msg->yaw_low_speed);
+      msg->drone_id, msg->goal[0], msg->goal[1], msg->goal[2], (int)msg->look_forward, msg->yaw, msg->yaw_low_speed);
   if (msg->drone_id != planner_manager_->pp_.drone_id) return;
 
-  std::cout << "[Ego]: <<<<<<<<<<<<<<<<<< New Goal <<<<<<<<<<<<<<<<<< "
-            << std::endl;
+  std::cout << "[Ego]: <<<<<<<<<<<<<<<<<< New Goal <<<<<<<<<<<<<<<<<< " << std::endl;
   initEgoPlanResult();
   target_pos_ = Eigen::Vector3d(msg->goal[0], msg->goal[1], msg->goal[2]);
   double yaw = msg->yaw;
@@ -1255,8 +1158,7 @@ void EGOReplanFSM::aimCallback(const quadrotor_msgs::EgoGoalSetPtr &msg) {
 
   if (if_handle_yaw_) {
     changeFSMExecState(HANDLE_YAW, "Recv Aim Callback");
-  } else if (planNextWaypoint(target_pos_, target_yaw_, target_look_forward_,
-                              target_yaw_low_speed_)) {
+  } else if (planNextWaypoint(target_pos_, target_yaw_, target_look_forward_, target_yaw_low_speed_)) {
     have_trigger_ = true;
   }
 }
@@ -1275,8 +1177,7 @@ void EGOReplanFSM::readGivenWpsAndPlan() {
   }
 
   for (size_t i = 0; i < (size_t)waypoint_num_; i++) {
-    visualization_->displayGoalPoint(wps_[i], Eigen::Vector4d(0, 0.5, 0.5, 1),
-                                     0.3, i);
+    visualization_->displayGoalPoint(wps_[i], Eigen::Vector4d(0, 0.5, 0.5, 1), 0.3, i);
     ros::Duration(0.001).sleep();
   }
 
@@ -1294,8 +1195,7 @@ void EGOReplanFSM::mandatoryStopCallback(const std_msgs::Empty &msg) {
 
 void EGOReplanFSM::ifHandleYawCallback(const std_msgs::BoolConstPtr &msg) {
   if_handle_yaw_ = msg->data;
-  ROS_INFO("[Ego-FSM] if_handle_yaw_ updated to %s",
-           if_handle_yaw_ ? "true" : "false");
+  ROS_INFO("[Ego-FSM] if_handle_yaw_ updated to %s", if_handle_yaw_ ? "true" : "false");
 }
 
 void EGOReplanFSM::odometryCallback(const nav_msgs::OdometryConstPtr &msg) {
@@ -1331,9 +1231,8 @@ void EGOReplanFSM::odometryCallback(const nav_msgs::OdometryConstPtr &msg) {
   odom_omega_(1) = msg->twist.twist.angular.y;
   odom_omega_(2) = msg->twist.twist.angular.z;
 
-  odom_q_ = Eigen::Quaterniond(
-      msg->pose.pose.orientation.w, msg->pose.pose.orientation.x,
-      msg->pose.pose.orientation.y, msg->pose.pose.orientation.z);
+  odom_q_ = Eigen::Quaterniond(msg->pose.pose.orientation.w, msg->pose.pose.orientation.x, msg->pose.pose.orientation.y,
+                               msg->pose.pose.orientation.z);
 
   odom_euler_ = odom_q_.toRotationMatrix().eulerAngles(0, 1, 2);
 
@@ -1367,8 +1266,7 @@ void EGOReplanFSM::triggerCallback(const geometry_msgs::PoseStampedPtr &msg) {
   cout << "Triggered!" << endl;
 }
 
-void EGOReplanFSM::RecvBroadcastMINCOTrajCallback(
-    const traj_utils::MINCOTrajConstPtr &msg) {
+void EGOReplanFSM::RecvBroadcastMINCOTrajCallback(const traj_utils::MINCOTrajConstPtr &msg) {
   const size_t recv_id = (size_t)msg->drone_id;
   if ((int)recv_id == planner_manager_->pp_.drone_id)  // myself
     return;
@@ -1387,29 +1285,23 @@ void EGOReplanFSM::RecvBroadcastMINCOTrajCallback(
   }
   if (planner_manager_->traj_.swarm_traj.size() > recv_id &&
       planner_manager_->traj_.swarm_traj[recv_id].drone_id == (int)recv_id &&
-      msg->start_time.toSec() -
-              planner_manager_->traj_.swarm_traj[recv_id].start_time <
-          0) {
+      msg->start_time.toSec() - planner_manager_->traj_.swarm_traj[recv_id].start_time < 0) {
     ROS_WARN(
         "[egofsm] Received drone %d's trajectory out of order or duplicated, "
         "abandon it.",
         (int)recv_id);
-    ROS_WARN("Received time: %f, start_time %f, diff: %f",
-             msg->start_time.toSec(),
+    ROS_WARN("Received time: %f, start_time %f, diff: %f", msg->start_time.toSec(),
              planner_manager_->traj_.swarm_traj[recv_id].start_time,
-             msg->start_time.toSec() -
-                 planner_manager_->traj_.swarm_traj[recv_id].start_time);
+             msg->start_time.toSec() - planner_manager_->traj_.swarm_traj[recv_id].start_time);
     return;
   }
 
   ros::Time t_now = ros::Time::now();
   if (abs((t_now - msg->start_time).toSec()) > 0.25) {
-    if (abs((t_now - msg->start_time).toSec()) <
-        10.0)  // 10 seconds offset, more likely to be caused by unsynced system
-               // time.
+    if (abs((t_now - msg->start_time).toSec()) < 10.0)  // 10 seconds offset, more likely to be caused by unsynced
+                                                        // system time.
     {
-      ROS_WARN("Time stamp diff: Local - Remote Agent %d = %fs", msg->drone_id,
-               (t_now - msg->start_time).toSec());
+      ROS_WARN("Time stamp diff: Local - Remote Agent %d = %fs", msg->drone_id, (t_now - msg->start_time).toSec());
     } else {
       ROS_ERROR(
           "Time stamp diff: Local - Remote Agent %d = %fs, swarm time seems "
@@ -1421,8 +1313,7 @@ void EGOReplanFSM::RecvBroadcastMINCOTrajCallback(
 
   /* Fill up the buffer */
   if (planner_manager_->traj_.swarm_traj.size() <= recv_id) {
-    for (size_t i = planner_manager_->traj_.swarm_traj.size(); i <= recv_id;
-         i++) {
+    for (size_t i = planner_manager_->traj_.swarm_traj.size(); i <= recv_id; i++) {
       LocalTrajData blank;
       blank.drone_id = -1;
       blank.start_time = 0.0;
@@ -1431,8 +1322,7 @@ void EGOReplanFSM::RecvBroadcastMINCOTrajCallback(
   }
 
   if (msg->start_time.toSec() <
-      planner_manager_->traj_.swarm_traj[recv_id]
-          .start_time)  // This must be called after buffer fill-up
+      planner_manager_->traj_.swarm_traj[recv_id].start_time)  // This must be called after buffer fill-up
   {
     ROS_WARN("Old traj received, ignored.");
     return;
@@ -1442,51 +1332,42 @@ void EGOReplanFSM::RecvBroadcastMINCOTrajCallback(
 
   int piece_nums = msg->duration.size();
   Eigen::Matrix<double, 3, 3> headState, tailState;
-  headState << msg->start_p[0], msg->start_v[0], msg->start_a[0],
-      msg->start_p[1], msg->start_v[1], msg->start_a[1], msg->start_p[2],
-      msg->start_v[2], msg->start_a[2];
-  tailState << msg->end_p[0], msg->end_v[0], msg->end_a[0], msg->end_p[1],
-      msg->end_v[1], msg->end_a[1], msg->end_p[2], msg->end_v[2], msg->end_a[2];
+  headState << msg->start_p[0], msg->start_v[0], msg->start_a[0], msg->start_p[1], msg->start_v[1], msg->start_a[1],
+      msg->start_p[2], msg->start_v[2], msg->start_a[2];
+  tailState << msg->end_p[0], msg->end_v[0], msg->end_a[0], msg->end_p[1], msg->end_v[1], msg->end_a[1], msg->end_p[2],
+      msg->end_v[2], msg->end_a[2];
   Eigen::MatrixXd innerPts(3, piece_nums - 1);
   Eigen::VectorXd durations(piece_nums);
-  for (int i = 0; i < piece_nums - 1; i++)
-    innerPts.col(i) << msg->inner_x[i], msg->inner_y[i], msg->inner_z[i];
+  for (int i = 0; i < piece_nums - 1; i++) innerPts.col(i) << msg->inner_x[i], msg->inner_y[i], msg->inner_z[i];
   for (int i = 0; i < piece_nums; i++) durations(i) = msg->duration[i];
   poly_traj::MinJerkOpt MJO;
   MJO.reset(headState, tailState, piece_nums);
   MJO.generate(innerPts, durations);
 
   /* Ignore the trajectories that are far away */
-  Eigen::MatrixXd cps_chk =
-      MJO.getInitConstraintPoints(5);  // K = 5, such accuracy is sufficient
+  Eigen::MatrixXd cps_chk = MJO.getInitConstraintPoints(5);  // K = 5, such accuracy is sufficient
   bool far_away = true;
   for (int i = 0; i < cps_chk.cols(); ++i) {
     ROS_WARN_THROTTLE(2.0,
                       "Todo: planning_horizen_ will change since 20230526. "
                       "This is not exeamed here.");
     if ((cps_chk.col(i) - odom_pos_).norm() <
-        planner_manager_->pp_.planning_horizen_ * 4 /
-            3)  // close to me that can not be ignored
+        planner_manager_->pp_.planning_horizen_ * 4 / 3)  // close to me that can not be ignored
     {
       far_away = false;
       break;
     }
   }
-  if (!far_away ||
-      !have_recv_pre_agent_)  // Accept a far traj if no previous agent received
+  if (!far_away || !have_recv_pre_agent_)  // Accept a far traj if no previous agent received
   {
     poly_traj::Trajectory trajectory = MJO.getTraj();
     planner_manager_->traj_.swarm_traj[recv_id].traj = trajectory;
     planner_manager_->traj_.swarm_traj[recv_id].drone_id = recv_id;
     planner_manager_->traj_.swarm_traj[recv_id].traj_id = msg->traj_id;
-    planner_manager_->traj_.swarm_traj[recv_id].start_time =
-        msg->start_time.toSec();
-    planner_manager_->traj_.swarm_traj[recv_id].duration =
-        trajectory.getTotalDuration();
-    planner_manager_->traj_.swarm_traj[recv_id].start_pos =
-        trajectory.getPos(0.0);
-    planner_manager_->traj_.swarm_traj[recv_id].des_clearance =
-        msg->des_clearance;
+    planner_manager_->traj_.swarm_traj[recv_id].start_time = msg->start_time.toSec();
+    planner_manager_->traj_.swarm_traj[recv_id].duration = trajectory.getTotalDuration();
+    planner_manager_->traj_.swarm_traj[recv_id].start_pos = trajectory.getPos(0.0);
+    planner_manager_->traj_.swarm_traj[recv_id].des_clearance = msg->des_clearance;
 
     /* Check Collision */
     if (planner_manager_->checkCollision(recv_id)) {
@@ -1497,8 +1378,7 @@ void EGOReplanFSM::RecvBroadcastMINCOTrajCallback(
 
     /* Check if receive agents have lower drone id */
     if (!have_recv_pre_agent_) {
-      if ((int)planner_manager_->traj_.swarm_traj.size() >=
-          planner_manager_->pp_.drone_id) {
+      if ((int)planner_manager_->traj_.swarm_traj.size() >= planner_manager_->pp_.drone_id) {
         for (int i = 0; i < planner_manager_->pp_.drone_id; ++i) {
           if (planner_manager_->traj_.swarm_traj[i].drone_id != i) {
             break;
@@ -1509,13 +1389,11 @@ void EGOReplanFSM::RecvBroadcastMINCOTrajCallback(
       }
     }
   } else {
-    planner_manager_->traj_.swarm_traj[recv_id].drone_id =
-        -1;  // Means this trajectory is invalid
+    planner_manager_->traj_.swarm_traj[recv_id].drone_id = -1;  // Means this trajectory is invalid
   }
 }
 
-void EGOReplanFSM::polyTraj2ROSMsg(traj_utils::PolyTraj *poly_msg,
-                                   traj_utils::MINCOTraj *MINCO_msg) {
+void EGOReplanFSM::polyTraj2ROSMsg(traj_utils::PolyTraj *poly_msg, traj_utils::MINCOTraj *MINCO_msg) {
   auto data = &planner_manager_->traj_.local_traj;
   Eigen::VectorXd durs = data->traj.getDurations();
   // cout << "traj.duration=" << data->duration << " durs=" << durs.sum() <<
@@ -1553,23 +1431,17 @@ void EGOReplanFSM::polyTraj2ROSMsg(traj_utils::PolyTraj *poly_msg,
     MINCO_msg->des_clearance = planner_manager_->getSwarmClearance();
     Eigen::Vector3d vec;
     vec = data->traj.getPos(0);
-    MINCO_msg->start_p[0] = vec(0), MINCO_msg->start_p[1] = vec(1),
-    MINCO_msg->start_p[2] = vec(2);
+    MINCO_msg->start_p[0] = vec(0), MINCO_msg->start_p[1] = vec(1), MINCO_msg->start_p[2] = vec(2);
     vec = data->traj.getVel(0);
-    MINCO_msg->start_v[0] = vec(0), MINCO_msg->start_v[1] = vec(1),
-    MINCO_msg->start_v[2] = vec(2);
+    MINCO_msg->start_v[0] = vec(0), MINCO_msg->start_v[1] = vec(1), MINCO_msg->start_v[2] = vec(2);
     vec = data->traj.getAcc(0);
-    MINCO_msg->start_a[0] = vec(0), MINCO_msg->start_a[1] = vec(1),
-    MINCO_msg->start_a[2] = vec(2);
+    MINCO_msg->start_a[0] = vec(0), MINCO_msg->start_a[1] = vec(1), MINCO_msg->start_a[2] = vec(2);
     vec = data->traj.getPos(data->duration);
-    MINCO_msg->end_p[0] = vec(0), MINCO_msg->end_p[1] = vec(1),
-    MINCO_msg->end_p[2] = vec(2);
+    MINCO_msg->end_p[0] = vec(0), MINCO_msg->end_p[1] = vec(1), MINCO_msg->end_p[2] = vec(2);
     vec = data->traj.getVel(data->duration);
-    MINCO_msg->end_v[0] = vec(0), MINCO_msg->end_v[1] = vec(1),
-    MINCO_msg->end_v[2] = vec(2);
+    MINCO_msg->end_v[0] = vec(0), MINCO_msg->end_v[1] = vec(1), MINCO_msg->end_v[2] = vec(2);
     vec = data->traj.getAcc(data->duration);
-    MINCO_msg->end_a[0] = vec(0), MINCO_msg->end_a[1] = vec(1),
-    MINCO_msg->end_a[2] = vec(2);
+    MINCO_msg->end_a[0] = vec(0), MINCO_msg->end_a[1] = vec(1), MINCO_msg->end_a[2] = vec(2);
     MINCO_msg->inner_x.resize(piece_num - 1);
     MINCO_msg->inner_y.resize(piece_num - 1);
     MINCO_msg->inner_z.resize(piece_num - 1);
@@ -1589,9 +1461,7 @@ bool EGOReplanFSM::measureGroundHeight() const {
   const double RATE = 10.0;
   static ros::Time last_mea_time(0);
   ros::Time now = ros::Time::now();
-  if (!enable_ground_height_measurement_ ||
-      (now - last_mea_time).toSec() < 1 / RATE)
-    return false;
+  if (!enable_ground_height_measurement_ || (now - last_mea_time).toSec() < 1 / RATE) return false;
   last_mea_time = now;
 
   auto traj = &planner_manager_->traj_.local_traj;
@@ -1604,8 +1474,7 @@ bool EGOReplanFSM::measureGroundHeight() const {
     Eigen::Vector3d forward_p = traj->traj.getPos(traj_t);
 
     double reso = map->getResolution();
-    for (; forward_p(2) > -5.0;
-         forward_p(2) -= reso)  // 5 meter of trusted height
+    for (; forward_p(2) > -5.0; forward_p(2) -= reso)  // 5 meter of trusted height
     {
       int ret = map->getOccupancy(forward_p, true);
       if (ret == -1)  // reach the virtual ground (no use)
@@ -1661,8 +1530,7 @@ bool EGOReplanFSM::measureGroundHeight2() {
   return false;
 }
 
-void EGOReplanFSM::PlanRetStatistic::setRet(const PLAN_RET r,
-                                            const double time /*= -1.0*/) {
+void EGOReplanFSM::PlanRetStatistic::setRet(const PLAN_RET r, const double time /*= -1.0*/) {
   if (ret == r) {
     times++;
   } else {
@@ -1728,12 +1596,10 @@ void EGOReplanFSM::initEgoPlanResult() {
   ego_plan_result_.modify_status = false;
 }
 
-void EGOReplanFSM::updateEgoPlanResult(const Eigen::Vector3d goal,
-                                       PLAN_RET status) {
+void EGOReplanFSM::updateEgoPlanResult(const Eigen::Vector3d goal, PLAN_RET status) {
   ego_plan_result_.plan_status = status == PLAN_RET::SUCCESS;
   ego_plan_result_.modify_status = has_been_modified_;
-  if ((ego_plan_result_.planner_goal.x == goal.x() &&
-       ego_plan_result_.planner_goal.y == goal.y() &&
+  if ((ego_plan_result_.planner_goal.x == goal.x() && ego_plan_result_.planner_goal.y == goal.y() &&
        ego_plan_result_.planner_goal.z == goal.z())) {
     ego_plan_result_.plan_times++;
   } else {

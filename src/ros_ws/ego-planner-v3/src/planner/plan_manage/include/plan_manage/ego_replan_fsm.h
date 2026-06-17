@@ -145,10 +145,11 @@ class EGOReplanFSM {
   ros::Timer exec_timer_, safety_timer_;
   ros::Subscriber waypoint_sub_, waypoint_sub_yaw_preset_sub_, odom_sub_,
       if_handle_yaw_sub_, trigger_sub_, broadcast_ploytraj_sub_,
-      mandatory_stop_sub_, face_center_sub_, instruct_sub_, waypoint_path_sub_;
+      mandatory_stop_sub_, instruct_sub_, waypoint_path_sub_, yaw_cmd_sub_;
   ros::Publisher data_disp_pub_, broadcast_ploytraj_pub_, ground_height_pub_,
       state_pub_, exec_finish_trigger_pub_, ego_state_trigger_pub_;
   ros::Publisher ego_plan_state_pub_, goal_processed_pub_;
+  ros::Publisher traj_done_pub_, goal_abandoned_pub_;
 
   /* state machine functions */
   void execFSMCallback(const ros::TimerEvent &e);
@@ -185,8 +186,8 @@ class EGOReplanFSM {
   /* input-output */
   void mandatoryStopCallback(const std_msgs::Empty &msg);
   void ifHandleYawCallback(const std_msgs::BoolConstPtr &msg);
-  void faceTargetCenterCallback(const geometry_msgs::PointStampedConstPtr &msg);
   void instructionCallback(const quadrotor_msgs::InstructionConstPtr &msg);
+  void yawCmdCallback(const std_msgs::Float64ConstPtr &msg);
   void waypointPathCallback(const nav_msgs::PathConstPtr &msg);
   void odometryCallback(const nav_msgs::OdometryConstPtr &msg);
   void triggerCallback(const geometry_msgs::PoseStampedPtr &msg);
