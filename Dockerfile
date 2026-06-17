@@ -133,6 +133,7 @@ RUN mkdir -p /usr/share/keyrings && \
   ros-noetic-desktop \
   ros-noetic-pcl-ros \
   ros-noetic-pcl-conversions \
+  ros-noetic-ompl \
   ros-noetic-catkin \
   python3-rosdep \
   python3-rosinstall \

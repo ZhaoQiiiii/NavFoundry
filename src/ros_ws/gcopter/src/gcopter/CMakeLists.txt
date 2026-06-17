@@ -26,7 +26,9 @@ include_directories(
     include
 )
 
-catkin_package()
+catkin_package(
+  CATKIN_DEPENDS quadrotor_msgs
+)
 
 add_executable(global_planning src/global_planning.cpp)
 

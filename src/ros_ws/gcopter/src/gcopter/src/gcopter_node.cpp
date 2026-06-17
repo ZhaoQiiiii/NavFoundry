@@ -1,9 +1,9 @@
 #include "gcopter/trajectory.hpp"
+#include "gcopter/sfc_gen.hpp"    // 必须在 gcopter.hpp 之前：提供 geo_utils 声明
 #include "gcopter/gcopter.hpp"
 #include "gcopter/firi.hpp"
 #include "gcopter/flatness.hpp"
 #include "gcopter/voxel_map.hpp"
-#include "gcopter/sfc_gen.hpp"
 
 #include <ros/ros.h>
 #include <ros/console.h>
