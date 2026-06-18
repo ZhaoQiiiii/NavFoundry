@@ -633,15 +633,16 @@ def world_to_grid(point, grid_ctx, dimension="3D"):
 
 
 def inflate_grid(occ, radius, resolution):
-    # 3D 球状膨胀: scipy.ndimage.binary_dilation，膨胀半径 = radius (m)
+    # 3D 立方体膨胀 (切比雪夫): scipy.ndimage.binary_dilation，膨胀半径 = radius (m)
+    # 与 gcopter voxel_map.dilate(r) 保持一致 (26 邻域迭代 r 次 = 半径 r 的立方体)，
+    # 确保生成的起点/目标点使用与 planner 完全相同的障碍模型
 
     r = int(np.ceil(radius / resolution))
     if r <= 0:
         return occ.copy()
 
-    # 球形结构元: 距离 ≤ r 的体素
-    y, x, z = np.ogrid[-r : r + 1, -r : r + 1, -r : r + 1]
-    structure = (x**2 + y**2 + z**2) <= r**2
+    # 立方体结构元: 切比雪夫距离 ≤ r 的体素 (2r+1)^3
+    structure = np.ones((2 * r + 1, 2 * r + 1, 2 * r + 1), dtype=bool)
 
     print(f"正在膨胀栅格: radius={radius}m → {r} 格 (结构元尺寸 {structure.sum()})")
     return binary_dilation(occ, structure=structure, iterations=1)
