@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
 
-"""
-3DGS 点云去噪脚本 — 输出清洗后的 PLY，统一 gridmap_builder 和 gspc_publisher 的输入
-
-处理：
-  - sigmoid(opacity) > opacity_thr 过滤低透明度浮点
-  - 可选: 百分位裁剪剔除极端离群点
-
-输出: {scene}_denoised.ply (保留原始 PLY 的所有字段，仅过滤行)
-
-用法:
-  python3 gs_denoise.py --scene-path <path> [--opacity-thr 0.3] [--bounds-pct 0.1]
-"""
-
 import argparse
 import os
 import sys

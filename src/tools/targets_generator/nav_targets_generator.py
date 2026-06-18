@@ -67,25 +67,27 @@ def read_labels_data(labels_json):
 
 
 def load_occ_grid(scene_path, scene_name):
-    # 加载 3dgs 占用栅格 (.bin + .json)，返回 grid_ctx dict
+    # 加载 .occ 占据栅格 (44B header + uint8 数据)
+    # Header: dims[3] i32 + origin[3] f64 + resolution f64
 
-    bin_path = os.path.join(scene_path, f"{scene_name}_occ.bin")
-    json_path = os.path.join(scene_path, f"{scene_name}_occ.json")
+    occ_path = os.path.join(scene_path, f"{scene_name}.occ")
 
-    if not os.path.exists(bin_path):
-        print(f"错误: 占用栅格 .bin 不存在: {bin_path}")
-        sys.exit(1)
-    if not os.path.exists(json_path):
-        print(f"错误: 占用栅格 .json 不存在: {json_path}")
+    if not os.path.exists(occ_path):
+        print(f"错误: 占据栅格文件不存在: {occ_path}")
         sys.exit(1)
 
-    with open(json_path, "r", encoding="utf-8") as f:
-        meta = json.load(f)
+    with open(occ_path, "rb") as f:
+        header = f.read(44)
+        occ = np.fromfile(f, dtype=np.uint8)
 
-    dims = tuple(meta["dims"])  # (nx, ny, nz)
-    occ = np.fromfile(bin_path, dtype=np.uint8).reshape(dims).astype(bool)
-    origin = np.array(meta["origin"], dtype=np.float64)
-    resolution = float(meta["resolution"])
+    dims_raw = np.frombuffer(header[:12], dtype=np.int32)
+    origin_raw = np.frombuffer(header[12:36], dtype=np.float64)
+    resolution = float(np.frombuffer(header[36:44], dtype=np.float64)[0])
+
+    dims = (int(dims_raw[0]), int(dims_raw[1]), int(dims_raw[2]))
+    origin = origin_raw.astype(np.float64)
+
+    occ = occ.reshape(dims).astype(bool)
 
     print(f"加载占用栅格: dims={dims}, res={resolution}m, " f"占用格 {int(occ.sum())}/{occ.size}")
 
@@ -217,6 +219,17 @@ def clean_labels_data(labels_data):
     return cleaned_labels_data
 
 
+def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.35):
+    # 按物体 2D bbox 对角线动态计算扰动范围，大物体扰动大，小物体扰动小
+
+    xs, ys, _ = get_bbox_coords(item["bbox"])
+    w = max(xs) - min(xs)
+    h = max(ys) - min(ys)
+    diag = math.sqrt(w**2 + h**2)
+    d = float(np.clip(diag * base_ratio, min_d, max_d))
+    return [round(d, 3), round(d, 3), 0.0]
+
+
 def generate_targets_path(labels_data, targets_num, grid_ctx):
     # 生成目标点路径 (起点 + 目标点), 返回 targets_path list
 
@@ -296,22 +309,24 @@ def generate_targets_path(labels_data, targets_num, grid_ctx):
                 if not is_point_safe(cur_pos, grid_ctx, labels_data_buffer, ignore_ins_id=item_id):
                     continue
 
-                # 构造路径节点 (id + pos + yaw + item)
-                cur_center = get_bbox_center(item["bbox"])  # pos (3d point)
+                # 构造路径节点 (id + pos + yaw + item + disturb)
+                cur_center = get_bbox_center(item["bbox"])
 
-                cur_yaw = calculate_target_yaw(cur_pos, [cur_center[0], cur_center[1]])  # yaw
+                cur_yaw = calculate_target_yaw(cur_pos, [cur_center[0], cur_center[1]])
+                cur_disturb = calc_disturb(item)
 
                 selected_item = {
                     "label": label,
                     "ins_id": item["ins_id"],
                     "bbox": item["bbox"],
-                }  # item
+                }
 
                 node = {
                     "id": count + 1,
                     "pos": cur_pos,
                     "yaw": cur_yaw,
                     "item": selected_item,
+                    "disturb": cur_disturb,
                 }
                 targets_path.append(node)
 
@@ -361,9 +376,10 @@ def targets_path_to_txt(path, group_id):
         node = path[i]
         target_pos = node["pos"]
         target_yaw = node["yaw"]
+        disturb = node.get("disturb", disturb_pos)
         line = (
             f"{target_pos[0]:.3f} {target_pos[1]:.3f} {target_pos[2]:.3f} "
-            f"{disturb_pos[0]:.2f} {disturb_pos[1]:.2f} {disturb_pos[2]:.2f} "
+            f"{disturb[0]:.2f} {disturb[1]:.2f} {disturb[2]:.2f} "
             f"{target_yaw:.3f}"
         )
         txt_content.append(line)

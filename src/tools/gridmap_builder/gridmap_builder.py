@@ -5,11 +5,12 @@
 3DGS 点云 → 全局占据栅格地图
 
 输入:
-- {scene}/3dgs.ply
+- {scene}/3dgs_denoised.ply
 
 输出:
-- {scene}_occ.bin                   占用位 (uint8, 0/1; C-order 线性下标 = x*ny*nz + y*nz + z)
-- {scene}_occ.json                  元数据 (resolution / origin / dims / 过滤参数 ...)
+- {scene}.occ                       占据栅格单文件 (44B header + uint8 数据)
+  Header: dims[3]i32 + origin[3]f64 + resolution f64 (小端序)
+  Data:   uint8[nx*ny*nz] C-order (x*ny*nz + y*nz + z)
 - {scene}_occ.pcd (optional)        占用体素中心点云 (给 PCL 系规划器直接加载)
 - {scene}_occ_debug.png (optional)  占用体素 3D 散点图 (按高度着色, 验证去噪)
 
@@ -19,8 +20,8 @@
 """
 
 import argparse
-import json
 import os
+import struct
 
 import matplotlib
 
@@ -77,27 +78,23 @@ def build_grid(xyz, resolution, min_pts, lo, hi):
 
 
 def write_grid(occ, origin, dims, resolution, meta_extra, out_base):
-    # 写 .bin (uint8, C-order) + .json (元数据)
+    # 写单文件 .occ (44B header + uint8 数据, 小端序)
+    # Header: dims[3]i32 + origin[3]f64 + resolution f64
 
-    bin_path = out_base + ".bin"
-    json_path = out_base + ".json"
+    occ_path = out_base + ".occ"
 
-    np.ascontiguousarray(occ, dtype=np.uint8).tofile(bin_path)
+    header = struct.pack(
+        "<3i3dd",
+        int(dims[0]), int(dims[1]), int(dims[2]),
+        float(origin[0]), float(origin[1]), float(origin[2]),
+        float(resolution),
+    )
 
-    meta = {
-        "resolution": float(resolution),
-        "origin": [float(origin[0]), float(origin[1]), float(origin[2])],
-        "dims": [int(dims[0]), int(dims[1]), int(dims[2])],
-        "layout": "linear = x*ny*nz + y*nz + z (C-order)",
-        "dtype": "uint8",
-        "value": "1=occupied, 0=free (原始占用, 未膨胀)",
-        "num_occupied": int(occ.sum()),
-        **meta_extra,
-    }
-    with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2, ensure_ascii=False)
+    with open(occ_path, "wb") as f:
+        f.write(header)
+        np.ascontiguousarray(occ, dtype=np.uint8).tofile(f)
 
-    return bin_path, json_path
+    return occ_path
 
 
 def write_pcd(occ, origin, resolution, pcd_path):
@@ -174,13 +171,13 @@ def main():
     scene_path = args.scene_path
     scene_name = os.path.basename(os.path.normpath(scene_path))
     ply_file = os.path.join(scene_path, args.ply_name)
-    out_base = os.path.join(scene_path, f"{scene_name}_occ")
+    out_base = os.path.join(scene_path, f"{scene_name}")
 
     if not os.path.exists(ply_file):
         print(f"错误: 点云不存在: {ply_file}")
         return
-    if not args.overwrite and os.path.exists(out_base + ".bin"):
-        print(f"已存在 (用 --overwrite 覆盖): {out_base}.bin")
+    if not args.overwrite and os.path.exists(out_base + ".occ"):
+        print(f"已存在 (用 --overwrite 覆盖): {out_base}.occ")
         return
 
     # 1. 加载
@@ -201,27 +198,15 @@ def main():
     )
 
     # 3. 写产物
-    bin_path, json_path = write_grid(
-        occ,
-        origin,
-        dims,
-        args.resolution,
-        {
-            "source_ply": args.ply_name,
-            "min_pts": args.min_pts,
-            "bounds_pct": args.bounds_pct,
-        },
-        out_base,
-    )
-    print(f"已写出: {bin_path}")
-    print(f"已写出: {json_path}")
+    occ_path = write_grid(occ, origin, dims, args.resolution, {}, out_base)
+    print(f"已写出: {occ_path}")
 
     if args.pcd:
-        pcd_path = write_pcd(occ, origin, args.resolution, out_base + ".pcd")
+        pcd_path = write_pcd(occ, origin, args.resolution, out_base + "_occ.pcd")
         print(f"已写出: {pcd_path}")
 
     if args.viz:
-        png_path = plot_debug_3d(occ, origin, dims, args.resolution, out_base + "_debug.png")
+        png_path = plot_debug_3d(occ, origin, dims, args.resolution, out_base + "_occ_debug.png")
         print(f"已写出: {png_path}")
 
 
