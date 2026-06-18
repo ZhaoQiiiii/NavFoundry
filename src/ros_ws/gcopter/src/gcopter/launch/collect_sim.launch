@@ -9,8 +9,8 @@
   <!--    /traj_done, /goal_abandoned  ← gcopter_node            -->
   <!-- ======================================================== -->
 
-  <!-- Scene directory (for voxel_map_publisher to find 3dgs_denoised.ply) -->
-  <arg name="scene_dir" default=""/>
+  <!-- Occupancy grid file (.occ, from gridmap_builder) -->
+  <arg name="occ_file" default=""/>
 
   <!-- Initial drone pose (from gcopter_planner.sh) -->
   <arg name="init_x" default="0.0"/>
@@ -21,20 +21,14 @@
   <arg name="odom_topic" default="/drone_0_visual_slam/odom"/>
 
   <!-- ======================================================== -->
-  <!--  Voxel Map Publisher (latched, stays alive)                -->
-  <!-- ======================================================== -->
-  <node pkg="gcopter" name="voxel_map_publisher" type="voxel_map_publisher.py" output="screen" required="false">
-    <param name="scene_dir" value="$(arg scene_dir)"/>
-    <param name="ply_name" value="3dgs_denoised.ply"/>
-    <param name="resolution" value="0.1"/>
-    <param name="topic_name" value="/voxel_map"/>
-  </node>
-
-  <!-- ======================================================== -->
-  <!--  GCOPTER Planner Node                                     -->
+  <!--  GCOPTER Planner Node (直接加载 _occ.bin 占据栅格)          -->
   <!-- ======================================================== -->
   <node pkg="gcopter" name="gcopter_node" type="gcopter_node" output="screen">
     <rosparam file="$(find gcopter)/config/gcopter_collect.yaml" command="load"/>
+    <param name="occ_file" value="$(arg occ_file)"/>
+    <param name="InitX" value="$(arg init_x)"/>
+    <param name="InitY" value="$(arg init_y)"/>
+    <param name="InitZ" value="$(arg init_z)"/>
   </node>
 
   <!-- ======================================================== -->

@@ -2,14 +2,14 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
 GCOPTER_WS="$ROOT/ros_ws/gcopter"
+ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
 
-DEFAULT_TARGET="all"  # all | ros-utils | gcopter
+DEFAULT_TARGET="all"  # all | gcopter | ros-utils
 TARGET="${1:-$DEFAULT_TARGET}"
 
 usage() {
-    echo "Usage: bash scripts/build.sh [all|ros-utils|gcopter]" >&2
+    echo "Usage: bash scripts/build.sh [all|gcopter|ros-utils]" >&2
 }
 
 require_dir() {
@@ -54,18 +54,6 @@ enable_env_cache() {
     )
 }
 
-
-build_ros_utils() {
-    require_dir "$ROS_UTILS_WS"
-    echo "[build] ros_utils workspace: $ROS_UTILS_WS"
-    (
-        cd "$ROS_UTILS_WS"
-        [ ! -d .catkin_tools ] && catkin init
-        enable_env_cache "$ROS_UTILS_WS"
-        catkin build $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
-    )
-}
-
 build_gcopter() {
     require_dir "$GCOPTER_WS"
     echo "[build] gcopter workspace: $GCOPTER_WS"
@@ -78,17 +66,27 @@ build_gcopter() {
     )
 }
 
+build_ros_utils() {
+    require_dir "$ROS_UTILS_WS"
+    echo "[build] ros_utils workspace: $ROS_UTILS_WS"
+    (
+        cd "$ROS_UTILS_WS"
+        [ ! -d .catkin_tools ] && catkin init
+        enable_env_cache "$ROS_UTILS_WS"
+        catkin build $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
+    )
+}
 
 case "$TARGET" in
     all)
-        build_ros_utils
         build_gcopter
-        ;;
-    ros-utils|ros_utils)
         build_ros_utils
         ;;
     gcopter)
         build_gcopter
+        ;;
+    ros-utils|ros_utils)
+        build_ros_utils
         ;;
     *)
         usage

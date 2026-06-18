@@ -22,10 +22,15 @@ echo "初始位置: x=$INIT_X, y=$INIT_Y, z=$INIT_Z"
 # 读取场景目录
 SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt" 2>/dev/null || echo "")
 if [ -z "$SCENE_DIR" ]; then
-    echo "警告: 无法读取场景路径 (temp/scene.txt)，将不启动 voxel_map_publisher"
+    echo "警告: 无法读取场景路径 (temp/scene.txt)，将不加载占据栅格"
 fi
 
 echo "场景目录: $SCENE_DIR"
+
+# 拼出占据栅格文件路径
+SCENE_NAME=$(basename "$SCENE_DIR")
+OCC_FILE="$SCENE_DIR/${SCENE_NAME}.occ"
+
 sleep 1
 
 # Source gcopter workspace devel
@@ -40,7 +45,7 @@ fi
 
 echo "正在启动 GCOPTER..."
 roslaunch gcopter collect_sim.launch \
-    scene_dir:="$SCENE_DIR" \
+    occ_file:="$OCC_FILE" \
     init_x:=$INIT_X \
     init_y:=$INIT_Y \
     init_z:=$INIT_Z

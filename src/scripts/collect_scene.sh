@@ -125,10 +125,10 @@ fi
 
 
 # 构建全局占用栅格地图
-OCC_BIN_FILE="$SCENE_DIR/${SCENE_NAME}_occ.bin"
+OCC_FILE="$SCENE_DIR/${SCENE_NAME}.occ"
 
-if [ -f "$OCC_BIN_FILE" ]; then
-    echo -e "${SCENE_NAME}_occ.bin 已存在，跳过栅格地图构建！"
+if [ -f "$OCC_FILE" ]; then
+    echo -e "${SCENE_NAME}.occ 已存在，跳过栅格地图构建！"
 else
     echo "开始构建全局占用栅格地图..."
     python3 "$SRC_DIR/tools/gridmap_builder/gridmap_builder.py" --scene-path "$SCENE_DIR"
@@ -137,11 +137,11 @@ else
         echo -e "[$(date)] 错误: gridmap_builder 执行失败 (退出码: $GRIDMAP_EXIT)"
         exit 14
     fi
-    if [ ! -f "$OCC_BIN_FILE" ]; then
-        echo -e "[$(date)] 错误: 占用栅格文件未生成: $OCC_BIN_FILE"
+    if [ ! -f "$OCC_FILE" ]; then
+        echo -e "[$(date)] 错误: 占据栅格文件未生成: $OCC_FILE"
         exit 14
     fi
-    echo -e "${SCENE_NAME}_occ.bin 生成成功！\n"
+    echo -e "${SCENE_NAME}.occ 生成成功！\n"
 fi
 
 
