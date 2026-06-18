@@ -781,7 +781,7 @@ def sample_start_position(grid_ctx, labels_data):
                 in_bbox = False
                 for items in labels_data.values():
                     for item in items:
-                        if check_bbox_inside(pos, item["bbox"], dimension="3D"):
+                        if check_bbox_inside(pos, item["bbox"], dimension="2D"):
                             in_bbox = True
                             break
                     if in_bbox:

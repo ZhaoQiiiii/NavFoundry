@@ -21,7 +21,6 @@ DATASET_NAME="InteriorGS_0001_0200"
 # DATASET_NAME="InteriorGS_0801_1000"
 
 
-
 # 采集参数
 TASK_GROUPS_NUM=10  # 任务组数量
 EXECUTIONS_NUM=3  # 每个任务组的执行次数
@@ -44,7 +43,6 @@ export TASK_GROUPS_NUM EXECUTIONS_NUM TARGETS_NUM
 # - 请提前确定好一条轨迹的文件大小，然后确保有足够的硬盘空间！
 # - 硬盘如果爆了无法开机，可以进入 Recovery Mode 删除数据！
 # - 或者也可以设置 "最大处理场景数量" 参数，防止采集数据过多导致硬盘爆掉！
-
 
 
 # 第三人称可视化 (Unity)
@@ -215,7 +213,7 @@ while read -r SCENE_DIR; do
         break
 
     elif [ "$EXIT_CODE" -eq 22 ]; then
-        echo -e "[$(date)] 错误: cd 内部错误，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+        echo -e "[$(date)] 错误: 跳转文件错误，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
 
     else
         echo -e "[$(date)] 错误: 出现未知错误，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
