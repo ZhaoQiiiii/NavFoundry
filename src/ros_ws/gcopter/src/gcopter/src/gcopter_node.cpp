@@ -114,8 +114,9 @@ class GcopterPlanner {
   void init(ros::NodeHandle &nh) {
     nh_ = nh;
 
-    // 提前创建 grid_vis_pub_ (loadOccupancyGrid 内会用到)
+    // 提前创建栅格可视化发布器 (loadOccupancyGrid 内会用到): 原始占据 + 膨胀占据
     grid_vis_pub_ = nh_.advertise<sensor_msgs::PointCloud2>("/voxel_map_vis", 1, true);
+    grid_inflate_vis_pub_ = nh_.advertise<sensor_msgs::PointCloud2>("/voxel_map_inflate_vis", 1, true);
 
     // Load occupancy grid directly from gridmap_builder output
     std::string occ_file;
@@ -248,7 +249,40 @@ class GcopterPlanner {
     ROS_INFO("VoxelMap ready: %dx%dx%d, origin=(%.2f,%.2f,%.2f), %d occupied voxels", map_size(0), map_size(1),
              map_size(2), map_origin(0), map_origin(1), map_origin(2), occupied_count);
 
-    // 6. 发布可视化 (latched)
+    // 6. 收集膨胀后栅格的可视化点 (占据 + 膨胀层, 即规划实际使用的地图)
+    std::vector<float> vis_data_inf;
+    {
+      const Eigen::Vector3i ms = voxel_map_.getSize();
+      const Eigen::Vector3d morigin = voxel_map_.getOrigin();
+      const double mscale = voxel_map_.getScale();
+      const std::vector<uint8_t> &vox = voxel_map_.getVoxels();
+      const int sy = ms(0);
+      const int sz = ms(0) * ms(1);
+      for (int z = 0; z < ms(2); z++) {
+        const double wz = morigin(2) + (z + 0.5) * mscale;
+        if (wz >= vis_max_z) continue;
+        for (int y = 0; y < ms(1); y++) {
+          for (int x = 0; x < ms(0); x++) {
+            if (vox[x + y * sy + z * sz] != voxel_map::Unoccupied) {
+              vis_data_inf.push_back(static_cast<float>(morigin(0) + (x + 0.5) * mscale));
+              vis_data_inf.push_back(static_cast<float>(morigin(1) + (y + 0.5) * mscale));
+              vis_data_inf.push_back(static_cast<float>(wz));
+            }
+          }
+        }
+      }
+    }
+
+    // 7. 发布两张可视化地图 (latched): 原始占据 + 膨胀占据
+    publishVoxelVis(grid_vis_pub_, vis_data, "/voxel_map_vis", vis_max_z);
+    publishVoxelVis(grid_inflate_vis_pub_, vis_data_inf, "/voxel_map_inflate_vis", vis_max_z);
+
+    return true;
+  }
+
+  // 将 x,y,z float 序列打包为 PointCloud2 并 latched 发布
+  void publishVoxelVis(ros::Publisher &pub, const std::vector<float> &vis_data, const char *topic_name,
+                       double vis_max_z) {
     sensor_msgs::PointCloud2 vis_msg;
     vis_msg.header.frame_id = "world";
     vis_msg.header.stamp = ros::Time::now();
@@ -275,10 +309,8 @@ class GcopterPlanner {
 
     vis_msg.data.resize(vis_data.size() * sizeof(float));
     std::memcpy(vis_msg.data.data(), vis_data.data(), vis_msg.data.size());
-    grid_vis_pub_.publish(vis_msg);
-    ROS_INFO("Published %zu points to /voxel_map_vis (z < %.1fm)", vis_data.size() / 3, vis_max_z);
-
-    return true;
+    pub.publish(vis_msg);
+    ROS_INFO("Published %zu points to %s (z < %.1fm)", vis_data.size() / 3, topic_name, vis_max_z);
   }
 
   // ================================================================
@@ -321,14 +353,6 @@ class GcopterPlanner {
     has_yaw_cmd_ = true;
     yaw_cmd_stamp_ = ros::Time::now();
     ROS_INFO("Yaw command received: %.2f rad (%.1f deg)", target_yaw_, target_yaw_ * 180.0 / M_PI);
-  }
-
-  static double extractYaw(const nav_msgs::Odometry &odom) {
-    tf::Quaternion q(odom.pose.pose.orientation.x, odom.pose.pose.orientation.y, odom.pose.pose.orientation.z,
-                     odom.pose.pose.orientation.w);
-    double roll, pitch, yaw;
-    tf::Matrix3x3(q).getRPY(roll, pitch, yaw);
-    return yaw;
   }
 
   static double normalizeAngle(double angle) {
@@ -555,10 +579,12 @@ class GcopterPlanner {
     double cmd_yaw = last_yaw_;
     double cmd_yaw_dot = 0.0;
     if (has_yaw_cmd_) {
-      const double YAW_DOT_MAX = 0.8 * M_PI;      // max yaw rate (rad/s)
+      const double YAW_DOT_MAX = 0.6 * M_PI;      // max yaw rate (rad/s)
       const double YAW_DOT_DOT_MAX = 2.0 * M_PI;  // max yaw acceleration (rad/s²)
 
-      double cur_yaw = extractYaw(latest_odom_);
+      // 以上一帧指令偏航 last_yaw_ 为积分基准（对齐 ego-planner-v3 的 calculate_yaw），
+      // 而非实测 odom 偏航——后者会被控制器跟踪滞后反复"拉回"，导致转向被节流变慢。
+      double cur_yaw = last_yaw_;
       double d_yaw = normalizeAngle(target_yaw_ - cur_yaw);
 
       // Compute max yaw delta this tick (acceleration-limited)
@@ -636,8 +662,8 @@ class GcopterPlanner {
     mk.action = visualization_msgs::Marker::ADD;
     mk.pose.orientation.w = 1.0;
     mk.scale.x = 0.05;  // line width
-    mk.color.r = 0.0;
-    mk.color.g = 1.0;
+    mk.color.r = 1.0;
+    mk.color.g = 0.0;
     mk.color.b = 0.0;
     mk.color.a = 1.0;
 
@@ -699,7 +725,7 @@ class GcopterPlanner {
     mk.type = visualization_msgs::Marker::LINE_LIST;
     mk.action = visualization_msgs::Marker::ADD;
     mk.pose.orientation.w = 1.0;
-    mk.scale.x = 0.02;
+    mk.scale.x = 0.04;
     mk.color.r = 0.0;
     mk.color.g = 0.0;
     mk.color.b = 0.0;
@@ -758,6 +784,7 @@ class GcopterPlanner {
   ros::Publisher traj_marker_pub_;
   ros::Publisher fov_marker_pub_;
   ros::Publisher grid_vis_pub_;
+  ros::Publisher grid_inflate_vis_pub_;
 
   // Timer
   ros::Timer exec_timer_;

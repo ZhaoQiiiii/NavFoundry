@@ -143,7 +143,7 @@ Visualization Manager:
           Autocompute Intensity Bounds: true
           Autocompute Value Bounds:
             Max Value: 1.9500000476837158
-            Min Value: -0.550000011920929
+            Min Value: -0.44999998807907104
             Value: true
           Axis: Z
           Channel Name: intensity
@@ -155,7 +155,7 @@ Visualization Manager:
           Invert Rainbow: false
           Max Color: 255; 255; 255
           Min Color: 0; 0; 0
-          Name: voxel_map
+          Name: occupancy
           Position Transformer: XYZ
           Queue Size: 10
           Selectable: true
@@ -167,6 +167,34 @@ Visualization Manager:
           Use Fixed Frame: true
           Use rainbow: true
           Value: true
+        - Alpha: 1
+          Autocompute Intensity Bounds: true
+          Autocompute Value Bounds:
+            Max Value: 1.9500000476837158
+            Min Value: -0.6499999761581421
+            Value: true
+          Axis: Z
+          Channel Name: intensity
+          Class: rviz/PointCloud2
+          Color: 255; 255; 255
+          Color Transformer: AxisColor
+          Decay Time: 0
+          Enabled: false
+          Invert Rainbow: false
+          Max Color: 255; 255; 255
+          Min Color: 0; 0; 0
+          Name: occupancy_inflate
+          Position Transformer: XYZ
+          Queue Size: 10
+          Selectable: true
+          Size (Pixels): 3
+          Size (m): 0.10000000149011612
+          Style: Flat Squares
+          Topic: /voxel_map_inflate_vis
+          Unreliable: false
+          Use Fixed Frame: true
+          Use rainbow: true
+          Value: false
       Enabled: true
       Name: Mapping
     - Class: rviz/Group
@@ -252,7 +280,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz/ThirdPersonFollower
-      Distance: 20.54407501220703
+      Distance: 18.56057357788086
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -268,9 +296,9 @@ Visualization Manager:
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 0.8350005149841309
+      Pitch: 1.2650001049041748
       Target Frame: world
-      Yaw: 1.8549998998641968
+      Yaw: 1.8399999141693115
     Saved: ~
 Window Geometry:
   Displays:
