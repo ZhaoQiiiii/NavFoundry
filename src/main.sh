@@ -71,13 +71,13 @@ LOG_DIR="$LOGS_DIR/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
 export LOG_DIR
 
-# 关闭 Python 输出缓冲，使所有 python 子进程的日志实时打印 (含 tmux 窗口内的脚本)
+# 关闭 Python 输出缓冲
 export PYTHONUNBUFFERED=1
 
-trap '' PIPE    # 防止 tee 被 SIGINT 杀死后管道断裂导致 SIGPIPE 终止脚本
-trap '' SIGINT  # 暂时忽略 SIGINT，让 tee 继承 SIG_IGN 不被 Ctrl+C 杀死
+trap '' PIPE
+trap '' SIGINT  
 exec > >(tee -a "$LOG_DIR/main.log") 2>&1
-trap ':' SIGINT # 恢复 SIGINT 处理，捕获避免直接终止，让 cleanup 逻辑能够执行
+trap ':' SIGINT
 
 
 # 读取失败场景
@@ -222,7 +222,6 @@ while read -r SCENE_DIR; do
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
-# 后处理阶段：屏蔽 SIGINT，防止第二次 Ctrl+C 杀死 data_manager 子进程
 trap '' SIGINT
 
 # 移动场景数据并记录日志

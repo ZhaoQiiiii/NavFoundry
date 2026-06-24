@@ -38,11 +38,11 @@ launch_tmux_window() {
 }
 
 
-# 清理函数：先通知 data_saver.py 优雅退出，再回收 tmux 会话
+# 清理函数
 cleanup() {
     echo -e "\n正在关闭所有程序和 tmux 会话..."
 
-    # 1. 先通知 data_saver.py 安全退出（排空写入队列、关闭文件）
+    # 1. 先通知 data_saver.py 安全退出
     DATA_SAVER_PID=$(pgrep -f "data_saver.py" 2>/dev/null || true)
     if [ -n "$DATA_SAVER_PID" ]; then
         echo "正在通知 data_saver 安全退出 (PID: $DATA_SAVER_PID)..."
@@ -57,7 +57,7 @@ cleanup() {
         done
     fi
 
-    # 2. 关闭 tmux 会话（清理其余进程）
+    # 2. 关闭 tmux 会话
     tmux kill-session -t "$SESSION_NAME" 2>/dev/null
 
     rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE \
@@ -169,10 +169,7 @@ GOAL_SENDER_TITLE="Goal Sender"
 if [ $TASK_COUNT -gt 1 ]; then
   for cycle in $(seq 1 $((TASK_COUNT-1))); do # 从 task.txt 第三行开始读取配置
 
-    # 清除上轮次的标记文件
     rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
-
-    # 读取当前轮次的任务配置
     TASK_CONFIG=(${TASK_CONFIGS[$cycle]}) # 读取 TASK_CONFIGS 当前行
 
     GOAL_PARAMS=(${TASK_CONFIG[@]})

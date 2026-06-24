@@ -8,8 +8,8 @@ TARGETS_NUM="$5"
 EXECUTIONS_NUM="$6"
 START_ID="$7"
 
-trap '' PIPE    # 防止管道断裂导致 SIGPIPE 终止脚本
-trap ':' SIGINT  # 捕获 SIGINT 避免直接终止，让中断后处理逻辑能够执行
+trap '' PIPE
+trap ':' SIGINT
 
 TEMP_DIR="$SRC_DIR/temp" # 临时文件目录
 rm -rf "$TEMP_DIR" && mkdir -p "$TEMP_DIR"
@@ -57,7 +57,6 @@ else
 
     HOST_SCENE_DIR="${SCENE_DIR//$CONTAINER_PROJECT_DIR/$HOST_PROJECT_DIR}"
 
-    # 子进程忽略 SIGINT 避免中途强杀留残缺文件；父 shell 轮询等待并记录用户是否中断
     PENDING_INTERRUPT=false
     trap 'PENDING_INTERRUPT=true' SIGINT
     (
