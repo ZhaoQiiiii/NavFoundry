@@ -31,13 +31,6 @@ catkin_package(
   CATKIN_DEPENDS quadrotor_msgs tf
 )
 
-add_executable(global_planning src/global_planning.cpp)
-
-target_link_libraries(global_planning
-  ${OMPL_LIBRARIES}
-  ${catkin_LIBRARIES}
-)
-
 add_executable(gcopter_node src/gcopter_node.cpp)
 
 target_link_libraries(gcopter_node
@@ -46,7 +39,7 @@ target_link_libraries(gcopter_node
 )
 
 # ---- Install ----
-install(TARGETS global_planning gcopter_node
+install(TARGETS gcopter_node
   RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
