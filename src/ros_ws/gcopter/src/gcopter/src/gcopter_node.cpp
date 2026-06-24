@@ -331,6 +331,15 @@ class GcopterPlanner {
 
     latest_goal_ = Eigen::Vector3d(msg->pose.position.x, msg->pose.position.y, msg->pose.position.z);
 
+    // Extract target yaw from PoseStamped orientation quaternion
+    {
+      tf::Quaternion q(msg->pose.orientation.x, msg->pose.orientation.y,
+                       msg->pose.orientation.z, msg->pose.orientation.w);
+      double roll, pitch;
+      tf::Matrix3x3(q).getRPY(roll, pitch, target_yaw_);
+      has_target_yaw_ = true;
+    }
+
     // Check goal is in free space
     if (voxel_map_.query(latest_goal_) != voxel_map::Unoccupied) {
       ROS_WARN("Goal (%.2f,%.2f,%.2f) is in occupied space, abandoning", latest_goal_(0), latest_goal_(1),
@@ -349,6 +358,12 @@ class GcopterPlanner {
   void odomCallback(const nav_msgs::Odometry::ConstPtr &msg) {
     latest_odom_ = *msg;
     has_odom_ = true;
+
+    // Record current yaw from odometry
+    tf::Quaternion q_odom(msg->pose.pose.orientation.x, msg->pose.pose.orientation.y,
+                          msg->pose.pose.orientation.z, msg->pose.pose.orientation.w);
+    double roll, pitch;
+    tf::Matrix3x3(q_odom).getRPY(roll, pitch, current_yaw_);
   }
 
   void yawCmdCallback(const std_msgs::Float64::ConstPtr &msg) {
@@ -498,17 +513,23 @@ class GcopterPlanner {
     physicalParams(5) = config_.speedEps;
 
     traj_.clear();
+    yaw_traj_.clear();
+
+    double yaw_start = current_yaw_;
+    double yaw_target = has_target_yaw_ ? target_yaw_ : current_yaw_;
 
     gcopter::GCOPTER_PolytopeSFC gcopter;
     if (!gcopter.setup(config_.weightT, iniState, finState, hPolys, INFINITY, config_.smoothingEps,
-                       config_.integralIntervs, magnitudeBounds, penaltyWeights, physicalParams)) {
+                       config_.integralIntervs, magnitudeBounds, penaltyWeights, physicalParams,
+                       yaw_start, yaw_target)) {
       ROS_WARN("GCOPTER setup failed");
       return false;
     }
 
-    if (std::isinf(gcopter.optimize(traj_, config_.relCostTol))) {
+    if (std::isinf(gcopter.optimize(traj_, yaw_traj_, config_.relCostTol))) {
       ROS_WARN("GCOPTER optimization failed");
       traj_.clear();
+      yaw_traj_.clear();
       return false;
     }
 
@@ -525,7 +546,14 @@ class GcopterPlanner {
     Eigen::Vector3d acc = traj_.getAcc(t);
     Eigen::Vector3d jer = traj_.getJer(t);
 
-    double yaw = (vel.norm() > 0.1) ? std::atan2(vel(1), vel(0)) : last_yaw_;
+    double yaw, yaw_dot;
+    if (yaw_traj_.getPieceNum() > 0 && t <= yaw_traj_.getTotalDuration()) {
+      yaw = yaw_traj_.getPos(t)(0);
+      yaw_dot = yaw_traj_.getVel(t)(0);
+    } else {
+      yaw = (vel.norm() > 0.1) ? std::atan2(vel(1), vel(0)) : last_yaw_;
+      yaw_dot = 0.0;
+    }
 
     quadrotor_msgs::PositionCommand cmd;
     cmd.header.stamp = ros::Time::now();
@@ -546,7 +574,7 @@ class GcopterPlanner {
     cmd.jerk.y = jer(1);
     cmd.jerk.z = jer(2);
     cmd.yaw = yaw;
-    cmd.yaw_dot = 0.0;
+    cmd.yaw_dot = yaw_dot;
 
     // SO3 controller feedback gains
     cmd.kx[0] = 5.0;
@@ -805,6 +833,7 @@ class GcopterPlanner {
 
   // Trajectory
   Trajectory<5> traj_;
+  Trajectory<5> yaw_traj_;
   flatness::FlatnessMap flatmap_;
   double exec_t_start_;
   int traj_id_{0};
@@ -812,8 +841,10 @@ class GcopterPlanner {
   // Yaw / position cache
   double last_yaw_{0.0};
   double last_yaw_dot_{0.0};
+  double current_yaw_{0.0};
   double target_yaw_{0.0};
   bool has_yaw_cmd_{false};
+  bool has_target_yaw_{false};
   ros::Time yaw_cmd_stamp_{0.0};
   Eigen::Vector3d last_pos_{Eigen::Vector3d::Zero()};
 };

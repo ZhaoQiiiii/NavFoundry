@@ -85,6 +85,17 @@ namespace gcopter
         Eigen::MatrixX3d partialGradByCoeffs;
         Eigen::VectorXd partialGradByTimes;
 
+        // Yaw MINCO (1D padded into 3D, only row-0 used)
+        minco::MINCO_S3NU yaw_minco;
+        double yaw_head, yaw_tail;
+        Eigen::Matrix3Xd yaw_points;
+        Eigen::Matrix3Xd gradByYawPoints;
+        Eigen::VectorXd gradByYawTimes;
+        Eigen::MatrixX3d yaw_partialGradByCoeffs;
+        Eigen::VectorXd yaw_partialGradByTimes;
+        int yawDim;
+        double yawWeight;
+
     private:
         static inline void forwardT(const Eigen::VectorXd &tau,
                                     Eigen::VectorXd &T)
@@ -325,6 +336,7 @@ namespace gcopter
         //                   vertical_drag_coeff, parasitic_drag_coeff, speed_smooth_factor]^T
         static inline void attachPenaltyFunctional(const Eigen::VectorXd &T,
                                                    const Eigen::MatrixX3d &coeffs,
+                                                   const Eigen::MatrixX3d &yawCoeffs,
                                                    const Eigen::VectorXi &hIdx,
                                                    const PolyhedraH &hPolys,
                                                    const double &smoothFactor,
@@ -334,7 +346,9 @@ namespace gcopter
                                                    flatness::FlatnessMap &flatMap,
                                                    double &cost,
                                                    Eigen::VectorXd &gradT,
-                                                   Eigen::MatrixX3d &gradC)
+                                                   Eigen::MatrixX3d &gradC,
+                                                   Eigen::VectorXd &gradYT,
+                                                   Eigen::MatrixX3d &gradYC)
         {
             const double velSqrMax = magnitudeBounds(0) * magnitudeBounds(0);
             const double omgSqrMax = magnitudeBounds(1) * magnitudeBounds(1);
@@ -393,7 +407,13 @@ namespace gcopter
                     jer = c.transpose() * beta3;
                     sna = c.transpose() * beta4;
 
-                    flatMap.forward(vel, acc, jer, 0.0, 0.0, thr, quat, omg);
+                    // Query yaw and yaw_rate from yaw MINCO at this integration point
+                    const Eigen::Matrix<double, 6, 1> cy = yawCoeffs.block<6, 1>(i * 6, 0);
+                    const double yaw_t = cy.dot(beta0);
+                    const double yaw_rate_t = cy.dot(beta1);
+                    const double yaw_acc_t = cy.dot(beta2);
+
+                    flatMap.forward(vel, acc, jer, yaw_t, yaw_rate_t, thr, quat, omg);
 
                     violaVel = vel.squaredNorm() - velSqrMax;
                     violaOmg = omg.squaredNorm() - omgSqrMax;
@@ -463,6 +483,13 @@ namespace gcopter
                                     alpha * node * step +
                                 node * integralFrac * pena;
                     cost += node * step * pena;
+
+                    // Yaw gradient accumulation: back-propagate totalGradPsi/totalGradPsiD
+                    // to yaw polynomial coefficients and time allocation
+                    gradYC.block<6, 1>(i * 6, 0) +=
+                        (beta0 * totalGradPsi + beta1 * totalGradPsiD) * node * step;
+                    gradYT(i) += (totalGradPsi * yaw_rate_t + totalGradPsiD * yaw_acc_t) *
+                                     alpha * node * step;
                 }
             }
 
@@ -476,14 +503,23 @@ namespace gcopter
             GCOPTER_PolytopeSFC &obj = *(GCOPTER_PolytopeSFC *)ptr;
             const int dimTau = obj.temporalDim;
             const int dimXi = obj.spatialDim;
+            const int dimYaw = obj.yawDim;
             const double weightT = obj.rho;
+            const double weightYaw = obj.yawWeight;
             Eigen::Map<const Eigen::VectorXd> tau(x.data(), dimTau);
             Eigen::Map<const Eigen::VectorXd> xi(x.data() + dimTau, dimXi);
+            Eigen::Map<const Eigen::VectorXd> yawRaw(x.data() + dimTau + dimXi, dimYaw);
             Eigen::Map<Eigen::VectorXd> gradTau(g.data(), dimTau);
             Eigen::Map<Eigen::VectorXd> gradXi(g.data() + dimTau, dimXi);
+            Eigen::Map<Eigen::VectorXd> gradYawRaw(g.data() + dimTau + dimXi, dimYaw);
 
             forwardT(tau, obj.times);
             forwardP(xi, obj.vPolyIdx, obj.vPolytopes, obj.points);
+
+            // Yaw forward: raw scalars -> padded 3D points (only row 0 used)
+            obj.yaw_points.row(0) = yawRaw.transpose();
+            obj.yaw_points.row(1).setZero();
+            obj.yaw_points.row(2).setZero();
 
             double cost;
             obj.minco.setParameters(obj.points, obj.times);
@@ -491,14 +527,41 @@ namespace gcopter
             obj.minco.getEnergyPartialGradByCoeffs(obj.partialGradByCoeffs);
             obj.minco.getEnergyPartialGradByTimes(obj.partialGradByTimes);
 
-            attachPenaltyFunctional(obj.times, obj.minco.getCoeffs(),
+            // Yaw MINCO forward: energy grads -> yaw_partialGradByCoeffs/Times
+            obj.yaw_minco.setParameters(obj.yaw_points, obj.times);
+            double yawEnergy;
+            obj.yaw_minco.getEnergy(yawEnergy);
+            obj.yaw_minco.getEnergyPartialGradByCoeffs(obj.yaw_partialGradByCoeffs);
+            obj.yaw_minco.getEnergyPartialGradByTimes(obj.yaw_partialGradByTimes);
+
+            // Zero yaw penalty accumulators (will be filled by attachPenaltyFunctional)
+            Eigen::MatrixX3d yawPenaltyGradC = Eigen::MatrixX3d::Zero(6 * obj.pieceN, 3);
+            Eigen::VectorXd yawPenaltyGradT = Eigen::VectorXd::Zero(obj.pieceN);
+
+            attachPenaltyFunctional(obj.times,
+                                    obj.minco.getCoeffs(),
+                                    obj.yaw_minco.getCoeffs(),
                                     obj.hPolyIdx, obj.hPolytopes,
                                     obj.smoothEps, obj.integralRes,
                                     obj.magnitudeBd, obj.penaltyWt, obj.flatmap,
-                                    cost, obj.partialGradByTimes, obj.partialGradByCoeffs);
+                                    cost,
+                                    obj.partialGradByTimes, obj.partialGradByCoeffs,
+                                    yawPenaltyGradT, yawPenaltyGradC);
 
             obj.minco.propogateGrad(obj.partialGradByCoeffs, obj.partialGradByTimes,
                                     obj.gradByPoints, obj.gradByTimes);
+
+            // Yaw: merge energy + penalty gradients
+            cost += weightYaw * yawEnergy;
+            Eigen::MatrixX3d yawTotalGradC = obj.yaw_partialGradByCoeffs * weightYaw + yawPenaltyGradC;
+            Eigen::VectorXd yawTotalGradT = obj.yaw_partialGradByTimes * weightYaw + yawPenaltyGradT;
+
+            // Yaw MINCO adjoint: coeff grads -> point grads + time grads
+            obj.yaw_minco.propogateGrad(yawTotalGradC, yawTotalGradT,
+                                         obj.gradByYawPoints, obj.gradByYawTimes);
+
+            // Merge yaw time gradients into position time gradients
+            obj.gradByTimes += obj.gradByYawTimes;
 
             cost += weightT * obj.times.sum();
             obj.gradByTimes.array() += weightT;
@@ -506,6 +569,9 @@ namespace gcopter
             backwardGradT(tau, obj.gradByTimes, gradTau);
             backwardGradP(xi, obj.vPolyIdx, obj.vPolytopes, obj.gradByPoints, gradXi);
             normRetrictionLayer(xi, obj.vPolyIdx, obj.vPolytopes, cost, gradXi);
+
+            // Yaw point gradients: extract row 0 (the meaningful dimension)
+            gradYawRaw = obj.gradByYawPoints.row(0).transpose();
 
             return cost;
         }
@@ -734,7 +800,9 @@ namespace gcopter
                           const int &integralResolution,
                           const Eigen::VectorXd &magnitudeBounds,
                           const Eigen::VectorXd &penaltyWeights,
-                          const Eigen::VectorXd &physicalParams)
+                          const Eigen::VectorXd &physicalParams,
+                          const double &yawStart,
+                          const double &yawTarget)
         {
             rho = timeWeight;
             headPVA = initialPVA;
@@ -803,19 +871,55 @@ namespace gcopter
             partialGradByCoeffs.resize(6 * pieceN, 3);
             partialGradByTimes.resize(pieceN);
 
+            // Yaw MINCO initialization (1D padded into 3D, only row 0 used)
+            yaw_head = yawStart;
+            yaw_tail = yawTarget;
+            yawDim = pieceN - 1;
+            yawWeight = timeWeight * 0.1;  // yaw smoothness relative to time weight
+
+            Eigen::Matrix3d yawHeadPVA = Eigen::Matrix3d::Zero();
+            Eigen::Matrix3d yawTailPVA = Eigen::Matrix3d::Zero();
+            yawHeadPVA(0, 0) = yaw_head;
+            yawTailPVA(0, 0) = yaw_tail;
+            yaw_minco.setConditions(yawHeadPVA, yawTailPVA, pieceN);
+
+            yaw_points.resize(3, pieceN - 1);
+            gradByYawPoints.resize(3, pieceN - 1);
+            gradByYawTimes.resize(pieceN);
+            yaw_partialGradByCoeffs.resize(6 * pieceN, 3);
+            yaw_partialGradByTimes.resize(pieceN);
+
             return true;
         }
 
         inline double optimize(Trajectory<5> &traj,
+                               Trajectory<5> &yawTraj,
                                const double &relCostTol)
         {
-            Eigen::VectorXd x(temporalDim + spatialDim);
+            int totalDim = temporalDim + spatialDim + yawDim;
+            Eigen::VectorXd x(totalDim);
             Eigen::Map<Eigen::VectorXd> tau(x.data(), temporalDim);
             Eigen::Map<Eigen::VectorXd> xi(x.data() + temporalDim, spatialDim);
+            Eigen::Map<Eigen::VectorXd> yawRaw(x.data() + temporalDim + spatialDim, yawDim);
 
             setInitial(shortPath, allocSpeed, pieceIdx, points, times);
             backwardT(times, tau);
             backwardP(points, vPolyIdx, vPolytopes, xi);
+
+            // Initialize yaw waypoints: linear interpolation with shortest-arc
+            {
+                double dyaw = yaw_tail - yaw_head;
+                while (dyaw > M_PI) dyaw -= 2.0 * M_PI;
+                while (dyaw < -M_PI) dyaw += 2.0 * M_PI;
+                double totalT = times.sum();
+                double accumT = 0.0;
+                for (int i = 0; i < yawDim; i++)
+                {
+                    accumT += times(i);
+                    double alpha = accumT / totalT;
+                    yawRaw(i) = yaw_head + dyaw * alpha;
+                }
+            }
 
             double minCostFunctional;
             lbfgs_params.mem_size = 256;
@@ -838,10 +942,18 @@ namespace gcopter
                 forwardP(xi, vPolyIdx, vPolytopes, points);
                 minco.setParameters(points, times);
                 minco.getTrajectory(traj);
+
+                // Extract yaw trajectory
+                yaw_points.row(0) = yawRaw.transpose();
+                yaw_points.row(1).setZero();
+                yaw_points.row(2).setZero();
+                yaw_minco.setParameters(yaw_points, times);
+                yaw_minco.getTrajectory(yawTraj);
             }
             else
             {
                 traj.clear();
+                yawTraj.clear();
                 minCostFunctional = INFINITY;
                 std::cout << "Optimization Failed: "
                           << lbfgs::lbfgs_strerror(ret)

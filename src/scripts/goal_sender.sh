@@ -28,7 +28,7 @@ echo "Y轴随机范围: ±$Y_RANGE 米"
 echo "Z轴随机范围: ±$Z_RANGE 米"
 
 
-# 1. 原地旋转朝向目标点（后续 pub_goal.py 会自行完成随机采样+发送，此处仅需粗略面向区域中心）
+# 1. 原地旋转朝向目标点
 echo "正在原地旋转，面向目标区域中心 ($X, $Y)..."
 if ! python3 "$(dirname "$0")/pub_yaw.py" "$X" "$Y"; then
     echo "错误: 原地旋转失败！"
@@ -41,7 +41,7 @@ echo "原地旋转完成！"
 touch ${PUB_YAW_DONE_FILE:-/tmp/pub_yaw_done}
 
 
-# 3. 等待 data_saver 订阅就绪，然后发送目标点（随机采样+发送在同一个 Python 进程中完成）
+# 3. 等待 data_saver 订阅就绪，然后发送目标点
 echo "等待 data_saver 就绪..."
 while [ ! -f ${DATA_SAVER_READY_FILE:-/tmp/data_saver_ready} ]; do sleep 0.2; done
 echo "data_saver 已就绪，发送目标点..."
