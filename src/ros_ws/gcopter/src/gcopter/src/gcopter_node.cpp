@@ -339,6 +339,9 @@ class GcopterPlanner {
       return;
     }
 
+    // 清除起飞前的 yaw 预旋转指令，避免到达目标点后 publishHoverAt() 再次旋转
+    has_yaw_cmd_ = false;
+
     ROS_INFO("Goal received: (%.2f, %.2f, %.2f), triggering PLAN", latest_goal_(0), latest_goal_(1), latest_goal_(2));
     state_ = PLAN;
   }
