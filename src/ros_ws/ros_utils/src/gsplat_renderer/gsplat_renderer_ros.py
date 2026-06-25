@@ -8,17 +8,17 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
-import rospy  # type: ignore
-import sensor_msgs.point_cloud2 as pc2  # type: ignore
+import rospy
+import sensor_msgs.point_cloud2 as pc2
 import torch
 import yaml
 from gsplat import rasterization
-from nav_msgs.msg import Odometry  # type: ignore
+from nav_msgs.msg import Odometry
 from plyfile import PlyData
 from scipy.spatial.transform import Rotation
-from sensor_msgs.msg import Image as ImageMsg  # type: ignore
-from sensor_msgs.msg import PointCloud2, PointField  # type: ignore
-from std_msgs.msg import Header  # type: ignore
+from sensor_msgs.msg import Image as ImageMsg
+from sensor_msgs.msg import PointCloud2, PointField
+from std_msgs.msg import Header
 
 
 class GsplatRenderer:
@@ -59,12 +59,12 @@ class GsplatRenderer:
         self.means, self.quats, self.scales, self.colors, self.opacities = self.load_ply_to_gsplat(ply_file)
 
         # Extrinsic & Intrinsic matrix
-        self.cam_names = ['camera0', 'camera1', 'camera2', 'camera3']  # 0:front, 1:back, 2:left, 3:right
+        self.cam_names = ["camera0", "camera1", "camera2", "camera3"]  # 0:front, 1:back, 2:left, 3:right
         rotations = [
             np.eye(3, dtype=np.float32),
-            Rotation.from_euler('y', 180, degrees=True).as_matrix(),
-            Rotation.from_euler('y', -90, degrees=True).as_matrix(),
-            Rotation.from_euler('y', 90, degrees=True).as_matrix()
+            Rotation.from_euler("y", 180, degrees=True).as_matrix(),
+            Rotation.from_euler("y", -90, degrees=True).as_matrix(),
+            Rotation.from_euler("y", 90, degrees=True).as_matrix(),
         ]
 
         self.extrin_mats = []
@@ -74,8 +74,11 @@ class GsplatRenderer:
             extrin_mat[:3, :3] = rotations[cam_id]  # rotation
             self.extrin_mats.append(extrin_mat)  # [4, 4]
 
-        self.intrin_mat = torch.tensor([[self.fx, 0.0, self.cx], [0.0, self.fy, self.cy], [0.0, 0.0, 1.0]],
-                                       device=self.device, dtype=torch.float32).unsqueeze(0)  # [1, 3, 3] for gsplat
+        self.intrin_mat = torch.tensor(
+            [[self.fx, 0.0, self.cx], [0.0, self.fy, self.cy], [0.0, 0.0, 1.0]], device=self.device, dtype=torch.float32
+        ).unsqueeze(
+            0
+        )  # [1, 3, 3] for gsplat
 
         # ROS Utils
         rospy.Timer(rospy.Duration(1.0 / self.publish_rate), self.imagePubCallback)
@@ -88,7 +91,9 @@ class GsplatRenderer:
             self.rgb_gray_pubs.append(rospy.Publisher(f"/{cam_name}_gsplat/image/rgb/gray", ImageMsg, queue_size=10))
             self.depth_raw_pubs.append(rospy.Publisher(f"/{cam_name}_gsplat/image/depth/raw", ImageMsg, queue_size=10))
             self.depth_inv_pubs.append(rospy.Publisher(f"/{cam_name}_gsplat/image/depth/inv", ImageMsg, queue_size=10))
-            self.depth_debug_pubs.append(rospy.Publisher(f"/{cam_name}_gsplat/image/depth/point", PointCloud2, queue_size=10))
+            self.depth_debug_pubs.append(
+                rospy.Publisher(f"/{cam_name}_gsplat/image/depth/point", PointCloud2, queue_size=10)
+            )
 
     # Basic
     def load_camera_params(self, params_file):
@@ -96,23 +101,23 @@ class GsplatRenderer:
             rospy.logerr(f"参数文件不存在: {params_file}")
             exit(1)
 
-        if params_file.suffix != '.yaml':
+        if params_file.suffix != ".yaml":
             rospy.logerr(f"参数文件格式不正确: {params_file}")
             exit(1)
 
         try:
-            with open(params_file, 'r') as f:
+            with open(params_file, "r") as f:
                 params = yaml.safe_load(f)
 
-            if 'render' in params:
-                render_params = params['render']
-                self.width = render_params.get('width')
-                self.height = render_params.get('height')
-                self.publish_rate = render_params.get('publish_rate')
-                self.cx = render_params.get('cx')
-                self.cy = render_params.get('cy')
-                self.fx = render_params.get('fx')
-                self.fy = render_params.get('fy')
+            if "render" in params:
+                render_params = params["render"]
+                self.width = render_params.get("width")
+                self.height = render_params.get("height")
+                self.publish_rate = render_params.get("publish_rate")
+                self.cx = render_params.get("cx")
+                self.cy = render_params.get("cy")
+                self.fx = render_params.get("fx")
+                self.fy = render_params.get("fy")
 
             rospy.loginfo(f"成功读取参数文件: {params_file}")
             rospy.loginfo(f"参数配置:")
@@ -129,22 +134,30 @@ class GsplatRenderer:
         print(f"加载 PLY 文件: {ply_path}")
         print(f"使用设备: {self.device}")
         plydata = PlyData.read(ply_path)
-        vertices = plydata['vertex']
+        vertices = plydata["vertex"]
         vertices_data = vertices.data  # 直接访问 PlyElement 的内部 numpy 数组
         vertex_names = list(vertices_data.dtype.names)  # 获取属性名称
         # print(f"找到的属性 ({len(vertex_names)}个): {vertex_names}")
 
         # 1. means
-        if not all(coord in vertex_names for coord in ['x', 'y', 'z']):
+        if not all(coord in vertex_names for coord in ["x", "y", "z"]):
             raise ValueError("错误: PLY 文件中缺少 x, y, z 坐标！")
-        means = torch.stack([
-            torch.from_numpy(vertices_data['x'].astype(np.float32)),
-            torch.from_numpy(vertices_data['y'].astype(np.float32)),
-            torch.from_numpy(vertices_data['z'].astype(np.float32))], dim=1).to(self.device)  # [N, 3]
+        means = torch.stack(
+            [
+                torch.from_numpy(vertices_data["x"].astype(np.float32)),
+                torch.from_numpy(vertices_data["y"].astype(np.float32)),
+                torch.from_numpy(vertices_data["z"].astype(np.float32)),
+            ],
+            dim=1,
+        ).to(
+            self.device
+        )  # [N, 3]
 
         # 2. colors
-        if all(f'f_dc_{i}' in vertex_names for i in range(3)):  # 3DGS 格式
-            colors = torch.stack([torch.from_numpy(vertices_data[f'f_dc_{i}'].astype(np.float32)) for i in range(3)], dim=1).to(self.device)
+        if all(f"f_dc_{i}" in vertex_names for i in range(3)):  # 3DGS 格式
+            colors = torch.stack(
+                [torch.from_numpy(vertices_data[f"f_dc_{i}"].astype(np.float32)) for i in range(3)], dim=1
+            ).to(self.device)
             colors = torch.sigmoid(colors)  # 必须使用 sigmoid 激活 --> [0,1]
             colors = colors.unsqueeze(0)  # [1, N, 3]
         else:
@@ -152,8 +165,8 @@ class GsplatRenderer:
             colors = torch.ones((len(vertices_data), 3), dtype=torch.float32, device=self.device) * 0.8
 
         # 3. opacity
-        if 'opacity' in vertex_names:
-            opacities = torch.from_numpy(vertices_data['opacity'].astype(np.float32)).to(self.device)
+        if "opacity" in vertex_names:
+            opacities = torch.from_numpy(vertices_data["opacity"].astype(np.float32)).to(self.device)
             opacities = torch.sigmoid(opacities)
             opacities = opacities.squeeze(-1) if opacities.dim() == 2 else opacities  # [N]
         else:
@@ -161,8 +174,8 @@ class GsplatRenderer:
             opacities = torch.ones(len(vertices_data), dtype=torch.float32, device=self.device) * 0.8
 
         # 4. rotation (quats)
-        if all(f'rot_{i}' in vertex_names for i in range(4)):
-            rotations_np = np.column_stack([vertices_data[f'rot_{i}'] for i in range(4)]).astype(np.float32)
+        if all(f"rot_{i}" in vertex_names for i in range(4)):
+            rotations_np = np.column_stack([vertices_data[f"rot_{i}"] for i in range(4)]).astype(np.float32)
             norms = np.linalg.norm(rotations_np, axis=1, keepdims=True)
             rotations_np = rotations_np / norms
             quats = torch.from_numpy(rotations_np).to(self.device)  # [N, 4]
@@ -172,8 +185,8 @@ class GsplatRenderer:
             quats[:, 0] = 1.0
 
         # 5. scales
-        if all(f'scale_{i}' in vertex_names for i in range(3)):
-            scales_np = np.column_stack([vertices_data[f'scale_{i}'] for i in range(3)]).astype(np.float32)
+        if all(f"scale_{i}" in vertex_names for i in range(3)):
+            scales_np = np.column_stack([vertices_data[f"scale_{i}"] for i in range(3)]).astype(np.float32)
             scales_np = np.exp(scales_np)
             scales = torch.from_numpy(scales_np).to(self.device)  # [N, 3]
         else:
@@ -189,39 +202,35 @@ class GsplatRenderer:
         return means, quats, scales, colors, opacities
 
     def create_camera_viewmat(self, position, orientation, cam_id=0):
-        # 1. 计算坐标变换关系 (ROS [World Frame] --> 3DGS [Camera Frame])
-        # [Camera Frame] (right-hand)
-        # +x: Right direction (perpendicular to view direction)
-        # +y: Upward direction (+z to +x xdot)
-        # +z: Backward direction (reverse to view direction)
+        # 计算 view matrix: world frame → gsplat camera frame (pinhole, Z>0 为前方)
 
-        rotation_base = np.array([
-            [1, 0, 0],  # 世界X → 相机X
-            [0, 0, -1],  # 世界Y → 相机-Z
-            [0, -1, 0]  # 世界Z → 相机-Y
-        ], dtype=np.float32)
+        # ROS body frame (FLU):  +X=forward, +Y=left, +Z=up
+        # gsplat camera frame:   +X=right, +Y=up, +Z=backward  (view dir = -Z)
 
-        rotation_compensation = np.array([  # Y 轴旋转 90 度 (相机坐标系)
-            [0, 0, 1],
-            [0, 1, 0],
-            [1, 0, 0]
-        ], dtype=np.float32)
+        # 变换链:  world → body(R_w2b) → camera(R_b2c)
 
-        mirror_rect = np.array([  # Z 轴镜像 (世界坐标系)
-            [1, 0, 0],
-            [0, -1, 0],
-            [0, 0, 1]
-        ], dtype=np.float32)
+        # world → body: odom quaternion 给出的是 body→world，取逆得 world→body
+        R_w2b = Rotation.from_quat(orientation).as_matrix().T  # [3,3]
 
-        rotation_robot = Rotation.from_quat(orientation).as_matrix()  # 机器人位姿 (世界坐标系)
+        # body → camera for forward-facing camera (cam_id=0):
+        #   body +X(forward)  →  camera +Z(backward)  使得 Z>0 为前方
+        #   body -Y(right)    →  camera +X(right)     画面右侧
+        #   body +Z(up)       →  camera -Y(向下)      使得 v=cy+fy*Y/Z 中 Y<0→v<cy→上方
+        R_b2c = np.array(
+            [
+                [0, -1, 0],  # body -Y(right) → camera +X(right)
+                [0, 0, -1],  # body +Z(up)    → camera -Y(down in cam frame)
+                [1, 0, 0],  # body +X(fwd)   → camera +Z(backward) – Z>0 为前方
+            ],
+            dtype=np.float32,
+        )
 
-        rotation = rotation_compensation @ rotation_base @ rotation_robot @ mirror_rect
-        translation = -rotation @ position
+        R = R_b2c @ R_w2b
+        t = -R @ position
 
-        # 2. 计算相机视图矩阵 Viewmat = [R | t]
         viewmat = np.eye(4, dtype=np.float32)
-        viewmat[:3, :3] = rotation
-        viewmat[:3, 3] = translation
+        viewmat[:3, :3] = R
+        viewmat[:3, 3] = t
         viewmat = self.extrin_mats[cam_id] @ viewmat  # 相机外参矩阵
         viewmat = torch.tensor(viewmat, device=self.device).unsqueeze(0)  # [1, 4, 4] for gsplat
         return viewmat
@@ -298,12 +307,7 @@ class GsplatRenderer:
 
         alpha = render_alphas.squeeze(0)  # [1, H, W, 1] -> [H, W, 1]
 
-        # 4. 镜像处理
-        rgb = torch.flip(rgb, dims=[1]) if rgb is not None else None
-        alpha = torch.flip(alpha, dims=[1]) if alpha is not None else None
-        depth = torch.flip(depth, dims=[1]) if depth is not None else None
-
-        # 5. 转成 numpy 数组
+        # 4. 转成 numpy 数组
         rgb_np = rgb.detach().cpu().numpy().astype(np.float32) if rgb is not None else None
         alpha_np = alpha.detach().cpu().numpy().astype(np.float32) if alpha is not None else None
         depth_np = depth.detach().cpu().numpy().astype(np.float32) if depth is not None else None
@@ -312,21 +316,23 @@ class GsplatRenderer:
     # ROS
     def odomCallback(self, msg):
         with self.lock:
-            if not self.have_odom: self.have_odom = True
+            if not self.have_odom:
+                self.have_odom = True
             self.new_odom_received = True
 
-            self.position = np.array([
-                msg.pose.pose.position.x,
-                msg.pose.pose.position.y,
-                msg.pose.pose.position.z
-            ], dtype=np.float32)
+            self.position = np.array(
+                [msg.pose.pose.position.x, msg.pose.pose.position.y, msg.pose.pose.position.z], dtype=np.float32
+            )
 
-            self.orientation = np.array([
-                msg.pose.pose.orientation.x,
-                msg.pose.pose.orientation.y,
-                msg.pose.pose.orientation.z,
-                msg.pose.pose.orientation.w
-            ], dtype=np.float32)
+            self.orientation = np.array(
+                [
+                    msg.pose.pose.orientation.x,
+                    msg.pose.pose.orientation.y,
+                    msg.pose.pose.orientation.z,
+                    msg.pose.pose.orientation.w,
+                ],
+                dtype=np.float32,
+            )
 
             self.stamp_odom = msg.header.stamp
 
@@ -336,7 +342,8 @@ class GsplatRenderer:
             return
 
         with self.lock:
-            if not self.new_odom_received: return
+            if not self.new_odom_received:
+                return
             self.new_odom_received = False
             position = self.position.copy()
             orientation = self.orientation.copy()
@@ -360,7 +367,8 @@ class GsplatRenderer:
                 # self.publish_depth_pc(depth, self.viewmat, stamp_odom, cam_id)
 
     def publish_rgb_raw(self, rgb, stamp, cam_id=0):
-        if rgb is None: return
+        if rgb is None:
+            return
         rgb_raw = (rgb * 255).astype(np.uint8)
 
         msg = ImageMsg()
@@ -369,7 +377,7 @@ class GsplatRenderer:
         msg.height = rgb_raw.shape[0]
         msg.width = rgb_raw.shape[1]
         msg.encoding = "rgb8"
-        msg.is_bigendian = sys.byteorder == 'big'
+        msg.is_bigendian = sys.byteorder == "big"
         msg.step = msg.width * 3
         msg.data = rgb_raw.tobytes()
         self.rgb_raw_pubs[cam_id].publish(msg)
@@ -377,7 +385,8 @@ class GsplatRenderer:
         rospy.loginfo(f"RGB Raw: Cam{cam_id}, Size: {msg.width}x{msg.height}")
 
     def publish_rgb_gray(self, rgb, stamp, cam_id=0):
-        if rgb is None: return
+        if rgb is None:
+            return
         rgb_gray = np.dot(rgb[..., :3], [0.299, 0.587, 0.114])
         rgb_gray = (rgb_gray * 255).clip(0, 255).astype(np.uint8)
 
@@ -387,7 +396,7 @@ class GsplatRenderer:
         msg.height = rgb_gray.shape[0]
         msg.width = rgb_gray.shape[1]
         msg.encoding = "mono8"
-        msg.is_bigendian = sys.byteorder == 'big'
+        msg.is_bigendian = sys.byteorder == "big"
         msg.step = msg.width
         msg.data = rgb_gray.tobytes()
         self.rgb_gray_pubs[cam_id].publish(msg)
@@ -396,7 +405,8 @@ class GsplatRenderer:
         #               f"Range: {rgb_gray.min()}-{rgb_gray.max()}, Mean: {rgb_gray.mean():.1f}")
 
     def publish_depth_raw(self, depth, stamp, cam_id=0):
-        if depth is None: return
+        if depth is None:
+            return
 
         depth_float = depth.copy()
         depth_mm = depth_float * 1000.0
@@ -412,7 +422,7 @@ class GsplatRenderer:
         msg.height = depth_16uc1.shape[0]
         msg.width = depth_16uc1.shape[1]
         msg.encoding = "16UC1"
-        msg.is_bigendian = sys.byteorder == 'big'
+        msg.is_bigendian = sys.byteorder == "big"
         msg.step = msg.width * 2
         msg.data = depth_16uc1.tobytes()
         self.depth_raw_pubs[cam_id].publish(msg)
@@ -420,7 +430,8 @@ class GsplatRenderer:
         rospy.loginfo(f"Depth Raw: Cam{cam_id}, Size: {msg.width}x{msg.height}")
 
     def publish_depth_inv(self, depth, stamp, cam_id=0):
-        if depth is None: return
+        if depth is None:
+            return
         depth_inv = 1.0 - (depth / depth.max()) if depth.max() > 0 else np.zeros_like(depth)
         depth_inv = depth_inv.astype(np.float32)
 
@@ -430,7 +441,7 @@ class GsplatRenderer:
         msg.height = depth_inv.shape[0]
         msg.width = depth_inv.shape[1]
         msg.encoding = "32FC1"
-        msg.is_bigendian = sys.byteorder == 'big'
+        msg.is_bigendian = sys.byteorder == "big"
         msg.step = msg.width * 4
         msg.data = depth_inv.tobytes()
         self.depth_inv_pubs[cam_id].publish(msg)
@@ -449,9 +460,9 @@ class GsplatRenderer:
         header.stamp = stamp
         header.frame_id = "world"
         fields = [
-            PointField(name='x', offset=0, datatype=PointField.FLOAT32, count=1),
-            PointField(name='y', offset=4, datatype=PointField.FLOAT32, count=1),
-            PointField(name='z', offset=8, datatype=PointField.FLOAT32, count=1),
+            PointField(name="x", offset=0, datatype=PointField.FLOAT32, count=1),
+            PointField(name="y", offset=4, datatype=PointField.FLOAT32, count=1),
+            PointField(name="z", offset=8, datatype=PointField.FLOAT32, count=1),
         ]
         point_data = list(zip(points[:, 0], points[:, 1], points[:, 2]))
         pc_msg = pc2.create_cloud(header, fields, point_data)
@@ -468,7 +479,6 @@ class GsplatRenderer:
 
         if len(depth_np.shape) == 3:
             depth_np = depth_np.squeeze()
-        depth_np = np.fliplr(depth_np)
 
         H, W = depth_np.shape
         u = np.arange(W)
@@ -534,7 +544,7 @@ def main():
     parser.add_argument("--params_file", type=Path, default="renderer_params.yaml")
     args = parser.parse_args()
 
-    rospy.init_node('gsplat_renderer')
+    rospy.init_node("gsplat_renderer")
     GsplatRenderer(ply_file=args.ply_file, params_file=args.params_file)
     rospy.spin()
 
