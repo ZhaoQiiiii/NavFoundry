@@ -20,7 +20,6 @@ require_dir() {
     fi
 }
 
-# ---------- ccache support ----------
 if command -v ccache &>/dev/null; then
     export CCACHE_DIR="${CCACHE_DIR:-$HOME/.ccache}"
     export CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-10G}"
@@ -31,7 +30,6 @@ else
     echo "[info] ccache not found — install 'ccache' for faster rebuilds" >&2
 fi
 
-# ---------- shared cmake args ----------
 CMAKE_ARGS=(
     -DCMAKE_EXPORT_COMPILE_COMMANDS=1
     -DPYTHON_EXECUTABLE=/usr/bin/python3
@@ -42,7 +40,7 @@ CMAKE_ARGS=(
 NPROC="$(nproc)"
 CATKIN_JOBS="-j${NPROC} -p${NPROC}"
 
-# ---------- env cache helper ----------
+
 enable_env_cache() {
     local ws="$1"
     (

@@ -1,7 +1,26 @@
 #!/bin/bash
 
+# >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 配置项 >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+
+# 数据集名称
+DATASET_NAME="${DATASET_NAME:-InteriorGS_0001_0200}"
+
+# 采集参数
+TASK_GROUPS_NUM="${TASK_GROUPS_NUM:-10}"  # 任务组数量
+EXECUTIONS_NUM="${EXECUTIONS_NUM:-3}"  # 每个任务组的执行次数
+TARGETS_NUM="${TARGETS_NUM:-5}"  # 每次执行时的目标点数量
+MAX_SCENES_NUM="${MAX_SCENES_NUM:-10}"  # 最大处理场景数量
+export TASK_GROUPS_NUM EXECUTIONS_NUM TARGETS_NUM
+
+# 第三人称可视化 (Unity)
+UNITY_ENABLED="${UNITY_ENABLED:-False}"  # True / False
+export UNITY_ENABLED
+
+# <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< 配置项 <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+
 # 项目根目录
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # 基础路径 (建议别动)
 SRC_DIR="$PROJECT_ROOT/src"  # 源代码目录
@@ -9,55 +28,6 @@ DATASETS_DIR="$PROJECT_ROOT/datasets"  # 原始数据集目录
 STAGING_DATA_DIR="$PROJECT_ROOT/staging_data" # 导航数据暂存目录
 UPLOAD_DIR="$PROJECT_ROOT/upload_data"  # 待上传场景保存目录
 LOGS_DIR="$PROJECT_ROOT/logs"  # 日志保存目录
-
-
-# >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 配置项 >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
-
-# 数据集名称
-DATASET_NAME="InteriorGS_0001_0200"
-# DATASET_NAME="InteriorGS_0201_0400"
-# DATASET_NAME="InteriorGS_0401_0600"
-# DATASET_NAME="InteriorGS_0601_0800"
-# DATASET_NAME="InteriorGS_0801_1000"
-
-
-# 采集参数
-TASK_GROUPS_NUM=10  # 任务组数量
-EXECUTIONS_NUM=3  # 每个任务组的执行次数
-TARGETS_NUM=5  # 每次执行时的目标点数量
-MAX_SCENES_NUM=10  # 最大处理场景数量
-
-export TASK_GROUPS_NUM EXECUTIONS_NUM TARGETS_NUM
-
-# Note1: 
-# - 轨迹段数 = 任务组数量 * 每个任务组的执行次数 * 每次执行时的目标点数量
-# - 这里 "任务组数量" 是指用户一共想要采集的任务组总数，而不是单次运行程序想要采集的任务组数量！
-# - 本采集环境会自动检测当前场景已经采集的任务组数量，并在此基础上继续采集，直到达到用户设置的 "任务组数量" 为止！
-
-# - 例如: 
-# - 用户设置 "任务组数量" 为 10，如果程序检测当前场景已采集 4 个任务组，
-# - 那么程序则会继续采集剩余的 6 个任务组，直到采集满 10 个任务组为止！
-
-
-# Note2: 
-# - 请提前确定好一条轨迹的文件大小，然后确保有足够的硬盘空间！
-# - 硬盘如果爆了无法开机，可以进入 Recovery Mode 删除数据！
-# - 或者也可以设置 "最大处理场景数量" 参数，防止采集数据过多导致硬盘爆掉！
-
-
-# 第三人称可视化 (Unity)
-UNITY_ENABLED="False"  # True / False
-export UNITY_ENABLED
-
-# 部署流程：
-# - 将 UNITY_ENABLED 设置为 True
-# - 启动 Unity Project，生成并渲染当前场景对应的 3DGS 资产，然后运行 Project
-
-# 注意: 
-# - Unity Project 中渲染的 3DGS 资产需要根据当前采集的场景自行调整，程序不会自动切换
-
-# <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< 配置项 <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
-
 
 # 创建必要目录
 mkdir -p "$DATASETS_DIR"
