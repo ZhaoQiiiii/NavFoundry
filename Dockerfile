@@ -6,26 +6,21 @@ ENV DEBIAN_FRONTEND=noninteractive
 # =======================================================
 # 1. 网络代理与镜像源替换
 # =======================================================
-ARG PROXY_URL="http://127.0.0.1:7890"
+ARG PROXY_URL="http://172.17.0.1:7890"
 ENV http_proxy=${PROXY_URL} \
   https_proxy=${PROXY_URL} \
   HTTP_PROXY=${PROXY_URL} \
   HTTPS_PROXY=${PROXY_URL} \
-  no_proxy="localhost,127.0.0.1,mirrors.aliyun.com,registry.npmmirror.com,pypi.nvidia.com" \
-  NO_PROXY="localhost,127.0.0.1,mirrors.aliyun.com,registry.npmmirror.com,pypi.nvidia.com"
+  no_proxy="localhost,127.0.0.1,::1,172.17.0.1,.tsinghua.edu.cn,.aliyun.com" \
+  NO_PROXY="localhost,127.0.0.1,::1,172.17.0.1,.tsinghua.edu.cn,.aliyun.com"
 
-RUN sed -i 's|http://archive.ubuntu.com/ubuntu/|http://mirrors.aliyun.com/ubuntu/|g' /etc/apt/sources.list && \
-  sed -i 's|http://security.ubuntu.com/ubuntu/|http://mirrors.aliyun.com/ubuntu/|g' /etc/apt/sources.list && \
-  sed -i 's|http://ports.ubuntu.com/ubuntu-ports/|http://mirrors.aliyun.com/ubuntu-ports/|g' /etc/apt/sources.list && \
-  echo 'Acquire::http::Proxy::mirrors.aliyun.com "DIRECT";'  > /etc/apt/apt.conf.d/99no-proxy && \
-  echo 'Acquire::https::Proxy::mirrors.aliyun.com "DIRECT";' >> /etc/apt/apt.conf.d/99no-proxy
-
+RUN sed -i 's/archive.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
+  sed -i 's/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list
 
 # =======================================================
 # 2. 系统基础工具与语言环境
 # =======================================================
 RUN rm -f /etc/apt/sources.list.d/cuda.list /etc/apt/sources.list.d/nvidia-ml.list && \
-  unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && \
   apt-get update && \
   apt-get install -q -y --no-install-recommends \
   locales \
@@ -55,8 +50,7 @@ ENV LANG=en_US.UTF-8 \
 # =======================================================
 # 3. 开发库与 GUI 组件
 # =======================================================
-RUN unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && \
-  apt-get update && \
+RUN apt-get update && \
   apt-get install -q -y --no-install-recommends \
   python3 \
   python3-dev \
@@ -127,7 +121,6 @@ RUN mkdir -p /usr/share/keyrings && \
   | gpg --dearmor -o /usr/share/keyrings/ros-archive-keyring.gpg && \
   echo "deb [signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] https://mirrors.aliyun.com/ros/ubuntu focal main" \
   > /etc/apt/sources.list.d/ros1-latest.list && \
-  unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && \
   apt-get update && \
   apt-get install -y --no-install-recommends \
   ros-noetic-desktop \
@@ -176,8 +169,7 @@ RUN uv pip install --no-cache \
   torch==2.7.0 \
   --index-url https://download.pytorch.org/whl/cu128
 
-RUN unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && \
-  UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
+RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
   uv pip install --no-cache \
   pip setuptools wheel ninja \
   numpy==1.26.4 \
@@ -201,8 +193,7 @@ RUN unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && \
 # =======================================================
 # 9. 从源码编译安装 gsplat
 # =======================================================
-RUN unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY && \
-  UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
+RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
   uv pip install --no-cache \
   --no-binary gsplat \
   --no-build-isolation \
