@@ -17,6 +17,7 @@ ENV http_proxy=${PROXY_URL} \
 RUN sed -i 's/archive.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
   sed -i 's/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list
 
+
 # =======================================================
 # 2. 系统基础工具与语言环境
 # =======================================================

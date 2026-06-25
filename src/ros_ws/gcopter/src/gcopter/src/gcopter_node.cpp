@@ -65,6 +65,7 @@ struct Config {
   double parasDrag;
   double speedEps;
   double weightT;
+  double yawAlignWeight;
   std::vector<double> chiVec;
   double smoothingEps;
   int integralIntervs;
@@ -91,6 +92,7 @@ struct Config {
     nh_priv.param("ParasDrag", parasDrag, 0.0);
     nh_priv.param("SpeedEps", speedEps, 0.0001);
     nh_priv.param("WeightT", weightT, 20.0);
+    nh_priv.param("YawAlignWeight", yawAlignWeight, 10.0);
     nh_priv.param("SmoothingEps", smoothingEps, 1.0e-2);
     nh_priv.param("IntegralIntervs", integralIntervs, 16);
     nh_priv.param("RelCostTol", relCostTol, 1.0e-5);
@@ -521,7 +523,7 @@ class GcopterPlanner {
     gcopter::GCOPTER_PolytopeSFC gcopter;
     if (!gcopter.setup(config_.weightT, iniState, finState, hPolys, INFINITY, config_.smoothingEps,
                        config_.integralIntervs, magnitudeBounds, penaltyWeights, physicalParams,
-                       yaw_start, yaw_target)) {
+                       yaw_start, yaw_target, config_.yawAlignWeight)) {
       ROS_WARN("GCOPTER setup failed");
       return false;
     }

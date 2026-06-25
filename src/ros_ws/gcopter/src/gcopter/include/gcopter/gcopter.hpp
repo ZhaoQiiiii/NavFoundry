@@ -95,6 +95,7 @@ namespace gcopter
         Eigen::VectorXd yaw_partialGradByTimes;
         int yawDim;
         double yawWeight;
+        double yawAlignWeight;
 
     private:
         static inline void forwardT(const Eigen::VectorXd &tau,
@@ -343,6 +344,7 @@ namespace gcopter
                                                    const int &integralResolution,
                                                    const Eigen::VectorXd &magnitudeBounds,
                                                    const Eigen::VectorXd &penaltyWeights,
+                                                   const double &yawAlignWeight,
                                                    flatness::FlatnessMap &flatMap,
                                                    double &cost,
                                                    Eigen::VectorXd &gradT,
@@ -469,6 +471,27 @@ namespace gcopter
                                      totalGradPos, totalGradVel, totalGradAcc, totalGradJer,
                                      totalGradPsi, totalGradPsiD);
 
+                    // ---- Yaw-Velocity Alignment Penalty ----
+                    // Pushes yaw toward the velocity heading direction when moving.
+                    // Deactivated at near-zero horizontal speed to avoid noise at hover.
+                    double v_xy_sq = vel(0) * vel(0) + vel(1) * vel(1);
+                    if (v_xy_sq > 1.0e-6)
+                    {
+                        double v_xy = std::sqrt(v_xy_sq);
+                        double cos_yaw = std::cos(yaw_t);
+                        double sin_yaw = std::sin(yaw_t);
+                        double cos_diff = (cos_yaw * vel(0) + sin_yaw * vel(1)) / v_xy;
+                        double sin_diff = (sin_yaw * vel(0) - cos_yaw * vel(1)) / v_xy;
+                        if (cos_diff > 1.0) cos_diff = 1.0;
+                        if (cos_diff < -1.0) cos_diff = -1.0;
+
+                        double align_pena = yawAlignWeight * (1.0 - cos_diff);
+                        pena += align_pena;
+                        totalGradPsi += yawAlignWeight * sin_diff;
+                        totalGradVel(0) += yawAlignWeight * sin_diff * vel(1) / v_xy_sq;
+                        totalGradVel(1) += -yawAlignWeight * sin_diff * vel(0) / v_xy_sq;
+                    }
+
                     node = (j == 0 || j == integralResolution) ? 0.5 : 1.0;
                     alpha = j * integralFrac;
                     gradC.block<6, 3>(i * 6, 0) += (beta0 * totalGradPos.transpose() +
@@ -543,7 +566,8 @@ namespace gcopter
                                     obj.yaw_minco.getCoeffs(),
                                     obj.hPolyIdx, obj.hPolytopes,
                                     obj.smoothEps, obj.integralRes,
-                                    obj.magnitudeBd, obj.penaltyWt, obj.flatmap,
+                                    obj.magnitudeBd, obj.penaltyWt,
+                                    obj.yawAlignWeight, obj.flatmap,
                                     cost,
                                     obj.partialGradByTimes, obj.partialGradByCoeffs,
                                     yawPenaltyGradT, yawPenaltyGradC);
@@ -802,7 +826,8 @@ namespace gcopter
                           const Eigen::VectorXd &penaltyWeights,
                           const Eigen::VectorXd &physicalParams,
                           const double &yawStart,
-                          const double &yawTarget)
+                          const double &yawTarget,
+                          const double &yawAlignWeight)
         {
             rho = timeWeight;
             headPVA = initialPVA;
@@ -876,6 +901,7 @@ namespace gcopter
             yaw_tail = yawTarget;
             yawDim = pieceN - 1;
             yawWeight = timeWeight * 0.1;  // yaw smoothness relative to time weight
+            this->yawAlignWeight = yawAlignWeight;
 
             Eigen::Matrix3d yawHeadPVA = Eigen::Matrix3d::Zero();
             Eigen::Matrix3d yawTailPVA = Eigen::Matrix3d::Zero();
