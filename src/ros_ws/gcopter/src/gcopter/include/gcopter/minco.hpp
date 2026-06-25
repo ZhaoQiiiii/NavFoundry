@@ -43,6 +43,7 @@ namespace minco
     class BandedSystem
     {
     public:
+        BandedSystem() : N(0), lowerBw(0), upperBw(0) {}
         // The size of A, as well as the lower/upper
         // banded width p/q are needed
         inline void create(const int &n, const int &p, const int &q)
@@ -201,7 +202,7 @@ namespace minco
     class MINCO_S2NU
     {
     public:
-        MINCO_S2NU() = default;
+        MINCO_S2NU() : N(0) {}
         ~MINCO_S2NU() { A.destroy(); }
 
     private:
@@ -397,7 +398,7 @@ namespace minco
     class MINCO_S3NU
     {
     public:
-        MINCO_S3NU() = default;
+        MINCO_S3NU() : N(0) {}
         ~MINCO_S3NU() { A.destroy(); }
 
     private:
@@ -658,7 +659,7 @@ namespace minco
     class MINCO_S4NU
     {
     public:
-        MINCO_S4NU() = default;
+        MINCO_S4NU() : N(0) {}
         ~MINCO_S4NU() { A.destroy(); }
 
     private:

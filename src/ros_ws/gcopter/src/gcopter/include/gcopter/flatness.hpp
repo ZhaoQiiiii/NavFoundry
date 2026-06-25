@@ -34,6 +34,21 @@ namespace flatness
     class FlatnessMap  // See https://github.com/ZJU-FAST-Lab/GCOPTER/blob/main/misc/flatness.pdf
     {
     public:
+        FlatnessMap()
+            : mass(0.0), grav(0.0), dh(0.0), dv(0.0), cp(0.0), veps(0.0)
+            , v0(0.0), v1(0.0), v2(0.0), a0(0.0), a1(0.0), a2(0.0), v_dot_a(0.0)
+            , z0(0.0), z1(0.0), z2(0.0), dz0(0.0), dz1(0.0), dz2(0.0)
+            , cp_term(0.0), w_term(0.0), dh_over_m(0.0)
+            , zu_sqr_norm(0.0), zu_norm(0.0), zu0(0.0), zu1(0.0), zu2(0.0)
+            , zu_sqr0(0.0), zu_sqr1(0.0), zu_sqr2(0.0), zu01(0.0), zu12(0.0), zu02(0.0)
+            , ng00(0.0), ng01(0.0), ng02(0.0), ng11(0.0), ng12(0.0), ng22(0.0), ng_den(0.0)
+            , dw_term(0.0), dz_term0(0.0), dz_term1(0.0), dz_term2(0.0)
+            , f_term0(0.0), f_term1(0.0), f_term2(0.0)
+            , tilt_den(0.0), tilt0(0.0), tilt1(0.0), tilt2(0.0)
+            , c_half_psi(0.0), s_half_psi(0.0)
+            , c_psi(0.0), s_psi(0.0), omg_den(0.0), omg_term(0.0)
+        {}
+
         inline void reset(const double &vehicle_mass,
                           const double &gravitational_acceleration,
                           const double &horitonral_drag_coeff,

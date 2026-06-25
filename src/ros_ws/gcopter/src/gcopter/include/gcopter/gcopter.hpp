@@ -42,6 +42,22 @@ namespace gcopter
     class GCOPTER_PolytopeSFC
     {
     public:
+        GCOPTER_PolytopeSFC()
+            : rho(0.0)
+            , polyN(0)
+            , pieceN(0)
+            , spatialDim(0)
+            , temporalDim(0)
+            , smoothEps(0.0)
+            , integralRes(0)
+            , allocSpeed(0.0)
+            , yaw_head(0.0)
+            , yaw_tail(0.0)
+            , yawDim(0)
+            , yawWeight(0.0)
+            , yawAlignWeight(0.0)
+        {}
+
         typedef Eigen::Matrix3Xd PolyhedronV;
         typedef Eigen::MatrixX4d PolyhedronH;
         typedef std::vector<PolyhedronV> PolyhedraV;

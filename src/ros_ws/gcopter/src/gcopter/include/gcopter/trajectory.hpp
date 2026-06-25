@@ -47,7 +47,7 @@ private:
     CoefficientMat coeffMat;
 
 public:
-    Piece() = default;
+    Piece() : duration(0.0), coeffMat(CoefficientMat::Zero()) {}
 
     Piece(double dur, const CoefficientMat &cMat)
         : duration(dur), coeffMat(cMat) {}

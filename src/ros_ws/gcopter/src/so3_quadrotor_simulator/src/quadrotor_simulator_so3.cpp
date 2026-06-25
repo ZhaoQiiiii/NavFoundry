@@ -212,7 +212,7 @@ int main(int argc, char **argv) {
     ros::Rate r(simulation_rate);
     const double dt = 1 / simulation_rate;
 
-    Control control;
+    Control control = {0, 0, 0, 0};
 
     nav_msgs::Odometry odom_msg;
     odom_msg.header.frame_id = "/world";

@@ -38,6 +38,8 @@ Quadrotor::Quadrotor(void)
   state_.motor_rpm = Eigen::Array4d::Zero();
 
   external_force_.setZero();
+  external_moment_.setZero();
+  acc_.setZero();
 
   updateInternalState();
 

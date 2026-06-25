@@ -7,7 +7,10 @@ SO3Control::SO3Control()
   : mass_(0.5)
   , g_(9.81)
 {
+  pos_.setZero();
+  vel_.setZero();
   acc_.setZero();
+  force_.setZero();
 }
 
 void

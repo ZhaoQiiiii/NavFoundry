@@ -22,6 +22,12 @@ public:
     , enable_motors_(true)
     , // FIXME
     use_external_yaw_(false)
+    , kR_{}
+    , kOm_{}
+    , corrections_{}
+    , init_x_(0)
+    , init_y_(0)
+    , init_z_(-10000.0)
   {
   }
 
