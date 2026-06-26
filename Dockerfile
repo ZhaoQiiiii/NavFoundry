@@ -79,29 +79,7 @@ RUN apt-get update && \
 
 
 # =======================================================
-# 4. 安装 Docker CLI + splat-transform wrapper
-# =======================================================
-RUN curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-24.0.7.tgz \
-  -o /tmp/docker.tgz && \
-  tar xzf /tmp/docker.tgz -C /tmp && \
-  mv /tmp/docker/docker /usr/local/bin/docker && \
-  chmod +x /usr/local/bin/docker && \
-  rm -rf /tmp/docker.tgz /tmp/docker && \
-  printf '%s\n' \
-  '#!/bin/bash' \
-  'INPUT_DIR="$(dirname "$(realpath "$1")")"' \
-  'HOST_INPUT_DIR="${INPUT_DIR//$CONTAINER_PROJECT_DIR/$HOST_PROJECT_DIR}"' \
-  'exec docker run --rm \' \
-  '  -v "$HOST_INPUT_DIR:/workspace" \' \
-  '  splat-transform \' \
-  '  "/workspace/$(basename "$1")" \' \
-  '  "/workspace/$(basename "$2")"' \
-  > /usr/local/bin/splat-transform && \
-  chmod +x /usr/local/bin/splat-transform
-
-
-# =======================================================
-# 5. 安装 CMake 3.23.5
+# 4. 安装 CMake 3.23.5
 # =======================================================
 RUN wget \
   https://github.com/Kitware/CMake/releases/download/v3.23.5/cmake-3.23.5-linux-x86_64.sh && \
@@ -113,7 +91,7 @@ RUN wget \
 
 
 # =======================================================
-# 6. 安装 ROS Noetic
+# 5. 安装 ROS Noetic
 # =======================================================
 ENV ROS_DISTRO=noetic
 
@@ -137,7 +115,7 @@ RUN mkdir -p /usr/share/keyrings && \
 
 
 # =======================================================
-# 7. 安装 uv，并创建 Python 3.10 虚拟环境
+# 6. 安装 uv，并创建 Python 3.10 虚拟环境
 # =======================================================
 RUN curl -fsSL https://github.com/astral-sh/uv/releases/download/0.11.18/uv-x86_64-unknown-linux-gnu.tar.gz -o uv.tar.gz && \
   tar -xzf uv.tar.gz && \
@@ -164,11 +142,11 @@ ENV PATH="/opt/gscollv1/bin:$PATH" \
 
 
 # =======================================================
-# 8. 安装 PyTorch cu128 与常用 Python 依赖
+# 7. 安装 PyTorch cu128 与常用 Python 依赖
 # =======================================================
 RUN uv pip install --no-cache \
   torch==2.7.0 \
-  --index-url https://download.pytorch.org/whl/cu128
+  --extra-index-url https://download.pytorch.org/whl/cu128
 
 RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
   uv pip install --no-cache \
@@ -192,7 +170,7 @@ RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
 
 
 # =======================================================
-# 9. 从源码编译安装 gsplat
+# 8. 从源码编译安装 gsplat
 # =======================================================
 RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
   uv pip install --no-cache \
@@ -202,7 +180,7 @@ RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
 
 
 # =======================================================
-# 10. 设置容器启动环境
+# 9. 设置容器启动环境
 # =======================================================
 RUN echo "source /opt/ros/noetic/setup.bash" >> /root/.bashrc && \
   echo "source /opt/gscollv1/bin/activate" >> /root/.bashrc

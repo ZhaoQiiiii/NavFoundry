@@ -40,62 +40,15 @@ echo -e "场景名称: $SCENE_NAME\n"
 
 echo -e "==================== 场景前处理 ===================="
 
-# 解压缩 3DGS 文件
-COMPRESSED_PLY_FILE="$SCENE_DIR/3dgs_compressed.ply"
+# 检查 3DGS 文件是否存在
 PLY_FILE="$SCENE_DIR/3dgs.ply"
-
-if [ ! -f "$COMPRESSED_PLY_FILE" ]; then
-    echo -e "3dgs_compressed.ply 文件不存在！"
-    exit 12
-
-elif [ -f "$PLY_FILE" ]; then
-    echo -e "3dgs.ply 文件已存在于 $SCENE_DIR，跳过生成！"
-    PLY_INFO=$(ls -lh "$PLY_FILE")
-    echo -e "文件信息: $PLY_INFO\n"
-else
-    echo "未找到 3dgs.ply 文件，开始生成..."
-
-    HOST_SCENE_DIR="${SCENE_DIR//$CONTAINER_PROJECT_DIR/$HOST_PROJECT_DIR}"
-
-    PENDING_INTERRUPT=false
-    trap 'PENDING_INTERRUPT=true' SIGINT
-    (
-        trap '' SIGINT
-        docker run --rm \
-          -v "$HOST_SCENE_DIR:/workspace" \
-          splat-transform \
-          /workspace/3dgs_compressed.ply \
-          /workspace/3dgs.ply
-    ) &
-    DOCKER_PID=$!
-    while kill -0 $DOCKER_PID 2>/dev/null; do sleep 0.5; done
-    wait $DOCKER_PID 2>/dev/null
-    DOCKER_EXIT=$?
-    trap ':' SIGINT  # 恢复捕获
-
-    if $PENDING_INTERRUPT; then
-        echo -e "\n[$(date)] 用户在预处理阶段中断，当前步骤已完成，终止采集！"
-        rm -f "$PLY_FILE"  # 清理可能残留的残缺文件
-        exit 21
-    fi
-
-    if [ $DOCKER_EXIT -ne 0 ]; then
-        echo -e "[$(date)] 错误: splat-transform Docker 执行失败 (退出码: $DOCKER_EXIT)"
-        echo "请检查: 1) Docker 服务是否运行  2) splat-transform 镜像是否存在"
-        rm -f "$PLY_FILE"  # 清理可能残留的残缺文件
-        exit 12
-    fi
-
-    if [ -f "$PLY_FILE" ]; then
-        echo -e "3dgs.ply 文件生成成功！"
-        PLY_SIZE=$(ls -lh "$PLY_FILE" | awk '{print $5}')
-        echo -e "文件大小: $PLY_SIZE\n\n"
-    else
-        echo -e "3dgs.ply 文件生成失败！"
-        rm -f "$PLY_FILE"
-        exit 12
-    fi
+if [ ! -f "$PLY_FILE" ]; then
+    echo -e "3dgs.ply 文件不存在！"
+    exit 14
 fi
+echo -e "3dgs.ply 已就绪"
+PLY_INFO=$(ls -lh "$PLY_FILE")
+echo -e "文件信息: $PLY_INFO\n"
 
 
 # 3DGS 点云去噪
