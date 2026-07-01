@@ -14,13 +14,13 @@ PROJECT_NAME="GS-Collection-V1"
 PROJECT_DIR="${REAL_HOME}/workspace/${PROJECT_NAME}"
 # =========================================
 
-echo "🚀 准备启动容器: $CONTAINER_NAME ..."
+echo "准备启动容器: $CONTAINER_NAME ..."
 echo "   -> 运行身份: ${REAL_USER} (uid=${REAL_UID} gid=${REAL_GID})"
 
 # 1. 检查项目目录是否存在
 if [ ! -d "${PROJECT_DIR}" ]; then
-    echo "⚠️  警告: 项目目录不存在: ${PROJECT_DIR}"
-    echo "   请确保路径正确！"
+    echo "  警告: 项目目录不存在: ${PROJECT_DIR}"
+    echo "  请确保路径正确！"
     exit 1
 fi
 
@@ -29,7 +29,7 @@ echo "   -> 配置显示权限 (xhost)..."
 if command -v xhost >/dev/null 2>&1; then
     xhost +local: > /dev/null
 else
-    echo "⚠️  警告: 未找到 xhost，GUI 程序可能无法显示"
+    echo "  警告: 未找到 xhost，GUI 程序可能无法显示"
 fi
 
 # 3. 清理旧容器
@@ -41,8 +41,6 @@ fi
 
 # 4. 后台启动新容器（以宿主机用户身份运行，解决文件权限问题）
 echo "   -> 正在创建新容器..."
-
-# 获取宿主机 docker 组 GID（容器内用户需要此权限访问 docker.sock）
 DOCKER_GID=$(getent group docker | cut -d: -f3)
 echo "   -> Docker 组 GID: ${DOCKER_GID}"
 
@@ -94,5 +92,5 @@ BASHRC
     echo '用户环境初始化完成'
 "
 
-echo "✅ 新容器已在后台运行！"
-echo "👉 使用 ./container_bash.sh 进入容器"
+echo "   -> 新容器已在后台运行！"
+echo "   -> 使用 ./container_bash.sh 进入容器"

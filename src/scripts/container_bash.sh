@@ -5,8 +5,8 @@ CONTAINER_NAME="gs-collection-v1"
 
 # 检查容器是否在运行
 if [ ! "$(docker ps -q -f name=${CONTAINER_NAME})" ]; then
-    echo "❌ 错误：容器 ${CONTAINER_NAME} 未运行！"
-    echo "请先执行 ./container_create.sh 启动容器。"
+    echo "  错误：容器 ${CONTAINER_NAME} 未运行！"
+    echo "  请先执行 ./container_create.sh 启动容器。"
     exit 1
 fi
 

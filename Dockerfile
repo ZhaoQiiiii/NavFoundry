@@ -4,16 +4,8 @@ LABEL maintainer="iinnoovo123@gmail.com"
 ENV DEBIAN_FRONTEND=noninteractive
 
 # =======================================================
-# 1. 网络代理与镜像源替换
+# 1. 镜像源替换
 # =======================================================
-ARG PROXY_URL="http://172.17.0.1:7890"
-ENV http_proxy=${PROXY_URL} \
-  https_proxy=${PROXY_URL} \
-  HTTP_PROXY=${PROXY_URL} \
-  HTTPS_PROXY=${PROXY_URL} \
-  no_proxy="localhost,127.0.0.1,::1,172.17.0.1,.tsinghua.edu.cn,.aliyun.com" \
-  NO_PROXY="localhost,127.0.0.1,::1,172.17.0.1,.tsinghua.edu.cn,.aliyun.com"
-
 RUN sed -i 's/archive.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
   sed -i 's/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list
 
@@ -74,8 +66,9 @@ RUN apt-get update && \
   xdotool \
   dbus \
   fontconfig \
-  fonts-wqy-zenhei && \
-  rm -rf /var/lib/apt/lists/*
+  fonts-wqy-zenhei \
+  ffmpeg \
+  && rm -rf /var/lib/apt/lists/*
 
 
 # =======================================================

@@ -3,6 +3,7 @@
 import os
 import queue
 import signal
+import subprocess as sp
 import sys
 import threading
 from typing import Literal
@@ -23,8 +24,9 @@ class PositionImageRecorder:
         self.recording = False
         self.start_recording_time = None
         self.last_recording_time = None
-        self.save_frequency = 10  # 数据记录频率 (Hz)
+        self.save_frequency = 10  # 图像采集频率 (Hz)
         self.save_period = 1.0 / self.save_frequency
+        self.video_fps = 30  # 视频录制帧率 (Hz)
 
         self.cam_names = {
             "camera0": "前",
@@ -96,16 +98,32 @@ class PositionImageRecorder:
             for depth_camera_dir in self.depth_camera_dirs.values():
                 os.makedirs(depth_camera_dir, exist_ok=True)
 
+        # Video Recording (libx264 CPU 编码)
+        self.record_video = True
+        self.video_cameras = {
+            "camera0": True,  # 前
+            "camera1": False,  # 后
+            "camera2": False,  # 左
+            "camera3": False,  # 右
+        }
+        self.video_dir = os.path.join(os.path.dirname(image_dir), "videos")
+        self.video_procs = {}
+        self._video_initialized = {}
+
+        if self.record_video:
+            os.makedirs(self.video_dir, exist_ok=True)
+
         #
         # 异步写入线程：避免磁盘 I/O 阻塞 ROS 回调
         #
+
         self.frame_queue = queue.Queue(maxsize=200)
         self._write_done_event = threading.Event()
-        self._writer_thread = threading.Thread(target=self._writer_loop, daemon=True)
+        self._writer_thread = threading.Thread(target=self.writer_loop, daemon=True)
         self._writer_thread.start()
 
         self._shutting_down = False
-        signal.signal(signal.SIGTERM, self._sigterm_handler)
+        signal.signal(signal.SIGTERM, self.sigterm_handler)
 
         #
         # ROS Utils
@@ -117,17 +135,11 @@ class PositionImageRecorder:
 
         for cam_id in self.cam_names.keys():
             rgb_encoding = Image if self.rgb_encoding == "Image" else CompressedImage
-            color_sub = message_filters.Subscriber(
-                f"/{cam_id}{self.rgb_topic_suffix}", rgb_encoding
-            )
+            color_sub = message_filters.Subscriber(f"/{cam_id}{self.rgb_topic_suffix}", rgb_encoding)
 
             if self.record_depth:
-                depth_encoding = (
-                    Image if self.rgb_encoding == "Image" else CompressedImage
-                )
-                depth_sub = message_filters.Subscriber(
-                    f"/{cam_id}{self.depth_topic_suffix}", depth_encoding
-                )
+                depth_encoding = Image if self.rgb_encoding == "Image" else CompressedImage
+                depth_sub = message_filters.Subscriber(f"/{cam_id}{self.depth_topic_suffix}", depth_encoding)
                 subscribers = [color_sub, depth_sub, odom_sub]
             else:
                 subscribers = [color_sub, odom_sub]
@@ -144,9 +156,7 @@ class PositionImageRecorder:
                 )
             else:
                 ts.registerCallback(
-                    lambda color_msg, odom_msg, cid=cam_id: self.sync_callback(
-                        color_msg, None, odom_msg, cid
-                    )
+                    lambda color_msg, odom_msg, cid=cam_id: self.sync_callback(color_msg, None, odom_msg, cid)
                 )
 
             self.syncers[cam_id] = ts
@@ -170,17 +180,77 @@ class PositionImageRecorder:
         if self.record_depth:
             print("深度图像将存储在:")
             for cam_id, depth_dir in self.depth_camera_dirs.items():
-                print(
-                    f"  {self.cam_names[cam_id]}深度摄像头: {os.path.basename(depth_dir)}/"
-                )
+                print(f"  {self.cam_names[cam_id]}深度摄像头: {os.path.basename(depth_dir)}/")
+
+        if self.record_video:
+            print(f"视频录制: {os.path.basename(self.video_dir)}/")
+            for cam_id in self.cam_names:
+                status = "[ON]" if self.video_cameras.get(cam_id, False) else "[OFF]"
+                print(f"  {status} {self.cam_names[cam_id]}摄像头")
 
         # 通知 goal_sender：所有订阅已就绪，可以开始发布目标点
         open("/tmp/data_saver_ready", "w").close()
         rospy.loginfo("所有订阅已就绪，已通知 goal_sender")
 
-    # ---- 异步写入线程 ----
+    def ensure_video_writer(self, camera_id, cv_color):
+        """惰性初始化：根据首帧分辨率创建 ffmpeg 编码子进程"""
+        if camera_id in self._video_initialized:
+            return
+        self._video_initialized[camera_id] = True
 
-    def _writer_loop(self):
+        h, w = cv_color.shape[:2]
+        video_path = os.path.join(self.video_dir, f"{camera_id}.mp4")
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-f",
+            "rawvideo",
+            "-vcodec",
+            "rawvideo",
+            "-s",
+            f"{w}x{h}",
+            "-pix_fmt",
+            "bgr24",
+            "-r",
+            str(self.save_frequency),
+            "-i",
+            "-",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-crf",
+            "23",
+            "-r",
+            str(self.video_fps),
+            video_path,
+        ]
+
+        self.video_procs[camera_id] = sp.Popen(
+            cmd,
+            stdin=sp.PIPE,
+            stderr=sp.DEVNULL,
+        )
+        print(f"  视频录制已启动: {camera_id} ({w}x{h})")
+
+    def finalize_video_procs(self):
+        """关闭所有 ffmpeg 子进程的 stdin，等待编码完成"""
+        for cam_id, proc in list(self.video_procs.items()):
+            try:
+                proc.stdin.close()
+                proc.wait(timeout=10)
+                print(f"  视频已保存: {cam_id}.mp4")
+            except (BrokenPipeError, OSError):
+                proc.kill()
+                proc.wait()
+            except sp.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+                rospy.logwarn(f"ffmpeg 编码超时，已强制终止: {cam_id}")
+        self.video_procs.clear()
+        self._video_initialized.clear()
+
+    def writer_loop(self):
         """独立线程：从队列取出帧数据，执行磁盘 I/O（cv2.imwrite + file.write）"""
         while True:
             item = self.frame_queue.get()
@@ -196,22 +266,29 @@ class PositionImageRecorder:
                 color_path = os.path.join(self.camera_dirs[camera_id], color_filename)
                 cv2.imwrite(color_path, cv_color)
 
+                # Video frame
+                if self.record_video and self.video_cameras.get(camera_id, False):
+                    self.ensure_video_writer(camera_id, cv_color)
+                    proc = self.video_procs.get(camera_id)
+                    if proc is not None and proc.poll() is None:
+                        try:
+                            proc.stdin.write(cv_color.tobytes())
+                        except (BrokenPipeError, OSError):
+                            rospy.logerr(f"ffmpeg 进程异常退出 (摄像头 {camera_id})")
+                            self.video_procs.pop(camera_id, None)
+
                 # Depth Image
                 if self.record_depth and cv_depth is not None:
                     depth_path = os.path.join(self.depth_camera_dirs[camera_id], depth_filename)
                     cv2.imwrite(depth_path, cv_depth)
-                    print(
-                        f"✓ 已同步保存{cam_name}摄像头: {color_filename}, 深度: {depth_filename}"
-                    )
+                    print(f"[OK] 已同步保存{cam_name}摄像头: {color_filename}, 深度: {depth_filename}")
                 else:
-                    print(f"✓ 已保存{cam_name}摄像头: {color_filename}")
+                    print(f"[OK] 已保存{cam_name}摄像头: {color_filename}")
 
                 # Save data.csv (仅 camera0)
                 if camera_id == "camera0":
                     pos_x, pos_y, pos_z, ori_x, ori_y, ori_z, ori_w, current_time = odom_data
-                    self.file.write(
-                        f"{current_time:.3f},{pos_x:.3f},{pos_y:.3f},{pos_z:.3f},"
-                    )
+                    self.file.write(f"{current_time:.3f},{pos_x:.3f},{pos_y:.3f},{pos_z:.3f},")
                     self.file.write(f"{ori_x:.6f},{ori_y:.6f},{ori_z:.6f},{ori_w:.6f},")
 
                     if self.record_depth and depth_filename is not None:
@@ -224,14 +301,14 @@ class PositionImageRecorder:
             finally:
                 self.frame_queue.task_done()
 
-        # 哨兵触发：关闭文件，通知主线程
+        # 哨兵触发：关闭视频编码、关闭文件，通知主线程
+        if self.record_video:
+            self.finalize_video_procs()
         if self.file:
             self.file.close()
         self._write_done_event.set()
 
-    # ---- 信号处理与安全退出 ----
-
-    def _sigterm_handler(self, signum, frame):
+    def sigterm_handler(self, signum, frame):
         """SIGTERM 信号处理器 — 触发 rospy 安全退出"""
         if self._shutting_down:
             return
@@ -240,7 +317,7 @@ class PositionImageRecorder:
         rospy.signal_shutdown("SIGTERM received")
 
     def shutdown(self):
-        """统一安全退出：排空写入队列，关闭文件"""
+        """统一安全退出：排空写入队列，关闭文件与视频进程"""
         self.recording = False
 
         # 通知 writer thread 排空并退出
@@ -255,9 +332,15 @@ class PositionImageRecorder:
         if self.file and not self.file.closed:
             self.file.close()
 
-        print("数据记录器已安全退出.")
+        # Fallback：强制清理可能残留的 ffmpeg 进程
+        if self.record_video and self.video_procs:
+            for proc in self.video_procs.values():
+                proc.kill()
+                proc.wait()
+            self.video_procs.clear()
+            print("视频进程已强制清理.")
 
-    # ---- ROS callbacks ----
+        print("数据记录器已安全退出.")
 
     def reached_callback(self, msg):
         """接收 goal_sender 的统一到达信号"""
@@ -265,9 +348,7 @@ class PositionImageRecorder:
             return
         self.reached_time = rospy.Time.now().to_sec()
         self.reached_target = True
-        print(
-            f"✓ 收到 /target_reached 信号! {self.reached_delay:.0f}s 后开始记录额外帧..."
-        )
+        print(f"[OK] 收到 /target_reached 信号! {self.reached_delay:.0f}s 后开始记录额外帧...")
 
         # 启动独立定时器驱动额外帧计数，不依赖任何特定 camera 的回调频率
         self.extra_frame_timer = rospy.Timer(
@@ -295,18 +376,14 @@ class PositionImageRecorder:
                 f.write(f"{target.header.stamp.to_sec():.3f},")
                 f.write(f"{pos.x:.3f},{pos.y:.3f},{pos.z:.3f},")
                 f.write(f"{ori.x:.6f},{ori.y:.6f},{ori.z:.6f},{ori.w:.6f}\n")
-            print(
-                f"✓ 已保存目标点 #{self.target_count} 到 {os.path.basename(self.target_file)}"
-            )
+            print(f"[OK] 已保存目标点 #{self.target_count} 到 {os.path.basename(self.target_file)}")
             print(f"目标点位置: X={pos.x:.2f}, Y={pos.y:.2f}, Z={pos.z:.2f}")
 
             # data.csv
             if not self.recording:
                 self.file = open(self.data_file, "w", buffering=1)
                 if not self.record_depth:
-                    self.file.write(
-                        "绝对时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像\n"
-                    )
+                    self.file.write("绝对时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像\n")
                 else:
                     self.file.write(
                         "绝对时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像,前深度图像\n"
@@ -315,7 +392,7 @@ class PositionImageRecorder:
                 self.recording = True  # 开始记录数据！
                 self.start_recording_time = rospy.Time.now().to_sec()
                 self.last_recording_time = self.start_recording_time
-                print("✓ 开始记录位置数据和图像...")
+                print("[OK] 开始记录位置数据和图像...")
 
     def sync_callback(self, color_msg, depth_msg, odom_msg, camera_id):
         """ROS 回调：快速转换图像并放入写入队列，不在此处做磁盘 I/O"""
@@ -326,11 +403,7 @@ class PositionImageRecorder:
             # 控制数据记录频率
             current_stamp = max(
                 color_msg.header.stamp.to_sec() if color_msg.header.stamp else 0,
-                (
-                    depth_msg.header.stamp.to_sec()
-                    if self.record_depth and depth_msg and depth_msg.header.stamp
-                    else 0
-                ),
+                (depth_msg.header.stamp.to_sec() if self.record_depth and depth_msg and depth_msg.header.stamp else 0),
                 odom_msg.header.stamp.to_sec() if odom_msg.header.stamp else 0,
             )
             if current_stamp - self.last_save_stamps[camera_id] < self.save_period:
@@ -353,16 +426,12 @@ class PositionImageRecorder:
                     if self.depth_encoding == "Image":
                         cv_depth = self.bridge.imgmsg_to_cv2(depth_msg, "passthrough")
                     else:
-                        cv_depth = self.bridge.compressed_imgmsg_to_cv2(
-                            depth_msg, "passthrough"
-                        )
+                        cv_depth = self.bridge.compressed_imgmsg_to_cv2(depth_msg, "passthrough")
                     cv_depth = np.nan_to_num(cv_depth, nan=0.0, posinf=0.0, neginf=0.0)
                     cv_depth = np.clip(cv_depth, 0.0, None)  # 只去掉负值
                     depth_mm = cv_depth * 1000.0
                     cv_depth = np.clip(depth_mm, 0, 65535).astype(np.uint16)
-                    depth_filename = (
-                        f"depth_{camera_id}_{self.depth_counters[camera_id]:05d}.png"
-                    )
+                    depth_filename = f"depth_{camera_id}_{self.depth_counters[camera_id]:05d}.png"
                     self.depth_counters[camera_id] += 1
 
                 # Odometry
@@ -370,8 +439,13 @@ class PositionImageRecorder:
                 ori = odom_msg.pose.pose.orientation
                 current_time = odom_msg.header.stamp.to_sec()
                 odom_data = (
-                    pos.x, pos.y, pos.z,
-                    ori.x, ori.y, ori.z, ori.w,
+                    pos.x,
+                    pos.y,
+                    pos.z,
+                    ori.x,
+                    ori.y,
+                    ori.z,
+                    ori.w,
                     current_time,
                 )
 
@@ -395,10 +469,10 @@ class PositionImageRecorder:
             return
 
         self.extra_frames_count += 1
-        print(f"✓ 额外记录第 {self.extra_frames_count}/{self.max_extra_frames} 帧")
+        print(f"[OK] 额外记录第 {self.extra_frames_count}/{self.max_extra_frames} 帧")
 
         if self.extra_frames_count >= self.max_extra_frames:
-            print(f"✓ 已完成额外记录 {self.max_extra_frames} 帧! 将停止记录...")
+            print(f"[OK] 已完成额外记录 {self.max_extra_frames} 帧! 将停止记录...")
             self.stop_recording(f"已到达目标点并完成额外记录{self.max_extra_frames}帧")
 
     def stop_recording(self, reason):
@@ -415,7 +489,7 @@ class PositionImageRecorder:
         self._write_done_event.wait(timeout=10.0)
 
         self.reached_target = False
-        print(f"✓ 记录完成! 数据保存在 {self.output_dir}")
+        print(f"[OK] 记录完成! 数据保存在 {self.output_dir}")
         print(f"位置数据: {os.path.basename(self.data_file)}")
         print(f"目标点数据: {os.path.basename(self.target_file)}")
 
@@ -436,6 +510,15 @@ class PositionImageRecorder:
             print(f"  深度图像总计: {total_depth} 张")
 
         print(f"  所有图像总计: {total_color + total_depth} 张")
+
+        if self.record_video:
+            print(f"视频文件: {os.path.basename(self.video_dir)}/")
+            for cam_id in self.cam_names:
+                video_path = os.path.join(self.video_dir, f"{cam_id}.mp4")
+                if os.path.exists(video_path):
+                    size_mb = os.path.getsize(video_path) / (1024 * 1024)
+                    print(f"  {self.cam_names[cam_id]}摄像头: {cam_id}.mp4 ({size_mb:.1f} MB)")
+
         rospy.signal_shutdown(reason)
 
 
@@ -446,9 +529,7 @@ if __name__ == "__main__":
         sys.exit(1)
 
     rospy.init_node("position_image_recorder")
-    recorder = PositionImageRecorder(
-        output_dir=sys.argv[1], image_dir=sys.argv[2], data_file=sys.argv[3]
-    )
+    recorder = PositionImageRecorder(output_dir=sys.argv[1], image_dir=sys.argv[2], data_file=sys.argv[3])
 
     try:
         rospy.spin()
