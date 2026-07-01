@@ -25,7 +25,17 @@ typedef struct _Disturbance {
     Eigen::Vector3d m;
 } Disturbance;
 
-static Command command;
+// Identity quaternion (qw=1) ensures getControl() produces a valid rotation matrix
+// before the first SO3Command arrives.  Gains and force are set in main() after quad init.
+static Command command = {
+    {0.0f, 0.0f, 0.0f},     // force (set in main)
+    0.0f, 0.0f, 0.0f, 1.0f, // qx, qy, qz, qw = identity
+    {0.0f, 0.0f, 0.0f},     // kR  (set in main)
+    {0.0f, 0.0f, 0.0f},     // kOm (set in main)
+    {0.0f, 0.0f, 0.0f},     // corrections
+    0.0f,                    // current_yaw
+    false                    // use_external_yaw
+};
 static Disturbance disturbance;
 
 void stateToOdomMsg(const QuadrotorSimulator::Quadrotor::State &state, nav_msgs::Odometry &odom);
@@ -221,21 +231,22 @@ int main(int argc, char **argv) {
     sensor_msgs::Imu imu;
     imu.header.frame_id = "/simulator";
 
-    /*
-  command.force[0] = 0;
-  command.force[1] = 0;
-  command.force[2] = quad.getMass()*quad.getGravity() + 0.1;
-  command.qx = 0;
-  command.qy = 0;
-  command.qz = 0;
-  command.qw = 1;
-  command.kR[0] = 2;
-  command.kR[1] = 2;
-  command.kR[2] = 2;
-  command.kOm[0] = 0.15;
-  command.kOm[1] = 0.15;
-  command.kOm[2] = 0.15;
-  */
+    // Initialize the global command with a valid hover state so that
+    // getControl() produces correct thrust/attitude commands before the
+    // first SO3Command arrives from the SO3 controller.  Without this,
+    // the all-zero command (invalid quaternion qw=0) causes zero thrust
+    // and the drone free-falls until recovery — producing erratic initial
+    // maneuvers whose severity depends on ROS node startup timing.
+    command.force[0] = 0.0f;
+    command.force[1] = 0.0f;
+    command.force[2] = quad.getMass() * quad.getGravity() + 0.1f;
+    command.kR[0] = 2.0f;
+    command.kR[1] = 2.0f;
+    command.kR[2] = 2.0f;
+    command.kOm[0] = 0.15f;
+    command.kOm[1] = 0.15f;
+    command.kOm[2] = 0.15f;
+    // quaternion (qx,qy,qz,qw) already set to (0,0,0,1) in static init above
 
     ros::Time next_odom_pub_time = ros::Time::now();
     while (n.ok()) {

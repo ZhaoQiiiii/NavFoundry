@@ -12,11 +12,11 @@ class Quadrotor
 public:
   struct State
   {
-    Eigen::Vector3d x;
-    Eigen::Vector3d v;
-    Eigen::Matrix3d R;
-    Eigen::Vector3d omega;
-    Eigen::Array4d  motor_rpm;
+    Eigen::Vector3d x{Eigen::Vector3d::Zero()};
+    Eigen::Vector3d v{Eigen::Vector3d::Zero()};
+    Eigen::Matrix3d R{Eigen::Matrix3d::Identity()};
+    Eigen::Vector3d omega{Eigen::Vector3d::Zero()};
+    Eigen::Array4d  motor_rpm{Eigen::Array4d::Zero()};
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
   };
 

@@ -22,6 +22,11 @@ public:
     , enable_motors_(true)
     , // FIXME
     use_external_yaw_(false)
+    , des_pos_(Eigen::Vector3d::Zero())
+    , des_vel_(Eigen::Vector3d::Zero())
+    , des_acc_(Eigen::Vector3d::Zero())
+    , kx_(Eigen::Vector3d::Zero())
+    , kv_(Eigen::Vector3d::Zero())
     , kR_{}
     , kOm_{}
     , corrections_{}

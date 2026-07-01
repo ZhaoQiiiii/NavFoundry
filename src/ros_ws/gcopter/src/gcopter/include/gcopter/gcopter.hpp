@@ -44,6 +44,8 @@ namespace gcopter
     public:
         GCOPTER_PolytopeSFC()
             : rho(0.0)
+            , headPVA(Eigen::Matrix3d::Zero())
+            , tailPVA(Eigen::Matrix3d::Zero())
             , polyN(0)
             , pieceN(0)
             , spatialDim(0)

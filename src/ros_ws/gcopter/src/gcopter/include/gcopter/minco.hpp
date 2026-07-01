@@ -202,7 +202,7 @@ namespace minco
     class MINCO_S2NU
     {
     public:
-        MINCO_S2NU() : N(0) {}
+        MINCO_S2NU() : N(0), headPV(Eigen::Matrix<double, 3, 2>::Zero()), tailPV(Eigen::Matrix<double, 3, 2>::Zero()) {}
         ~MINCO_S2NU() { A.destroy(); }
 
     private:
@@ -398,7 +398,7 @@ namespace minco
     class MINCO_S3NU
     {
     public:
-        MINCO_S3NU() : N(0) {}
+        MINCO_S3NU() : N(0), headPVA(Eigen::Matrix3d::Zero()), tailPVA(Eigen::Matrix3d::Zero()) {}
         ~MINCO_S3NU() { A.destroy(); }
 
     private:
@@ -659,7 +659,7 @@ namespace minco
     class MINCO_S4NU
     {
     public:
-        MINCO_S4NU() : N(0) {}
+        MINCO_S4NU() : N(0), headPVAJ(Eigen::Matrix<double, 3, 4>::Zero()), tailPVAJ(Eigen::Matrix<double, 3, 4>::Zero()) {}
         ~MINCO_S4NU() { A.destroy(); }
 
     private:

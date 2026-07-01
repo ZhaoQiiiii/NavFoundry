@@ -41,7 +41,15 @@ namespace voxel_map
     {
 
     public:
-        VoxelMap() : scale(0.0), voxNum(0) {}
+        VoxelMap()
+            : mapSize(Eigen::Vector3i::Zero()),
+              o(Eigen::Vector3d::Zero()),
+              scale(0.0),
+              voxNum(0),
+              step(Eigen::Vector3i::Zero()),
+              oc(Eigen::Vector3d::Zero()),
+              bounds(Eigen::Vector3i::Zero()),
+              stepScale(Eigen::Vector3d::Zero()) {}
         VoxelMap(const Eigen::Vector3i &size,
                  const Eigen::Vector3d &origin,
                  const double &voxScale)
