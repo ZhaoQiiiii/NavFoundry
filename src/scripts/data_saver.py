@@ -19,14 +19,23 @@ from sensor_msgs.msg import CompressedImage, Image
 from std_msgs.msg import Bool
 
 
-class PositionImageRecorder:
+class DataSaver:
+    VIDEO_RESOLUTIONS = {
+        "480p": (854, 480),
+        "720p": (1280, 720),
+        "1080p": (1920, 1080),
+        "2K": (2560, 1440),
+        "4K": (3840, 2160),
+    }
+
     def __init__(self, output_dir, image_dir, data_file):
         self.recording = False
         self.start_recording_time = None
         self.last_recording_time = None
         self.save_frequency = 10  # 图像采集频率 (Hz)
         self.save_period = 1.0 / self.save_frequency
-        self.video_fps = 30  # 视频录制帧率 (Hz)
+        self.video_resolution = "720p"  # "480p" / "720p" / "1080p" / "2K" / "4K"
+        self.video_fps = 30  # 视频帧率 (Hz)
 
         self.cam_names = {
             "camera0": "前",
@@ -183,7 +192,10 @@ class PositionImageRecorder:
                 print(f"  {self.cam_names[cam_id]}深度摄像头: {os.path.basename(depth_dir)}/")
 
         if self.record_video:
-            print(f"视频录制: {os.path.basename(self.video_dir)}/")
+            print(
+                f"视频录制: {os.path.basename(self.video_dir)}/  "
+                f"分辨率={self.video_resolution}  帧率={self.video_fps}fps"
+            )
             for cam_id in self.cam_names:
                 status = "[ON]" if self.video_cameras.get(cam_id, False) else "[OFF]"
                 print(f"  {status} {self.cam_names[cam_id]}摄像头")
@@ -268,11 +280,13 @@ class PositionImageRecorder:
 
                 # Video frame
                 if self.record_video and self.video_cameras.get(camera_id, False):
-                    self.ensure_video_writer(camera_id, cv_color)
+                    w, h = self.VIDEO_RESOLUTIONS[self.video_resolution]
+                    video_frame = cv2.resize(cv_color, (w, h), interpolation=cv2.INTER_LINEAR)
+                    self.ensure_video_writer(camera_id, video_frame)
                     proc = self.video_procs.get(camera_id)
                     if proc is not None and proc.poll() is None:
                         try:
-                            proc.stdin.write(cv_color.tobytes())
+                            proc.stdin.write(video_frame.tobytes())
                         except (BrokenPipeError, OSError):
                             rospy.logerr(f"ffmpeg 进程异常退出 (摄像头 {camera_id})")
                             self.video_procs.pop(camera_id, None)
@@ -529,7 +543,7 @@ if __name__ == "__main__":
         sys.exit(1)
 
     rospy.init_node("position_image_recorder")
-    recorder = PositionImageRecorder(output_dir=sys.argv[1], image_dir=sys.argv[2], data_file=sys.argv[3])
+    recorder = DataSaver(output_dir=sys.argv[1], image_dir=sys.argv[2], data_file=sys.argv[3])
 
     try:
         rospy.spin()
