@@ -4,8 +4,14 @@ LABEL maintainer="iinnoovo123@gmail.com"
 ENV DEBIAN_FRONTEND=noninteractive
 
 # =======================================================
-# 1. 镜像源替换
+# 1. 网络配置：国内镜像源 + 代理
 # =======================================================
+ARG http_proxy
+ARG https_proxy
+ENV http_proxy=${http_proxy} \
+  https_proxy=${https_proxy} \
+  no_proxy=mirrors.aliyun.com,mirrors.tuna.tsinghua.edu.cn,localhost,127.0.0.1,::1
+
 RUN sed -i 's/archive.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
   sed -i 's/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list
 

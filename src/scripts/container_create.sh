@@ -7,7 +7,7 @@ REAL_UID=$(id -u "$REAL_USER")
 REAL_GID=$(id -g "$REAL_USER")
 
 # ================= 配置项 =================
-IMAGE_NAME="gs-collection-v1:latest"
+IMAGE_NAME="gs-collection:v1"
 CONTAINER_NAME="gs-collection-v1"
 
 PROJECT_NAME="GS-Collection-V1"

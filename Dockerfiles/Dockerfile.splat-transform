@@ -1,0 +1,24 @@
+FROM node:18-slim
+
+# =======================================================
+# 1. 网络配置：国内镜像源 + 代理
+# =======================================================
+ARG http_proxy
+ARG https_proxy
+ENV http_proxy=${http_proxy} \
+  https_proxy=${https_proxy} \
+  no_proxy=mirrors.tuna.tsinghua.edu.cn,registry.npmmirror.com,localhost,127.0.0.1,::1
+
+RUN sed -i 's/deb.debian.org/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list.d/debian.sources && \
+  sed -i 's/security.debian.org/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list.d/debian.sources
+
+
+# =======================================================
+# 2. 安装 splpat-transform
+# =======================================================
+RUN apt-get update && apt-get install -y --no-install-recommends \
+  libegl1 libgles2 libvulkan1 \
+  && rm -rf /var/lib/apt/lists/*
+RUN npm install -g @playcanvas/splat-transform --registry=https://registry.npmmirror.com
+WORKDIR /workspace
+ENTRYPOINT ["splat-transform"]
