@@ -32,13 +32,9 @@ class DataSaver:
         self.recording = False
         self.start_recording_time = None
         self.last_recording_time = None
-
         self.capture_fps = 30  # pipeline 主时钟 (Hz)，匹配渲染器发布频率
         self.capture_period = 1.0 / self.capture_fps
-
         self.image_fps = 10  # 图像保存频率 (Hz)
-        self.image_save_period = 1.0 / self.image_fps
-
         self.video_fps = 24  # 视频帧率 (Hz)
         self.video_resolution = "720p"  # "480p" / "720p" / "1080p" / "2K" / "4K"
         self.video_crf = 17  # 视频 CRF 质量参数
@@ -56,12 +52,13 @@ class DataSaver:
             "camera2": 0.0,
             "camera3": 0.0,
         }
-        self.last_image_save_stamps = {
-            "camera0": 0.0,
-            "camera1": 0.0,
-            "camera2": 0.0,
-            "camera3": 0.0,
+        self.frame_counters = {
+            "camera0": 0,
+            "camera1": 0,
+            "camera2": 0,
+            "camera3": 0,
         }
+        self.image_save_interval = self.capture_fps // self.image_fps  # 3
 
         self.lock = threading.Lock()
         self.data_file = data_file
@@ -283,24 +280,31 @@ class DataSaver:
             if item is None:  # 停止哨兵
                 break
 
-            camera_id, cv_color, cv_depth, color_filename, depth_filename, odom_data = item
+            camera_id, cv_color, cv_depth, odom_data = item
 
             try:
                 cam_name = self.cam_names[camera_id]
                 current_time = odom_data[7]
 
-                # RGB Image (节流至 image_fps)
-                if current_time - self.last_image_save_stamps[camera_id] >= self.image_save_period:
-                    self.last_image_save_stamps[camera_id] = current_time
+                # 帧计数（每帧 +1，用于确定性节流）
+                self.frame_counters[camera_id] += 1
+
+                # RGB Image (每 image_save_interval 帧存一张)
+                if self.frame_counters[camera_id] % self.image_save_interval == 0:
+                    color_filename = f"{camera_id}_{self.image_counters[camera_id]:05d}.jpg"
+                    self.image_counters[camera_id] += 1
                     color_path = os.path.join(self.camera_dirs[camera_id], color_filename)
                     cv2.imwrite(color_path, cv_color)
 
                     # Depth Image
                     if self.record_depth and cv_depth is not None:
+                        depth_filename = f"depth_{camera_id}_{self.depth_counters[camera_id]:05d}.png"
+                        self.depth_counters[camera_id] += 1
                         depth_path = os.path.join(self.depth_camera_dirs[camera_id], depth_filename)
                         cv2.imwrite(depth_path, cv_depth)
                         print(f"[OK] 已同步保存{cam_name}摄像头: {color_filename}, 深度: {depth_filename}")
                     else:
+                        depth_filename = None
                         print(f"[OK] 已保存{cam_name}摄像头: {color_filename}")
 
                     # Save data.csv (仅 camera0，与图像保存同步)
@@ -447,12 +451,8 @@ class DataSaver:
                     cv_color = self.bridge.imgmsg_to_cv2(color_msg, "bgr8")
                 else:
                     cv_color = self.bridge.compressed_imgmsg_to_cv2(color_msg, "rgb8")
-                color_filename = f"{camera_id}_{self.image_counters[camera_id]:05d}.jpg"
-                self.image_counters[camera_id] += 1
-
                 # Depth Image (CPU 转换，轻量)
                 cv_depth = None
-                depth_filename = None
                 if self.record_depth and depth_msg is not None:
                     if self.depth_encoding == "Image":
                         cv_depth = self.bridge.imgmsg_to_cv2(depth_msg, "passthrough")
@@ -462,8 +462,6 @@ class DataSaver:
                     cv_depth = np.clip(cv_depth, 0.0, None)  # 只去掉负值
                     depth_mm = cv_depth * 1000.0
                     cv_depth = np.clip(depth_mm, 0, 65535).astype(np.uint16)
-                    depth_filename = f"depth_{camera_id}_{self.depth_counters[camera_id]:05d}.png"
-                    self.depth_counters[camera_id] += 1
 
                 # Odometry
                 pos = odom_msg.pose.pose.position
@@ -482,7 +480,7 @@ class DataSaver:
 
                 # 将帧数据推入异步写入队列（非阻塞，队列满时最多等 0.5s）
                 self.frame_queue.put(
-                    (camera_id, cv_color, cv_depth, color_filename, depth_filename, odom_data),
+                    (camera_id, cv_color, cv_depth, odom_data),
                     timeout=0.5,
                 )
 
