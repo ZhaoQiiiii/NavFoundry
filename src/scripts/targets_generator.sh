@@ -22,7 +22,7 @@ case "$MODE" in
         SCENE_PLANS_DIR="$4"
         START_ID="$5"
 
-        python3 "$TOOLS_DIR/nav_targets_generator.py" \
+        python3 "$TOOLS_DIR/nav_target.py" \
             --groups-num "$TASK_GROUPS_NUM" \
             --targets-num "$TARGETS_NUM" \
             --scene-path "$SCENE_DIR" \
