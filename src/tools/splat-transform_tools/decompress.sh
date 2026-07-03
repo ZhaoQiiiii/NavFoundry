@@ -1,13 +1,13 @@
 #!/bin/bash
+
 # 遍历数据集目录，并发解压 3dgs_compressed.ply -> 3dgs.ply
-# 用法: bash decompress_3dgs.sh <数据集目录> [并行数]
 
 DEFAULT_DIR=""
 DATASET_DIR="${1:-$DEFAULT_DIR}"
 MAX_JOBS="${2:-4}"
 
 if [ -z "$DATASET_DIR" ]; then
-    echo "用法: bash decompress_3dgs.sh <数据集目录> [并行数]"
+    echo "用法: bash decompress.sh <数据集目录> [并行数]"
     echo "  并行数默认: 4"
     exit 1
 fi
