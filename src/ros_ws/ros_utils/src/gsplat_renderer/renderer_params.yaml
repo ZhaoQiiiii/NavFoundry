@@ -2,7 +2,7 @@ render:
   # Basic Params
   width: 640              # 图像宽度 (像素)
   height: 480             # 图像高度 (像素)
-  publish_rate: 15.0      # 图像发布频率 (Hz)
+  publish_rate: 30.0      # 图像发布频率 (Hz)，匹配世界模型训练需求
 
   # Intrinsic Params
   cx: 320.0               # 主点 X 坐标 (像素)

@@ -32,10 +32,17 @@ class DataSaver:
         self.recording = False
         self.start_recording_time = None
         self.last_recording_time = None
-        self.save_frequency = 10  # 图像采集频率 (Hz)
-        self.save_period = 1.0 / self.save_frequency
+
+        self.capture_fps = 30  # pipeline 主时钟 (Hz)，匹配渲染器发布频率
+        self.capture_period = 1.0 / self.capture_fps
+
+        self.image_fps = 10  # 图像保存频率 (Hz)
+        self.image_save_period = 1.0 / self.image_fps
+
+        self.video_fps = 24  # 视频帧率 (Hz)
         self.video_resolution = "720p"  # "480p" / "720p" / "1080p" / "2K" / "4K"
-        self.video_fps = 30  # 视频帧率 (Hz)
+        self.video_crf = 17  # 视频 CRF 质量参数
+        self.video_preset = "fast"  # ffmpeg 编码预设
 
         self.cam_names = {
             "camera0": "前",
@@ -43,7 +50,13 @@ class DataSaver:
             "camera2": "左",
             "camera3": "右",
         }
-        self.last_save_stamps = {
+        self.last_capture_stamps = {
+            "camera0": 0.0,
+            "camera1": 0.0,
+            "camera2": 0.0,
+            "camera3": 0.0,
+        }
+        self.last_image_save_stamps = {
             "camera0": 0.0,
             "camera1": 0.0,
             "camera2": 0.0,
@@ -126,7 +139,7 @@ class DataSaver:
         # 异步写入线程：避免磁盘 I/O 阻塞 ROS 回调
         #
 
-        self.frame_queue = queue.Queue(maxsize=200)
+        self.frame_queue = queue.Queue(maxsize=500)
         self._write_done_event = threading.Event()
         self._writer_thread = threading.Thread(target=self.writer_loop, daemon=True)
         self._writer_thread.start()
@@ -154,7 +167,7 @@ class DataSaver:
                 subscribers = [color_sub, odom_sub]
 
             ts = message_filters.ApproximateTimeSynchronizer(
-                subscribers, queue_size=10, slop=0.1, allow_headerless=True
+                subscribers, queue_size=10, slop=0.02, allow_headerless=True
             )
 
             if self.record_depth:
@@ -194,7 +207,8 @@ class DataSaver:
         if self.record_video:
             print(
                 f"视频录制: {os.path.basename(self.video_dir)}/  "
-                f"分辨率={self.video_resolution}  帧率={self.video_fps}fps"
+                f"分辨率={self.video_resolution}  帧率={self.video_fps}fps  "
+                f"CRF={self.video_crf}  preset={self.video_preset}"
             )
             for cam_id in self.cam_names:
                 status = "[ON]" if self.video_cameras.get(cam_id, False) else "[OFF]"
@@ -224,15 +238,15 @@ class DataSaver:
             "-pix_fmt",
             "bgr24",
             "-r",
-            str(self.save_frequency),
+            str(self.capture_fps),
             "-i",
             "-",
             "-c:v",
             "libx264",
             "-preset",
-            "ultrafast",
+            self.video_preset,
             "-crf",
-            "23",
+            str(self.video_crf),
             "-r",
             str(self.video_fps),
             video_path,
@@ -273,12 +287,34 @@ class DataSaver:
 
             try:
                 cam_name = self.cam_names[camera_id]
+                current_time = odom_data[7]
 
-                # RGB Image
-                color_path = os.path.join(self.camera_dirs[camera_id], color_filename)
-                cv2.imwrite(color_path, cv_color)
+                # RGB Image (节流至 image_fps)
+                if current_time - self.last_image_save_stamps[camera_id] >= self.image_save_period:
+                    self.last_image_save_stamps[camera_id] = current_time
+                    color_path = os.path.join(self.camera_dirs[camera_id], color_filename)
+                    cv2.imwrite(color_path, cv_color)
 
-                # Video frame
+                    # Depth Image
+                    if self.record_depth and cv_depth is not None:
+                        depth_path = os.path.join(self.depth_camera_dirs[camera_id], depth_filename)
+                        cv2.imwrite(depth_path, cv_depth)
+                        print(f"[OK] 已同步保存{cam_name}摄像头: {color_filename}, 深度: {depth_filename}")
+                    else:
+                        print(f"[OK] 已保存{cam_name}摄像头: {color_filename}")
+
+                    # Save data.csv (仅 camera0，与图像保存同步)
+                    if camera_id == "camera0":
+                        pos_x, pos_y, pos_z, ori_x, ori_y, ori_z, ori_w, _ = odom_data
+                        self.file.write(f"{current_time:.3f},{pos_x:.3f},{pos_y:.3f},{pos_z:.3f},")
+                        self.file.write(f"{ori_x:.6f},{ori_y:.6f},{ori_z:.6f},{ori_w:.6f},")
+
+                        if self.record_depth and depth_filename is not None:
+                            self.file.write(f"{color_filename},{depth_filename}\n")
+                        else:
+                            self.file.write(f"{color_filename}\n")
+
+                # Video frame (全帧率，不受 image_fps 节流影响)
                 if self.record_video and self.video_cameras.get(camera_id, False):
                     w, h = self.VIDEO_RESOLUTIONS[self.video_resolution]
                     video_frame = cv2.resize(cv_color, (w, h), interpolation=cv2.INTER_LINEAR)
@@ -290,25 +326,6 @@ class DataSaver:
                         except (BrokenPipeError, OSError):
                             rospy.logerr(f"ffmpeg 进程异常退出 (摄像头 {camera_id})")
                             self.video_procs.pop(camera_id, None)
-
-                # Depth Image
-                if self.record_depth and cv_depth is not None:
-                    depth_path = os.path.join(self.depth_camera_dirs[camera_id], depth_filename)
-                    cv2.imwrite(depth_path, cv_depth)
-                    print(f"[OK] 已同步保存{cam_name}摄像头: {color_filename}, 深度: {depth_filename}")
-                else:
-                    print(f"[OK] 已保存{cam_name}摄像头: {color_filename}")
-
-                # Save data.csv (仅 camera0)
-                if camera_id == "camera0":
-                    pos_x, pos_y, pos_z, ori_x, ori_y, ori_z, ori_w, current_time = odom_data
-                    self.file.write(f"{current_time:.3f},{pos_x:.3f},{pos_y:.3f},{pos_z:.3f},")
-                    self.file.write(f"{ori_x:.6f},{ori_y:.6f},{ori_z:.6f},{ori_w:.6f},")
-
-                    if self.record_depth and depth_filename is not None:
-                        self.file.write(f"{color_filename},{depth_filename}\n")
-                    else:
-                        self.file.write(f"{color_filename}\n")
 
             except Exception as e:
                 rospy.logerr(f"处理摄像头 {camera_id} 数据时出错: {str(e)}")
@@ -366,7 +383,7 @@ class DataSaver:
 
         # 启动独立定时器驱动额外帧计数，不依赖任何特定 camera 的回调频率
         self.extra_frame_timer = rospy.Timer(
-            rospy.Duration(self.save_period),
+            rospy.Duration(self.capture_period),
             self.extra_frame_tick,
         )
 
@@ -420,9 +437,9 @@ class DataSaver:
                 (depth_msg.header.stamp.to_sec() if self.record_depth and depth_msg and depth_msg.header.stamp else 0),
                 odom_msg.header.stamp.to_sec() if odom_msg.header.stamp else 0,
             )
-            if current_stamp - self.last_save_stamps[camera_id] < self.save_period:
+            if current_stamp - self.last_capture_stamps[camera_id] < self.capture_period:
                 return
-            self.last_save_stamps[camera_id] = current_stamp
+            self.last_capture_stamps[camera_id] = current_stamp
 
             try:
                 # RGB Image (CPU 转换，轻量)
