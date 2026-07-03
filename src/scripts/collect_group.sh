@@ -19,7 +19,6 @@ export PUB_YAW_DONE_FILE
 
 rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
 
-
 # 在 tmux 会话中创建新窗口并发送命令
 launch_tmux_window() {
     local WINDOW_NAME="$1"
@@ -79,7 +78,6 @@ fi
 # 清理可能残留的旧会话
 tmux kill-session -t "$SESSION_NAME" 2>/dev/null
 
-
 # 记录程序启动前 collect_data 目录中的文件夹列表
 PROGRAM_START_DIRS="/tmp/program_start_dirs.txt"
 if [ -d "$SRC_DIR/temp/collect_data" ]; then
@@ -113,18 +111,23 @@ done
 echo "任务配置读取完成..."
 echo "启动核心程序..."
 
+# ROS Master 端口（默认 11311，被占用则自动 +1 寻找可用端口）
+ROS_MASTER_PORT="${ROS_MASTER_PORT:-11311}"  
+while timeout 1 bash -c "echo >/dev/tcp/127.0.0.1/${ROS_MASTER_PORT}" 2>/dev/null; do
+    echo "端口 ${ROS_MASTER_PORT} 已被占用，尝试 ${ROS_MASTER_PORT}+1 ..."
+    ROS_MASTER_PORT=$((ROS_MASTER_PORT + 1))
+done
+echo "使用 ROS Master 端口: ${ROS_MASTER_PORT}"
+export ROS_MASTER_URI="http://localhost:${ROS_MASTER_PORT}"
+export ROS_IP="127.0.0.1"
+
 echo "启动 ROS Core..."
 launch_tmux_window "ROS-Core" \
     "echo '=== ROS Core 启动 (\$(date)) ===';
-     roscore;
+     . /opt/ros/noetic/setup.bash;
+     export ROS_MASTER_URI=http://localhost:${ROS_MASTER_PORT};
+     roscore -p ${ROS_MASTER_PORT};
      echo '=== ROS Core 结束 (\$(date)) ===';"
-
-for i in $(seq 1 30); do
-    if rostopic list &>/dev/null; then
-        break
-    fi
-    sleep 1
-done
 
 echo "启动 Gcopter..."
 launch_tmux_window "Gcopter" \

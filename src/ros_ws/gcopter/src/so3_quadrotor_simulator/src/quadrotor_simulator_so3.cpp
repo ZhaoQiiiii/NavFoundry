@@ -248,6 +248,19 @@ int main(int argc, char **argv) {
     command.kOm[2] = 0.15f;
     // quaternion (qx,qy,qz,qw) already set to (0,0,0,1) in static init above
 
+    // Pre-spin motors to hover RPM so the drone doesn't fall during the
+    // motor spin-up transient (motor_time_constant = 1/30 s).  Without this,
+    // the motors start at 0 RPM and take ~0.1 s to reach the commanded
+    // 16444 RPM — during which actual thrust << hover requirement and the
+    // drone free-falls.
+    {
+      double hover_rpm = std::sqrt((quad.getMass() * quad.getGravity()) /
+                                   (4.0 * quad.getPropellerThrustCoefficient()));
+      QuadrotorSimulator::Quadrotor::State st = quad.getState();
+      st.motor_rpm = Eigen::Array4d::Constant(hover_rpm);
+      quad.setState(st);
+    }
+
     ros::Time next_odom_pub_time = ros::Time::now();
     while (n.ok()) {
         ros::spinOnce();

@@ -325,6 +325,11 @@ class GcopterPlanner {
       return;
     }
 
+    if (!has_odom_) {
+      ROS_WARN_THROTTLE(5.0, "Goal received but odometry not yet available");
+      return;
+    }
+
     // Ignore goals received while already executing
     if (state_ == EXECUTE || state_ == PLAN) {
       ROS_WARN_THROTTLE(1.0, "Goal received while busy (state=%d), ignoring", state_);

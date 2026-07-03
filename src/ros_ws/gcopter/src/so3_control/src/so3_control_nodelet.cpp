@@ -16,17 +16,17 @@ public:
   SO3ControlNodelet()
     : position_cmd_updated_(false)
     , position_cmd_init_(false)
+    , des_pos_(Eigen::Vector3d::Zero())
+    , des_vel_(Eigen::Vector3d::Zero())
+    , des_acc_(Eigen::Vector3d::Zero())
+    , kx_(Eigen::Vector3d::Zero())
+    , kv_(Eigen::Vector3d::Zero())
     , des_yaw_(0)
     , des_yaw_dot_(0)
     , current_yaw_(0)
     , enable_motors_(true)
     , // FIXME
     use_external_yaw_(false)
-    , des_pos_(Eigen::Vector3d::Zero())
-    , des_vel_(Eigen::Vector3d::Zero())
-    , des_acc_(Eigen::Vector3d::Zero())
-    , kx_(Eigen::Vector3d::Zero())
-    , kv_(Eigen::Vector3d::Zero())
     , kR_{}
     , kOm_{}
     , corrections_{}
@@ -58,6 +58,7 @@ private:
   ros::Subscriber imu_sub_;
 
   bool        position_cmd_updated_, position_cmd_init_;
+  bool        odom_received_{false};  // guards against publishing before first odom
   std::string frame_id_;
 
   Eigen::Vector3d des_pos_, des_vel_, des_acc_, kx_, kv_;
@@ -126,7 +127,12 @@ SO3ControlNodelet::position_cmd_callback(
   position_cmd_updated_ = true;
   position_cmd_init_    = true;
 
-  publishSO3Command();
+  // Do NOT publish until we have received at least one odom message.
+  // If we publish before odom arrives, pos_/vel_ are still (0,0,0)
+  // from the constructor, and the huge position error produces an
+  // extreme force command that makes the drone lurch violently.
+  if (odom_received_)
+    publishSO3Command();
 }
 
 void
@@ -143,6 +149,7 @@ SO3ControlNodelet::odom_callback(const nav_msgs::Odometry::ConstPtr& odom)
 
   controller_.setPosition(position);
   controller_.setVelocity(velocity);
+  odom_received_ = true;
 
   if (position_cmd_init_)
   {
