@@ -40,9 +40,7 @@ def yaw_odom_callback(state):
 
 def main():
     if len(sys.argv) < 3:
-        print(
-            "用法: python3 pub_yaw.py <target_x> <target_y> " "[odom_topic] [threshold]"
-        )
+        print("用法: python3 pub_yaw.py <target_x> <target_y> " "[odom_topic] [threshold]")
         sys.exit(2)
 
     target_x = float(sys.argv[1])
@@ -58,9 +56,7 @@ def main():
     hover_state = {"vz": 99.0}
     hover_stable_start = None
 
-    hover_sub = rospy.Subscriber(
-        odom_topic, Odometry, hover_odom_callback(hover_state), queue_size=1
-    )
+    hover_sub = rospy.Subscriber(odom_topic, Odometry, hover_odom_callback(hover_state), queue_size=1)
     hover_rate = rospy.Rate(10)
 
     while not rospy.is_shutdown():

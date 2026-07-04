@@ -40,9 +40,7 @@ class GoalSender:
         p = msg.pose.pose.position
         v = msg.twist.twist.linear
         d = math.sqrt(
-            (p.x - self.target_pt["x"]) ** 2
-            + (p.y - self.target_pt["y"]) ** 2
-            + (p.z - self.target_pt["z"]) ** 2
+            (p.x - self.target_pt["x"]) ** 2 + (p.y - self.target_pt["y"]) ** 2 + (p.z - self.target_pt["z"]) ** 2
         )
         speed = math.sqrt(v.x**2 + v.y**2 + v.z**2)
         self.reached["last_dist"] = d
@@ -79,9 +77,7 @@ class GoalSender:
             return
 
         offset = math.sqrt(
-            (nx - self.target_pt["x"]) ** 2
-            + (ny - self.target_pt["y"]) ** 2
-            + (nz - self.target_pt["z"]) ** 2
+            (nx - self.target_pt["x"]) ** 2 + (ny - self.target_pt["y"]) ** 2 + (nz - self.target_pt["z"]) ** 2
         )
         rospy.loginfo(
             "FSM 调整目标点: (%.3f, %.3f, %.3f) → (%.3f, %.3f, %.3f) 偏移 %.3fm",
@@ -177,17 +173,22 @@ class GoalSender:
             rate.sleep()
 
 
-# ---- CLI ----
-
-def _random_target_mode():
+def random_target_mode():
     """--center / --range 模式：在一次 Python 进程内完成随机采样 + 目标发送"""
     import argparse
 
     parser = argparse.ArgumentParser(description="发送目标点并等待无人机到达")
-    parser.add_argument("--center", type=float, nargs=3, required=True, metavar=("X", "Y", "Z"),
-                        help="目标区域中心坐标")
-    parser.add_argument("--range", type=float, nargs=3, default=[0.2, 0.2, 0.2],
-                        metavar=("XR", "YR", "ZR"), help="各轴随机偏移半径 (默认: 0.2 0.2 0.2)")
+    parser.add_argument(
+        "--center", type=float, nargs=3, required=True, metavar=("X", "Y", "Z"), help="目标区域中心坐标"
+    )
+    parser.add_argument(
+        "--range",
+        type=float,
+        nargs=3,
+        default=[0.2, 0.2, 0.2],
+        metavar=("XR", "YR", "ZR"),
+        help="各轴随机偏移半径 (默认: 0.2 0.2 0.2)",
+    )
     parser.add_argument("--yaw", type=float, default=0.0, help="目标姿态角度 (默认: 0.0)")
     parser.add_argument("--odom_topic", type=str, default="/drone_0_visual_slam/odom")
     parser.add_argument("--dist_threshold", type=float, default=0.3)
@@ -210,17 +211,15 @@ def _random_target_mode():
     print(f"随机偏移量: Offset_X={ox:.3f}, Offset_Y={oy:.3f}, Offset_Z={oz:.3f}")
     print(f"最终目标点: Final_X={tx}, Final_Y={ty}, Final_Z={tz}, Yaw={args.yaw}\n")
 
-    gs = GoalSender(tx, ty, tz, args.yaw, args.odom_topic,
-                    args.dist_threshold, args.vel_threshold, args.hold_time)
+    gs = GoalSender(tx, ty, tz, args.yaw, args.odom_topic, args.dist_threshold, args.vel_threshold, args.hold_time)
     gs.run()
 
 
-def _exact_target_mode():
+def exact_target_mode():
     """位置参数模式（向后兼容）"""
     if len(sys.argv) < 5:
         print(
-            "用法: python3 pub_goal.py <x> <y> <z> <yaw> "
-            "[odom_topic] [dist_threshold] [vel_threshold] [hold_time]"
+            "用法: python3 pub_goal.py <x> <y> <z> <yaw> " "[odom_topic] [dist_threshold] [vel_threshold] [hold_time]"
         )
         print("或:   python3 pub_goal.py --center X Y Z --range XR YR ZR [--yaw YAW] ...")
         sys.exit(2)
@@ -241,9 +240,9 @@ def _exact_target_mode():
 
 def main():
     if "--center" in sys.argv:
-        _random_target_mode()
+        random_target_mode()
     else:
-        _exact_target_mode()
+        exact_target_mode()
 
 
 if __name__ == "__main__":

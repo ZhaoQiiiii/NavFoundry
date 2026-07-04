@@ -30,7 +30,7 @@ echo "Z轴随机范围: ±$Z_RANGE 米"
 
 # 1. 原地旋转朝向目标点
 echo "正在原地旋转，面向目标区域中心 ($X, $Y)..."
-if ! python3 "$(dirname "$0")/pub_yaw.py" "$X" "$Y"; then
+if ! python3 "$(dirname "$0")/../ros_ws/ros_utils/src/data_collection/pub_yaw.py" "$X" "$Y"; then
     echo "错误: 原地旋转失败！"
     exit 1
 fi
@@ -47,7 +47,7 @@ while [ ! -f ${DATA_SAVER_READY_FILE:-/tmp/data_saver_ready} ]; do sleep 0.2; do
 echo "data_saver 已就绪，发送目标点..."
 
 echo "正在发送目标点..."
-if ! python3 "$(dirname "$0")/pub_goal.py" \
+if ! python3 "$(dirname "$0")/../ros_ws/ros_utils/src/data_collection/pub_goal.py" \
     --center $X $Y $Z \
     --range $X_RANGE $Y_RANGE $Z_RANGE \
     --yaw $YAW; then
