@@ -42,7 +42,8 @@
 //         /goal_abandoned (Bool)   → pub_goal.py
 //         /voxel_map_vis  (PointCloud2, latched) → RViz
 //
-//  占据栅格: 直接从 .occ 文件加载并发布可视化
+//  占据栅格: 从 .occ 稠密占据栅格加载并发布可视化
+//            (.occ 由 voxel_octree.py 从 splat-transform 八叉树生成)
 // ============================================================
 
 namespace {
@@ -120,7 +121,7 @@ class GcopterPlanner {
     grid_vis_pub_ = nh_.advertise<sensor_msgs::PointCloud2>("/voxel_map_vis", 1, true);
     grid_inflate_vis_pub_ = nh_.advertise<sensor_msgs::PointCloud2>("/voxel_map_inflate_vis", 1, true);
 
-    // Load occupancy grid directly from gridmap_builder output
+    // 从 .occ 稠密占据栅格加载 (由 voxel_octree.py 从 splat-transform 八叉树生成)
     std::string occ_file;
     nh_.param<std::string>("occ_file", occ_file, "");
     if (!occ_file.empty()) {
@@ -171,7 +172,9 @@ class GcopterPlanner {
   //  Grid I/O
   // ================================================================
 
-  // 直接加载 gridmap_builder 产出的 .occ 单文件 (44B header + uint8 数据)
+  // 加载 .occ 单文件 (44B header + uint8 数据)。
+  // .occ 由 voxel_octree.py 从 splat-transform 八叉树 (.voxel.json/.bin) 生成，
+  // gcopter 与 targets_generator 共读同一份 .occ 以保证障碍模型一致。
   bool loadOccupancyGrid(const std::string &occ_file) {
     std::ifstream f(occ_file, std::ios::binary);
     if (!f.is_open()) {

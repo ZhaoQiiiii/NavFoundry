@@ -1,13 +1,23 @@
 #!/bin/bash
 # Splat-Transform 工具集 — 统一调度入口
-# 用法: bash splat-transform_tools.sh {decompress|voxelize} [参数...]
-#
+
+# 用法: 
+#   bash splat-transform_tools.sh {decompress|voxelize} [参数...]
+
 # 示例:
 #   bash splat-transform_tools.sh decompress /path/to/dataset 8
 #   bash splat-transform_tools.sh voxelize scene.ply --indoor --collision-mesh
 
+
+if ! docker image inspect splat-transform &>/dev/null; then
+    echo "错误: splat-transform 镜像不存在，请先构建！" >&2
+    exit 1
+fi
+
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOLS_DIR="$SCRIPT_DIR/../tools/splat-transform_tools"
+
 
 case "${1:-}" in
     decompress)

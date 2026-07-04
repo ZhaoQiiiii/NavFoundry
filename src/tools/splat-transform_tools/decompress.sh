@@ -1,7 +1,5 @@
 #!/bin/bash
 
-# 遍历数据集目录，并发解压 3dgs_compressed.ply -> 3dgs.ply
-
 DEFAULT_DIR=""
 DATASET_DIR="${1:-$DEFAULT_DIR}"
 MAX_JOBS="${2:-4}"
@@ -14,11 +12,6 @@ fi
 
 if [ ! -d "$DATASET_DIR" ]; then
     echo "错误: 目录不存在: $DATASET_DIR"
-    exit 1
-fi
-
-if ! docker image inspect splat-transform &>/dev/null; then
-    echo "错误: splat-transform 镜像不存在，请先构建！"
     exit 1
 fi
 

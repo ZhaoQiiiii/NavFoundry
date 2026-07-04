@@ -4,7 +4,7 @@ cd ./ros_ws/ros_utils
 source devel/setup.bash
 
 SCENE_DIR=${1:-/home/wzq}
-PLY_DIR="$SCENE_DIR/3dgs_denoised.ply"
+PLY_DIR="$SCENE_DIR/3dgs.ply"
 
 if [ -f "$PLY_DIR" ]; then
     roslaunch gspc_publisher gspc_publisher.launch ply_file:="$PLY_DIR"

@@ -69,12 +69,27 @@ def read_labels_data(labels_json):
 def load_occ_grid(scene_path, scene_name):
     # 加载 .occ 占据栅格 (44B header + uint8 数据)
     # Header: dims[3] i32 + origin[3] f64 + resolution f64
+    #
+    # .occ 由 voxel_octree.py 从 splat-transform 八叉树 (3dgs.voxel.json/.bin)
+    # 生成，与 gcopter 共读同一份文件以保证障碍模型一致。若不存在则自动生成。
 
-    occ_path = os.path.join(scene_path, f"{scene_name}.occ")
+    occ_path = os.path.join(scene_path, "3dgs.occ")
 
     if not os.path.exists(occ_path):
-        print(f"错误: 占据栅格文件不存在: {occ_path}")
-        sys.exit(1)
+        # 缺失则用同一个八叉树解码器现场生成 (保证与 gcopter 一致)
+        st_tools = os.path.join(os.path.dirname(__file__), "..", "splat-transform_tools")
+        sys.path.insert(0, st_tools)
+        try:
+            from voxel_octree import convert as octree_to_occ
+        except ImportError as e:
+            print(f"错误: 无法导入 voxel_octree ({e}), 且 3dgs.occ 不存在: {occ_path}")
+            sys.exit(1)
+        try:
+            print("3dgs.occ 不存在, 正在从八叉树生成...")
+            octree_to_occ(scene_path, resolution=0.1, base="3dgs")
+        except Exception as e:
+            print(f"错误: 从八叉树生成 3dgs.occ 失败: {e}")
+            sys.exit(1)
 
     with open(occ_path, "rb") as f:
         header = f.read(44)

@@ -27,9 +27,9 @@ fi
 
 echo "场景目录: $SCENE_DIR"
 
-# 拼出占据栅格文件路径
+# 拼出占据栅格文件路径 (3dgs.occ, 由 voxel_octree.py 从八叉树生成)
 SCENE_NAME=$(basename "$SCENE_DIR")
-OCC_FILE="$SCENE_DIR/${SCENE_NAME}.occ"
+OCC_FILE="$SCENE_DIR/3dgs.occ"
 
 sleep 1
 

@@ -9,7 +9,7 @@
   <!--    /traj_done, /goal_abandoned  ← gcopter_node            -->
   <!-- ======================================================== -->
 
-  <!-- Occupancy grid file (.occ, from gridmap_builder) -->
+  <!-- Occupancy grid file (.occ, 由 voxel_octree.py 从 splat-transform 八叉树生成) -->
   <arg name="occ_file" default=""/>
 
   <!-- Initial drone pose (from gcopter_planner.sh) -->
@@ -21,7 +21,7 @@
   <arg name="odom_topic" default="/drone_0_visual_slam/odom"/>
 
   <!-- ======================================================== -->
-  <!--  GCOPTER Planner Node (直接加载 _occ.bin 占据栅格)          -->
+  <!--  GCOPTER Planner Node (加载 .occ 稠密占据栅格)             -->
   <!-- ======================================================== -->
   <node pkg="gcopter" name="gcopter_node" type="gcopter_node" output="screen">
     <rosparam file="$(find gcopter)/config/gcopter_collect.yaml" command="load"/>
