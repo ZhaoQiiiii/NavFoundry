@@ -150,6 +150,7 @@ class GcopterPlanner {
     // Visualization publishers
     traj_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/gcopter/trajectory", 10);
     fov_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/gcopter/fov", 10);
+    goal_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/gcopter/goal_point", 10);
 
     // Main loop timer (100 Hz)
     exec_timer_ = nh_.createTimer(ros::Duration(0.01), &GcopterPlanner::execTimerCallback, this);
@@ -362,6 +363,7 @@ class GcopterPlanner {
     has_yaw_cmd_ = false;
 
     ROS_INFO("Goal received: (%.2f, %.2f, %.2f), triggering PLAN", latest_goal_(0), latest_goal_(1), latest_goal_(2));
+    publishGoalMarker();
     state_ = PLAN;
   }
 
@@ -691,6 +693,29 @@ class GcopterPlanner {
   //  Visualization
   // ================================================================
 
+  void publishGoalMarker() {
+    // 用同一个 ns+id 的球体标记表示当前目标点，新目标自动覆盖上一个（不保留历史）
+    visualization_msgs::Marker mk;
+    mk.header.frame_id = "world";
+    mk.header.stamp = ros::Time::now();
+    mk.ns = "gcopter_goal";
+    mk.id = 0;
+    mk.type = visualization_msgs::Marker::SPHERE;
+    mk.action = visualization_msgs::Marker::ADD;
+    mk.pose.position.x = latest_goal_(0);
+    mk.pose.position.y = latest_goal_(1);
+    mk.pose.position.z = latest_goal_(2);
+    mk.pose.orientation.w = 1.0;
+    mk.scale.x = 0.2;
+    mk.scale.y = 0.2;
+    mk.scale.z = 0.2;
+    mk.color.r = 125.0 / 255.0;
+    mk.color.g = 125.0 / 255.0;
+    mk.color.b = 125.0 / 255.0;
+    mk.color.a = 1.0;
+    goal_marker_pub_.publish(mk);
+  }
+
   void publishTrajectoryMarker() {
     if (traj_.getPieceNum() == 0) return;
 
@@ -824,6 +849,7 @@ class GcopterPlanner {
   ros::Publisher goal_abandoned_pub_;
   ros::Publisher traj_marker_pub_;
   ros::Publisher fov_marker_pub_;
+  ros::Publisher goal_marker_pub_;
   ros::Publisher grid_vis_pub_;
   ros::Publisher grid_inflate_vis_pub_;
 
