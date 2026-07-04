@@ -3,7 +3,7 @@ set -uo pipefail
 
 # 基本参数
 DATASET_NAME="${DATASET_NAME:-InteriorGS_0001_0200}"
-SCENE_TYPE="${SCENE_TYPE:-indoor}"
+SCENE_TYPE="${SCENE_TYPE:-surface}"
 MAX_JOBS="${MAX_JOBS:-4}"
 OCC_RESOLUTION="${OCC_RESOLUTION:-0.1}"
 PLY_NAME="${PLY_NAME:-3dgs.ply}"

@@ -26,7 +26,11 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # --- 场景类型 (决定 fill 策略) ---
-SCENE_TYPE="indoor"         # indoor: external-fill 密封外壳 | outdoor: floor-fill 逐列填充
+# surface: 仅体素化表面, 不做任何 fill。无人机 3D 规划 (gcopter) 与目标点生成
+#          (navigation_target 的可视性射线) 均需要「稀疏表面图」: external-fill 会把
+#          外壳之外的空间密封成近实心 (占据 ~80%), 射线几乎全被挡 → 可视性检查全灭
+#          → 目标点无法生成。故无人机管线默认 surface。
+SCENE_TYPE="surface"        # surface: 仅表面 (无人机规划) | indoor: external-fill 密封 | outdoor: floor-fill
 
 # --- 主体素化参数 ---
 VOXEL_SIZE="0.05"           # 体素边长 (m); 越小越精细、文件越大
@@ -74,7 +78,8 @@ usage() {
        voxelize.sh --batch <数据集目录> [选项]
 
 场景类型:
-  --indoor             室内 (默认): external-fill 密封外壳
+  --surface            仅表面 (默认): 不 fill, 无人机 3D 规划 / 目标点生成推荐
+  --indoor             室内: external-fill 密封外壳 (密封实心, 无人机勿用)
   --outdoor            室外: floor-fill 从地面逐列向上填充
 
 体素参数:
@@ -112,6 +117,7 @@ while [[ $# -gt 0 ]]; do
             [[ -z "$INPUT_PLY" ]] && usage
             shift 2
             ;;
+        --surface)        SCENE_TYPE="surface"; shift ;;
         --indoor)         SCENE_TYPE="indoor"; shift ;;
         --outdoor)        SCENE_TYPE="outdoor"; shift ;;
         --voxel-size)     VOXEL_SIZE="${2:-0.05}"; shift 2 ;;
@@ -169,6 +175,7 @@ build_args() {
     args+=("--seed-pos" "$SEED_POS")
 
     case "$SCENE_TYPE" in
+        surface) ;;                                         # 仅表面, 不做 fill (无人机 3D 规划)
         indoor)  args+=("--voxel-external-fill" "$FILL_SIZE") ;;
         outdoor) args+=("--voxel-floor-fill" "$FILL_SIZE") ;;
     esac
