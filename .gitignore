@@ -10,7 +10,7 @@ release/
 .venv/
 .catkin_workspace
 .catkin_tools/
-/CLAUDE.md
+CLAUDE.md
 
 __pycache__/
 src/temp/

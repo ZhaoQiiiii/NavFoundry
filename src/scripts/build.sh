@@ -5,6 +5,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GCOPTER_WS="$ROOT/ros_ws/gcopter"
 ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
 
+# 创建运行日志目录 (logs/building/{date_time})
+PROJECT_ROOT="$(cd "$ROOT/.." && pwd)"
+LOG_DIR="$PROJECT_ROOT/logs/building/$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$LOG_DIR"
+exec > >(tee -a "$LOG_DIR/main.log") 2>&1
+
 DEFAULT_TARGET="all"  # all | gcopter | ros-utils
 TARGET="${1:-$DEFAULT_TARGET}"
 
