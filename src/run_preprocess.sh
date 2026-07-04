@@ -11,7 +11,7 @@ DATASET_NAME="InteriorGS_0001_0200"
 # DATASET_NAME="InteriorGS_0801_1000"
 
 # 前处理参数
-SCENE_TYPE="surface"   # 场景类型: surface (仅表面,不 fill,无人机规划推荐) / indoor (external-fill 密封) / outdoor (floor-fill)
+SCENE_TYPE="surface"   # 场景类型 (surface | indoor | outdoor)
 MAX_JOBS=4             # 体素化并发数
 OCC_RESOLUTION=0.1     # 体素分辨率 (m)
 DENOISE_MAX_SIZE=3.0   # 高斯最大尺寸上限 (m)
@@ -20,6 +20,28 @@ DENOISE_MAX_SIZE=3.0   # 高斯最大尺寸上限 (m)
 
 # 脚本目录
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# clean: 删除本脚本产生的中间/结果文件
+if [ "${1:-}" = "clean" ]; then
+    DATASET_DIR="$SCRIPT_DIR/../datasets/$DATASET_NAME"
+    if [ ! -d "$DATASET_DIR" ]; then
+        echo "错误: 数据集目录不存在: $DATASET_DIR"
+        exit 1
+    fi
+    echo "清理数据集: $DATASET_NAME"
+    removed=0
+    for scene_dir in "$DATASET_DIR"/*/; do
+        [ -d "$scene_dir" ] || continue
+        for f in 3dgs_denoised.ply 3dgs.voxel.json 3dgs.voxel.bin 3dgs.occ; do
+            if [ -f "$scene_dir/$f" ]; then
+                rm -f "$scene_dir/$f"
+                removed=$((removed + 1))
+            fi
+        done
+    done
+    echo "清理完成: 共删除 $removed 个文件"
+    exit 0
+fi
 
 # 运行预处理脚本
 export DATASET_NAME SCENE_TYPE MAX_JOBS OCC_RESOLUTION DENOISE_MAX_SIZE

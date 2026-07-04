@@ -205,6 +205,8 @@ run_docker() {
 
     # shellcheck disable=SC2086
     docker run --rm \
+        --gpus all \
+        -e NVIDIA_DRIVER_CAPABILITIES=compute,graphics,utility \
         --user "$(id -u):$(id -g)" \
         -v "$scene_dir:/workspace:ro" \
         -v "$out_dir:/output" \

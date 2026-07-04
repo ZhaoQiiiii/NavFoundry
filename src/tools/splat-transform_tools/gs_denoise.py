@@ -3,40 +3,41 @@
 import argparse
 import math
 import os
-import struct
 import sys
 
-_PLY_SIZES = {
-    "char": 1,
-    "int8": 1,
-    "uchar": 1,
-    "uint8": 1,
-    "short": 2,
-    "int16": 2,
-    "ushort": 2,
-    "uint16": 2,
-    "int": 4,
-    "int32": 4,
-    "uint": 4,
-    "uint32": 4,
-    "float": 4,
-    "float32": 4,
-    "double": 8,
-    "float64": 8,
+import numpy as np
+from scipy.spatial import cKDTree
+
+_PLY_NP = {
+    "char": "i1",
+    "int8": "i1",
+    "uchar": "u1",
+    "uint8": "u1",
+    "short": "i2",
+    "int16": "i2",
+    "ushort": "u2",
+    "uint16": "u2",
+    "int": "i4",
+    "int32": "i4",
+    "uint": "u4",
+    "uint32": "u4",
+    "float": "f4",
+    "float32": "f4",
+    "double": "f8",
+    "float64": "f8",
 }
 
 
 def parse_header(f):
-    """读 PLY 头, 返回 (header_lines, vertex_count, stride, prop_offsets)。
-    prop_offsets: {属性名: 字节偏移}。要求 binary_little_endian。"""
+    """读 PLY 头, 返回 (header_lines, vertex_count, props)。
+    props: [(属性名, ply类型), ...] 按出现顺序。要求 binary_little_endian。"""
     if f.readline().strip() != b"ply":
         raise ValueError("不是 PLY 文件 (缺少 'ply' 魔数)")
 
     header_lines = [b"ply"]
     fmt = None
     vertex_count = None
-    offsets = {}
-    offset = 0
+    props = []
 
     while True:
         line = f.readline()
@@ -55,10 +56,9 @@ def parse_header(f):
             if tok[1] == b"list":
                 raise ValueError("不支持 list 属性 (3DGS PLY 不应出现)")
             ptype = tok[1].decode()
-            if ptype not in _PLY_SIZES:
+            if ptype not in _PLY_NP:
                 raise ValueError(f"未知属性类型: {ptype}")
-            offsets[tok[2].decode()] = offset
-            offset += _PLY_SIZES[ptype]
+            props.append((tok[2].decode(), ptype))
         elif key == b"end_header":
             break
 
@@ -66,78 +66,82 @@ def parse_header(f):
         raise ValueError(f"仅支持 binary_little_endian, 实为: {fmt}")
     if vertex_count is None:
         raise ValueError("PLY 头缺少 element vertex")
+    names = {n for n, _ in props}
     for s in ("scale_0", "scale_1", "scale_2"):
-        if s not in offsets:
+        if s not in names:
             raise ValueError(f"PLY 缺少 '{s}' 属性 (非 3DGS PLY?)")
 
-    return header_lines, vertex_count, offset, offsets
+    return header_lines, vertex_count, props
 
 
-def denoise(src_path, out_path, max_size):
+def denoise(src_path, out_path, max_size, min_opacity, sor_neighbors, sor_std_ratio):
+    """三重去噪: 巨型高斯(scale) + 透明高斯(opacity) + 统计离群(SOR)。
+    保留顶点的原始字节逐位不变。返回统计 dict。"""
     with open(src_path, "rb") as f:
-        header_lines, n, stride, off = parse_header(f)
+        header_lines, n, props = parse_header(f)
         body = f.read()
 
-    if len(body) != n * stride:
-        raise ValueError(f"PLY 数据长度不符: 期望 {n * stride}, 实得 {len(body)}")
+    # 属性无 padding (逐个紧邻) -> 打包结构化 dtype 与二进制布局逐字节对齐
+    dt = np.dtype([(name, "<" + _PLY_NP[t]) for name, t in props])
+    if len(body) != n * dt.itemsize:
+        raise ValueError(f"PLY 数据长度不符: 期望 {n * dt.itemsize}, 实得 {len(body)}")
+    arr = np.frombuffer(body, dtype=dt)
 
-    # exp(scale) 上界: 超过它则删。max_size 已是米, 转到 log 域比较避免逐点 exp。
-    log_thr = math.log(max_size)
-    up = struct.Struct("<f").unpack_from
-    s0, s1, s2 = off["scale_0"], off["scale_1"], off["scale_2"]
+    # --- 过滤 1: 巨型高斯 (最大轴 exp(scale) > max_size), log 域比较 ---
+    log_scale = np.maximum(np.maximum(arr["scale_0"], arr["scale_1"]), arr["scale_2"])
+    scale_keep = log_scale <= math.log(max_size)
 
-    keep = bytearray(n)
-    n_kept = 0
-    max_scale_all = float("-inf")  # 最大 log-scale (全部)
-    max_scale_kept = float("-inf")  # 最大 log-scale (保留)
-    b = 0
-    for i in range(n):
-        smax = up(body, b + s0)[0]
-        v = up(body, b + s1)[0]
-        if v > smax:
-            smax = v
-        v = up(body, b + s2)[0]
-        if v > smax:
-            smax = v
-        if smax > max_scale_all:
-            max_scale_all = smax
-        if smax <= log_thr:
-            keep[i] = 1
-            n_kept += 1
-            if smax > max_scale_kept:
-                max_scale_kept = smax
-        b += stride
+    # --- 过滤 2: 透明高斯 (sigmoid(opacity) < min_opacity) ---
+    if min_opacity > 0 and "opacity" in arr.dtype.names:
+        alpha = 1.0 / (1.0 + np.exp(-arr["opacity"].astype(np.float64)))
+        op_keep = alpha >= min_opacity
+    else:
+        op_keep = np.ones(n, dtype=bool)
 
-    size_before = math.exp(max_scale_all)
+    # --- 过滤 3: 统计离群 (k近邻平均距离 > 全局均值 + std_ratio*标准差) ---
+    if sor_std_ratio > 0 and n > sor_neighbors + 1:
+        xyz = np.column_stack((arr["x"], arr["y"], arr["z"])).astype(np.float64)
+        tree = cKDTree(xyz)
+        dist, _ = tree.query(xyz, k=sor_neighbors + 1)  # 第0列是自身(距离0)
+        mean_d = dist[:, 1:].mean(axis=1)
+        thr = mean_d.mean() + sor_std_ratio * mean_d.std()
+        sor_keep = mean_d <= thr
+    else:
+        sor_keep = np.ones(n, dtype=bool)
+
+    keep = scale_keep & op_keep & sor_keep
+    n_kept = int(keep.sum())
+
+    stats = {
+        "n": n,
+        "n_kept": n_kept,
+        "rm_scale": int((~scale_keep).sum()),
+        "rm_opacity": int((~op_keep).sum()),
+        "rm_sor": int((~sor_keep).sum()),
+        "size_before": float(np.exp(log_scale.max())),
+        "size_after": float(np.exp(log_scale[keep].max())) if n_kept else 0.0,
+    }
+
     if n_kept == n:
-        return n, n, size_before, size_before
+        return stats
 
-    size_after = math.exp(max_scale_kept) if n_kept else 0.0
-
-    # 写出: 头 (更新 vertex 数) + 保留顶点 (按连续段批量写, 高效)
+    # 写出: 头 (更新 vertex 数) + 保留顶点 (bool 索引拷贝, 字节逐位不变)
     new_header = [b"element vertex %d" % n_kept if ln.startswith(b"element vertex") else ln for ln in header_lines]
-    mv = memoryview(body)
     with open(out_path, "wb") as f:
         f.write(b"\n".join(new_header) + b"\n")  # new_header 末尾即 end_header
-        run_start = None
-        for i in range(n):
-            if keep[i]:
-                if run_start is None:
-                    run_start = i
-            elif run_start is not None:
-                f.write(mv[run_start * stride : i * stride])
-                run_start = None
-        if run_start is not None:
-            f.write(mv[run_start * stride : n * stride])
+        arr[keep].tofile(f)
 
-    return n, n_kept, size_before, size_after
+    return stats
 
 
 def main():
-    ap = argparse.ArgumentParser(description="3DGS PLY 巨型高斯去噪 (体素化前处理)")
+    ap = argparse.ArgumentParser(description="3DGS PLY 去噪 (体素化前处理): scale + 透明度 + 统计滤波")
     ap.add_argument("--scene-path", required=True, help="场景目录 (含 PLY)")
     ap.add_argument("--ply-name", default="3dgs.ply", help="PLY 文件名, 默认 3dgs.ply")
     ap.add_argument("--max-size", type=float, default=3.0, help="高斯最大轴尺寸 exp(scale) 上限 (m), 默认 3.0")
+    ap.add_argument("--min-opacity", type=float, default=0.1, help="不透明度下限 sigmoid(opacity), 默认 0.1, 0=禁用")
+    ap.add_argument("--sor-neighbors", type=int, default=20, help="SOR 近邻数 k, 默认 20")
+    ap.add_argument("--sor-std-ratio", type=float, default=2.0, help="SOR 标准差倍率, 默认 2.0, <=0=禁用")
     args = ap.parse_args()
 
     scene = os.path.basename(os.path.normpath(args.scene_path))
@@ -156,19 +160,27 @@ def main():
         print(f"[{scene}] 去噪: 跳过 (已处理)")
         return
 
-    n, n_kept, size0, size1 = denoise(ply_path, tmp_path, args.max_size)
-    removed = n - n_kept
+    st = denoise(
+        ply_path,
+        tmp_path,
+        args.max_size,
+        args.min_opacity,
+        args.sor_neighbors,
+        args.sor_std_ratio,
+    )
+    removed = st["n"] - st["n_kept"]
 
     if removed == 0:
         os.symlink(args.ply_name, out_path)
-        print(f"[{scene}] 去噪: 无巨型高斯 (最大 {size0:.2f}m ≤ {args.max_size}m), 软链 → {out_name}")
+        print(f"[{scene}] 去噪: 无离群点 (最大 {st['size_before']:.2f}m ≤ {args.max_size}m), 软链 → {out_name}")
         return
 
     # 原文件保持不变, 清洗结果落 3dgs_denoised.ply
     os.replace(tmp_path, out_path)
     print(
-        f"[{scene}] 去噪: 移除巨型高斯 {removed}/{n} (> {args.max_size}m), "
-        f"保留 {n_kept}, 最大尺寸 {size0:.1f}m → {size1:.2f}m → {out_name}"
+        f"[{scene}] 去噪: 移除 {removed}/{st['n']} "
+        f"(scale {st['rm_scale']}, opacity {st['rm_opacity']}, sor {st['rm_sor']}), "
+        f"保留 {st['n_kept']}, 最大尺寸 {st['size_before']:.1f}m → {st['size_after']:.2f}m → {out_name}"
     )
 
 

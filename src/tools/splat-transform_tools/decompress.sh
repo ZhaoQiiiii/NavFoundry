@@ -25,12 +25,12 @@ for SCENE_DIR in "$DATASET_DIR"/*/; do
     PLY_FILE="$SCENE_DIR/3dgs.ply"
 
     if [ ! -f "$COMPRESSED_FILE" ]; then
-        echo "[跳过] $SCENE_NAME — 无 3dgs_compressed.ply"
+        echo "[$SCENE_NAME] 解压: 跳过 (无 3dgs_compressed.ply)"
         continue
     fi
 
     if [ -f "$PLY_FILE" ]; then
-        echo "[跳过] $SCENE_NAME — 3dgs.ply 已存在"
+        echo "[$SCENE_NAME] 解压: 跳过 (已处理)"
         continue
     fi
 
@@ -41,16 +41,17 @@ for SCENE_DIR in "$DATASET_DIR"/*/; do
     done
 
     (
-        echo "[解压] $SCENE_NAME ... "
         if docker run --rm \
+            --gpus all \
+            -e NVIDIA_DRIVER_CAPABILITIES=compute,graphics,utility \
             --user "$(id -u):$(id -g)" \
             -v "$(realpath "$SCENE_DIR"):/workspace" \
             splat-transform \
             /workspace/3dgs_compressed.ply \
             /workspace/3dgs.ply &>/dev/null; then
-            echo "[完成] $SCENE_NAME ($(ls -lh "$PLY_FILE" | awk '{print $5}'))"
+            echo "[$SCENE_NAME] 解压: 完成 ($(ls -lh "$PLY_FILE" | awk '{print $5}'))"
         else
-            echo "[失败] $SCENE_NAME"
+            echo "[$SCENE_NAME] 解压: 失败"
             rm -f "$PLY_FILE"
         fi
     ) &
