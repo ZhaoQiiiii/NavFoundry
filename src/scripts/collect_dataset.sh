@@ -37,7 +37,7 @@ mkdir -p "$LOGS_DIR"
 
 
 # 创建运行日志目录
-LOG_DIR="$LOGS_DIR/$(date +%Y%m%d_%H%M%S)"
+LOG_DIR="$LOGS_DIR/collection/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
 export LOG_DIR
 

@@ -17,6 +17,13 @@ PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SRC_DIR="$PROJECT_ROOT/src"
 DATASETS_DIR="$PROJECT_ROOT/datasets"
 DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
+LOGS_DIR="$PROJECT_ROOT/logs"
+
+# 创建运行日志目录
+LOG_DIR="$LOGS_DIR/preprocessing/$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$LOG_DIR"
+export LOG_DIR
+exec > >(tee -a "$LOG_DIR/main.log") 2>&1
 
 # 工具路径
 DECOMPRESS_TOOL="$SRC_DIR/tools/splat-transform_tools/decompress.sh"
