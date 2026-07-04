@@ -1,18 +1,24 @@
 build/
 devel/
+install/
+release/
 
 .idea/
 .vscode/
 .claude/
-__pycache__/
+.codex/
+.venv/
 .catkin_workspace
 .catkin_tools/
-*.pt
-*.pth
+/CLAUDE.md
 
+__pycache__/
 src/temp/
-.venv/
 datasets/
 staging_data/
 upload_data/
 logs/
+memory/
+
+*.pt
+*.pth
