@@ -135,8 +135,8 @@ def denoise(src_path, out_path, max_size, min_opacity, sor_neighbors, sor_std_ra
 
 
 def main():
-    ap = argparse.ArgumentParser(description="3DGS PLY 去噪 (体素化前处理): scale + 透明度 + 统计滤波")
-    ap.add_argument("--scene-path", required=True, help="场景目录 (含 PLY)")
+    ap = argparse.ArgumentParser(description="3DGS PLY 去噪")
+    ap.add_argument("--scene-path", required=True, help="场景目录")
     ap.add_argument("--ply-name", default="3dgs.ply", help="PLY 文件名, 默认 3dgs.ply")
     ap.add_argument("--max-size", type=float, default=3.0, help="高斯最大轴尺寸 exp(scale) 上限 (m), 默认 3.0")
     ap.add_argument("--min-opacity", type=float, default=0.1, help="不透明度下限 sigmoid(opacity), 默认 0.1, 0=禁用")
@@ -155,7 +155,6 @@ def main():
         print(f"[{scene}] 去噪: 错误 — PLY 不存在: {ply_path}", file=sys.stderr)
         sys.exit(1)
 
-    # 幂等: 已生成 3dgs_denoised.ply 则跳过
     if os.path.lexists(out_path):
         print(f"[{scene}] 去噪: 跳过 (已处理)")
         return
@@ -175,7 +174,6 @@ def main():
         print(f"[{scene}] 去噪: 无离群点 (最大 {st['size_before']:.2f}m ≤ {args.max_size}m), 软链 → {out_name}")
         return
 
-    # 原文件保持不变, 清洗结果落 3dgs_denoised.ply
     os.replace(tmp_path, out_path)
     print(
         f"[{scene}] 去噪: 移除 {removed}/{st['n']} "
