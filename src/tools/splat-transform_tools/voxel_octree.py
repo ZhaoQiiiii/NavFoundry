@@ -6,6 +6,10 @@ voxel_octree.py — splat-transform 稀疏体素八叉树 → 稠密占据栅格
 (Laine-Karras 稀疏体素八叉树) 解码并归并降采样为稠密 .occ 占据栅格。
 gcopter 与 targets_generator 共读同一份 .occ，从而结构性保证障碍模型一致。
 
+坐标帧：splat-transform 体素化会把几何绕 Z 轴旋转 180° ((x,y,z)->(-x,-y,z))。
+解码时会旋回世界帧，使 .occ 与 3dgs.ply / labels.json / gsplat 渲染器同帧
+(详见 decode_to_occ 末尾)。
+
 纯标准库实现 (无 numpy)，可直接在宿主机运行，无需容器。
 
 .occ 格式 (小端):
@@ -153,7 +157,22 @@ def decode_to_occ(meta, nodes, leaf, resolution):
             )
             cnt += 1
 
-    return occ, gmin, (nx, ny, nz)
+    # --- 坐标系对齐: 旋回世界帧 ---
+    # splat-transform 体素化会把几何绕 Z 轴旋转 180°: 其八叉树/gridBounds 相对
+    # 3dgs.ply 与 labels.json 呈 (x, y, z) -> (-x, -y, z)。若直接输出, .occ (planner/
+    # 目标点用) 会与点云、标签、gsplat 渲染器差 180°。此处旋回世界帧, 使 .occ 与三者
+    # 同帧 (等价于旧 gridmap_builder 直接体素化的行为)。
+    # 旋转 180°: 沿 x、y 两轴翻转数组 (z 不变), origin 相应重算。
+    occ_w = bytearray(nx * ny * nz)
+    for i in range(nx):
+        si = nx - 1 - i
+        for j in range(ny):
+            src = (si * ny + (ny - 1 - j)) * nz
+            dst = (i * ny + j) * nz
+            occ_w[dst : dst + nz] = occ[src : src + nz]
+    origin = [-(gmin[0] + nx * resolution), -(gmin[1] + ny * resolution), gmin[2]]
+
+    return occ_w, origin, (nx, ny, nz)
 
 
 def write_occ(occ, origin, resolution, dims, occ_path):
