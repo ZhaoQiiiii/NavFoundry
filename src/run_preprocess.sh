@@ -14,6 +14,7 @@ DATASET_NAME="InteriorGS_0001_0200"
 SCENE_TYPE="surface"   # 场景类型 (surface | indoor | outdoor)
 MAX_JOBS=4             # 体素化并发数
 OCC_RESOLUTION=0.1     # 体素分辨率 (m)
+INFLATE_RADIUS=0.3     # 膨胀图膨胀半径 (m) — gcopter 与 targets_generator 共用的唯一膨胀参数
 DENOISE_MAX_SIZE=3.0   # 高斯最大尺寸上限 (m)
 
 # <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< 配置项 <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -32,7 +33,7 @@ if [ "${1:-}" = "clean" ]; then
     removed=0
     for scene_dir in "$DATASET_DIR"/*/; do
         [ -d "$scene_dir" ] || continue
-        for f in 3dgs_denoised.ply 3dgs.voxel.json 3dgs.voxel.bin 3dgs.occ; do
+        for f in 3dgs_denoised.ply 3dgs.voxel.json 3dgs.voxel.bin 3dgs.occ 3dgs_inflated.occ; do
             if [ -f "$scene_dir/$f" ]; then
                 rm -f "$scene_dir/$f"
                 removed=$((removed + 1))
@@ -44,5 +45,5 @@ if [ "${1:-}" = "clean" ]; then
 fi
 
 # 运行预处理脚本
-export DATASET_NAME SCENE_TYPE MAX_JOBS OCC_RESOLUTION DENOISE_MAX_SIZE
+export DATASET_NAME SCENE_TYPE MAX_JOBS OCC_RESOLUTION INFLATE_RADIUS DENOISE_MAX_SIZE
 bash "$SCRIPT_DIR/scripts/preprocess.sh"

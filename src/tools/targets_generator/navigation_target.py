@@ -13,7 +13,6 @@ import sys
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import FancyArrowPatch, Polygon
-from scipy.ndimage import binary_dilation
 
 #
 # Global Params
@@ -27,7 +26,6 @@ banned_labels = ["house"]  # 禁止出现的标签
 
 start_height = 1.50  # 无人机相对地面高度 (m)
 start_pool_stride = 3  # 起点候选池采样步长 (1=全采样)
-inflation_radius = 0.3  # 栅格膨胀半径 (m)
 clearance_voxels = 2  # 目标点周围自由体素层数 (eg. ±2 → 5×5×5)
 visibility_margin = 0.1  # 可视性判定的 bbox 扩张余量 (m)
 
@@ -66,30 +64,9 @@ def read_labels_data(labels_json):
     return label_data
 
 
-def load_occ_grid(scene_path, scene_name):
-    # 加载 .occ 占据栅格 (44B header + uint8 数据)
+def read_occ_file(occ_path):
+    # 读取单个 .occ (44B header + uint8 数据), 返回 (occ_bool, origin, resolution, dims)
     # Header: dims[3] i32 + origin[3] f64 + resolution f64
-    #
-    # .occ 由 voxel_octree.py 从 splat-transform 八叉树 (3dgs.voxel.json/.bin)
-    # 生成，与 gcopter 共读同一份文件以保证障碍模型一致。若不存在则自动生成。
-
-    occ_path = os.path.join(scene_path, "3dgs.occ")
-
-    if not os.path.exists(occ_path):
-        # 缺失则用同一个八叉树解码器现场生成 (保证与 gcopter 一致)
-        st_tools = os.path.join(os.path.dirname(__file__), "..", "splat-transform_tools")
-        sys.path.insert(0, st_tools)
-        try:
-            from voxel_octree import convert as octree_to_occ
-        except ImportError as e:
-            print(f"错误: 无法导入 voxel_octree ({e}), 且 3dgs.occ 不存在: {occ_path}")
-            sys.exit(1)
-        try:
-            print("3dgs.occ 不存在, 正在从八叉树生成...")
-            octree_to_occ(scene_path, resolution=0.1, base="3dgs")
-        except Exception as e:
-            print(f"错误: 从八叉树生成 3dgs.occ 失败: {e}")
-            sys.exit(1)
 
     with open(occ_path, "rb") as f:
         header = f.read(44)
@@ -101,13 +78,47 @@ def load_occ_grid(scene_path, scene_name):
 
     dims = (int(dims_raw[0]), int(dims_raw[1]), int(dims_raw[2]))
     origin = origin_raw.astype(np.float64)
-
     occ = occ.reshape(dims).astype(bool)
 
-    print(f"加载占用栅格: dims={dims}, res={resolution}m, " f"占用格 {int(occ.sum())}/{occ.size}")
+    return occ, origin, resolution, dims
+
+
+def load_occ_grid(scene_path, scene_name):
+    # 加载原始 3dgs.occ 与预膨胀 3dgs_inflated.occ (两者共享 origin/dims/resolution)
+    #
+    # 两文件均由 voxel_octree.py 从八叉树 (3dgs.voxel.json/.bin) 生成; 膨胀图与 gcopter
+    # 共读同一份文件, 从而使用严格相同的膨胀障碍模型与体素栅格相位。任一缺失则现场生成。
+
+    occ_path = os.path.join(scene_path, "3dgs.occ")
+    inflated_path = os.path.join(scene_path, "3dgs_inflated.occ")
+
+    if not os.path.exists(occ_path) or not os.path.exists(inflated_path):
+        # 缺失则用同一个八叉树解码器现场生成 (同时产出原始图与膨胀图, 保证与 gcopter 一致)
+        st_tools = os.path.join(os.path.dirname(__file__), "..", "splat-transform_tools")
+        sys.path.insert(0, st_tools)
+        try:
+            from voxel_octree import convert as octree_to_occ
+        except ImportError as e:
+            print(f"错误: 无法导入 voxel_octree ({e}), 且 .occ 不存在: {occ_path}")
+            sys.exit(1)
+        try:
+            print("3dgs.occ / 3dgs_inflated.occ 不存在, 正在从八叉树生成...")
+            octree_to_occ(scene_path, resolution=0.1, base="3dgs")
+        except Exception as e:
+            print(f"错误: 从八叉树生成 .occ 失败: {e}")
+            sys.exit(1)
+
+    occ, origin, resolution, dims = read_occ_file(occ_path)
+    occ_inflated, _, _, _ = read_occ_file(inflated_path)
+
+    print(
+        f"加载占用栅格: dims={dims}, res={resolution}m, "
+        f"占用格 {int(occ.sum())}/{occ.size}, 膨胀占用格 {int(occ_inflated.sum())}/{occ_inflated.size}"
+    )
 
     return {
         "occ": occ,
+        "occ_inflated": occ_inflated,
         "origin": origin,
         "resolution": resolution,
         "dims": dims,
@@ -647,22 +658,6 @@ def world_to_grid(point, grid_ctx, dimension="3D"):
     return None, None, None
 
 
-def inflate_grid(occ, radius, resolution):
-    # 3D 立方体膨胀 (切比雪夫): scipy.ndimage.binary_dilation，膨胀半径 = radius (m)
-    # 与 gcopter voxel_map.dilate(r) 保持一致 (26 邻域迭代 r 次 = 半径 r 的立方体)，
-    # 确保生成的起点/目标点使用与 planner 完全相同的障碍模型
-
-    r = int(np.ceil(radius / resolution))
-    if r <= 0:
-        return occ.copy()
-
-    # 立方体结构元: 切比雪夫距离 ≤ r 的体素 (2r+1)^3
-    structure = np.ones((2 * r + 1, 2 * r + 1, 2 * r + 1), dtype=bool)
-
-    print(f"正在膨胀栅格: radius={radius}m → {r} 格 (结构元尺寸 {structure.sum()})")
-    return binary_dilation(occ, structure=structure, iterations=1)
-
-
 def trace_ray_3d(start, direction, max_dist, grid_ctx):
     # 3D DDA (Amanatides & Woo) 体素遍历
     # - 从 start 沿 direction (需已归一化) 追踪, 最多 max_dist
@@ -1083,9 +1078,6 @@ def main():
 
     print("正在加载 3dgs 占用栅格...")
     grid_ctx = load_occ_grid(scene_path, scene_name)
-
-    # 膨胀栅格
-    grid_ctx["occ_inflated"] = inflate_grid(grid_ctx["occ"], inflation_radius, grid_ctx["resolution"])
 
     # 清洗标签数据
     cleaned_labels_data = clean_labels_data(labels_data)

@@ -1,39 +1,22 @@
 <launch>
-  <!-- ======================================================== -->
-  <!--  collect_sim.launch                                      -->
-  <!--  GCOPTER 采集仿真入口                                      -->
-  <!--                                                          -->
-  <!--  接口兼容:                                                 -->
-  <!--    pub_goal.py  → /uav_actions                            -->
-  <!--    pub_yaw.py   → /planning/yaw_cmd                       -->
-  <!--    /traj_done, /goal_abandoned  ← gcopter_node            -->
-  <!-- ======================================================== -->
-
-  <!-- Occupancy grid file (.occ, 由 voxel_octree.py 从 splat-transform 八叉树生成) -->
+  <!-- occ_file: 采集流程传入预膨胀图 3dgs_inflated.occ (见 gcopter.sh) -->
   <arg name="occ_file" default=""/>
-
-  <!-- Initial drone pose (from gcopter_planner.sh) -->
+  <!-- 采集流程加载的是预膨胀图, 故跳过 gcopter 自膨胀 (与 targets_generator 共用同一膨胀障碍模型) -->
+  <arg name="pre_inflated" default="true"/>
   <arg name="init_x" default="0.0"/>
   <arg name="init_y" default="0.0"/>
   <arg name="init_z" default="1.5"/>
-
-  <!-- Odometry topic -->
   <arg name="odom_topic" default="/drone_0_visual_slam/odom"/>
 
-  <!-- ======================================================== -->
-  <!--  GCOPTER Planner Node (加载 .occ 稠密占据栅格)             -->
-  <!-- ======================================================== -->
+  <!-- 规划器调参默认值全部内置于 gcopter_node.cpp, 此处仅传流程相关参数 -->
   <node pkg="gcopter" name="gcopter_node" type="gcopter_node" output="screen">
-    <rosparam file="$(find gcopter)/config/gcopter_collect.yaml" command="load"/>
     <param name="occ_file" value="$(arg occ_file)"/>
+    <param name="PreInflated" value="$(arg pre_inflated)"/>
     <param name="InitX" value="$(arg init_x)"/>
     <param name="InitY" value="$(arg init_y)"/>
     <param name="InitZ" value="$(arg init_z)"/>
   </node>
 
-  <!-- ======================================================== -->
-  <!--  Simulator + Controller (same as ego-planner-v3)           -->
-  <!-- ======================================================== -->
   <include file="$(find gcopter)/launch/include/gcopter_simulator.xml">
     <arg name="init_x_" value="$(arg init_x)"/>
     <arg name="init_y_" value="$(arg init_y)"/>

@@ -30,7 +30,10 @@ gcopter 与 targets_generator 共读同一份 .occ，从而结构性保证障碍
     叶内体素位序: bit = (x&3) | (y&3)<<2 | (z&3)<<4, lo=bit0-31, hi=bit32-63
 
 用法:
-    voxel_octree.py --scene-path <场景目录> [--resolution 0.1] [--base 3dgs]
+    voxel_octree.py --scene-path <场景目录> [--resolution 0.1] [--base 3dgs] [--inflate-radius 0.3]
+
+同时产出预膨胀图 <base>_inflated.occ (与 <base>.occ 共享 origin/dims/resolution)，
+供 gcopter 与 targets_generator 共用同一膨胀障碍模型。
 """
 
 import argparse
@@ -175,6 +178,41 @@ def decode_to_occ(meta, nodes, leaf, resolution):
     return occ_w, origin, (nx, ny, nz)
 
 
+def dilate_occ(occ, dims, radius, resolution):
+    """
+    对占据栅格做 3D 立方体膨胀 (切比雪夫距离)，返回新的 bytearray。
+    与 gcopter voxel_map.dilate(r) 完全一致 (26 邻域迭代 r 次 = 半径 r 的立方体)，
+    也与 targets_generator 的 scipy binary_dilation((2r+1)^3) 等价，三方共用同一膨胀障碍模型。
+    """
+    r = int(math.ceil(radius / resolution))
+    out = bytearray(occ)
+    if r <= 0:
+        return out
+
+    nx, ny, nz = dims
+    ny_nz = ny * nz
+
+    # 前沿 BFS: 每轮把已占据/已膨胀的前沿向 26 邻域扩散一格，共 r 轮
+    frontier = [idx for idx in range(len(occ)) if occ[idx]]
+    for _ in range(r):
+        nxt = []
+        for idx in frontier:
+            i = idx // ny_nz
+            rem = idx - i * ny_nz
+            j = rem // nz
+            k = rem - j * nz
+            for ii in range(max(i - 1, 0), min(i + 2, nx)):
+                for jj in range(max(j - 1, 0), min(j + 2, ny)):
+                    base = (ii * ny + jj) * nz
+                    for kk in range(max(k - 1, 0), min(k + 2, nz)):
+                        nidx = base + kk
+                        if out[nidx] == 0:
+                            out[nidx] = 1
+                            nxt.append(nidx)
+        frontier = nxt
+    return out
+
+
 def write_occ(occ, origin, resolution, dims, occ_path):
     """写标准 .occ: 44B header + uint8 C-order 数据。"""
     with open(occ_path, "wb") as f:
@@ -184,11 +222,12 @@ def write_occ(occ, origin, resolution, dims, occ_path):
         f.write(bytes(occ))
 
 
-def convert(scene_path, resolution=0.1, base="3dgs"):
-    """场景目录内: 3dgs.voxel.json/bin → 3dgs.occ。返回 occ_path。"""
+def convert(scene_path, resolution=0.1, base="3dgs", inflate_radius=0.3):
+    """场景目录内: 3dgs.voxel.json/bin → 3dgs.occ + 3dgs_inflated.occ。返回 occ_path。"""
     json_path = os.path.join(scene_path, f"{base}.voxel.json")
     bin_path = os.path.join(scene_path, f"{base}.voxel.bin")
     occ_path = os.path.join(scene_path, f"{base}.occ")
+    inflated_path = os.path.join(scene_path, f"{base}_inflated.occ")
 
     if not os.path.exists(json_path) or not os.path.exists(bin_path):
         raise FileNotFoundError(f"八叉树文件缺失: {json_path} / {bin_path}")
@@ -199,12 +238,19 @@ def convert(scene_path, resolution=0.1, base="3dgs"):
 
     write_occ(occ, origin, resolution, dims, occ_path)
 
+    # 预膨胀图: 与 gcopter / targets_generator 共用的唯一膨胀障碍模型 (半径由 preprocess 单一传入)
+    # 与 3dgs.occ 共享同一 origin/dims/resolution，从而两个消费者使用严格一致的体素栅格。
+    occ_inf = dilate_occ(occ, dims, inflate_radius, resolution)
+    write_occ(occ_inf, origin, resolution, dims, inflated_path)
+
     occupied = sum(occ)
     total = len(occ)
+    occ_inf_n = sum(occ_inf)
     print(
         f"[{scene}] 建图: {base}.occ dims={dims}, res={resolution}m, "
         f"origin=({origin[0]:.2f},{origin[1]:.2f},{origin[2]:.2f}), "
-        f"占据 {occupied}/{total} ({100.0 * occupied / total:.1f}%)"
+        f"占据 {occupied}/{total} ({100.0 * occupied / total:.1f}%); "
+        f"{base}_inflated.occ 膨胀 {inflate_radius}m → 占据 {occ_inf_n}/{total} ({100.0 * occ_inf_n / total:.1f}%)"
     )
     return occ_path
 
@@ -216,11 +262,12 @@ def main():
     parser.add_argument("--scene-path", required=True, help="场景目录")
     parser.add_argument("--resolution", type=float, default=0.1, help="占据栅格分辨率 (m), 默认 0.1")
     parser.add_argument("--base", default="3dgs", help="文件基名, 默认 3dgs")
+    parser.add_argument("--inflate-radius", type=float, default=0.3, help="预膨胀图膨胀半径 (m), 默认 0.3")
     args = parser.parse_args()
 
     scene = os.path.basename(os.path.normpath(args.scene_path))
     try:
-        convert(args.scene_path, args.resolution, args.base)
+        convert(args.scene_path, args.resolution, args.base, args.inflate_radius)
     except Exception as e:
         print(f"[{scene}] 建图: 错误 — {e}", file=sys.stderr)
         sys.exit(1)

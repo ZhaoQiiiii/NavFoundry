@@ -6,6 +6,7 @@ DATASET_NAME="${DATASET_NAME:-InteriorGS_0001_0200}"
 SCENE_TYPE="${SCENE_TYPE:-surface}"
 MAX_JOBS="${MAX_JOBS:-4}"
 OCC_RESOLUTION="${OCC_RESOLUTION:-0.1}"
+INFLATE_RADIUS="${INFLATE_RADIUS:-0.3}"
 PLY_NAME="${PLY_NAME:-3dgs.ply}"
 DENOISE_MAX_SIZE="${DENOISE_MAX_SIZE:-3.0}"
 DENOISE_MIN_OPACITY="${DENOISE_MIN_OPACITY:-0.1}"
@@ -47,7 +48,7 @@ echo "====================================================="
 echo "                  数据集批量预处理"
 echo "====================================================="
 echo "数据集: $DATASET_NAME"
-echo "场景类型: $SCENE_TYPE   体素化并发: $MAX_JOBS   体素分辨率: $OCC_RESOLUTION"
+echo "场景类型: $SCENE_TYPE   体素化并发: $MAX_JOBS   体素分辨率: $OCC_RESOLUTION   膨胀半径: $INFLATE_RADIUS"
 echo "输入 PLY: $PLY_NAME   去噪尺寸上限: ${DENOISE_MAX_SIZE}m"
 echo
 
@@ -101,13 +102,13 @@ for scene_dir in "$DATASET_DIR"/*/; do
         continue
     fi
 
-    if [ -f "$scene_dir/3dgs.occ" ]; then
+    if [ -f "$scene_dir/3dgs.occ" ] && [ -f "$scene_dir/3dgs_inflated.occ" ]; then
         echo "[$scene_name] 建图: 跳过 (已处理)"
         continue
     fi
 
     TOTAL=$((TOTAL + 1))
-    if python3 "$VOXEL_OCTREE" --scene-path "$scene_dir" --resolution "$OCC_RESOLUTION"; then
+    if python3 "$VOXEL_OCTREE" --scene-path "$scene_dir" --resolution "$OCC_RESOLUTION" --inflate-radius "$INFLATE_RADIUS"; then
         OK=$((OK + 1))
     fi
 done

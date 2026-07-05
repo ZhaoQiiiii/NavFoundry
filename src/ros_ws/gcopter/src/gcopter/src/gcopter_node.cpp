@@ -52,7 +52,7 @@ struct Config {
   std::string goalTopic;
   std::string odomTopic;
   double dilateRadius;
-  double voxelWidth;
+  bool preInflated;
   double timeoutRRT;
   double maxVelMag;
   double maxBdrMag;
@@ -79,7 +79,8 @@ struct Config {
     nh_priv.param<std::string>("GoalTopic", goalTopic, "/uav_actions");
     nh_priv.param<std::string>("OdomTopic", odomTopic, "/drone_0_visual_slam/odom");
     nh_priv.param("DilateRadius", dilateRadius, 0.3);
-    nh_priv.param("VoxelWidth", voxelWidth, 0.1);
+    // PreInflated=true 时直接加载预膨胀 .occ, 跳过自膨胀 (采集流程用, 见 collect_sim.launch)
+    nh_priv.param("PreInflated", preInflated, false);
     nh_priv.param("TimeoutRRT", timeoutRRT, 0.02);
     nh_priv.param("MaxVelMag", maxVelMag, 1.0);
     nh_priv.param("MaxBdrMag", maxBdrMag, 2.1);
@@ -212,16 +213,15 @@ class GcopterPlanner {
     ROS_INFO("Loaded occupancy grid: %dx%dx%d, res=%.2fm, origin=(%.2f,%.2f,%.2f)", dims(0), dims(1), dims(2),
              grid_resolution, grid_origin(0), grid_origin(1), grid_origin(2));
 
-    // 3. 构建 VoxelMap (加 margin)
-    const double margin = config_.voxelWidth * 2.0;
-    Eigen::Vector3d grid_corner = grid_origin + dims.cast<double>() * grid_resolution;
-    Eigen::Vector3d lo = grid_origin.array() - margin;
-    Eigen::Vector3d hi = grid_corner.array() + margin;
-    Eigen::Vector3d map_origin = (lo.array() / config_.voxelWidth).floor() * config_.voxelWidth;
-    Eigen::Vector3d map_corner = (hi.array() / config_.voxelWidth).ceil() * config_.voxelWidth;
-    Eigen::Vector3i map_size = ((map_corner - map_origin) / config_.voxelWidth).cast<int>();
+    // 3. 构建 VoxelMap
+    // 直接沿用 .occ 的 origin 与 resolution 建图, 只按整数个体素外扩 margin (不再把 origin
+    // 吸附到"整数格"), 从而与 targets_generator 使用严格相同的体素栅格相位 —— 同一世界点在两者
+    // 中落入同一体素, 逐格保证障碍模型一致。
+    constexpr int margin_voxels = 2;
+    Eigen::Vector3d map_origin = grid_origin - Eigen::Vector3d::Constant(margin_voxels * grid_resolution);
+    Eigen::Vector3i map_size = dims + Eigen::Vector3i::Constant(2 * margin_voxels);
 
-    voxel_map_ = voxel_map::VoxelMap(map_size, map_origin, config_.voxelWidth);
+    voxel_map_ = voxel_map::VoxelMap(map_size, map_origin, grid_resolution);
 
     // 4. 标记占用体素 + 收集可视化点 (C-order: index = x*ny*nz + y*nz + z)
     int ny_nz = dims(1) * dims(2);
@@ -248,8 +248,10 @@ class GcopterPlanner {
       }
     }
 
-    // 5. 膨胀
-    voxel_map_.dilate(std::ceil(config_.dilateRadius / config_.voxelWidth));
+    // 5. 膨胀 (PreInflated=true 时 .occ 已是预膨胀图, 跳过自膨胀)
+    if (!config_.preInflated) {
+      voxel_map_.dilate(std::ceil(config_.dilateRadius / grid_resolution));
+    }
 
     map_initialized_ = true;
     ROS_INFO("VoxelMap ready: %dx%dx%d, origin=(%.2f,%.2f,%.2f), %d occupied voxels", map_size(0), map_size(1),
