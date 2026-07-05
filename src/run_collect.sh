@@ -54,14 +54,14 @@ if [ $? -ne 0 ]; then
 fi
 
 # 在容器内启动采集流程
-docker exec -it gs-collection-v1 bash -c "
+docker exec -it gs-collection bash -c "
     source /opt/ros/noetic/setup.bash
-    source /opt/gscollv1/bin/activate
+    source /opt/diffrobot/bin/activate
     export DATASET_NAME='$DATASET_NAME'
     export TASK_GROUPS_NUM=$TASK_GROUPS_NUM
     export EXECUTIONS_NUM=$EXECUTIONS_NUM
     export TARGETS_NUM=$TARGETS_NUM
     export MAX_SCENES_NUM=$MAX_SCENES_NUM
     export UNITY_ENABLED=$UNITY_ENABLED
-    cd /workspace/GS-Collection-V1/src && bash scripts/collect_dataset.sh
+    cd /workspace/GS-Collection/src && bash scripts/collect_dataset.sh
 "

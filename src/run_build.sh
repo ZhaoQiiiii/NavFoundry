@@ -16,7 +16,7 @@ bash "$SCRIPT_DIR/scripts/container_create.sh"
 
 DOCKER_CMD=(
     "source /opt/ros/noetic/setup.bash;"
-    "source /opt/gscollv1/bin/activate;"
+    "source /opt/diffrobot/bin/activate;"
 )
 
 if $CLEAN_FIRST; then
@@ -24,15 +24,15 @@ if $CLEAN_FIRST; then
         "echo '=== 清理 + 编译 (--clean) ===';"
         "for ws in ros_ws/gcopter ros_ws/ros_utils; do"
         "  echo \"[clean] \$ws ...\";"
-        "  rm -rf /workspace/GS-Collection-V1/src/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null;"
+        "  rm -rf /workspace/GS-Collection/src/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null;"
         "  echo '  -> cleaned.';"
         "done;"
     )
 fi
 
 DOCKER_CMD+=(
-    "cd /workspace/GS-Collection-V1/src;"
+    "cd /workspace/GS-Collection/src;"
     "bash scripts/build.sh $BUILD_TARGET;"
 )
 
-docker exec -it gs-collection-v1 bash -c "${DOCKER_CMD[*]}"
+docker exec -it gs-collection bash -c "${DOCKER_CMD[*]}"

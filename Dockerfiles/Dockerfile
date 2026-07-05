@@ -10,7 +10,7 @@ ARG http_proxy
 ARG https_proxy
 ENV http_proxy=${http_proxy} \
   https_proxy=${https_proxy} \
-  no_proxy=mirrors.aliyun.com,mirrors.tuna.tsinghua.edu.cn,localhost,127.0.0.1,::1
+  no_proxy=mirrors.aliyun.com,mirrors.tuna.tsinghua.edu.cn,pypi.tuna.tsinghua.edu.cn,localhost,127.0.0.1,::1
 
 RUN sed -i 's/archive.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
   sed -i 's/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list
@@ -123,9 +123,9 @@ RUN curl -fsSL https://github.com/astral-sh/uv/releases/download/0.11.18/uv-x86_
   rm -rf uv.tar.gz uv-x86_64-unknown-linux-gnu
 
 RUN uv python install 3.10 && \
-  uv venv --python=3.10 /opt/gscollv1
+  uv venv --python=3.10 /opt/diffrobot
 
-ENV PATH="/opt/gscollv1/bin:$PATH" \
+ENV PATH="/opt/diffrobot/bin:$PATH" \
   CUDA_HOME=/usr/local/cuda \
   FORCE_CUDA=1 \
   MAX_JOBS=8 \
@@ -143,9 +143,12 @@ ENV PATH="/opt/gscollv1/bin:$PATH" \
 # =======================================================
 # 7. 安装 PyTorch cu128 与常用 Python 依赖
 # =======================================================
+ENV UV_HTTP_TIMEOUT=300
 RUN uv pip install --no-cache \
   torch==2.7.0 \
-  --extra-index-url https://download.pytorch.org/whl/cu128
+  --index-url https://mirrors.aliyun.com/pytorch-wheels/cu128/ \
+  --extra-index-url https://pypi.tuna.tsinghua.edu.cn/simple \
+  --index-strategy unsafe-best-match
 
 RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
   uv pip install --no-cache \
@@ -182,7 +185,7 @@ RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
 # 9. 设置容器启动环境
 # =======================================================
 RUN echo "source /opt/ros/noetic/setup.bash" >> /root/.bashrc && \
-  echo "source /opt/gscollv1/bin/activate" >> /root/.bashrc
+  echo "source /opt/diffrobot/bin/activate" >> /root/.bashrc
 
 ENV NVIDIA_VISIBLE_DEVICES=all
 ENV NVIDIA_DRIVER_CAPABILITIES=graphics,display,compute,utility

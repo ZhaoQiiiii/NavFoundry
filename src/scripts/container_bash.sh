@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # 注意与 container_create.sh 保持一致
-CONTAINER_NAME="gs-collection-v1"
+CONTAINER_NAME="gs-collection"
 
 # 检查容器是否在运行
 if [ ! "$(docker ps -q -f name=${CONTAINER_NAME})" ]; then

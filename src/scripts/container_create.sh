@@ -7,10 +7,10 @@ REAL_UID=$(id -u "$REAL_USER")
 REAL_GID=$(id -g "$REAL_USER")
 
 # ================= 配置项 =================
-IMAGE_NAME="gs-collection:v1"
-CONTAINER_NAME="gs-collection-v1"
+IMAGE_NAME="gs-collection:latest"
+CONTAINER_NAME="gs-collection"
 
-PROJECT_NAME="GS-Collection-V1"
+PROJECT_NAME="GS-Collection"
 PROJECT_DIR="${REAL_HOME}/workspace/${PROJECT_NAME}"
 # =========================================
 
@@ -82,7 +82,7 @@ docker exec -u 0 "${CONTAINER_NAME}" bash -c "
     mkdir -p \${USER_HOME}
     cat > \${USER_HOME}/.bashrc << 'BASHRC'
 source /opt/ros/noetic/setup.bash
-source /opt/gscollv1/bin/activate
+source /opt/diffrobot/bin/activate
 BASHRC
     chown -R \${USER_UID}:\${USER_GID} \${USER_HOME}
 
