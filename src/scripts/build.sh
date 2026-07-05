@@ -66,7 +66,7 @@ build_gcopter() {
         cd "$GCOPTER_WS"
         [ ! -d .catkin_tools ] && catkin init
         enable_env_cache "$GCOPTER_WS"
-        catkin build $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
+        catkin build --force-color $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
     )
 }
 
@@ -77,7 +77,7 @@ build_ros_utils() {
         cd "$ROS_UTILS_WS"
         [ ! -d .catkin_tools ] && catkin init
         enable_env_cache "$ROS_UTILS_WS"
-        catkin build $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
+        catkin build --force-color $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
     )
 }
 
