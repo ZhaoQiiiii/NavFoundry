@@ -10,7 +10,8 @@ VENV_DIR="$PROJECT_ROOT/.venv"
 PIP_MIRROR="https://pypi.tuna.tsinghua.edu.cn/simple"
 
 if ! command -v uv &>/dev/null; then
-    echo "[error] 未找到 uv，请先安装: https://docs.astral.sh/uv/" >&2
+    echo "[error] 未找到 uv，请先安装:"
+    echo "  curl -LsSf https://astral.sh/uv/install.sh | sh"
     exit 1
 fi
 
