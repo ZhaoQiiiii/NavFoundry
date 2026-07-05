@@ -22,8 +22,8 @@ DENOISE_MAX_SIZE=3.0   # 高斯最大尺寸上限 (m)
 # 脚本目录
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# clean: 删除本脚本产生的中间/结果文件
-if [ "${1:-}" = "clean" ]; then
+# --clean: 先删除本脚本产生的中间/结果文件, 再继续执行预处理
+if [ "${1:-}" = "--clean" ]; then
     DATASET_DIR="$SCRIPT_DIR/../datasets/$DATASET_NAME"
     if [ ! -d "$DATASET_DIR" ]; then
         echo "错误: 数据集目录不存在: $DATASET_DIR"
@@ -41,7 +41,7 @@ if [ "${1:-}" = "clean" ]; then
         done
     done
     echo "清理完成: 共删除 $removed 个文件"
-    exit 0
+    echo
 fi
 
 # 运行预处理脚本
