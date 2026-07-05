@@ -155,14 +155,14 @@ Visualization Manager:
           Invert Rainbow: false
           Max Color: 255; 255; 255
           Min Color: 0; 0; 0
-          Name: occupancy
+          Name: occupancy_raw
           Position Transformer: XYZ
           Queue Size: 10
           Selectable: true
           Size (Pixels): 3
           Size (m): 0.10000000149011612
           Style: Flat Squares
-          Topic: /voxel_map_vis
+          Topic: /voxel_map_raw_vis
           Unreliable: false
           Use Fixed Frame: true
           Use rainbow: true
@@ -190,7 +190,7 @@ Visualization Manager:
           Size (Pixels): 3
           Size (m): 0.10000000149011612
           Style: Flat Squares
-          Topic: /voxel_map_inflate_vis
+          Topic: /gcopter/voxel_map_inflated_vis
           Unreliable: false
           Use Fixed Frame: true
           Use rainbow: true

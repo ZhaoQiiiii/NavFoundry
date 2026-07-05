@@ -124,6 +124,9 @@ namespace voxel_map
         {
             if (r <= 0)
             {
+                // 0 膨胀 (地图已是预膨胀图): 不再增长, 但仍提取障碍表面, 否则 surf 为空、
+                // SFC 走廊无障碍约束, 优化出的轨迹会穿越障碍物。
+                computeSurf();
                 return;
             }
             else
@@ -166,6 +169,54 @@ namespace voxel_map
                 }
 
                 surf = cvec;
+            }
+        }
+
+        inline void computeSurf()
+        {
+            // 提取当前占据区域的表面体素 (存在自由邻居的 Occupied 体素), 不做额外膨胀。
+            // 用于已预膨胀地图 (PreInflated 跳过 dilate 的场景): 等价于 dilate() 结束时的
+            // surf —— 膨胀障碍外壳, 供 SFC 走廊生成 (getSurf) 使用。surf 元素采用与 dilate
+            // 相同的跨步索引格式 (x, y*step(1), z*step(2))。
+            surf.clear();
+            const int s1 = step(1);
+            const int s2 = step(2);
+            for (int x = 0; x < mapSize(0); x++)
+            {
+                for (int y = 0; y < mapSize(1); y++)
+                {
+                    for (int z = 0; z < mapSize(2); z++)
+                    {
+                        if (voxels[x + y * s1 + z * s2] != Occupied)
+                        {
+                            continue;
+                        }
+                        bool boundary = false;
+                        for (int dx = -1; dx <= 1 && !boundary; dx++)
+                        {
+                            for (int dy = -1; dy <= 1 && !boundary; dy++)
+                            {
+                                for (int dz = -1; dz <= 1 && !boundary; dz++)
+                                {
+                                    const int nx = x + dx, ny = y + dy, nz = z + dz;
+                                    if (nx < 0 || ny < 0 || nz < 0 ||
+                                        nx >= mapSize(0) || ny >= mapSize(1) || nz >= mapSize(2))
+                                    {
+                                        boundary = true;  // 地图边界外视作自由空间
+                                    }
+                                    else if (voxels[nx + ny * s1 + nz * s2] == Unoccupied)
+                                    {
+                                        boundary = true;
+                                    }
+                                }
+                            }
+                        }
+                        if (boundary)
+                        {
+                            surf.emplace_back(x, y * s1, z * s2);
+                        }
+                    }
+                }
             }
         }
 

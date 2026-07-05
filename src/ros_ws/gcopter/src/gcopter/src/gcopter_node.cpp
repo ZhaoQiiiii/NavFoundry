@@ -40,7 +40,7 @@
 //   发布: /planning/pos_cmd (PositionCommand) → SO3 controller
 //         /traj_done      (Bool)   → pub_goal.py
 //         /goal_abandoned (Bool)   → pub_goal.py
-//         /voxel_map_vis  (PointCloud2, latched) → RViz
+//         /gcopter/voxel_map_vis  (PointCloud2, latched) → RViz
 //
 //  占据栅格: 从 .occ 稠密占据栅格加载并发布可视化
 //            (.occ 由 voxel_octree.py 从 splat-transform 八叉树生成)
@@ -52,7 +52,6 @@ struct Config {
   std::string goalTopic;
   std::string odomTopic;
   double dilateRadius;
-  bool preInflated;
   double timeoutRRT;
   double maxVelMag;
   double maxBdrMag;
@@ -78,9 +77,9 @@ struct Config {
   explicit Config(const ros::NodeHandle &nh_priv) {
     nh_priv.param<std::string>("GoalTopic", goalTopic, "/uav_actions");
     nh_priv.param<std::string>("OdomTopic", odomTopic, "/drone_0_visual_slam/odom");
+    // DilateRadius: 采集流程加载的是预膨胀图, 在 collect_sim.launch 中设为 0 (只提表面不再增长);
+    // 独立/原始图用法保留默认 0.3。
     nh_priv.param("DilateRadius", dilateRadius, 0.3);
-    // PreInflated=true 时直接加载预膨胀 .occ, 跳过自膨胀 (采集流程用, 见 collect_sim.launch)
-    nh_priv.param("PreInflated", preInflated, false);
     nh_priv.param("TimeoutRRT", timeoutRRT, 0.02);
     nh_priv.param("MaxVelMag", maxVelMag, 1.0);
     nh_priv.param("MaxBdrMag", maxBdrMag, 2.1);
@@ -119,10 +118,12 @@ class GcopterPlanner {
     nh_ = nh;
 
     // 提前创建栅格可视化发布器 (loadOccupancyGrid 内会用到): 原始占据 + 膨胀占据
-    grid_vis_pub_ = nh_.advertise<sensor_msgs::PointCloud2>("/voxel_map_vis", 1, true);
-    grid_inflate_vis_pub_ = nh_.advertise<sensor_msgs::PointCloud2>("/voxel_map_inflate_vis", 1, true);
+    grid_vis_pub_ = nh_.advertise<sensor_msgs::PointCloud2>("/gcopter/voxel_map_vis", 1, true);
+    grid_inflate_vis_pub_ = nh_.advertise<sensor_msgs::PointCloud2>("/gcopter/voxel_map_inflated_vis", 1, true);
 
     // 从 .occ 稠密占据栅格加载 (由 voxel_octree.py 从 splat-transform 八叉树生成)
+    // occ_file 采集流程为预膨胀图 3dgs_inflated.occ; 未膨胀原始图的可视化由独立的
+    // pub_occ_map.py 节点实时发布 (见 ros_utils)。
     std::string occ_file;
     nh_.param<std::string>("occ_file", occ_file, "");
     if (!occ_file.empty()) {
@@ -248,10 +249,10 @@ class GcopterPlanner {
       }
     }
 
-    // 5. 膨胀 (PreInflated=true 时 .occ 已是预膨胀图, 跳过自膨胀)
-    if (!config_.preInflated) {
-      voxel_map_.dilate(std::ceil(config_.dilateRadius / grid_resolution));
-    }
+    // 5. 膨胀 + 提取障碍表面 (surf, 供 SFC 走廊生成)
+    // 采集流程 DilateRadius=0 → dilate 内部只提取表面、不再增长 (地图已是预膨胀图);
+    // DilateRadius>0 时正常膨胀并提取表面。两种情况 surf 都会被填充。
+    voxel_map_.dilate(std::ceil(config_.dilateRadius / grid_resolution));
 
     map_initialized_ = true;
     ROS_INFO("VoxelMap ready: %dx%dx%d, origin=(%.2f,%.2f,%.2f), %d occupied voxels", map_size(0), map_size(1),
@@ -281,9 +282,11 @@ class GcopterPlanner {
       }
     }
 
-    // 7. 发布两张可视化地图 (latched): 原始占据 + 膨胀占据
-    publishVoxelVis(grid_vis_pub_, vis_data, "/voxel_map_vis", vis_max_z);
-    publishVoxelVis(grid_inflate_vis_pub_, vis_data_inf, "/voxel_map_inflate_vis", vis_max_z);
+    // 7. 发布两张可视化地图 (latched): /gcopter/voxel_map_vis + /gcopter/voxel_map_inflated_vis
+    // 采集流程 occ_file 即预膨胀图, 两话题数据相同 (均为膨胀图); 未膨胀原始图的可视化
+    // 由独立的 pub_occ_map.py 节点实时发布。
+    publishVoxelVis(grid_vis_pub_, vis_data, "/gcopter/voxel_map_vis", vis_max_z);
+    publishVoxelVis(grid_inflate_vis_pub_, vis_data_inf, "/gcopter/voxel_map_inflated_vis", vis_max_z);
 
     return true;
   }

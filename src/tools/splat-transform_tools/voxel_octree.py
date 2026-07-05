@@ -181,8 +181,9 @@ def decode_to_occ(meta, nodes, leaf, resolution):
 def dilate_occ(occ, dims, radius, resolution):
     """
     对占据栅格做 3D 立方体膨胀 (切比雪夫距离)，返回新的 bytearray。
-    与 gcopter voxel_map.dilate(r) 完全一致 (26 邻域迭代 r 次 = 半径 r 的立方体)，
-    也与 targets_generator 的 scipy binary_dilation((2r+1)^3) 等价，三方共用同一膨胀障碍模型。
+    与 gcopter voxel_map.dilate(r) 完全一致 (26 邻域迭代 r 次 = 半径 r 的立方体)。
+    产出的 <base>_inflated.occ 被 gcopter (采集时 DilateRadius=0, 直接加载不再增长) 与
+    targets_generator (直接读取, 不再自行膨胀) 共读，三方使用同一膨胀障碍模型。
     """
     r = int(math.ceil(radius / resolution))
     out = bytearray(occ)

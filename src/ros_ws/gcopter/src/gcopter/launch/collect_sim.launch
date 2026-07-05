@@ -1,8 +1,8 @@
 <launch>
-  <!-- occ_file: 采集流程传入预膨胀图 3dgs_inflated.occ (见 gcopter.sh) -->
+  <!-- occ_file: 采集流程传入预膨胀图 3dgs_inflated.occ (规划用); 见 gcopter.sh -->
   <arg name="occ_file" default=""/>
-  <!-- 采集流程加载的是预膨胀图, 故跳过 gcopter 自膨胀 (与 targets_generator 共用同一膨胀障碍模型) -->
-  <arg name="pre_inflated" default="true"/>
+  <!-- 采集流程加载的已是预膨胀图, 故膨胀半径设 0 (gcopter 不再增长, 只提取障碍表面) -->
+  <arg name="dilate_radius" default="0.0"/>
   <arg name="init_x" default="0.0"/>
   <arg name="init_y" default="0.0"/>
   <arg name="init_z" default="1.5"/>
@@ -11,7 +11,7 @@
   <!-- 规划器调参默认值全部内置于 gcopter_node.cpp, 此处仅传流程相关参数 -->
   <node pkg="gcopter" name="gcopter_node" type="gcopter_node" output="screen">
     <param name="occ_file" value="$(arg occ_file)"/>
-    <param name="PreInflated" value="$(arg pre_inflated)"/>
+    <param name="DilateRadius" value="$(arg dilate_radius)"/>
     <param name="InitX" value="$(arg init_x)"/>
     <param name="InitY" value="$(arg init_y)"/>
     <param name="InitZ" value="$(arg init_z)"/>

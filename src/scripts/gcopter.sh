@@ -27,8 +27,8 @@ fi
 
 echo "场景目录: $SCENE_DIR"
 
-# 拼出占据栅格文件路径 (预膨胀图 3dgs_inflated.occ, 由 voxel_octree.py 生成;
-# collect_sim.launch 默认 PreInflated=true, gcopter 直接加载不再自膨胀)
+# 占据栅格路径: 规划用预膨胀图 3dgs_inflated.occ (collect_sim.launch 默认 DilateRadius=0,
+# 不再自膨胀)。未膨胀原始图的可视化由 pub_occ_map.py 节点单独发布。
 SCENE_NAME=$(basename "$SCENE_DIR")
 OCC_FILE="$SCENE_DIR/3dgs_inflated.occ"
 
