@@ -10,7 +10,6 @@ release/
 .venv/
 .catkin_workspace
 .catkin_tools/
-CLAUDE.md
 
 __pycache__/
 src/temp/
@@ -18,7 +17,6 @@ datasets/
 staging_data/
 upload_data/
 logs/
-memory/
 
 *.pt
 *.pth
