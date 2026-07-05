@@ -155,6 +155,12 @@ launch_tmux_window "GSPC-Publiser" \
      bash $SRC_DIR/scripts/gspc_publisher.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
      echo '=== GSPC Publisher 结束 (\$(date)) ===';"
 
+echo "启动 Occ-Map Publisher..."
+launch_tmux_window "Occ-Map" \
+    "echo '=== Occ Map Publisher 启动 (\$(date)) ===';
+     bash $SRC_DIR/scripts/occ_map_publisher.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/occ_map_publisher.log;
+     echo '=== Occ Map Publisher 结束 (\$(date)) ===';"
+
 echo "启动 Rviz..."
 launch_tmux_window "Rviz" \
     "echo '=== Rviz 启动 (\$(date)) ===';
