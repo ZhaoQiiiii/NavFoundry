@@ -427,6 +427,7 @@ class GcopterPlanner {
         if (voxel_map_.query(start) != voxel_map::Unoccupied) {
           ROS_ERROR("Start position (%.2f,%.2f,%.2f) is occupied!", start(0), start(1), start(2));
           publishGoalAbandoned();
+          clearGoalMarker();  // 放弃目标, 清除 RViz 中的目标球体
           state_ = WAIT_GOAL;
           break;
         }
@@ -444,6 +445,7 @@ class GcopterPlanner {
         } else {
           ROS_ERROR("Planning FAILED.");
           publishGoalAbandoned();
+          clearGoalMarker();  // 放弃目标, 清除 RViz 中的目标球体
           state_ = WAIT_GOAL;
         }
         break;
@@ -457,6 +459,7 @@ class GcopterPlanner {
           // Stop at final position
           publishHoverCommand();
           clearTrajectoryMarker();
+          clearGoalMarker();  // 到达目标点, 清除 RViz 中的目标球体
 
           // Publish traj_done once
           std_msgs::Bool done;
@@ -718,6 +721,17 @@ class GcopterPlanner {
     mk.color.g = 125.0 / 255.0;
     mk.color.b = 125.0 / 255.0;
     mk.color.a = 1.0;
+    goal_marker_pub_.publish(mk);
+  }
+
+  void clearGoalMarker() {
+    // 发同 ns+id 的 DELETE 标记, 清除 RViz 中的目标点球体 (到达或放弃目标后不再显示)
+    visualization_msgs::Marker mk;
+    mk.header.frame_id = "world";
+    mk.header.stamp = ros::Time::now();
+    mk.ns = "gcopter_goal";
+    mk.id = 0;
+    mk.action = visualization_msgs::Marker::DELETE;
     goal_marker_pub_.publish(mk);
   }
 

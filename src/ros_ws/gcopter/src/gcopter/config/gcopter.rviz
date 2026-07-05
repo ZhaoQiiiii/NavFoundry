@@ -143,7 +143,7 @@ Visualization Manager:
           Autocompute Intensity Bounds: true
           Autocompute Value Bounds:
             Max Value: 1.9500000476837158
-            Min Value: -0.44999998807907104
+            Min Value: -0.75
             Value: true
           Axis: Z
           Channel Name: intensity
@@ -155,7 +155,7 @@ Visualization Manager:
           Invert Rainbow: false
           Max Color: 255; 255; 255
           Min Color: 0; 0; 0
-          Name: occupancy_raw
+          Name: occ_raw
           Position Transformer: XYZ
           Queue Size: 10
           Selectable: true
@@ -171,7 +171,7 @@ Visualization Manager:
           Autocompute Intensity Bounds: true
           Autocompute Value Bounds:
             Max Value: 1.9500000476837158
-            Min Value: -0.6499999761581421
+            Min Value: -0.75
             Value: true
           Axis: Z
           Channel Name: intensity
@@ -183,7 +183,7 @@ Visualization Manager:
           Invert Rainbow: false
           Max Color: 255; 255; 255
           Min Color: 0; 0; 0
-          Name: occupancy_inflate
+          Name: occ_inflate
           Position Transformer: XYZ
           Queue Size: 10
           Selectable: true
