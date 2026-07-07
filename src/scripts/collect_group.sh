@@ -39,7 +39,7 @@ launch_tmux_window() {
 
 # 清理函数
 cleanup() {
-    echo -e "\n正在关闭所有程序和 tmux 会话..."
+    echo -e "正在关闭所有程序和 tmux 会话..."
 
     # 1. 先通知 data_saver.py 安全退出
     DATA_SAVER_PID=$(pgrep -f "data_saver.py" 2>/dev/null || true)

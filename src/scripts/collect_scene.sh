@@ -372,7 +372,7 @@ stage_scene_plans() {
 }
 
 if [ "$INTERRUPT_FLAG" = "true" ]; then
-    echo -e "\n[$(date)] 程序被用户中断"
+    echo -e "[$(date)] 程序被用户中断"
     # 提取未采集任务组的实际组号（非顺序编号）
     local_seq=1
     for _line in "${ALL_LINES[@]}"; do
