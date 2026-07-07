@@ -22,7 +22,7 @@
 - `src/ros_ws/gcopter` 轨迹优化与四旋翼仿真栈 → 见本文件 [§ src/ros_ws/gcopter 详解](#srcros_wsgcopter-详解)。
 - `src/ros_ws/ros_utils` 渲染/点云/桥接/采集节点 → 见本文件 [§ src/ros_ws/ros_utils 详解](#srcros_wsros_utils-详解)。
 - `src/tools/splat-transform_tools/` 点云加工(预处理核心) → 见该目录 `README.md`。
-- `src/tools/targets_generator/` 飞行目标点生成 → 见该目录 `README.md`。
+- `src/tools/targets_generator/` 飞行目标点生成 (含 `utils/` 共享模块) → 见该目录 `README.md`。
 - `src/tools/data_manager/` 采集数据管理 → 见该目录 `README.md`。
 - `src/tools/gs_metadata_generator/` 语义元数据/标注支线 → 见该目录 `README.md`。
 
@@ -124,7 +124,7 @@ GCOPTER 是几何约束下的多旋翼轨迹优化框架。这里把它 + 一套
 
 `gcopter_node` 从 `.occ` 稠密占据栅格建规划地图(`voxel_map.hpp` / `voxel_dilater.hpp`)。为使规划器与 `targets_generator` 用**严格相同**的膨胀障碍模型:
 
-- **采集流程加载预膨胀图 + 膨胀半径设 0**:`gcopter.sh` 传 `occ_file:=…/3dgs_inflated.occ`;`collect_sim.launch` 默认 `dilate_radius:=0.0` → `DilateRadius=0` 时 **gcopter 不再增长**,直接把预膨胀图当规划地图(与 targets_generator 共读同一份 → 严格一致)。**无标志位**,靠 0 半径复用同一条 `dilate` 路径。
+- **采集流程加载预膨胀图 + 膨胀半径设 0**:`gcopter.sh` 传 `occ_file:=…/3dgs_inflated.occ`;`collect_sim.launch` 默认 `dilate_radius:=0.0` → `DilateRadius=0` 时 **gcopter 不再增长**,直接把预膨胀图当规划地图(与 targets_generator 通过 `utils/map_utils.load_occ_grid` 共读同一份 → 严格一致)。**无标志位**,靠 0 半径复用同一条 `dilate` 路径。
   - ⚠️ **关键**:`voxel_map.hpp` 的 `dilate(r<=0)` 已改为调用新增的 `computeSurf()` —— 只提取障碍表面 `surf`、不增长。否则 `surf` 为空 → SFC 走廊(`gcopter_node.cpp` 用 `getSurf` 喂 `sfc_gen::convexCover`)**无障碍约束,优化出的轨迹会穿墙**。这是"膨胀半径设 0"能成立的前提。
 - **栅格相位严格对齐**:建图**直接沿用 `.occ` 的 origin 与 header resolution**,只按整数个体素外扩 margin(**不再把 origin `floor` 吸附到整数格**)。这样同一世界点在 gcopter 与 targets_generator 中落入同一体素,逐格一致。
 - **膨胀半径唯一来源** = `run_preprocess.sh` 的 `INFLATE_RADIUS`(预处理阶段烘进 `3dgs_inflated.occ`);gcopter 采集时 `DilateRadius=0`,不再持有独立膨胀量。
