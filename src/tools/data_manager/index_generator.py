@@ -26,55 +26,33 @@ def main():
     # 1. Extract Prompts
     #
 
-    # 优先用富化后的 enriched_prompts.txt(整句中文, 原样保留);
-    # 不存在则回退到原始 prompts.txt(可能含需翻译的中文方位词)。
     enriched_file = os.path.join(scene_plans_dir, "enriched_prompts.txt")
     prompts_file = os.path.join(scene_plans_dir, "prompts.txt")
+
+    # 检查提示词文件是否存在
     if os.path.exists(enriched_file):
         prompts_file = enriched_file
-        is_enriched = True
-        print(f"使用富化提示词: {enriched_file}")
+        print(f"[Index Generator] 使用丰富化提示词: {enriched_file}")
     elif os.path.exists(prompts_file):
-        is_enriched = False
-        print(f"使用原始提示词: {prompts_file}")
+        print(f"[Index Generator] 使用原始提示词: {prompts_file}")
     else:
-        print(f"错误: 找不到 {enriched_file} 或 {prompts_file}")
+        print(f"[Index Generator] 错误: 找不到 {enriched_file} 或 {prompts_file}")
         exit(1)
 
     prompts_data = []
     with open(prompts_file, "r", encoding="utf-8") as f:
         content = f.read()
 
-    translation_map = {
-        "前往": "Move to the",
-        "左后方": "rear-left",
-        "右后方": "rear-right",
-        "左前方": "front-left",
-        "右前方": "front-right",
-        "左方": "left",
-        "右方": "right",
-        "前方": "front",
-        "后方": "rear",
-    }
-
+    # 解析分组并清理指令
     blocks = re.findall(r"Group \d+\n((?:(?!Group).*\n?)*)", content)
     for block in blocks:
-        raw_instructions = [
-            line.strip() for line in block.strip().split("\n") if line.strip()
-        ]
-        clean_and_translated = []
+        raw_instructions = [line.strip() for line in block.strip().split("\n") if line.strip()]
+        clean_instructions = []
         for inst in raw_instructions:
-            # 去除 #ID
-            inst = re.sub(r"\s*#\d+", "", inst)
-
-            # 原始 prompts 才做中文方位词翻译; 富化指令是整句中文, 原样保留
-            if not is_enriched and re.search(r"[一-龥]", inst):
-                for ch, en in translation_map.items():
-                    if ch in inst:
-                        inst = inst.replace(ch, en + " ")
-                inst = re.sub(r"\s+", " ", inst).strip()
-            clean_and_translated.append(inst)
-        prompts_data.append(clean_and_translated)
+            inst = re.sub(r"\s*#\d+", "", inst)  # 去除 #ID
+            inst = re.sub(r"\s+", " ", inst).strip()  # 统一空白
+            clean_instructions.append(inst)
+        prompts_data.append(clean_instructions)
 
     #
     # 2. Extract Start Point form Task Description
@@ -82,7 +60,7 @@ def main():
 
     tasks_file = os.path.join(scene_plans_dir, "all_tasks.txt")
     if not os.path.exists(tasks_file):
-        print(f"错误: 找不到文件 {tasks_file}")
+        print(f"[Index Generator] 错误: 找不到文件 {tasks_file}")
         exit(1)
 
     start_points_map = {}
@@ -116,32 +94,22 @@ def main():
 
     target_csv_map = {}
     images_path_map = {}
-    scenes = [
-        d
-        for d in os.listdir(scene_dir)
-        if d.isdigit() and 1 <= int(d) <= args.max_group
-    ]
+    scenes = [d for d in os.listdir(scene_dir) if d.isdigit() and 1 <= int(d) <= args.max_group]
 
     # 遍历 Group 文件夹
     for scene in sorted(scenes, key=int):
         scene_path = os.path.join(scene_dir, scene)
 
         # 遍历 Execution 文件夹
-        groups = [
-            d
-            for d in os.listdir(scene_path)
-            if d.isdigit() and 1 <= int(d) <= args.max_execution
-        ]
+        groups = [d for d in os.listdir(scene_path) if d.isdigit() and 1 <= int(d) <= args.max_execution]
         for group in sorted(groups, key=int):
             group_path = os.path.join(scene_path, group)
 
             # 遍历 Target 文件夹
             sub_tasks = [
-                d
-                for d in os.listdir(group_path)
-                if os.path.isdir(os.path.join(group_path, d))
+                d for d in os.listdir(group_path) if os.path.isdir(os.path.join(group_path, d)) and d.isdigit()
             ]
-            for sub_task in sorted(sub_tasks):
+            for sub_task in sorted(sub_tasks, key=int):
                 task_dir = os.path.join(group_path, sub_task)
                 key = f"{scene}/{group}/{sub_task}"
 
@@ -170,9 +138,7 @@ def main():
             continue
 
         initial_pose = start_points_map[scene_idx]
-        current_scene_keys = [
-            k for k in target_csv_map.keys() if k.startswith(f"{scene_str}/")
-        ]
+        current_scene_keys = [k for k in target_csv_map.keys() if k.startswith(f"{scene_str}/")]
         all_execs = sorted(list(set(int(k.split("/")[1]) for k in current_scene_keys)))
 
         for exec_idx in all_execs:
@@ -180,9 +146,7 @@ def main():
             last_pose = initial_pose
 
             key_prefix = f"{scene_str}/{exec_str}/"
-            matched_keys = sorted(
-                [k for k in target_csv_map.keys() if k.startswith(key_prefix)]
-            )
+            matched_keys = sorted([k for k in target_csv_map.keys() if k.startswith(key_prefix)])
 
             for key in matched_keys:
                 csv_path = target_csv_map[key]
@@ -206,9 +170,7 @@ def main():
                         quat_relative *= -1
 
                     rel_array = np.concatenate([pos_relative, quat_relative])
-                    targets_AbsPose_map[key] = " ".join(
-                        [f"{v:.4f}" for v in current_vals]
-                    )
+                    targets_AbsPose_map[key] = " ".join([f"{v:.4f}" for v in current_vals])
                     targets_RelPose_map[key] = " ".join([f"{v:.4f}" for v in rel_array])
                     last_pose = current_vals
 
@@ -226,9 +188,7 @@ def main():
         scene_str = str(scene_idx)
         json_data[scene_key] = {}
 
-        current_scene_keys = [
-            k for k in images_path_map.keys() if k.startswith(f"{scene_str}/")
-        ]
+        current_scene_keys = [k for k in images_path_map.keys() if k.startswith(f"{scene_str}/")]
         executions = sorted(list(set(int(k.split("/")[1]) for k in current_scene_keys)))
 
         # 遍历 Execution
@@ -246,9 +206,7 @@ def main():
 
             # 2. 写入 Targets
             key_prefix = f"{scene_str}/{exec_str}/"
-            matched_keys = sorted(
-                [k for k in images_path_map.keys() if k.startswith(key_prefix)]
-            )
+            matched_keys = sorted([k for k in images_path_map.keys() if k.startswith(key_prefix)])
 
             for j, key in enumerate(matched_keys):
                 target_key = f"Target {j + 1}"
@@ -264,7 +222,7 @@ def main():
 
     with open(json_save_path, "w", encoding="utf-8") as f:
         json.dump(json_data, f, indent=4, ensure_ascii=False)
-    print(f"训练索引文件已生成: {json_save_path}")
+    print(f"[Index Generator] 训练索引文件已生成: {json_save_path}")
 
 
 if __name__ == "__main__":

@@ -46,9 +46,8 @@ case "${1:-}" in
         ;;
     enrich)
         shift
-        # 默认读 .envs/vllm.env; --env <name> 可选切到 .envs/<name>.env (多服务器时用)
-        # ssh / api 由文件里的 MODE 参数决定: ssh=建隧道, api=直连 INFERENCE_BASE_URL
-        ENV_NAME="vllm"
+        ENV_NAME="vllm"  # 模型调用环境名称
+
         PY_ARGS=()
         while [[ $# -gt 0 ]]; do
             case "$1" in
@@ -60,16 +59,16 @@ case "${1:-}" in
         PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
         ENV_FILE="$PROJECT_ROOT/.envs/${ENV_NAME}.env"
         if [ -f "$ENV_FILE" ]; then
-            echo "[enrich] 读取配置: $ENV_FILE (MODE=${MODE:-ssh})"
+            echo "[Prompts Enricher] 读取配置: $ENV_FILE (MODE=${MODE:-ssh})"
             set -a; source "$ENV_FILE"; set +a
             export NO_PROXY="localhost,127.0.0.1,$NO_PROXY"
 
             if [ "${MODE:-ssh}" = "ssh" ]; then
                 # 自建 vllm: 建 SSH 隧道, Python 连本地转发口
                 if ss -tln 2>/dev/null | grep -q ":${PORT} "; then
-                    echo "[tunnel] 本地端口 ${PORT} 已在监听，复用已有隧道"
+                    echo "[Prompts Enricher] 本地端口 ${PORT} 已在监听，复用已有隧道"
                 else
-                    echo "[tunnel] ${SSH_USER}@${SSH_HOST}: 本地 ${PORT} → 远程 ${PORT}"
+                    echo "[Prompts Enricher] ${SSH_USER}@${SSH_HOST}: 本地 ${PORT} → 远程 ${PORT}"
                     if [ -n "$SSH_PASS" ]; then
                         sshpass -p "$SSH_PASS" ssh -fN -L "${PORT}:localhost:${PORT}" "${SSH_USER}@${SSH_HOST}" || echo "[tunnel] 建立失败，将跳过丰富化"
                     else
@@ -79,11 +78,11 @@ case "${1:-}" in
                 export INFERENCE_HOST="localhost"
                 export INFERENCE_PORT="${PORT}"
             else
-                # api 模式: 直连云端 (走 INFERENCE_BASE_URL), 不建隧道
-                echo "[enrich] api 模式，直连云端: ${INFERENCE_BASE_URL:-(未设置 INFERENCE_BASE_URL)}"
+                # api 模式: 直连云端, 不建隧道
+                echo "[Prompts Enricher] api 模式，直连云端: ${INFERENCE_BASE_URL:-(未设置 INFERENCE_BASE_URL)}"
             fi
         else
-            echo "[enrich] 未找到 $ENV_FILE，跳过隧道 (服务不可用则沿用原始 prompts)"
+            echo "[Prompts Enricher] 未找到 $ENV_FILE，跳过隧道！"
         fi
 
         PY="${PYTHON_DIR:-python3}"

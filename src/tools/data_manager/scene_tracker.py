@@ -11,11 +11,7 @@ def count_folders_except_plans(directory):
     if not os.path.exists(directory):
         return 0, []
     all_items = os.listdir(directory)
-    folders = [
-        item
-        for item in all_items
-        if os.path.isdir(os.path.join(directory, item)) and item != "scene_plans"
-    ]
+    folders = [item for item in all_items if os.path.isdir(os.path.join(directory, item)) and item != "scene_plans"]
     return len(folders), folders
 
 
@@ -64,9 +60,7 @@ def scan_and_print_stats(args):
     finished_scenes = []
     unfinished_scenes = []
 
-    scenes = sorted(
-        [d for d in os.listdir(base_dir) if os.path.isdir(os.path.join(base_dir, d))]
-    )
+    scenes = sorted([d for d in os.listdir(base_dir) if os.path.isdir(os.path.join(base_dir, d))])
 
     for scene_name in scenes:
         scene_path = os.path.join(base_dir, scene_name)
@@ -81,9 +75,7 @@ def scan_and_print_stats(args):
             unfinished_scenes.append(scene_name)
 
     print("=" * 60)
-    print(
-        f"总场景数: {len(all_scenes)} | 已完成: {len(finished_scenes)} | 未完成: {len(unfinished_scenes)}"
-    )
+    print(f"总场景数: {len(all_scenes)} | 已完成: {len(finished_scenes)} | 未完成: {len(unfinished_scenes)}")
 
 
 def move_scenes(args):
@@ -104,9 +96,7 @@ def move_scenes(args):
 
     # 扫描
     new_scenes = []
-    all_source_scenes = sorted(
-        [d for d in os.listdir(base_dir) if os.path.isdir(os.path.join(base_dir, d))]
-    )
+    all_source_scenes = sorted([d for d in os.listdir(base_dir) if os.path.isdir(os.path.join(base_dir, d))])
 
     for scene_name in all_source_scenes:
         scene_path = os.path.join(base_dir, scene_name)
@@ -150,9 +140,7 @@ def update_only(args):
         return
 
     new_scenes = []
-    all_source_scenes = sorted(
-        [d for d in os.listdir(base_dir) if os.path.isdir(os.path.join(base_dir, d))]
-    )
+    all_source_scenes = sorted([d for d in os.listdir(base_dir) if os.path.isdir(os.path.join(base_dir, d))])
 
     for scene_name in all_source_scenes:
         scene_path = os.path.join(base_dir, scene_name)
@@ -190,17 +178,13 @@ def main():
     move_parser.add_argument("source", help="源目录")
     move_parser.add_argument("dest", help="目标目录")
     move_parser.add_argument("file", help="记录文件路径 (.txt)")
-    move_parser.add_argument(
-        "--threshold", "-t", type=int, default=DEFAULT_THRESHOLD, help="阈值"
-    )
+    move_parser.add_argument("--threshold", "-t", type=int, default=DEFAULT_THRESHOLD, help="阈值")
 
     # Update 命令
     update_parser = subparsers.add_parser("update", help="仅扫描并更新记录文件")
     update_parser.add_argument("source", help="源目录")
     update_parser.add_argument("file", help="记录文件路径 (.txt)")
-    update_parser.add_argument(
-        "--threshold", "-t", type=int, default=DEFAULT_THRESHOLD, help="阈值"
-    )
+    update_parser.add_argument("--threshold", "-t", type=int, default=DEFAULT_THRESHOLD, help="阈值")
 
     args = parser.parse_args()
 
