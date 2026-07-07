@@ -3,8 +3,8 @@
 """
 将采集数据按指定数量分组存储在目标目录里。
 
-新文件夹命名为 1 2 3 ...，存储的文件夹重命名为 1-1 1-2 1-3, 2-1 2-2 2-3 等。
-例如: 1-2-(2-4) 表示 第一个任务组 / 第二次执行 / 第四个目标点 的数据。
+新文件夹命名为 1 2 3 ...，执行目录下的目标点文件夹按目标序号命名为 1 2 3 ...。
+例如: 1/2/4 表示 第一个任务组 / 第二次执行 / 第四个目标点 的数据。
 
 用法: python3 data_organizer.py <files_per_group> <source_dir> <target_dir>
 """
@@ -76,9 +76,9 @@ def main():
             # 检查是否还有文件夹需要处理
             if folder_index < total_folders:
                 source_folder = folders[folder_index]
-                target_folder = os.path.join(group_dir, f"{group}-{i}")
+                target_folder = os.path.join(group_dir, str(i))
 
-                print(f"  复制文件夹 {source_folder} -> {group}-{i}")
+                print(f"  复制文件夹 {source_folder} -> {i}")
 
                 # 复制文件夹及其内容
                 try:
@@ -86,7 +86,7 @@ def main():
                         os.path.join(source_dir, source_folder),
                         target_folder,
                     )
-                    print(f"    成功复制: {source_folder} -> {group}-{i}")
+                    print(f"    成功复制: {source_folder} -> {i}")
                 except Exception as e:
                     print(f"    错误: 复制 {source_folder} 失败 - {e}")
                     sys.exit(1)

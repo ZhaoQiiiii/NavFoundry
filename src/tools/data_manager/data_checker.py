@@ -189,13 +189,13 @@ def replot_floor_plan(scene_path, group, execution, target):
     #
 
     data_file = os.path.join(
-        scene_path, str(group), str(execution), f"{execution}-{target}", "data.csv"
+        scene_path, str(group), str(execution), str(target), "data.csv"
     )
     targets_file = os.path.join(
         scene_path,
         str(group),
         str(execution),
-        f"{execution}-{target}",
+        str(target),
         "target_points.csv",
     )
 
@@ -425,7 +425,7 @@ def play_traj_views(scene_path, group, execution, target):
 
     # 读取图片路径
     images_dir = os.path.join(
-        scene_path, str(group), str(execution), f"{execution}-{target}", "images"
+        scene_path, str(group), str(execution), str(target), "images"
     )
     if not os.path.exists(images_dir):
         print(f"  错误: 场景图片路径不存在 {images_dir}")
@@ -613,7 +613,7 @@ def get_valid_data(scene_path):
                     scene_path,
                     str(group),
                     str(execution),
-                    f"{execution}-{target}",
+                    str(target),
                     "images",
                 )
                 if os.path.exists(path):
