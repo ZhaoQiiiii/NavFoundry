@@ -81,9 +81,25 @@ if [ -f "$FINISHED_SCENES_LOG" ]; then
 fi
 
 
+# 场景后处理函数
+postprocess_scene() {
+	local scene_name="$1"
+  local upl_dir="$UPLOAD_DIR/$scene_name"
+
+	# move
+	bash "$SRC_DIR/scripts/data_manager.sh" move \
+		"$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+
+	# enrich
+	bash "$SRC_DIR/scripts/data_manager.sh" enrich --scene_dir "$upl_dir"
+
+	# index
+	bash "$SRC_DIR/scripts/data_manager.sh" index --scene_dir "$upl_dir"
+}
+
 
 # 主循环
-COLLECT_SCENES_COUNT=0 
+COLLECT_SCENES_COUNT=0
 
 while read -r SCENE_DIR; do
 
@@ -158,6 +174,7 @@ while read -r SCENE_DIR; do
         COLLECT_SCENES_COUNT=$((COLLECT_SCENES_COUNT + 1))
         echo -e "[$(date)] 场景 $SCENE_NAME 采集成功，退出码: $EXIT_CODE"
         echo -e "[$(date)] 已成功采集 $COLLECT_SCENES_COUNT 个场景！(采集场景数量最大限制: $MAX_SCENES_NUM)\n"
+        postprocess_scene "$SCENE_NAME"
 
     elif [ "$EXIT_CODE" -eq 1 ]; then
         COLLECT_SCENES_COUNT=$((COLLECT_SCENES_COUNT + 1))
@@ -187,18 +204,5 @@ done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
 trap '' SIGINT
-
-# 移动场景数据并记录日志
-bash "$SRC_DIR/scripts/data_manager.sh" move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
-
-# 提示词丰富化
-while read -r SCENE_DIR; do
-    bash "$SRC_DIR/scripts/data_manager.sh" enrich --scene_dir "$SCENE_DIR"
-done < <(find "$UPLOAD_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
-
-# 生成训练索引文件
-while read -r SCENE_DIR; do
-    bash "$SRC_DIR/scripts/data_manager.sh" index --scene_dir "$SCENE_DIR"
-done < <(find "$UPLOAD_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 exit 0
