@@ -10,8 +10,20 @@ DATASET_NAME="InteriorGS_0001_0200"
 # DATASET_NAME="InteriorGS_0801_1000"
 
 
+# 采集类型
+TARGET_TYPE="navigation" 
+
+# Note:
+# - navigation(nav): 导航轨迹
+# - roaming: 漫游轨迹数据
+# - orbit: 环绕轨迹
+# - tracking: 跟踪轨迹
+# - traverse: 穿越轨迹
+# - aerobatic(aero): 特技飞行轨迹
+# - pattern: 特定形状轨迹
+
+
 # 采集参数
-TARGET_TYPE="navigation" # 目标点类型 (navigation | roaming | orbit | tracking | traverse)
 TASK_GROUPS_NUM=3 # 任务组数量
 EXECUTIONS_NUM=1 # 每个任务组的执行次数
 TARGETS_NUM=3 # 每次执行时的目标点数量
