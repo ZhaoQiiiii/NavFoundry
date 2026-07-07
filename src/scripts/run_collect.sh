@@ -47,7 +47,7 @@ UNITY_ENABLED="False" # True / False
 
 # 初始化 Docker 容器环境
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-bash "$SCRIPT_DIR/scripts/container_create.sh"
+bash "$SCRIPT_DIR/container_create.sh"
 if [ $? -ne 0 ]; then
     echo -e "容器创建失败，请检查 Docker 状态！"
     exit 1

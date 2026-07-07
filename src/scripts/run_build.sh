@@ -11,7 +11,7 @@ fi
 
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-bash "$SCRIPT_DIR/scripts/container_create.sh"
+bash "$SCRIPT_DIR/container_create.sh"
 
 
 DOCKER_CMD=(

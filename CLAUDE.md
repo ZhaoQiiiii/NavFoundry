@@ -9,7 +9,7 @@
 
 ## 顶层入口:四个 `run_*.sh`
 
-`src/run_*.sh` 是四个主流程入口,对应工作流四阶段,顶部是"配置项",逻辑委托给 `src/scripts/` 下同名脚本:
+`src/scripts/run_*.sh` 是四个主流程入口,对应工作流四阶段,顶部是"配置项",逻辑委托给 `src/scripts/` 下的对应脚本:
 
 - **`run_build.sh`** — 构建容器与 ROS 工作空间(gcopter、ros_utils 等)。
 - **`run_preprocess.sh`** — 预处理:把原始 3DGS 场景加工成可采集/建图的形式(解压→去噪→体素化→建图)。
