@@ -46,6 +46,7 @@
     <param name="covariance_scale" value="100.0"/>
     <param name="robot_scale" value="1.0"/>
     <param name="tf45" value="true"/>
+    <param name="cross_config" value="true"/>
   </node>
 
   <!-- History path visualization -->
