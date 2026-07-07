@@ -191,10 +191,14 @@ trap '' SIGINT
 # 移动场景数据并记录日志
 bash "$SRC_DIR/scripts/data_manager.sh" move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
 
+# 提示词丰富化
+while read -r SCENE_DIR; do
+    bash "$SRC_DIR/scripts/data_manager.sh" enrich --scene_dir "$SCENE_DIR"
+done < <(find "$UPLOAD_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
+
 # 生成训练索引文件
 while read -r SCENE_DIR; do
     bash "$SRC_DIR/scripts/data_manager.sh" index --scene_dir "$SCENE_DIR"
 done < <(find "$UPLOAD_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
-
 
 exit 0

@@ -11,10 +11,10 @@ DATASET_NAME="InteriorGS_0001_0200"
 
 
 # 采集参数
-TASK_GROUPS_NUM=10 # 任务组数量
-EXECUTIONS_NUM=3 # 每个任务组的执行次数
-TARGETS_NUM=5 # 每次执行时的目标点数量
-MAX_SCENES_NUM=10 # 最大处理场景数量
+TASK_GROUPS_NUM=3 # 任务组数量
+EXECUTIONS_NUM=1 # 每个任务组的执行次数
+TARGETS_NUM=3 # 每次执行时的目标点数量
+MAX_SCENES_NUM=10 # 单次运行程序时最大处理场景数
 
 # Note1: 
 # - 轨迹段数 = 任务组数量 * 每个任务组的执行次数 * 每次执行时的目标点数量

@@ -26,9 +26,19 @@ def main():
     # 1. Extract Prompts
     #
 
+    # 优先用富化后的 enriched_prompts.txt(整句中文, 原样保留);
+    # 不存在则回退到原始 prompts.txt(可能含需翻译的中文方位词)。
+    enriched_file = os.path.join(scene_plans_dir, "enriched_prompts.txt")
     prompts_file = os.path.join(scene_plans_dir, "prompts.txt")
-    if not os.path.exists(prompts_file):
-        print(f"错误: 找不到文件 {prompts_file}")
+    if os.path.exists(enriched_file):
+        prompts_file = enriched_file
+        is_enriched = True
+        print(f"使用富化提示词: {enriched_file}")
+    elif os.path.exists(prompts_file):
+        is_enriched = False
+        print(f"使用原始提示词: {prompts_file}")
+    else:
+        print(f"错误: 找不到 {enriched_file} 或 {prompts_file}")
         exit(1)
 
     prompts_data = []
@@ -57,8 +67,8 @@ def main():
             # 去除 #ID
             inst = re.sub(r"\s*#\d+", "", inst)
 
-            # 翻译中文 (If necessary)
-            if re.search(r"[一-龥]", inst):
+            # 原始 prompts 才做中文方位词翻译; 富化指令是整句中文, 原样保留
+            if not is_enriched and re.search(r"[一-龥]", inst):
                 for ch, en in translation_map.items():
                     if ch in inst:
                         inst = inst.replace(ch, en + " ")

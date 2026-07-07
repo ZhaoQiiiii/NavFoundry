@@ -34,6 +34,7 @@ RUN rm -f /etc/apt/sources.list.d/cuda.list /etc/apt/sources.list.d/nvidia-ml.li
   curl \
   wget \
   tmux \
+  sshpass \
   pkg-config \
   ccache && \
   echo 'Etc/UTC' > /etc/timezone && \
@@ -168,6 +169,8 @@ RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
   rtree \
   matplotlib \
   pandas \
+  openai \
+  Pillow \
   catkin-tools
 
 

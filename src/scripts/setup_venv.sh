@@ -27,7 +27,9 @@ echo "[info] 安装依赖 (镜像: $PIP_MIRROR)"
 VIRTUAL_ENV="$VENV_DIR" uv pip install \
     --index-url "$PIP_MIRROR" \
     numpy==2.2.6 \
-    scipy==1.15.3
+    scipy==1.15.3 \
+    "openai>=1.0" \
+    "Pillow>=9.0"
 
 echo "[done] 完成"
 echo "激活方式: source $VENV_DIR/bin/activate"
