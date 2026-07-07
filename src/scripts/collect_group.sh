@@ -37,8 +37,13 @@ launch_tmux_window() {
 }
 
 
+CLEANED_UP=false
+
 # 清理函数
 cleanup() {
+    if [ "$CLEANED_UP" = true ]; then return; fi
+    CLEANED_UP=true
+
     echo -e "正在关闭所有程序和 tmux 会话..."
 
     # 1. 先通知 data_saver.py 安全退出
@@ -54,6 +59,11 @@ cleanup() {
             fi
             sleep 0.1
         done
+        # SIGTERM 超时，强制终止
+        if kill -0 $DATA_SAVER_PID 2>/dev/null; then
+            echo "data_saver 未响应 SIGTERM，强制终止"
+            kill -KILL $DATA_SAVER_PID 2>/dev/null || true
+        fi
     fi
 
     # 2. 关闭 tmux 会话
@@ -241,7 +251,7 @@ if [ $TASK_COUNT -gt 1 ]; then
         # 检查 GCOPTER 节点是否正常运行（通过 ROS Master 查询，避免命令行误匹配）
         if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
             echo "警告：GCOPTER 节点已崩溃或未注册，提前终止当前轮次"
-            exit 1
+            exit 3
         fi
 
         if [ $timeout_counter -ge $max_timeout ]; then

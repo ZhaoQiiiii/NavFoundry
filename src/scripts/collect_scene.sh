@@ -10,7 +10,8 @@ TARGETS_NUM="$7"
 START_ID="$8"
 
 trap '' PIPE
-trap ':' SIGINT
+SIG_RECEIVED=false
+trap 'SIG_RECEIVED=true' SIGINT
 
 TEMP_DIR="$SRC_DIR/temp" # 临时文件目录
 rm -rf "$TEMP_DIR" && mkdir -p "$TEMP_DIR"
@@ -49,13 +50,13 @@ GEN_EXIT_CODE=$?
 
 if [ $GEN_EXIT_CODE -eq 130 ]; then
     echo -e "\n[$(date)] 用户在目标点生成阶段中断，终止采集！"
-    exit 21
+    exit 99
 fi
 
 if [ ! -f "$ALL_TASK_FILE" ]; then
     echo -e "错误: $ALL_TASK_FILE 文件不存在！"
     echo -e "跳过场景: $SCENE_NAME\n\n"
-    exit 11
+    exit 4
 fi
 
 # 将任务文件全部读入数组
@@ -67,7 +68,7 @@ echo "生成的有效任务组数量: $VALID_GROUPS_NUM"
 if [ $VALID_GROUPS_NUM -lt $TASK_GROUPS_NUM ]; then
     echo -e "错误：生成的有效任务组数量不足！"
     echo -e "当前任务组数量: $VALID_GROUPS_NUM/$TASK_GROUPS_NUM"
-    exit 11
+    exit 4
 fi
 
 
@@ -117,6 +118,7 @@ SUCCESSFUL_GROUPS=0
 FAILED_GROUPS=0
 
 INTERRUPT_FLAG="false"
+GCOPTER_CRASH="false"
 
 while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ]; do
     # 跳过空行
@@ -173,7 +175,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 if [ $CURRENT_FILES -gt $TARGET_FILES ]; then
                     EXCESS_FILES=$((CURRENT_FILES - TARGET_FILES))
                     echo "文件数量超过目标 $EXCESS_FILES 个，开始删除多余文件夹..."
-                    cd "$TEMP_SAVE_DATA_DIR" || exit 22
+                    cd "$TEMP_SAVE_DATA_DIR" || exit 404
                     FOLDER_LIST=($(ls -1d */ 2>/dev/null | sed 's/\///g' | grep '^[0-9]\+$' | sort -n))
 
                     for ((i=0; i<EXCESS_FILES; i++)); do
@@ -188,7 +190,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                     done
 
                     CURRENT_FILES=$(find "$TEMP_SAVE_DATA_DIR" -maxdepth 1 -type d ! -path "$TEMP_SAVE_DATA_DIR" ! -name "scene_plans" | wc -l)
-                    cd "$SRC_DIR" || exit 22
+                    cd "$SRC_DIR" || exit 404
                 fi
 
                 # 如果文件数量等于目标数量，则跳出循环，处理下一个任务组
@@ -198,7 +200,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
 
             # 启动 collect_group.sh
             (
-                cd "$SRC_DIR" || exit 22
+                cd "$SRC_DIR" || exit 404
                 "$SRC_DIR/scripts/collect_group.sh" "$SRC_DIR"
             )
 
@@ -215,13 +217,22 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行被用户中断！\n"
                 INTERRUPT_FLAG="true"
                 break 2
+            elif [ $EXIT_CODE -eq 3 ]; then
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行: GCOPTER 节点崩溃！\n"
+                GCOPTER_CRASH="true"
+                break 2
             else
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行出现异常错误！ (退出码: $EXIT_CODE) \n"
-                exit 99
+                exit 404
             fi
 
             echo -e "[$(date)] 等待1秒后检查文件数量..."
             sleep 1
+            if [ "$SIG_RECEIVED" = true ]; then
+                echo -e "[$(date)] 用户在等待期间中断！"
+                INTERRUPT_FLAG="true"
+                break 2
+            fi
 
             cycle=$((cycle + 1))
         done
@@ -256,6 +267,12 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
         if [ $CURRENT_GROUP -lt $TASK_GROUPS ]; then
             echo -e "[$(date)] 等待 0.5 秒后处理下一个任务组..."
             sleep 0.5
+            if [ "$SIG_RECEIVED" = true ]; then
+                echo -e "[$(date)] 用户在任务组间隔期间中断！"
+                INTERRUPT_FLAG="true"
+                CURRENT_GROUP=$((CURRENT_GROUP + 1))
+                break
+            fi
         fi
 
     else
@@ -358,8 +375,10 @@ stage_scene_plans() {
     echo -e "[$(date)] 已将 scene_plans 副本暂存到 $target_plans"
 }
 
-if [ "$INTERRUPT_FLAG" = "true" ]; then
-    echo -e "[$(date)] 程序被用户中断"
+if [ "$GCOPTER_CRASH" = "true" ]; then
+    echo -e "[$(date)] GCOPTER 节点崩溃，放弃当前场景"
+    echo -e "[$(date)] 正在保存已完成数据，请稍候..."
+    trap '' SIGINT
     # 提取未采集任务组的实际组号（非顺序编号）
     local_seq=1
     for _line in "${ALL_LINES[@]}"; do
@@ -379,7 +398,32 @@ if [ "$INTERRUPT_FLAG" = "true" ]; then
     else
         echo -e "[$(date)] 无成功采集的任务组，跳过数据转移"
     fi
-    exit 21
+    exit 3
+
+elif [ "$INTERRUPT_FLAG" = "true" ]; then
+    echo -e "[$(date)] 程序被用户中断"
+    echo -e "[$(date)] 正在保存已完成数据，请稍候..."
+    trap '' SIGINT
+    # 提取未采集任务组的实际组号（非顺序编号）
+    local_seq=1
+    for _line in "${ALL_LINES[@]}"; do
+        if [[ "$_line" =~ ^Group\ ([0-9]+) ]]; then
+            if [ $local_seq -ge $CURRENT_GROUP ] && [ $local_seq -le $TASK_GROUPS ]; then
+                echo "${BASH_REMATCH[1]}" >> "$UNCOLLECTED_GROUPS_FILE"
+            fi
+            local_seq=$((local_seq + 1))
+        fi
+    done
+    if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
+        stage_scene_plans
+        if [ -s "$UNCOLLECTED_GROUPS_FILE" ]; then
+            echo -e "[$(date)] 从 staging 副本中移除未采集任务组..."
+            trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans" "$TARGETS_NUM"
+        fi
+    else
+        echo -e "[$(date)] 无成功采集的任务组，跳过数据转移"
+    fi
+    exit 99
 
 elif [ $FAILED_GROUPS -gt 0 ]; then
     echo -e "\n[$(date)] 采集完成，$SUCCESSFUL_GROUPS 个成功，$FAILED_GROUPS 个超时"
