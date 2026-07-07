@@ -1,27 +1,17 @@
 #!/bin/bash
-# 目标点生成调度脚本
-# 用法: bash targets_generator.sh <mode> <args...>
-
-# 导航目标点
-# - bash targets_generator.sh nav <task_groups_num> <targets_num> <scene_dir> <scene_plans_dir> <start_id>
-
-# 探索目标点 (预留)
-# - bash targets_generator.sh explore <args...>                                                
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOLS_DIR="$SCRIPT_DIR/../tools/targets_generator"
 
 MODE="$1"
-shift
+TASK_GROUPS_NUM="$2"
+TARGETS_NUM="$3"
+SCENE_DIR="$4"
+SCENE_PLANS_DIR="$5"
+START_ID="$6"
 
 case "$MODE" in
-    nav)
-        TASK_GROUPS_NUM="$1"
-        TARGETS_NUM="$2"
-        SCENE_DIR="$3"
-        SCENE_PLANS_DIR="$4"
-        START_ID="$5"
-
+    navigation|nav)
         python3 "$TOOLS_DIR/navigation_target.py" \
             --groups-num "$TASK_GROUPS_NUM" \
             --targets-num "$TARGETS_NUM" \
@@ -29,13 +19,57 @@ case "$MODE" in
             --tasks-path "$SCENE_PLANS_DIR" \
             --start-id "$START_ID"
         ;;
-    explore)
-        # 探索目标点 (预留)
-        echo "explore 模式尚未实现！"
-        exit 1
+    tracking)
+        python3 "$TOOLS_DIR/tracking_target.py" \
+            --groups-num "$TASK_GROUPS_NUM" \
+            --targets-num "$TARGETS_NUM" \
+            --scene-path "$SCENE_DIR" \
+            --tasks-path "$SCENE_PLANS_DIR" \
+            --start-id "$START_ID"
+        ;;
+    traverse)
+        python3 "$TOOLS_DIR/traverse_target.py" \
+            --groups-num "$TASK_GROUPS_NUM" \
+            --targets-num "$TARGETS_NUM" \
+            --scene-path "$SCENE_DIR" \
+            --tasks-path "$SCENE_PLANS_DIR" \
+            --start-id "$START_ID"
+        ;;
+    orbit)
+        python3 "$TOOLS_DIR/orbit_target.py" \
+            --groups-num "$TASK_GROUPS_NUM" \
+            --targets-num "$TARGETS_NUM" \
+            --scene-path "$SCENE_DIR" \
+            --tasks-path "$SCENE_PLANS_DIR" \
+            --start-id "$START_ID"
+        ;;
+    roaming)
+        python3 "$TOOLS_DIR/roaming_target.py" \
+            --groups-num "$TASK_GROUPS_NUM" \
+            --targets-num "$TARGETS_NUM" \
+            --scene-path "$SCENE_DIR" \
+            --tasks-path "$SCENE_PLANS_DIR" \
+            --start-id "$START_ID"
+        ;;
+    aerobatic|aero)
+        python3 "$TOOLS_DIR/aerobatic_target.py" \
+            --groups-num "$TASK_GROUPS_NUM" \
+            --targets-num "$TARGETS_NUM" \
+            --scene-path "$SCENE_DIR" \
+            --tasks-path "$SCENE_PLANS_DIR" \
+            --start-id "$START_ID"
+        ;;
+    pattern)
+        python3 "$TOOLS_DIR/pattern_target.py" \
+            --groups-num "$TASK_GROUPS_NUM" \
+            --targets-num "$TARGETS_NUM" \
+            --scene-path "$SCENE_DIR" \
+            --tasks-path "$SCENE_PLANS_DIR" \
+            --start-id "$START_ID"
         ;;
     *)
-        echo "未知模式: '$MODE' (支持: nav | explore)"
+        echo "未知模式: '$MODE'"
+        echo "支持: navigation(nav) | tracking | traverse | orbit | roaming | aerobatic(aero) | pattern"
         exit 1
         ;;
 esac

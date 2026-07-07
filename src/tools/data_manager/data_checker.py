@@ -60,9 +60,7 @@ def check_scene(scene_path):
                     continue
 
                 res = check_results.get((group, execution, target))
-                print(
-                    f"正在检查: Scene {SCENE_NAME} | Group {group} | Execution {execution} | Target {target} | {res}"
-                )
+                print(f"正在检查: Scene {SCENE_NAME} | Group {group} | Execution {execution} | Target {target} | {res}")
                 replot_floor_plan(scene_path, group, execution, target)
                 result = play_traj_views(scene_path, group, execution, target)
 
@@ -90,9 +88,7 @@ def check_scene(scene_path):
                     for prev_t in range(target - 1, 0, -1):
                         if (group, execution, prev_t) in valid_data:
                             if (group, execution, prev_t) not in checked_data:
-                                print(
-                                    f"  返回: {SCENE_NAME}-{group}-{execution}-{prev_t}\n"
-                                )
+                                print(f"  返回: {SCENE_NAME}-{group}-{execution}-{prev_t}\n")
                                 target = prev_t
                                 found = True
                                 break
@@ -103,9 +99,7 @@ def check_scene(scene_path):
                             for prev_t in range(MAX_TARGET, 0, -1):
                                 if (group, prev_e, prev_t) in valid_data:
                                     if (group, prev_e, prev_t) not in checked_data:
-                                        print(
-                                            f"  返回: {SCENE_NAME}-{group}-{prev_e}-{prev_t}\n"
-                                        )
+                                        print(f"  返回: {SCENE_NAME}-{group}-{prev_e}-{prev_t}\n")
                                         execution = prev_e
                                         target = prev_t
                                         found = True
@@ -120,9 +114,7 @@ def check_scene(scene_path):
                                 for prev_t in range(MAX_TARGET, 0, -1):
                                     if (prev_g, prev_e, prev_t) in valid_data:
                                         if (prev_g, prev_e, prev_t) not in checked_data:
-                                            print(
-                                                f"  返回: {SCENE_NAME}-{prev_g}-{prev_e}-{prev_t}\n"
-                                            )
+                                            print(f"  返回: {SCENE_NAME}-{prev_g}-{prev_e}-{prev_t}\n")
                                             group = prev_g
                                             execution = prev_e
                                             target = prev_t
@@ -143,17 +135,13 @@ def check_scene(scene_path):
 
                 elif result == "accept_traj":
                     print(f"  通过: {SCENE_NAME}-{group}-{execution}-{target}\n")
-                    update_check_results(
-                        check_results, group, execution, target, "Accepted"
-                    )
+                    update_check_results(check_results, group, execution, target, "Accepted")
                     target += 1
                     continue
 
                 elif result == "reject_traj":
                     print(f"  无效: {SCENE_NAME}-{group}-{execution}-{target}\n")
-                    update_check_results(
-                        check_results, group, execution, target, "Rejected"
-                    )
+                    update_check_results(check_results, group, execution, target, "Rejected")
                     target += 1
                     continue
 
@@ -188,9 +176,7 @@ def replot_floor_plan(scene_path, group, execution, target):
     # 1. 读取轨迹数据
     #
 
-    data_file = os.path.join(
-        scene_path, str(group), str(execution), str(target), "data.csv"
-    )
+    data_file = os.path.join(scene_path, str(group), str(execution), str(target), "data.csv")
     targets_file = os.path.join(
         scene_path,
         str(group),
@@ -204,11 +190,7 @@ def replot_floor_plan(scene_path, group, execution, target):
         positions, orientations = [], []
 
         # 读取轨迹点位置
-        if (
-            "位置X" in data.columns
-            and "位置Y" in data.columns
-            and "位置Z" in data.columns
-        ):
+        if "位置X" in data.columns and "位置Y" in data.columns and "位置Z" in data.columns:
             for _, row in data.iterrows():
                 x = float(row["位置X"])
                 y = float(row["位置Y"])
@@ -221,12 +203,7 @@ def replot_floor_plan(scene_path, group, execution, target):
             #     print(f"  后5个点: {positions[-5:]}")
 
         # 读取轨迹点位姿
-        if (
-            "姿态X" in data.columns
-            and "姿态Y" in data.columns
-            and "姿态Z" in data.columns
-            and "姿态W" in data.columns
-        ):
+        if "姿态X" in data.columns and "姿态Y" in data.columns and "姿态Z" in data.columns and "姿态W" in data.columns:
             for _, row in data.iterrows():
                 qx = float(row["姿态X"])
                 qy = float(row["姿态Y"])
@@ -249,11 +226,7 @@ def replot_floor_plan(scene_path, group, execution, target):
 
         if len(targets) > 0:
             last_target = targets.iloc[-1]
-            if (
-                "位置X" in targets.columns
-                and "位置Y" in targets.columns
-                and "位置Z" in targets.columns
-            ):
+            if "位置X" in targets.columns and "位置Y" in targets.columns and "位置Z" in targets.columns:
                 last_position = (
                     float(last_target["位置X"]),
                     float(last_target["位置Y"]),
@@ -314,9 +287,7 @@ def replot_floor_plan(scene_path, group, execution, target):
         y_coords = [pos[1] for pos in positions]
 
         ax.plot(x_coords, y_coords, "b-", linewidth=1.5, alpha=0.7, zorder=1000)
-        ax.scatter(
-            x_coords, y_coords, color="blue", s=20, alpha=0.7, marker="o", zorder=1000
-        )
+        ax.scatter(x_coords, y_coords, color="blue", s=20, alpha=0.7, marker="o", zorder=1000)
 
         # 绘制轨迹位姿点 (垂直方向)
         def quaternion_to_yaw(qx, qy, qz, qw):
@@ -363,9 +334,7 @@ def replot_floor_plan(scene_path, group, execution, target):
 
             if match:
                 group_content = match.group(1).strip()
-                lines = [
-                    line.strip() for line in group_content.split("\n") if line.strip()
-                ]
+                lines = [line.strip() for line in group_content.split("\n") if line.strip()]
 
                 if 0 < target <= len(lines):
                     cur_prompt = lines[target - 1]
@@ -408,10 +377,7 @@ def replot_floor_plan(scene_path, group, execution, target):
     # 3. 创建显示窗口
     #
 
-    window_name = (
-        f"Floor Plan | Scene: {SCENE_NAME} | Group:{group} | "
-        f"Execution:{execution} | Target:{target}"
-    )
+    window_name = f"Floor Plan | Scene: {SCENE_NAME} | Group:{group} | " f"Execution:{execution} | Target:{target}"
 
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(window_name, 900, 800)
@@ -424,9 +390,7 @@ def play_traj_views(scene_path, group, execution, target):
     """循环播放导航轨迹的四方向视图变化"""
 
     # 读取图片路径
-    images_dir = os.path.join(
-        scene_path, str(group), str(execution), str(target), "images"
-    )
+    images_dir = os.path.join(scene_path, str(group), str(execution), str(target), "images")
     if not os.path.exists(images_dir):
         print(f"  错误: 场景图片路径不存在 {images_dir}")
         exit(1)
@@ -436,18 +400,13 @@ def play_traj_views(scene_path, group, execution, target):
     for view_dir in view_dirs:
         view_dir_path = os.path.join(images_dir, view_dir)
         if os.path.exists(view_dir_path):
-            image_files[view_dir] = sorted(
-                glob.glob(os.path.join(view_dir_path, "*.jpg"))
-            )
+            image_files[view_dir] = sorted(glob.glob(os.path.join(view_dir_path, "*.jpg")))
         else:
             print(f"  错误: 场景图片路径不存在 {view_dir_path}")
             exit(1)
 
     # 创建显示窗口
-    window_name = (
-        f"Trajectory View | Scene: {SCENE_NAME} | Group:{group} | "
-        f"Execution:{execution} | Target:{target}"
-    )
+    window_name = f"Trajectory View | Scene: {SCENE_NAME} | Group:{group} | " f"Execution:{execution} | Target:{target}"
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(window_name, 640, 480)
     cv2.moveWindow(window_name, 200, 30)
@@ -469,11 +428,7 @@ def play_traj_views(scene_path, group, execution, target):
                     print(f"  错误: 无法读取图片 {files[cur_frame]}\n")
                     exit(1)
             else:
-                img = (
-                    cv2.imread(files[-1])
-                    if files
-                    else np.zeros((640, 480, 3), dtype=np.uint8)
-                )
+                img = cv2.imread(files[-1]) if files else np.zeros((640, 480, 3), dtype=np.uint8)
 
             cv2.putText(
                 img,
@@ -520,9 +475,7 @@ def play_traj_views(scene_path, group, execution, target):
         )
 
         # 添加按键提示文本
-        key_info1 = (
-            f"{acceptTraj}:AcceptTraj  {rejectTraj}:RejectTraj  {tbdTraj}:TBDTraj"
-        )
+        key_info1 = f"{acceptTraj}:AcceptTraj  {rejectTraj}:RejectTraj  {tbdTraj}:TBDTraj"
         key_info2 = (
             f"{skipGroup}:SkipGroup  {skipExec}:SkipExec  "
             f"{skipTarget}:SkipTarget  {returnLastTarget}:ReturnLastTarget"
@@ -693,9 +646,7 @@ def update_check_results(check_results, group, execution, target, result):
         for key in sorted_keys:
             group_num, exec_num, target_num = key
             result_value = check_results[key]
-            f.write(
-                f"Group {group_num}, Execution {exec_num}, Target {target_num}: {result_value}\n"
-            )
+            f.write(f"Group {group_num}, Execution {exec_num}, Target {target_num}: {result_value}\n")
 
 
 if __name__ == "__main__":

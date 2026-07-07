@@ -17,11 +17,9 @@ import sys
 
 def main():
     parser = argparse.ArgumentParser(description="采集数据目录归档工具")
-    parser.add_argument(
-        "files_per_group", type=int, help="每组文件夹数量"
-    )
-    parser.add_argument("source_dir", help="源数据目录")
-    parser.add_argument("target_dir", help="目标存储目录")
+    parser.add_argument("--files-per-group", type=int, required=True, help="每组文件夹数量")
+    parser.add_argument("--source-dir", required=True, help="源数据目录")
+    parser.add_argument("--target-dir", required=True, help="目标存储目录")
     args = parser.parse_args()
 
     files_per_group = args.files_per_group

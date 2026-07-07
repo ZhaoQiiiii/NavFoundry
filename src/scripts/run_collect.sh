@@ -11,6 +11,7 @@ DATASET_NAME="InteriorGS_0001_0200"
 
 
 # 采集参数
+TARGET_TYPE="navigation" # 目标点类型 (navigation | roaming | orbit | tracking | traverse)
 TASK_GROUPS_NUM=3 # 任务组数量
 EXECUTIONS_NUM=1 # 每个任务组的执行次数
 TARGETS_NUM=3 # 每次执行时的目标点数量
@@ -58,6 +59,7 @@ docker exec -it gs-collection bash -c "
     source /opt/ros/noetic/setup.bash
     source /opt/diffrobot/bin/activate
     export DATASET_NAME='$DATASET_NAME'
+    export TARGET_TYPE='$TARGET_TYPE'
     export TASK_GROUPS_NUM=$TASK_GROUPS_NUM
     export EXECUTIONS_NUM=$EXECUTIONS_NUM
     export TARGETS_NUM=$TARGETS_NUM

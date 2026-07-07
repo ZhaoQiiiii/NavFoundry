@@ -7,6 +7,7 @@ TASK_GROUPS_NUM="$4"
 TARGETS_NUM="$5"
 EXECUTIONS_NUM="$6"
 START_ID="$7"
+TARGET_TYPE="$8"
 
 trap '' PIPE
 trap ':' SIGINT
@@ -26,7 +27,7 @@ echo "$SCENE_DIR" > "$TEMP_DIR/scene.txt"  # 场景目录
 SCENE_NAME=$(basename "$SCENE_DIR")  # 场景名称
 DATASET_NAME=$(basename "$(dirname "$SCENE_DIR")")  # 数据集名称
 DATASETS_DIR=$(dirname "$(dirname "$SCENE_DIR")")  # 数据集目录
-SAVE_SCENE_DIR="$STAGING_DATA_DIR/$DATASET_NAME/$SCENE_NAME"  # 场景数据暂存目录
+SAVE_SCENE_DIR="$STAGING_DATA_DIR/$DATASET_NAME/$SCENE_NAME/$TARGET_TYPE"  # 场景数据暂存目录
 
 
 echo -e "====================================================="
@@ -54,7 +55,7 @@ echo -e "文件信息: $PLY_INFO\n"
 # 生成导航目标点
 rm -rf "$SCENE_PLANS_DIR"
 mkdir -p "$SCENE_PLANS_DIR"
-bash "$SRC_DIR/scripts/targets_generator.sh" nav $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
+bash "$SRC_DIR/scripts/targets_generator.sh" "$TARGET_TYPE" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
 GEN_EXIT_CODE=$?
 
 if [ $GEN_EXIT_CODE -eq 130 ]; then
@@ -257,7 +258,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             GROUP_TIMEOUT="false"
         else
             # 归档当前任务组数据 (collect_data --> staging_data)
-            bash "$SRC_DIR/scripts/data_manager.sh" organize $((DATA_LINES-1)) "$TEMP_SAVE_DATA_DIR" "$SAVE_SCENE_DIR"
+            bash "$SRC_DIR/scripts/data_manager.sh" organize --files-per-group $((DATA_LINES-1)) --source-dir "$TEMP_SAVE_DATA_DIR" --target-dir "$SAVE_SCENE_DIR"
             echo -e "[$(date)] 任务组 $CURRENT_GROUP 的执行已完成，共执行了 $((cycle-1)) 次！"
             find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
             SUCCESSFUL_GROUPS=$((SUCCESSFUL_GROUPS + 1))

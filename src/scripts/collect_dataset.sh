@@ -10,7 +10,8 @@ TASK_GROUPS_NUM="${TASK_GROUPS_NUM:-10}"  # 任务组数量
 EXECUTIONS_NUM="${EXECUTIONS_NUM:-3}"  # 每个任务组的执行次数
 TARGETS_NUM="${TARGETS_NUM:-5}"  # 每次执行时的目标点数量
 MAX_SCENES_NUM="${MAX_SCENES_NUM:-10}"  # 最大处理场景数量
-export TASK_GROUPS_NUM EXECUTIONS_NUM TARGETS_NUM
+TARGET_TYPE="${TARGET_TYPE:-navigation}"  # 目标点类型
+export TASK_GROUPS_NUM EXECUTIONS_NUM TARGETS_NUM TARGET_TYPE
 
 # 第三人称可视化 (Unity)
 UNITY_ENABLED="${UNITY_ENABLED:-False}"  # True / False
@@ -69,7 +70,7 @@ fi
 DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
 STAGING_DATASET_DIR="$STAGING_DATA_DIR/$DATASET_NAME"
 
-bash "$SRC_DIR/scripts/data_manager.sh" move "$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+bash "$SRC_DIR/scripts/data_manager.sh" move --source "$STAGING_DATASET_DIR" --dest "$UPLOAD_DIR/$DATASET_NAME" --file "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE"
 declare -A finished_scenes_map
 if [ -f "$FINISHED_SCENES_LOG" ]; then
     while IFS= read -r scene_name; do
@@ -84,11 +85,12 @@ fi
 # 场景后处理函数
 postprocess_scene() {
 	local scene_name="$1"
-  local upl_dir="$UPLOAD_DIR/$scene_name"
+  local upl_dir="$UPLOAD_DIR/$DATASET_NAME/$scene_name/$TARGET_TYPE"
 
 	# move
 	bash "$SRC_DIR/scripts/data_manager.sh" move \
-		"$STAGING_DATASET_DIR" "$UPLOAD_DIR" "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM"
+		--source "$STAGING_DATASET_DIR" --dest "$UPLOAD_DIR/$DATASET_NAME" --file "$FINISHED_SCENES_LOG" \
+		-t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE"
 
 	# enrich
 	bash "$SRC_DIR/scripts/data_manager.sh" enrich --scene_dir "$upl_dir"
@@ -109,7 +111,7 @@ while read -r SCENE_DIR; do
     fi
 
     SCENE_NAME=$(basename "$SCENE_DIR")
-    SAVE_SCENE_DIR="$STAGING_DATASET_DIR/$SCENE_NAME"
+    SAVE_SCENE_DIR="$STAGING_DATASET_DIR/$SCENE_NAME/$TARGET_TYPE"
 
     # TARGET_SCENE_NAME="0001_839920"
     # if [ "$SCENE_NAME" != "$TARGET_SCENE_NAME" ]; then
@@ -164,7 +166,8 @@ while read -r SCENE_DIR; do
         "$ACTUAL_TASK_GROUPS_NUM" \
         "$TARGETS_NUM" \
         "$EXECUTIONS_NUM" \
-        "$START_ID"
+        "$START_ID" \
+        "$TARGET_TYPE"
     
 
     # 处理 collect_scene.sh 退出码
