@@ -282,7 +282,18 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
 done
 
 
-# 后处理：将 scene_plans 暂存到 staging 后再裁剪未采集的任务组
+# 采集数据转移函数
+stage_scene_plans() {
+    local target_plans="$SAVE_SCENE_DIR/scene_plans"
+    mkdir -p "$target_plans"
+    [ -f "$SCENE_PLANS_DIR/all_tasks.txt" ] && cat "$SCENE_PLANS_DIR/all_tasks.txt" >> "$target_plans/all_tasks.txt"
+    [ -f "$SCENE_PLANS_DIR/prompts.txt" ] && cat "$SCENE_PLANS_DIR/prompts.txt" >> "$target_plans/prompts.txt"
+    cp "$SCENE_PLANS_DIR"/floor_plan_*.png "$target_plans"/ 2>/dev/null || :
+    cp "$SCENE_PLANS_DIR"/floor_plan_*.pickle "$target_plans"/ 2>/dev/null || :
+}
+
+
+# 采集数据后处理函数
 trim_uncollected_groups() {
     local uncollected_file="$1"
     local target_plans="$2"
@@ -313,7 +324,6 @@ trim_uncollected_groups() {
             fi
         done
         mv "$tmp_file" "$target_plans/all_tasks.txt"
-        echo -e "[$(date)] 已从 all_tasks.txt 移除未采集任务组"
     fi
 
     # prompts.txt
@@ -345,7 +355,6 @@ trim_uncollected_groups() {
             fi
         done < "$target_plans/prompts.txt"
         mv "$tmp_file" "$target_plans/prompts.txt"
-        echo -e "[$(date)] 已从 prompts.txt 移除未采集任务组"
     fi
 
     # floor_plan files
@@ -358,28 +367,17 @@ trim_uncollected_groups() {
                     rm -f "$f"
                 fi
             done
-            echo -e "[$(date)] 已从 floor_plan.$ext 移除未采集任务组"
         fi
     done
 }
 
 
-# 采集数据转移
-stage_scene_plans() {
-    local target_plans="$SAVE_SCENE_DIR/scene_plans"
-    mkdir -p "$target_plans"
-    [ -f "$SCENE_PLANS_DIR/all_tasks.txt" ] && cat "$SCENE_PLANS_DIR/all_tasks.txt" >> "$target_plans/all_tasks.txt"
-    [ -f "$SCENE_PLANS_DIR/prompts.txt" ] && cat "$SCENE_PLANS_DIR/prompts.txt" >> "$target_plans/prompts.txt"
-    cp "$SCENE_PLANS_DIR"/floor_plan_*.png "$target_plans"/ 2>/dev/null || :
-    cp "$SCENE_PLANS_DIR"/floor_plan_*.pickle "$target_plans"/ 2>/dev/null || :
-    echo -e "[$(date)] 已将 scene_plans 副本暂存到 $target_plans"
-}
-
+# 处理各类采集情况
 if [ "$GCOPTER_CRASH" = "true" ]; then
-    echo -e "[$(date)] GCOPTER 节点崩溃，放弃当前场景"
-    echo -e "[$(date)] 正在保存已完成数据，请稍候..."
+    echo -e "[$(date)] GCOPTER 节点崩溃，放弃当前场景！"
+    echo -e "[$(date)] 正在转移已采集数据..."
     trap '' SIGINT
-    # 提取未采集任务组的实际组号（非顺序编号）
+    
     local_seq=1
     for _line in "${ALL_LINES[@]}"; do
         if [[ "$_line" =~ ^Group\ ([0-9]+) ]]; then
@@ -392,19 +390,19 @@ if [ "$GCOPTER_CRASH" = "true" ]; then
     if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
         stage_scene_plans
         if [ -s "$UNCOLLECTED_GROUPS_FILE" ]; then
-            echo -e "[$(date)] 从 staging 副本中移除未采集任务组..."
             trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans" "$TARGETS_NUM"
         fi
+        echo -e "[$(date)] 已成功转移数据！"
     else
-        echo -e "[$(date)] 无成功采集的任务组，跳过数据转移"
+        echo -e "[$(date)] 无成功采集的任务组，跳过数据转移！"
     fi
     exit 3
 
 elif [ "$INTERRUPT_FLAG" = "true" ]; then
-    echo -e "[$(date)] 程序被用户中断"
-    echo -e "[$(date)] 正在保存已完成数据，请稍候..."
+    echo -e "[$(date)] 程序被用户中断！"
+    echo -e "[$(date)] 正在转移已采集数据..."
     trap '' SIGINT
-    # 提取未采集任务组的实际组号（非顺序编号）
+    
     local_seq=1
     for _line in "${ALL_LINES[@]}"; do
         if [[ "$_line" =~ ^Group\ ([0-9]+) ]]; then
@@ -414,37 +412,39 @@ elif [ "$INTERRUPT_FLAG" = "true" ]; then
             local_seq=$((local_seq + 1))
         fi
     done
+
     if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
         stage_scene_plans
         if [ -s "$UNCOLLECTED_GROUPS_FILE" ]; then
-            echo -e "[$(date)] 从 staging 副本中移除未采集任务组..."
             trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans" "$TARGETS_NUM"
         fi
+        echo -e "[$(date)] 已成功转移数据！"
     else
-        echo -e "[$(date)] 无成功采集的任务组，跳过数据转移"
+        echo -e "[$(date)] 无成功采集的任务组，跳过数据转移！"
     fi
     exit 99
 
 elif [ $FAILED_GROUPS -gt 0 ]; then
-    echo -e "\n[$(date)] 采集完成，$SUCCESSFUL_GROUPS 个成功，$FAILED_GROUPS 个超时"
-    echo -e "[$(date)] 未采集任务组: $(tr '\n' ' ' < "$UNCOLLECTED_GROUPS_FILE")"
-
-    if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
-        stage_scene_plans
-        trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans" "$TARGETS_NUM"
-    fi
-
     if [ $SUCCESSFUL_GROUPS -eq 0 ]; then
-        echo -e "\n[$(date)] 当前场景 $SCENE_NAME 所有任务组均超时！"
+        echo -e "[$(date)] 当前场景 $SCENE_NAME 所有任务组均超时！"
+        echo -e "[$(date)] 无成功采集的任务组，跳过数据转移！"
         exit 2
-    else
-        echo -e "\n[$(date)] 当前场景 $SCENE_NAME 部分采集完成（$SUCCESSFUL_GROUPS/$((SUCCESSFUL_GROUPS + FAILED_GROUPS))）"
-        exit 1
     fi
+
+    echo -e "\n[$(date)] 采集完成，$SUCCESSFUL_GROUPS 个成功，$FAILED_GROUPS 个超时！"
+    echo -e "[$(date)] 正在转移已采集数据..."
+    trap '' SIGINT
+
+    stage_scene_plans
+    trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans" "$TARGETS_NUM"
+
+    echo -e "[$(date)] 已成功转移数据！"
+    exit 1
 
 else
-    echo -e "\n[$(date)] 所有任务组处理完成！"
+    echo -e "[$(date)] 所有任务组处理完成！"
+    echo -e "[$(date)] 正在转移已采集数据..."
     stage_scene_plans
-    echo -e "\n[$(date)] 当前场景 $SCENE_NAME 已采集完成！"
+    echo -e "[$(date)] 已成功转移数据！"
     exit 0
 fi
