@@ -18,7 +18,7 @@
   - `3dgs.occ` — 原始占据栅格。
   - `3dgs_inflated.occ` — 预膨胀图(`dilate_occ`,26 邻域迭代 r 次 = 切比雪夫立方体,与 gcopter `voxel_map.dilate` 及旧 navigation 的 scipy 立方体膨胀逐格等价)。
   膨胀半径由 `--inflate-radius` 传入,**唯一来源是 `run_preprocess.sh` 的 `INFLATE_RADIUS`**(默认 0.3)。
-  这份预膨胀图被 **gcopter 与 targets_generator 共读**,是"膨胀障碍模型 + 体素栅格相位严格一致"的单一真值源(详见 `ros_ws.gcopter.md`)。
+  这份预膨胀图被 **gcopter 与 targets_generator 共读**,是"膨胀障碍模型 + 体素栅格相位严格一致"的单一真值源(详见根目录 `CLAUDE.md` → 「src/ros_ws/gcopter」章节)。
 
 ## 执行位置心智模型
 
