@@ -163,11 +163,11 @@ while read -r SCENE_DIR; do
         "$SRC_DIR" \
         "$SCENE_DIR" \
         "$STAGING_DATA_DIR" \
+        "$TARGET_TYPE" \
         "$ACTUAL_TASK_GROUPS_NUM" \
-        "$TARGETS_NUM" \
         "$EXECUTIONS_NUM" \
-        "$START_ID" \
-        "$TARGET_TYPE"
+        "$TARGETS_NUM" \
+        "$START_ID"
     
 
     # 处理 collect_scene.sh 退出码
@@ -188,8 +188,8 @@ while read -r SCENE_DIR; do
         echo -e "[$(date)] 错误: 所有任务组采集失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
         echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
-    elif [ "$EXIT_CODE" -eq 14 ]; then
-        echo -e "[$(date)] 错误: 场景前处理失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+    elif [ "$EXIT_CODE" -eq 11 ]; then
+        echo -e "[$(date)] 错误: 目标点生成失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
         echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
     elif [ "$EXIT_CODE" -eq 21 ]; then

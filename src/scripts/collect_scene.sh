@@ -3,11 +3,11 @@
 SRC_DIR="$1"
 SCENE_DIR="$2"
 STAGING_DATA_DIR="$3"
-TASK_GROUPS_NUM="$4"
-TARGETS_NUM="$5"
+TARGET_TYPE="$4"
+TASK_GROUPS_NUM="$5"
 EXECUTIONS_NUM="$6"
-START_ID="$7"
-TARGET_TYPE="$8"
+TARGETS_NUM="$7"
+START_ID="$8"
 
 trap '' PIPE
 trap ':' SIGINT
@@ -33,26 +33,15 @@ SAVE_SCENE_DIR="$STAGING_DATA_DIR/$DATASET_NAME/$SCENE_NAME/$TARGET_TYPE"  # 场
 echo -e "====================================================="
 echo -e "                     当前场景参数配置"
 echo -e "====================================================="
-echo -e "数据集目录: $DATASETS_DIR"
-echo -e "采集数据暂存目录: $STAGING_DATA_DIR"
 echo -e "数据集名称: $DATASET_NAME"
-echo -e "场景名称: $SCENE_NAME\n"
+echo -e "场景名称: $SCENE_NAME"
+echo -e "目标点类型: $TARGET_TYPE"
+echo -e "任务组数量: $TASK_GROUPS_NUM"
+echo -e "执行次数: $EXECUTIONS_NUM"
+echo -e "目标点数量: $TARGETS_NUM"
 
 
-echo -e "==================== 场景前处理 ===================="
-
-# 检查 3DGS 文件是否存在
-PLY_FILE="$SCENE_DIR/3dgs.ply"
-if [ ! -f "$PLY_FILE" ]; then
-    echo -e "3dgs.ply 文件不存在！"
-    exit 14
-fi
-echo -e "3dgs.ply 已就绪"
-PLY_INFO=$(ls -lh "$PLY_FILE")
-echo -e "文件信息: $PLY_INFO\n"
-
-
-# 生成导航目标点
+# 生成指定类型标点
 rm -rf "$SCENE_PLANS_DIR"
 mkdir -p "$SCENE_PLANS_DIR"
 bash "$SRC_DIR/scripts/targets_generator.sh" "$TARGET_TYPE" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
@@ -66,7 +55,7 @@ fi
 if [ ! -f "$ALL_TASK_FILE" ]; then
     echo -e "错误: $ALL_TASK_FILE 文件不存在！"
     echo -e "跳过场景: $SCENE_NAME\n\n"
-    exit 14
+    exit 11
 fi
 
 # 将任务文件全部读入数组
@@ -78,9 +67,8 @@ echo "生成的有效任务组数量: $VALID_GROUPS_NUM"
 if [ $VALID_GROUPS_NUM -lt $TASK_GROUPS_NUM ]; then
     echo -e "错误：生成的有效任务组数量不足！"
     echo -e "当前任务组数量: $VALID_GROUPS_NUM/$TASK_GROUPS_NUM"
-    exit 14
+    exit 11
 fi
-
 
 
 echo -e "=============== 开始数据采集 ==============="
@@ -89,7 +77,6 @@ echo -e "开始解析任务数据格式..."
 
 export ROS_MASTER_URI=http://localhost:11311
 export ROS_IP=127.0.0.1
-
 
 # 预扫描计算任务组数
 TASK_GROUPS=0
@@ -284,13 +271,12 @@ trim_uncollected_groups() {
     local target_plans="$2"
     local targets_num="$3"
 
-    # 读取未采集组号到关联数组（组号为实际组号，非顺序编号）
     declare -A remove_set
     while IFS= read -r g; do
         [[ -n "$g" ]] && remove_set["$g"]=1
     done < "$uncollected_file"
 
-    # ---- all_tasks.txt ----
+    # all_tasks.txt
     if [ -f "$target_plans/all_tasks.txt" ]; then
         local tmp_file="$target_plans/all_tasks_tmp.txt"
         > "$tmp_file"
@@ -313,7 +299,7 @@ trim_uncollected_groups() {
         echo -e "[$(date)] 已从 all_tasks.txt 移除未采集任务组"
     fi
 
-    # ---- prompts.txt ----
+    # prompts.txt
     if [ -f "$target_plans/prompts.txt" ]; then
         local tmp_file="$target_plans/prompts_tmp.txt"
         > "$tmp_file"
@@ -345,7 +331,7 @@ trim_uncollected_groups() {
         echo -e "[$(date)] 已从 prompts.txt 移除未采集任务组"
     fi
 
-    # ---- floor_plan files ----
+    # floor_plan files
     for ext in png pickle; do
         local files=($(find "$target_plans" -maxdepth 1 -name "floor_plan_*.$ext" -type f 2>/dev/null | sort -V))
         if [ ${#files[@]} -gt 0 ]; then
@@ -361,7 +347,7 @@ trim_uncollected_groups() {
 }
 
 
-# 采集数据转移：将 scene_plans 原始副本暂存到 staging（保留 temp 原数据不动）
+# 采集数据转移
 stage_scene_plans() {
     local target_plans="$SAVE_SCENE_DIR/scene_plans"
     mkdir -p "$target_plans"
