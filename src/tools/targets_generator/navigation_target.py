@@ -22,7 +22,7 @@ visibility_margin = 0.1  # 可视性判定的 bbox 扩张余量 (m)
 dist_thr = [2.5, 7.5]  # 相邻目标点之间的距离阈值 (m)
 disturb_pos = [0.2, 0.2, 0.0]  # 目标点位置扰动值 (m)
 
-max_attempts = 1000  # 最大失败尝试次数
+max_attempts = 100  # 最大失败尝试次数
 
 #
 # Main Func
@@ -607,9 +607,6 @@ def main():
         # Prompts
         prompts_content.append(generate_prompts(start_id, targets_path))
         start_id += 1
-
-    if valid_groups_num < groups_num:
-        print(f"警告: 只生成 {valid_groups_num}/{groups_num} 个有效任务组！ (最大失败尝试次数: {max_attempts})")
 
     #
     # 3. Write files for task groups

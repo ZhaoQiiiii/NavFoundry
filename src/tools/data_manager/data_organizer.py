@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 
 """
-将采集数据按指定数量分组存储在目标目录里。
+将采集数据按指定数量分组存储在目标目录里
 
-新文件夹命名为 1 2 3 ...，执行目录下的目标点文件夹按目标序号命名为 1 2 3 ...。
+新文件夹命名为 1 2 3 ...，执行目录下的目标点文件夹按目标序号命名为 1 2 3 ...
 例如: 1/2/4 表示 第一个任务组 / 第二次执行 / 第四个目标点 的数据。
 
-用法: python3 data_organizer.py <files_per_group> <source_dir> <target_dir>
+用法:
+  python3 data_organizer.py <files_per_group> <source_dir> <target_dir>
 """
 
 import argparse
@@ -25,10 +26,6 @@ def main():
     files_per_group = args.files_per_group
     source_dir = args.source_dir
     target_dir = args.target_dir
-
-    print(f"参数设置：每组 {files_per_group} 个文件夹")
-    print(f"源目录: {source_dir}")
-    print(f"目标目录: {target_dir}")
 
     # 查找现有记录的最大编号
     last_num = 0

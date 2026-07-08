@@ -18,6 +18,7 @@ docker exec -it gs-collection bash -c "
     source /opt/diffrobot/bin/activate
     export DATASETS_DIR='$DATASETS_DIR'
     export DATASET_NAME='$DATASET_NAME'
+    export TARGET_SCENE_NAME='${TARGET_SCENE_NAME:-}'
     export TARGET_TYPE='$TARGET_TYPE'
     export TASK_GROUPS_NUM=$TASK_GROUPS_NUM
     export EXECUTIONS_NUM=$EXECUTIONS_NUM

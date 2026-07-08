@@ -51,7 +51,7 @@ cleanup() {
     if [ -n "$DATA_SAVER_PID" ]; then
         echo "正在通知 data_saver 安全退出 (PID: $DATA_SAVER_PID)..."
         kill -TERM $DATA_SAVER_PID 2>/dev/null || true
-        # 等待最多 3 秒让其排空队列
+
         for _ in $(seq 1 30); do
             if ! kill -0 $DATA_SAVER_PID 2>/dev/null; then
                 echo "data_saver 已安全退出"
@@ -59,7 +59,7 @@ cleanup() {
             fi
             sleep 0.1
         done
-        # SIGTERM 超时，强制终止
+
         if kill -0 $DATA_SAVER_PID 2>/dev/null; then
             echo "data_saver 未响应 SIGTERM，强制终止"
             kill -KILL $DATA_SAVER_PID 2>/dev/null || true
@@ -81,7 +81,7 @@ trap 'cleanup; exit' EXIT
 
 # 检查 tmux 是否可用
 if ! command -v tmux &>/dev/null; then
-    echo "错误: 需要安装 tmux，请执行 apt-get install tmux"
+    echo "[$(date)] 错误: 需要安装 tmux，请执行 apt-get install tmux"
     exit 1
 fi
 
@@ -95,19 +95,13 @@ if [ -d "$SRC_DIR/temp/collect_data" ]; then
 else
     touch "$PROGRAM_START_DIRS"
 fi
-echo "已记录程序启动前的文件夹状态"
+echo "[$(date)] 已记录程序启动前的文件夹状态"
 
 
-# 读取 scene.txt 文件配置
+# 读取 scene.txt 和 task.txt 文件配置
 SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt")
-echo -e "从 scene.txt 读取到场景路径: $SCENE_DIR"
-
-# 读取 task.txt 文件配置
 TASK_COUNT=$(wc -l < "$SRC_DIR/temp/task.txt") # 总行数
-echo -e "从 task.txt 读取到任务数量: $TASK_COUNT"
-
 INIT_PARAMS=$(sed -n "1p" "$SRC_DIR/temp/task.txt") # 第一行 = 初始位置
-echo -e "从 task.txt 读取到初始位置: $INIT_PARAMS"
 
 
 declare -a TASK_CONFIGS
@@ -118,20 +112,21 @@ for ((i=1; i<=TASK_COUNT-1; i++)); do # 第二行到最后一行 = 目标点
 done
 
 
-echo "任务配置读取完成..."
-echo "启动核心程序..."
+echo
+echo "[$(date)] 任务配置读取完成..."
+echo "[$(date)] 启动核心程序..."
 
 # ROS Master 端口（默认 11311，被占用则自动 +1 寻找可用端口）
 ROS_MASTER_PORT="${ROS_MASTER_PORT:-11311}"  
 while timeout 1 bash -c "echo >/dev/tcp/127.0.0.1/${ROS_MASTER_PORT}" 2>/dev/null; do
-    echo "端口 ${ROS_MASTER_PORT} 已被占用，尝试 ${ROS_MASTER_PORT}+1 ..."
+    echo "[$(date)] 端口 ${ROS_MASTER_PORT} 已被占用，尝试 ${ROS_MASTER_PORT}+1 ..."
     ROS_MASTER_PORT=$((ROS_MASTER_PORT + 1))
 done
-echo "使用 ROS Master 端口: ${ROS_MASTER_PORT}"
+echo "[$(date)] 使用 ROS Master 端口: ${ROS_MASTER_PORT}"
 export ROS_MASTER_URI="http://localhost:${ROS_MASTER_PORT}"
 export ROS_IP="127.0.0.1"
 
-echo "启动 ROS Core..."
+echo "[$(date)] 启动 ROS Core..."
 launch_tmux_window "ROS-Core" \
     "echo '=== ROS Core 启动 (\$(date)) ===';
      . /opt/ros/noetic/setup.bash;
@@ -139,47 +134,46 @@ launch_tmux_window "ROS-Core" \
      roscore -p ${ROS_MASTER_PORT};
      echo '=== ROS Core 结束 (\$(date)) ===';"
 
-echo "启动 Gcopter..."
+echo "[$(date)] 启动 Gcopter..."
 launch_tmux_window "Gcopter" \
     "echo '=== Gcopter 启动 (\$(date)) ===';
      bash $SRC_DIR/scripts/utils/gcopter.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/gcopter.log;
      echo '=== Gcopter 启动 (\$(date)) ===';"
 
 if [ "${UNITY_ENABLED:-false}" = "true" ]; then
-echo "启动 TCP..."
+echo "[$(date)] 启动 TCP..."
 launch_tmux_window "TCP" \
     "echo '=== TCP 启动 (\$(date)) ===';
      bash $SRC_DIR/scripts/utils/tcp.sh 2>&1 | tee -a $LOG_DIR/tcp.log;
      echo '=== TCP 结束 (\$(date)) ===';"
 fi
 
-echo "启动 Gsplat Renderer..."
+echo "[$(date)] 启动 Gsplat Renderer..."
 launch_tmux_window "Gsplat-Renderer" \
     "echo '=== Gsplat Renderer 启动 (\$(date)) ===';
      bash $SRC_DIR/scripts/utils/gsplat_renderer.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gsplat_renderer.log;
      echo '=== Gsplat Renderer 结束 (\$(date)) ===';"
 
-echo "启动 GSPC Publisher..."
+echo "[$(date)] 启动 GSPC Publisher..."
 launch_tmux_window "GSPC-Publiser" \
     "echo '=== GSPC Publisher 启动 (\$(date)) ===';
      bash $SRC_DIR/scripts/utils/gspc_publisher.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
      echo '=== GSPC Publisher 结束 (\$(date)) ===';"
 
-echo "启动 Occ-Map Publisher..."
+echo "[$(date)] 启动 Occ-Map Publisher..."
 launch_tmux_window "Occ-Map" \
     "echo '=== Occ Map Publisher 启动 (\$(date)) ===';
      bash $SRC_DIR/scripts/utils/occ_map_publisher.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/occ_map_publisher.log;
      echo '=== Occ Map Publisher 结束 (\$(date)) ===';"
 
-echo "启动 Rviz..."
+echo "[$(date)] 启动 Rviz..."
 launch_tmux_window "Rviz" \
     "echo '=== Rviz 启动 (\$(date)) ===';
      bash $SRC_DIR/scripts/utils/rviz.sh;
      echo '=== Rviz 结束 (\$(date)) ===';"
 
 
-
-echo "开始执行循环任务..."
+echo "[$(date)] 开始执行循环任务..."
 task_stuck=false
 
 DATA_SAVER_TITLE="Data Saver"
@@ -199,10 +193,11 @@ if [ $TASK_COUNT -gt 1 ]; then
     TARGET_Z=${GOAL_PARAMS[2]}
     TARGET_YAW=$LAST_PARAM
 
-    echo -e "\n第 $cycle 轮：启动 $DATA_SAVER_TITLE 和 $GOAL_SENDER_TITLE..."
+    echo
+    echo -e "[$(date)] 第 $cycle 轮：启动 $DATA_SAVER_TITLE 和 $GOAL_SENDER_TITLE..."
 
     # 启动 Goal Sender
-    echo -e "启动 $GOAL_SENDER_TITLE (第 $cycle 轮)..."
+    echo -e "[$(date)] 启动 $GOAL_SENDER_TITLE (第 $cycle 轮)..."
     CYCLE_WIN1="Pub-${cycle}"
 
     PUB_COMMAND="$SRC_DIR/scripts/utils/goal_sender.sh ${TASK_CONFIG[@]} && \
@@ -228,7 +223,7 @@ if [ $TASK_COUNT -gt 1 ]; then
          sleep 1;"
     sleep 0.5
 
-    echo -e "等待第 $cycle 轮 $GOAL_SENDER_TITLE 和 $DATA_SAVER_TITLE 运行完成..."
+    echo -e "[$(date)] 等待第 $cycle 轮 $GOAL_SENDER_TITLE 和 $DATA_SAVER_TITLE 运行完成..."
     timeout_counter=0
     task_stuck=false
 
@@ -250,13 +245,13 @@ if [ $TASK_COUNT -gt 1 ]; then
 
         # 检查 GCOPTER 节点是否正常运行（通过 ROS Master 查询，避免命令行误匹配）
         if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
-            echo "警告：GCOPTER 节点已崩溃或未注册，提前终止当前轮次"
+            echo "[$(date)] 警告：GCOPTER 节点已崩溃或未注册，提前终止当前轮次"
             exit 3
         fi
 
         if [ $timeout_counter -ge $max_timeout ]; then
-            echo "警告：第 $cycle 轮任务运行超过 ${max_timeout} 秒，判定为卡住状态"
-            echo "开始清理程序启动后创建的所有文件夹..."
+            echo "[$(date)] 警告：第 $cycle 轮任务运行超过 ${max_timeout} 秒，判定为卡住状态"
+            echo "[$(date)] 开始清理程序启动后创建的所有文件夹..."
 
             # 强制关闭卡住的 tmux 窗口
             tmux kill-window -t "${SESSION_NAME}:${CYCLE_WIN1}" 2>/dev/null
@@ -271,33 +266,33 @@ if [ $TASK_COUNT -gt 1 ]; then
 
                 deleted_count=0
                 if [ -n "$PROGRAM_NEW_DIRS" ]; then
-                    echo "程序启动后创建的所有文件夹："
+                    echo "[$(date)] 程序启动后创建的所有文件夹："
                     echo "$PROGRAM_NEW_DIRS"
 
                     while IFS= read -r dir; do
                         if [ -d "$dir" ] && [[ "$dir" =~ /temp/collect_data/[0-9]+$ ]]; then
-                            echo "删除程序启动后创建的文件夹: $dir"
+                            echo "[$(date)] 删除程序启动后创建的文件夹: $dir"
                             rm -rf "$dir"
                             deleted_count=$((deleted_count + 1))
                         else
-                            echo "跳过非数字命名的文件夹: $dir"
+                            echo "[$(date)] 跳过非数字命名的文件夹: $dir"
                         fi
                     done <<< "$PROGRAM_NEW_DIRS"
                 else
-                    echo "程序启动后未创建新的文件夹，无需删除"
+                    echo "[$(date)] 程序启动后未创建新的文件夹，无需删除"
                 fi
-                echo "已删除 $deleted_count 个程序启动后创建的文件夹"
+                echo "[$(date)] 已删除 $deleted_count 个程序启动后创建的文件夹"
 
                 rm -f "$CURRENT_ALL_DIRS"
             else
-                echo "警告: collect_data 目录不存在或程序启动记录文件丢失"
+                echo "[$(date)] 警告: collect_data 目录不存在或程序启动记录文件丢失"
             fi
 
 
             # 清理标记文件
             rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
 
-            echo "由于第 $cycle 轮任务卡住，准备退出循环！"
+            echo "[$(date)] 由于第 $cycle 轮任务卡住，准备退出循环！"
             task_stuck=true
             break
         fi
@@ -305,21 +300,21 @@ if [ $TASK_COUNT -gt 1 ]; then
 
     # 如果任务卡住 (运行超时) 则跳出循环
     if [ "$task_stuck" = true ]; then
-        echo "任务循环由于超时而提前终止 (在第 $cycle 轮)！"
+        echo "[$(date)] 任务循环由于超时而提前终止 (在第 $cycle 轮)！"
         exit 1
     fi
 
     # 正常完成时对文件进行清理
     if [ -f $SAVE_DONE_FILE ] && [ -f $PUB_GOAL_DONE_FILE ]; then
-        echo "第 $cycle 轮 $DATA_SAVER_TITLE 和 $GOAL_SENDER_TITLE 均已完成"
+        echo "[$(date)] 第 $cycle 轮 $DATA_SAVER_TITLE 和 $GOAL_SENDER_TITLE 均已完成"
 
         rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE
 
-        echo "第 $cycle 轮完成，等待 2 秒后启动下一轮..."
+        echo "[$(date)] 第 $cycle 轮完成，等待 2 秒后启动下一轮..."
         sleep 2
     fi
   done
 fi
 
-echo "当前任务组已采集完成！"
+echo "[$(date)] 当前任务组已采集完成！"
 exit 0

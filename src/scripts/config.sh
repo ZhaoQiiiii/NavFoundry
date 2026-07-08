@@ -4,6 +4,7 @@
 export DATASETS_DIR="/media/wzq/diffrobot132/Datasets"
 export DATASET_NAME="InteriorGS"
 # export TARGET_SCENE_NAME="0001_839920"
+export TARGET_SCENE_NAME="0002_839955"
 
 
 # run_generate.sh

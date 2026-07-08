@@ -31,31 +31,22 @@ DATASETS_DIR=$(dirname "$(dirname "$SCENE_DIR")")  # 数据集目录
 SAVE_SCENE_DIR="$STAGING_DATA_DIR/$DATASET_NAME/$SCENE_NAME/$TARGET_TYPE"  # 场景数据暂存目录
 
 
-echo -e "====================================================="
-echo -e "                     当前场景参数配置"
-echo -e "====================================================="
-echo -e "数据集名称: $DATASET_NAME"
-echo -e "场景名称: $SCENE_NAME"
-echo -e "目标点类型: $TARGET_TYPE"
-echo -e "任务组数量: $TASK_GROUPS_NUM"
-echo -e "执行次数: $EXECUTIONS_NUM"
-echo -e "目标点数量: $TARGETS_NUM"
-
 
 # 生成指定类型标点
 rm -rf "$SCENE_PLANS_DIR"
 mkdir -p "$SCENE_PLANS_DIR"
-bash "$SRC_DIR/scripts/utils/targets_generator.sh" "$TARGET_TYPE" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
+bash "$SRC_DIR/scripts/utils/targets_generator.sh" \
+  "$TARGET_TYPE" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
 GEN_EXIT_CODE=$?
 
 if [ $GEN_EXIT_CODE -eq 130 ]; then
-    echo -e "\n[$(date)] 用户在目标点生成阶段中断，终止采集！"
+    echo -e "[$(date)] 用户在目标点生成阶段中断，终止采集！"
     exit 99
 fi
 
 if [ ! -f "$ALL_TASK_FILE" ]; then
-    echo -e "错误: $ALL_TASK_FILE 文件不存在！"
-    echo -e "跳过场景: $SCENE_NAME\n\n"
+    echo -e "[$(date)] 错误: $ALL_TASK_FILE 文件不存在！"
+    echo -e "[$(date)] 跳过场景: $SCENE_NAME\n"
     exit 4
 fi
 
@@ -64,20 +55,10 @@ TOTAL_LINES=$(awk 'END {print NR}' "$ALL_TASK_FILE")
 mapfile -t ALL_LINES < "$ALL_TASK_FILE"
 VALID_GROUPS_NUM=$((TOTAL_LINES / (TARGETS_NUM + 2)))
 
-echo "生成的有效任务组数量: $VALID_GROUPS_NUM"
 if [ $VALID_GROUPS_NUM -lt $TASK_GROUPS_NUM ]; then
-    echo -e "错误：生成的有效任务组数量不足！"
-    echo -e "当前任务组数量: $VALID_GROUPS_NUM/$TASK_GROUPS_NUM"
+    echo -e "[$(date)] 错误：生成的有效任务组数量不足 ($VALID_GROUPS_NUM/$TASK_GROUPS_NUM)"
     exit 4
 fi
-
-
-echo -e "=============== 开始数据采集 ==============="
-echo -e "开始时间: $(date)"
-echo -e "开始解析任务数据格式..."
-
-export ROS_MASTER_URI=http://localhost:11311
-export ROS_IP=127.0.0.1
 
 # 预扫描计算任务组数
 TASK_GROUPS=0
@@ -88,7 +69,6 @@ while [ $CURRENT_LINE -le $TOTAL_LINES ]; do
 
     # 跳过空行
     if [ -z "$LINE_CONTENT" ]; then
-        echo "跳过第 $CURRENT_LINE 行（空行）"
         CURRENT_LINE=$((CURRENT_LINE + 1))
         continue
     fi
@@ -96,15 +76,12 @@ while [ $CURRENT_LINE -le $TOTAL_LINES ]; do
     # 匹配 Group N 行作为任务组头
     if [[ "$LINE_CONTENT" =~ ^Group\ ([0-9]+) ]]; then
         TASK_GROUPS=$((TASK_GROUPS + 1))
-        echo "找到任务组 $TASK_GROUPS（从第 $CURRENT_LINE 行开始）"
         CURRENT_LINE=$((CURRENT_LINE + TARGETS_NUM + 2))
     else
-        echo "警告: 第 $CURRENT_LINE 行不是有效的任务组头: $LINE_CONTENT"
         CURRENT_LINE=$((CURRENT_LINE + 1))
     fi
 done
 
-echo "总任务组数: $TASK_GROUPS"
 
 # 循环处理每个任务组
 START_GROUP=0
@@ -124,7 +101,6 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
     # 跳过空行
     LINE_CONTENT="${ALL_LINES[$((CURRENT_LINE - 1))]}"
     if [ -z "$LINE_CONTENT" ]; then
-        echo "跳过第 $CURRENT_LINE 行（空行）"
         CURRENT_LINE=$((CURRENT_LINE + 1))
         continue
     fi
@@ -135,28 +111,22 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
 
         # 检查当前任务组编号是否小于 START_GROUP
         if [ $CURRENT_GROUP -lt $START_GROUP ]; then
-            echo "跳过第 $CURRENT_GROUP 个任务组"
             CURRENT_LINE=$((CURRENT_LINE + TARGETS_NUM + 2))
             continue
         fi
 
         # 读取当前任务组数据（跳过 Group N 行，数据行数 = TARGETS_NUM + 1）
         DATA_LINES=$((TARGETS_NUM + 1))
-        echo -e "\n[$(date)] 处理第 $CURRENT_GROUP/$TASK_GROUPS 个任务组"
-        echo "当前任务组包含 $DATA_LINES 行数据"
         
         # 提取数据块到 task.txt（跳过 Group 行，纯数据不含数字行头）
         END_LINE=$((CURRENT_LINE + DATA_LINES))
         printf '%s\n' "${ALL_LINES[@]:$CURRENT_LINE:$DATA_LINES}" > "$TASK_FILE"
-        echo "已将第 $((CURRENT_LINE + 1))-$END_LINE 行数据写入 task.txt"
-        echo "task.txt 内容:"
         cat "$TASK_FILE"
 
         # 计算目标文件数量
         TARGET_FILES=$((EXECUTIONS_NUM * TARGETS_NUM))
-        echo "任务组 $CURRENT_GROUP 目标文件数: $TARGET_FILES"
 
-        # 循环执行直到当前任务组收集到足够文件 (TARGET_FILES)
+        # 循环执行直到当前任务组收集到足够文件
         cycle=1
         while true; do
             # 获取当前 collect_data 目录中的文件夹数量
@@ -166,15 +136,16 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 CURRENT_FILES=0
             fi
 
-            echo -e "\n[$(date)] 任务组 $CURRENT_GROUP - 第 $cycle 次执行"
-            echo "当前 collect_data 中文件数: $CURRENT_FILES / $TARGET_FILES"
+            echo 
+            echo -e "[$(date)] 任务组 $CURRENT_GROUP - 第 $cycle 次执行"
+            echo -e "[$(date)] 当前 collect_data 中文件数: $CURRENT_FILES / $TARGET_FILES"
             # 检查是否已收集足够文件
             if [ $CURRENT_FILES -ge $TARGET_FILES ]; then
-                echo "已收集到 $CURRENT_FILES 个文件，目标为 $TARGET_FILES 个"
+                echo "[$(date)] 已收集到 $CURRENT_FILES 个文件，目标为 $TARGET_FILES 个"
                 # 如果文件数量超过目标，则删除多余的文件夹
                 if [ $CURRENT_FILES -gt $TARGET_FILES ]; then
                     EXCESS_FILES=$((CURRENT_FILES - TARGET_FILES))
-                    echo "文件数量超过目标 $EXCESS_FILES 个，开始删除多余文件夹..."
+                    echo "[$(date)] 文件数量超过目标 $EXCESS_FILES 个，开始删除多余文件夹..."
                     cd "$TEMP_SAVE_DATA_DIR" || exit 404
                     FOLDER_LIST=($(ls -1d */ 2>/dev/null | sed 's/\///g' | grep '^[0-9]\+$' | sort -n))
 
@@ -183,7 +154,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                             LAST_INDEX=$((${#FOLDER_LIST[@]} - 1 - i))
                             if [ $LAST_INDEX -ge 0 ]; then
                                 FOLDER_TO_DELETE="${FOLDER_LIST[$LAST_INDEX]}"
-                                echo "删除多余文件夹: $FOLDER_TO_DELETE"
+                                echo "[$(date)] 删除多余文件夹: $FOLDER_TO_DELETE"
                                 rm -rf "$FOLDER_TO_DELETE"
                             fi
                         fi

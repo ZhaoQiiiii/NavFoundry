@@ -72,11 +72,6 @@ def load_occ_grid(scene_path):
     occ, origin, resolution, dims = read_occ_file(occ_path)
     occ_inflated, _, _, _ = read_occ_file(inflated_path)
 
-    print(
-        f"加载占用栅格: dims={dims}, res={resolution}m, "
-        f"占用格 {int(occ.sum())}/{occ.size}, 膨胀占用格 {int(occ_inflated.sum())}/{occ_inflated.size}"
-    )
-
     return {
         "occ": occ,
         "occ_inflated": occ_inflated,

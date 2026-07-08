@@ -72,18 +72,13 @@ def scan_and_print_stats(args):
 
 
 def move_scenes(args):
-    """移动已完成场景并更新文件"""
+    # 移动已完成场景并更新文件
+
     base_dir = args.source
     dest_dir = args.dest
     scene_file = args.file
     threshold = args.threshold
     target_type = args.target_type
-
-    print("=" * 60)
-    print(f"源目录:   {base_dir}")
-    print(f"目标目录: {dest_dir}")
-    print(f"记录文件: {scene_file}")
-    print(f"目标点类型: {target_type}")
 
     if not os.path.exists(base_dir):
         print(f"错误: 源目录不存在 - {base_dir}")
