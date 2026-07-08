@@ -3,6 +3,7 @@
 # base
 export DATASETS_DIR="/media/wzq/diffrobot132/Datasets"
 export DATASET_NAME="InteriorGS"
+# export TARGET_SCENE_NAME="0001_839920"
 
 
 # run_generate.sh
@@ -18,7 +19,7 @@ export DENOISE_MAX_SIZE=3.0      # 高斯最大尺寸上限 (m)
 
 
 # run_collect.sh
-export TARGET_TYPE="navigation"  # 采集类型 (navigation | orbit | tracking | traverse | roaming | aerobatic | pattern)
+export TARGET_TYPE="navigation"  # 采集类型 (navigation | orbit | pattern | roaming | tracking | traverse | aerobatic)
 export TASK_GROUPS_NUM=3         # 任务组数量
 export EXECUTIONS_NUM=1          # 每人任务组的执行次数
 export TARGETS_NUM=3             # 每次执行时的目标点数量

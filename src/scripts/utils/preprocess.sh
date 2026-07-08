@@ -27,15 +27,15 @@ export LOG_DIR
 exec > >(tee -a "$LOG_DIR/main.log") 2>&1
 
 # 工具路径
-DECOMPRESS_TOOL="$SRC_DIR/tools/splat-transform_tools/decompress.sh"
 GS_DENOISE="$SRC_DIR/tools/splat-transform_tools/gs_denoise.py"
 VOXELIZE_TOOL="$SRC_DIR/scripts/utils/splat-transform_tools.sh"
 VOXEL_OCTREE="$SRC_DIR/tools/splat-transform_tools/voxel_octree.py"
 
+PLY_BASE="${PLY_NAME%.ply}"
 export PYTHONUNBUFFERED=1
 
 if ! command -v docker &>/dev/null; then
-    echo "错误: 未找到 docker 命令。preprocess 依赖 splat-transform 镜像"
+    echo "错误: 未找到 docker 命令，preprocess 依赖 splat-transform 镜像！"
     exit 1
 fi
 
@@ -45,20 +45,9 @@ if [ ! -d "$DATASET_DIR" ]; then
 fi
 
 echo "====================================================="
-echo "                  数据集批量预处理"
+echo "                  数据集预处理"
 echo "====================================================="
-echo "数据集: $DATASET_NAME"
-echo "场景类型: $SCENE_TYPE   体素化并发: $MAX_JOBS   体素分辨率: $OCC_RESOLUTION   膨胀半径: $INFLATE_RADIUS"
-echo "输入 PLY: $PLY_NAME   去噪尺寸上限: ${DENOISE_MAX_SIZE}m"
-echo
 
-
-echo "==================== 阶段 1/4: 解压 ===================="
-bash "$DECOMPRESS_TOOL" "$DATASET_DIR" "$MAX_JOBS"
-echo
-
-
-echo "==================== 阶段 2/4: 高斯去噪 ===================="
 VENV_PY="$PROJECT_ROOT/.venv/bin/python"
 if [ ! -x "$VENV_PY" ]; then
     echo "错误: 未找到虚拟环境: $VENV_PY"
@@ -67,49 +56,93 @@ if [ ! -x "$VENV_PY" ]; then
     echo "   uv pip install --python $VENV_PY numpy scipy"
     exit 1
 fi
-for scene_dir in "$DATASET_DIR"/*/; do
-    [ -d "$scene_dir" ] || continue
-    [ -f "$scene_dir/$PLY_NAME" ] || continue
-    "$VENV_PY" "$GS_DENOISE" \
-        --scene-path "$scene_dir" --ply-name "$PLY_NAME" \
-        --max-size "$DENOISE_MAX_SIZE" --min-opacity "$DENOISE_MIN_OPACITY" \
-        --sor-neighbors "$DENOISE_SOR_NEIGHBORS" --sor-std-ratio "$DENOISE_SOR_STD_RATIO"
-done
-echo
 
-
-echo "==================== 阶段 3/4: 体素化 ===================="
-PLY_BASE="${PLY_NAME%.ply}"
-bash "$VOXELIZE_TOOL" voxelize \
-    --batch "$DATASET_DIR" \
-    "--$SCENE_TYPE" \
-    --ply-name "${PLY_BASE}_denoised.ply" \
-    --out-name "$PLY_BASE" \
-    --max-jobs "$MAX_JOBS"
-echo
-
-
-echo "==================== 阶段 4/4: 占据栅格建图 ===================="
 TOTAL=0
 OK=0
-for scene_dir in "$DATASET_DIR"/*/; do
-    [ -d "$scene_dir" ] || continue
 
-    scene_name="$(basename "$scene_dir")"
+while read -r SCENE_DIR; do
+    SCENE_NAME=$(basename "$SCENE_DIR")
 
-    if [ ! -f "$scene_dir/3dgs.voxel.json" ]; then
-        echo "[$scene_name] 建图: 跳过 (无 3dgs.voxel.json, 体素化未成功?)"
+    if [ -n "${TARGET_SCENE_NAME:-}" ] && [ "$SCENE_NAME" != "$TARGET_SCENE_NAME" ]; then
         continue
     fi
 
-    if [ -f "$scene_dir/3dgs.occ" ] && [ -f "$scene_dir/3dgs_inflated.occ" ]; then
-        echo "[$scene_name] 建图: 跳过 (已处理)"
+    if [ -f "$SCENE_DIR/3dgs.occ" ] && [ -f "$SCENE_DIR/3dgs_inflated.occ" ]; then
+        echo "[$SCENE_NAME] ✓ 已预处理, 跳过"
         continue
     fi
 
-    TOTAL=$((TOTAL + 1))
-    if python3 "$VOXEL_OCTREE" --scene-path "$scene_dir" --resolution "$OCC_RESOLUTION" --inflate-radius "$INFLATE_RADIUS"; then
-        OK=$((OK + 1))
+    # 阶段 1: 解压
+    COMPRESSED_FILE="$SCENE_DIR/3dgs_compressed.ply"
+    PLY_FILE="$SCENE_DIR/$PLY_NAME"
+    if [ -f "$COMPRESSED_FILE" ] && [ ! -f "$PLY_FILE" ]; then
+        if docker run --rm \
+            --gpus all \
+            -e NVIDIA_DRIVER_CAPABILITIES=compute,graphics,utility \
+            --user "$(id -u):$(id -g)" \
+            -v "$(realpath "$SCENE_DIR"):/workspace" \
+            splat-transform \
+            /workspace/3dgs_compressed.ply \
+            /workspace/3dgs.ply &>/dev/null; then
+            echo "[$SCENE_NAME] 解压 ... 完成"
+        else
+            echo "[$SCENE_NAME] 解压 ... 失败"
+            rm -f "$PLY_FILE"
+            continue
+        fi
+    elif [ -f "$PLY_FILE" ]; then
+        echo "[$SCENE_NAME] 解压 ... 跳过 (已处理)"
+    else
+        echo "[$SCENE_NAME] 解压 ... 跳过 (无 compressed.ply)"
     fi
-done
-echo
+
+    # 阶段 2: 去噪
+    echo -n "[$SCENE_NAME] 去噪 ... "
+    if [ -f "$SCENE_DIR/$PLY_NAME" ]; then
+        if "$VENV_PY" "$GS_DENOISE" \
+            --scene-path "$SCENE_DIR" --ply-name "$PLY_NAME" \
+            --max-size "$DENOISE_MAX_SIZE" --min-opacity "$DENOISE_MIN_OPACITY" \
+            --sor-neighbors "$DENOISE_SOR_NEIGHBORS" --sor-std-ratio "$DENOISE_SOR_STD_RATIO" &>/dev/null; then
+            echo "完成"
+        else
+            echo "失败"
+        fi
+    else
+        echo "跳过 (无 $PLY_NAME)"
+    fi
+
+    # 阶段 3: 体素化
+    echo -n "[$SCENE_NAME] 体素化 ... "
+    DENOISED_PLY="$SCENE_DIR/${PLY_BASE}_denoised.ply"
+    if [ -f "$DENOISED_PLY" ]; then
+        bash "$VOXELIZE_TOOL" voxelize \
+            "$DENOISED_PLY" \
+            "--$SCENE_TYPE" \
+            --out-name "$PLY_BASE" &>/dev/null
+        if [ -f "$SCENE_DIR/${PLY_BASE}.voxel.json" ]; then
+            echo "完成 ($SCENE_TYPE, voxel=$OCC_RESOLUTION)"
+        else
+            echo "失败"
+        fi
+    else
+        echo "跳过 (无 ${PLY_BASE}_denoised.ply)"
+    fi
+
+    # 阶段 4: 占据栅格建图
+    echo -n "[$SCENE_NAME] 建图 ... "
+    if [ -f "$SCENE_DIR/3dgs.voxel.json" ]; then
+        TOTAL=$((TOTAL + 1))
+        if python3 "$VOXEL_OCTREE" --scene-path "$SCENE_DIR" --resolution "$OCC_RESOLUTION" --inflate-radius "$INFLATE_RADIUS" &>/dev/null; then
+            OK=$((OK + 1))
+            echo "完成"
+        else
+            echo "失败"
+        fi
+    else
+        echo "跳过 (无 voxel.json)"
+    fi
+    echo
+done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
+
+
+echo "  完成: $OK/$TOTAL 个场景预处理！"

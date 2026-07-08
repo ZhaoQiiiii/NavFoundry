@@ -5,7 +5,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/config.sh"
 
-# --clean: 先删除本脚本产生的中间/结果文件, 再继续执行预处理
+# --clean: 清理文件
 if [ "${1:-}" = "--clean" ]; then
     DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
     if [ ! -d "$DATASET_DIR" ]; then

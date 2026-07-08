@@ -101,9 +101,7 @@ while read -r SCENE_DIR; do
     SCENE_NAME=$(basename "$SCENE_DIR")
     SAVE_SCENE_DIR="$STAGING_DATASET_DIR/$SCENE_NAME/$TARGET_TYPE"
 
-    TARGET_SCENE_NAME="0001_839920"
-    if [ "$SCENE_NAME" != "$TARGET_SCENE_NAME" ]; then
-        echo "跳过非指定场景: $SCENE_NAME (只处理: $TARGET_SCENE_NAME)"
+    if [ -n "${TARGET_SCENE_NAME:-}" ] && [ "$SCENE_NAME" != "$TARGET_SCENE_NAME" ]; then
         continue
     fi
 
