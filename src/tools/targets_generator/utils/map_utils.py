@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Polygon
 
-from utils.bbox_utils import check_bbox_inside
+from utils.annotation_utils import check_bbox_inside
 
 #
 # Occupancy Map

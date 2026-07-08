@@ -13,15 +13,13 @@
 | 模块 | 职责 | 主要函数 |
 |------|------|----------|
 | `map_utils.py` | 体素栅格 IO/查询 + 2D 平面图 | `load_occ_grid`, `world_to_grid`, `trace_ray_3d`, `is_point_safe`, `plot_floor_plan` |
-| `bbox_utils.py` | 包围盒几何计算 | `get_bbox_coords`, `get_bbox_center`, `check_bbox_inside`, `calc_disturb` |
-| `label_utils.py` | 标签数据 IO 与清洗 | `read_labels_data`, `clean_labels_data` |
+| `annotation_utils.py` | 场景标注数据 IO 与几何 | bbox: `get_bbox_coords`, `get_bbox_center`, `check_bbox_inside`, `calc_disturb`; labels: `read_labels_data`, `clean_labels_data` |
 
 导入方式 (各模式脚本中):
 
 ```python
 from utils.map_utils import load_occ_grid, is_point_safe, plot_floor_plan, ...
-from utils.bbox_utils import get_bbox_coords, check_bbox_inside, calc_disturb, ...
-from utils.label_utils import read_labels_data, clean_labels_data
+from utils.annotation_utils import get_bbox_coords, check_bbox_inside, calc_disturb, clean_labels_data, ...
 ```
 
 ### 飞行模式脚本
