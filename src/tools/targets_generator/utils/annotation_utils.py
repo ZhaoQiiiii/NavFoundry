@@ -6,10 +6,6 @@ import math
 
 import numpy as np
 
-#
-# Labels
-#
-
 
 def read_labels_data(labels_json):
     """读取 labels.json, 返回 {label: [{ins_id, bbox}, ...]}.
@@ -178,11 +174,6 @@ def clean_labels_data(
         cleaned_labels_data[label].append(item["item"])
 
     return cleaned_labels_data
-
-
-#
-# 2D & 3D BBox
-#
 
 
 def get_bbox_coords(bbox):

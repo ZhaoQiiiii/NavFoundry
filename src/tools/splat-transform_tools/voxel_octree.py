@@ -1,40 +1,4 @@
 #!/usr/bin/env python3
-"""
-voxel_octree.py — splat-transform 稀疏体素八叉树 → 稠密占据栅格 (.occ)
-
-方案 B 的唯一解码器：把 splat-transform 生成的 .voxel.json + .voxel.bin
-(Laine-Karras 稀疏体素八叉树) 解码并归并降采样为稠密 .occ 占据栅格。
-gcopter 与 targets_generator 共读同一份 .occ，从而结构性保证障碍模型一致。
-
-坐标帧：splat-transform 体素化会把几何绕 Z 轴旋转 180° ((x,y,z)->(-x,-y,z))。
-解码时会旋回世界帧，使 .occ 与 3dgs.ply / labels.json / gsplat 渲染器同帧
-(详见 decode_to_occ 末尾)。
-
-纯标准库实现 (无 numpy)，可直接在宿主机运行，无需容器。
-
-.occ 格式 (小端):
-    Header 44B = dims[3] int32 + origin[3] float64 + resolution float64
-    Data       = uint8[dims[0]*dims[1]*dims[2]], C-order (x 最外, z 最内)
-                 1=占据, 0=自由
-
-八叉树格式 (splat-transform, NVIDIA ESVO / Laine-Karras):
-    .voxel.bin = nodes[] (uint32) 紧跟 leafData[] (uint32), 均小端
-    每个节点 1 个 uint32:
-      - 内部节点: (childMask<<24) | childBase
-          高 8 位 = 8 个 octant 存在掩码; 低 24 位 = 首个子节点在 nodes[] 下标,
-          子节点按 octant 顺序连续存放
-      - 实心叶 SOLID (0xFF000000): 覆盖立方体全部占据 (可出现在任意层)
-      - 混合叶 (仅 treeDepth 层): 低 24 位 = leafData 下标, 取 (lo,hi) 两个
-          uint32 组成 4x4x4=64 体素位掩码
-    octant 位序: oct = (x&1) | (y&1)<<1 | (z&1)<<2
-    叶内体素位序: bit = (x&3) | (y&3)<<2 | (z&3)<<4, lo=bit0-31, hi=bit32-63
-
-用法:
-    voxel_octree.py --scene-path <场景目录> [--resolution 0.1] [--base 3dgs] [--inflate-radius 0.3]
-
-同时产出预膨胀图 <base>_inflated.occ (与 <base>.occ 共享 origin/dims/resolution)，
-供 gcopter 与 targets_generator 共用同一膨胀障碍模型。
-"""
 
 import argparse
 import json
@@ -62,9 +26,7 @@ def load_octree(json_path, bin_path):
 
     total = node_count + leaf_count
     if len(raw) < total * 4:
-        raise ValueError(
-            f".voxel.bin 过短: 期望 {total} words, 实得 {len(raw) // 4}"
-        )
+        raise ValueError(f".voxel.bin 过短: 期望 {total} words, 实得 {len(raw) // 4}")
 
     words = struct.unpack_from(f"<{total}I", raw, 0)
     nodes = words[:node_count]
@@ -257,13 +219,11 @@ def convert(scene_path, resolution=0.1, base="3dgs", inflate_radius=0.3):
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="splat-transform 八叉树 → 稠密占据栅格 (.occ)"
-    )
+    parser = argparse.ArgumentParser(description="稀疏八叉树体素地图 → 稠密占据体素地图")
     parser.add_argument("--scene-path", required=True, help="场景目录")
-    parser.add_argument("--resolution", type=float, default=0.1, help="占据栅格分辨率 (m), 默认 0.1")
+    parser.add_argument("--resolution", type=float, default=0.1, help="占据栅格分辨率 (m)")
     parser.add_argument("--base", default="3dgs", help="文件基名, 默认 3dgs")
-    parser.add_argument("--inflate-radius", type=float, default=0.3, help="预膨胀图膨胀半径 (m), 默认 0.3")
+    parser.add_argument("--inflate-radius", type=float, default=0.3, help="预膨胀图膨胀半径 (m)")
     args = parser.parse_args()
 
     scene = os.path.basename(os.path.normpath(args.scene_path))

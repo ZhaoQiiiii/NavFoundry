@@ -12,7 +12,7 @@ from matplotlib.patches import Polygon
 from utils.annotation_utils import check_bbox_inside
 
 #
-# Occupancy Map
+# Occupancy GridMap
 #
 
 
@@ -47,14 +47,8 @@ def read_occ_file(occ_path):
     return occ, origin, resolution, dims
 
 
-def load_occ_grid(scene_path, scene_name):
-    """加载原始与预膨胀占用栅格, 返回 grid_ctx 字典.
-
-    自动检测 3dgs.occ / 3dgs_inflated.occ, 任一缺失则从八叉树现场生成。
-    两文件共享 origin / resolution / dims。
-
-    膨胀图与 gcopter 共读同一份文件, 确保膨胀障碍模型与体素栅格相位严格一致。
-    """
+def load_occ_grid(scene_path):
+    # 加载原始与预膨胀占用栅格, 返回 grid_ctx 字典
 
     occ_path = os.path.join(scene_path, "3dgs.occ")
     inflated_path = os.path.join(scene_path, "3dgs_inflated.occ")
@@ -151,8 +145,7 @@ def trace_ray_3d(start, direction, max_dist, grid_ctx):
     if max_dist < 1e-10:
         ix, iy, iz = world_to_grid(start, grid_ctx)
         if ix is not None and occ[ix, iy, iz]:
-            hit = origin + (np.array([ix, iy, iz], dtype=np.float64) + 0.5) * res
-            return hit, 0.0
+            return start.copy(), 0.0
         return None, float("inf")
 
     start_grid = (start - origin) / res
@@ -197,7 +190,7 @@ def trace_ray_3d(start, direction, max_dist, grid_ctx):
         # 检查当前体素
         if 0 <= ix < nx and 0 <= iy < ny and 0 <= iz < nz:
             if occ[ix, iy, iz]:
-                hit = origin + (np.array([ix, iy, iz], dtype=np.float64) + 0.5) * res
+                hit = start + direction * dist
                 return hit, dist
 
         # 步进
@@ -231,25 +224,19 @@ def trace_ray_3d(start, direction, max_dist, grid_ctx):
     return None, float("inf")
 
 
-def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None, clearance_voxels=2):
-    """判断点是否位于可飞自由空间.
-
-    安全检查包含两层:
-    0. 点必须在栅格范围内。
-    1. 点不在任何 label bbox 内 (可选跳过指定 ins_id)。
-    2. 点周围 clearance_voxels 邻域内不存在膨胀栅格。
-    """
+def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None, clearance_voxels=1):
+    # 判断点是否位于可飞自由空间
 
     occ_inf = grid_ctx["occ_inflated"]
     dims = grid_ctx["dims"]
     c = clearance_voxels
 
-    # 0. 必须在栅格范围内
+    # 1. 必须在栅格范围内
     ix, iy, iz = world_to_grid(pos, grid_ctx)
     if ix is None:
         return False
 
-    # 1. 不在任何 labels bbox 内
+    # 2. 不在任何 labels bbox 内
     for items in labels_data.values():
         for item in items:
             if ignore_ins_id is not None and item["ins_id"] == ignore_ins_id:
@@ -257,7 +244,7 @@ def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None, clearance_voxe
             if check_bbox_inside(pos, item["bbox"], dimension="3D"):
                 return False
 
-    # 2. 邻域范围内不存在膨胀栅格 (防止 optimizer 将原始目标点偏移)
+    # 3. 邻域范围内不存在膨胀栅格
     x0, x1 = max(0, ix - c), min(dims[0] - 1, ix + c)
     y0, y1 = max(0, iy - c), min(dims[1] - 1, iy + c)
     z0, z1 = max(0, iz - c), min(dims[2] - 1, iz + c)

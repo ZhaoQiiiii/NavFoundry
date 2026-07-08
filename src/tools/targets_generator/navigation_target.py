@@ -13,8 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import FancyArrowPatch
 
-from utils.annotation_utils import calc_disturb, check_bbox_inside, clean_labels_data, get_bbox_center, get_bbox_coords, read_labels_data
-from utils.map_utils import is_point_safe, load_occ_grid, plot_floor_plan, trace_ray_3d
+from utils import annotation_utils, map_utils
 
 start_height = 1.50  # 无人机相对地面高度 (m)
 start_pool_stride = 3  # 起点候选池采样步长 (1=全采样)
@@ -91,9 +90,11 @@ def generate_targets_path(labels_data, targets_num, grid_ctx):
 
                 # 计算目标点位置
                 cur_pos = calculate_target_pos(last_pos, item)
+                if cur_pos is None:
+                    continue
 
                 # Check 1: 位置简单检查 (3d bbox)
-                if check_bbox_inside(last_pos, item["bbox"]):
+                if annotation_utils.check_bbox_inside(last_pos, item["bbox"]):
                     continue
 
                 # Check 2: 距离检查
@@ -106,14 +107,14 @@ def generate_targets_path(labels_data, targets_num, grid_ctx):
                     continue
 
                 # Check 4: 观测点安全检查
-                if not is_point_safe(cur_pos, grid_ctx, labels_data_buffer, ignore_ins_id=item_id):
+                if not map_utils.is_point_safe(cur_pos, grid_ctx, labels_data_buffer, ignore_ins_id=item_id):
                     continue
 
                 # 构造路径节点 (id + pos + yaw + item + disturb)
-                cur_center = get_bbox_center(item["bbox"])
+                cur_center = annotation_utils.get_bbox_center(item["bbox"])
 
                 cur_yaw = calculate_target_yaw(cur_pos, [cur_center[0], cur_center[1]])
-                cur_disturb = calc_disturb(item)
+                cur_disturb = annotation_utils.calc_disturb(item)
 
                 selected_item = {
                     "label": label,
@@ -146,6 +147,7 @@ def generate_targets_path(labels_data, targets_num, grid_ctx):
     item_order = tuple(node["item"]["ins_id"] for node in targets_path if node["item"] is not None)
     seen_orders = grid_ctx.setdefault("seen_orders", set())
     if item_order in seen_orders:
+        grid_ctx["start_pool_idx"] -= 1  # 回滚消耗的起点
         return []
     seen_orders.add(item_order)
 
@@ -256,7 +258,7 @@ def render_nav_plan(targets_path, base_pickle_path, final_pickle_path, image_pat
         if node["id"] == 0:
             continue
 
-        center_x, center_y, _ = get_bbox_center(node["item"]["bbox"])
+        center_x, center_y, _ = annotation_utils.get_bbox_center(node["item"]["bbox"])
 
         width = 0.8
         height = 0.5
@@ -359,7 +361,6 @@ def sample_start_position(grid_ctx, labels_data):
     # ---- 阶段 A：构建候选池 (仅首次) ----
     if pool_key not in grid_ctx:
         occ_inf = grid_ctx["occ_inflated"]
-        occ_raw = grid_ctx["occ"]
         origin = grid_ctx["origin"]
         dims = grid_ctx["dims"]
         res = grid_ctx["resolution"]
@@ -380,10 +381,10 @@ def sample_start_position(grid_ctx, labels_data):
                 if occ_inf[ix, iy, iz_drone]:
                     continue
 
-                # 条件 2: 下方存在支撑面 (原始栅格，不悬空 > 3m)
+                # 条件 2: 下方存在支撑面 (膨胀栅格，不悬空 > 3m)
                 floor_iz = None
                 for iz in range(iz_drone - 1, -1, -1):
-                    if occ_raw[ix, iy, iz]:
+                    if occ_inf[ix, iy, iz]:
                         floor_iz = iz
                         break
                 if floor_iz is None:
@@ -401,7 +402,7 @@ def sample_start_position(grid_ctx, labels_data):
                 in_bbox = False
                 for items in labels_data.values():
                     for item in items:
-                        if check_bbox_inside(pos, item["bbox"], dimension="2D"):
+                        if annotation_utils.check_bbox_inside(pos, item["bbox"], dimension="2D"):
                             in_bbox = True
                             break
                     if in_bbox:
@@ -416,12 +417,12 @@ def sample_start_position(grid_ctx, labels_data):
         grid_ctx["start_pool_idx"] = 0
         # print(f"  起点候选池: {len(pool)} 个自由位置 (z={start_z}m)")
 
-    # ---- 阶段 B：从候选池中顺序取用 (保证每组起点不同) ----
+    # ---- 阶段 B：从候选池中顺序取用 (循环复用, 保证每组起点不同) ----
     pool = grid_ctx[pool_key]
     idx = grid_ctx["start_pool_idx"]
     if idx >= len(pool):
-        print("  警告: 起点候选池已耗尽，无法生成起始位置！")
-        return None
+        random.shuffle(pool)
+        idx = 0
 
     pos = list(pool[idx])
     grid_ctx["start_pool_idx"] = idx + 1
@@ -429,56 +430,34 @@ def sample_start_position(grid_ctx, labels_data):
 
 
 def check_visibility(cur_pos, next_item, grid_ctx):
-    # 7 点采样可视性: 从 cur_pos 射向目标 bbox 的 7 个采样点 (中心 + 6 个面中心)
-    # 使用 3D DDA 追踪占用栅格，全部采样点可见才判可视
-
-    # 单条射线可见判据:
-    # - 无命中 -> 可见 (目标不在栅格中，视线通畅)
-    # - 采样点之前无遮挡 -> 可见 (首个命中 ≥ 到采样点距离 - margin)
-    # - 首个命中落在 bbox 内 -> 可见 (命中目标自身)
-    # - 否则 -> 被其他几何遮挡，不可见
+    # 单射线可视性: 从 cur_pos 射向目标 bbox 中心
+    # 使用 3D DDA 追踪占用栅格, 无遮挡 (含命中目标自身) 即判可见
+    #
+    # 可见判据:
+    # - 无命中 -> 视线通畅
+    # - 命中点距采样点 < margin -> 采样点前无遮挡
+    # - 命中点落在 bbox 内 -> 命中目标自身 (非遮挡)
 
     bbox = next_item["bbox"]
-    x_coords, y_coords, z_coords = get_bbox_coords(bbox)
-    x_min, x_max = min(x_coords), max(x_coords)
-    y_min, y_max = min(y_coords), max(y_coords)
-    z_min, z_max = min(z_coords), max(z_coords)
-    cx, cy, cz = get_bbox_center(bbox)
-
-    samples = [
-        [cx, cy, cz],  # 中心
-        [x_min, cy, cz],  # -X 面中心
-        [x_max, cy, cz],  # +X 面中心
-        [cx, y_min, cz],  # -Y 面中心
-        [cx, y_max, cz],  # +Y 面中心
-        [cx, cy, z_min],  # -Z 面中心
-        [cx, cy, z_max],  # +Z 面中心
-    ]
+    cx, cy, cz = annotation_utils.get_bbox_center(bbox)
 
     origin = np.array(cur_pos, dtype=np.float64)
-    visible = 0
-    for sample in samples:
-        ray_vec = np.array(sample) - origin
-        ray_len = float(np.linalg.norm(ray_vec))
-        if ray_len < 1e-6:
-            visible += 1
-            continue
-        ray_dir = ray_vec / ray_len
+    ray_vec = np.array([cx, cy, cz]) - origin
+    ray_len = float(np.linalg.norm(ray_vec))
+    if ray_len < 1e-6:
+        return True
 
-        hit_xyz, hit_dist = trace_ray_3d(origin, ray_dir, ray_len, grid_ctx)
+    ray_dir = ray_vec / ray_len
+    hit_xyz, hit_dist = map_utils.trace_ray_3d(origin, ray_dir, ray_len, grid_ctx)
 
-        if hit_xyz is None:
-            visible += 1
-            continue
+    if hit_xyz is None:
+        return True
+    if hit_dist >= ray_len - visibility_margin:
+        return True
+    if annotation_utils.check_bbox_inside(hit_xyz, bbox, dimension="3D", margin=visibility_margin):
+        return True
 
-        if hit_dist >= ray_len - visibility_margin:  # 采样点之前无遮挡
-            visible += 1
-        elif check_bbox_inside(  # 首个命中落在 bbox 内 (命中目标自身)
-            hit_xyz, bbox, dimension="3D", margin=visibility_margin
-        ):
-            visible += 1
-
-    return visible == len(samples)
+    return False
 
 
 def calculate_target_pos(cur_pos, item, offset_pos=0.5, max_obs_dist=2.0):
@@ -486,12 +465,12 @@ def calculate_target_pos(cur_pos, item, offset_pos=0.5, max_obs_dist=2.0):
 
     # 1. 提取 BBox 边界信息
     bbox = item["bbox"]
-    x_range, y_range, z_range = get_bbox_coords(bbox)
+    x_range, y_range, z_range = annotation_utils.get_bbox_coords(bbox)
     x_min, x_max = min(x_range), max(x_range)
     y_min, y_max = min(y_range), max(y_range)
     z_min, z_max = min(z_range), max(z_range)
 
-    next_center = get_bbox_center(bbox)
+    next_center = annotation_utils.get_bbox_center(bbox)
 
     # 2. 计算 2D 方向向量 (cur → center)
     cur_pos_2d = np.array([cur_pos[0], cur_pos[1]], dtype=np.float64)
@@ -501,7 +480,7 @@ def calculate_target_pos(cur_pos, item, offset_pos=0.5, max_obs_dist=2.0):
     segment_len = float(np.linalg.norm(segment_vec))
 
     if segment_len < 1e-6:
-        return cur_pos
+        return None
 
     segment_dir = segment_vec / segment_len
 
@@ -534,9 +513,13 @@ def calculate_target_pos(cur_pos, item, offset_pos=0.5, max_obs_dist=2.0):
     target_t = float(np.clip(closest_t - back_off_dist, 0.0, closest_t))
     target_pos_2d = cur_pos_2d + target_t * segment_dir
 
-    # 6. 计算高度: 取物体中心高度, 截断到 [1.0, 1.5]
+    # 退化检查: 回退量过大导致目标点无法离开当前位置
+    if float(np.linalg.norm(target_pos_2d - cur_pos_2d)) < 1e-6:
+        return None
+
+    # 6. 计算高度: 取物体中心高度, 截断到 [0.5, 2.0]
     mean_z = (z_min + z_max) / 2.0
-    target_z = float(np.clip(mean_z, 1.0, 1.5))
+    target_z = float(np.clip(mean_z, 0.5, 2.0))
 
     return [float(target_pos_2d[0]), float(target_pos_2d[1]), target_z]
 
@@ -582,11 +565,11 @@ def main():
         sys.exit(1)
 
     # 加载 GridMap
-    grid_ctx = load_occ_grid(scene_path, scene_name)
+    grid_ctx = map_utils.load_occ_grid(scene_path)
 
     # 加载 Labels
-    labels_data = read_labels_data(labels_file)
-    cleaned_labels_data = clean_labels_data(labels_data)
+    labels_data = annotation_utils.read_labels_data(labels_file)
+    cleaned_labels_data = annotation_utils.clean_labels_data(labels_data)
 
     #
     # 2. Generate Targets Path & Floor Plan & Prompts
@@ -617,7 +600,7 @@ def main():
         pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
         items_id = {node["item"]["ins_id"] for node in targets_path if node["id"] != 0}
 
-        temp_pickle_path = plot_floor_plan(cleaned_labels_data, highlighted_ids=items_id)
+        temp_pickle_path = map_utils.plot_floor_plan(cleaned_labels_data, highlighted_ids=items_id)
         render_nav_plan(targets_path, temp_pickle_path, pickle_path, image_path, scene_name)
         os.unlink(temp_pickle_path)
 
