@@ -1,12 +1,9 @@
 #!/bin/bash
 
-# >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 配置项 >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+# 读取参数
+DATASETS_DIR="${DATASETS_DIR:-/media/wzq/diffrobot132/Datasets}"  # 数据集根目录
+DATASET_NAME="${DATASET_NAME:-InteriorGS}"  # 数据集名称
 
-# 数据集名称
-DATASETS_DIR="${DATASETS_DIR:-/media/wzq/diffrobot132/Datasets}"
-DATASET_NAME="${DATASET_NAME:-InteriorGS}"
-
-# 采集参数
 TASK_GROUPS_NUM="${TASK_GROUPS_NUM:-10}"  # 任务组数量
 EXECUTIONS_NUM="${EXECUTIONS_NUM:-3}"  # 每个任务组的执行次数
 TARGETS_NUM="${TARGETS_NUM:-5}"  # 每次执行时的目标点数量
@@ -14,12 +11,8 @@ MAX_SCENES_NUM="${MAX_SCENES_NUM:-10}"  # 最大处理场景数量
 TARGET_TYPE="${TARGET_TYPE:-navigation}"  # 目标点类型
 export TASK_GROUPS_NUM EXECUTIONS_NUM TARGETS_NUM TARGET_TYPE
 
-# 第三人称可视化 (Unity)
 UNITY_ENABLED="${UNITY_ENABLED:-False}"  # True / False
 export UNITY_ENABLED
-
-# <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< 配置项 <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
-
 
 # 项目根目录
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"

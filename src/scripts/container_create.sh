@@ -12,6 +12,7 @@ CONTAINER_NAME="gs-collection"
 
 PROJECT_NAME="GS-Collection"
 PROJECT_DIR="${REAL_HOME}/workspace/${PROJECT_NAME}"
+DATASETS_DIR="${DATASETS_DIR:-$PROJECT_DIR/datasets}"
 # =========================================
 
 echo "准备启动容器: $CONTAINER_NAME ..."
@@ -66,6 +67,7 @@ docker run -it -d \
     -v "/etc/group:/etc/group:ro" \
     -v "${REAL_HOME}/.ssh:/home/${REAL_USER}/.ssh:rw" \
     -v "${PROJECT_DIR}:/workspace/${PROJECT_NAME}:rw" \
+    -v "${DATASETS_DIR}:${DATASETS_DIR}:rw" \
     -v /var/run/docker.sock:/var/run/docker.sock \
     "${IMAGE_NAME}" \
     /bin/bash
