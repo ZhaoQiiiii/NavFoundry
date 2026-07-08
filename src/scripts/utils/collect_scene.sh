@@ -56,7 +56,7 @@ mapfile -t ALL_LINES < "$ALL_TASK_FILE"
 VALID_GROUPS_NUM=$((TOTAL_LINES / (TARGETS_NUM + 2)))
 
 if [ $VALID_GROUPS_NUM -lt $TASK_GROUPS_NUM ]; then
-    echo -e "[$(date)] 错误：生成的有效任务组数量不足 ($VALID_GROUPS_NUM/$TASK_GROUPS_NUM)"
+    echo -e "[$(date)] 错误：有效任务组数量不足 ($VALID_GROUPS_NUM/$TASK_GROUPS_NUM)"
     exit 4
 fi
 
