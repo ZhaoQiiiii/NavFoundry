@@ -3,7 +3,8 @@
 # >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 配置项 >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 
 # 数据集名称
-DATASET_NAME="${DATASET_NAME:-InteriorGS_0001_0200}"
+DATASETS_DIR="${DATASETS_DIR:-/media/wzq/diffrobot132/Datasets}"
+DATASET_NAME="${DATASET_NAME:-InteriorGS}"
 
 # 采集参数
 TASK_GROUPS_NUM="${TASK_GROUPS_NUM:-10}"  # 任务组数量
@@ -23,26 +24,20 @@ export UNITY_ENABLED
 # 项目根目录
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
-# 基础路径 (建议别动)
+# 基础路径
 SRC_DIR="$PROJECT_ROOT/src"  # 源代码目录
-DATASETS_DIR="$PROJECT_ROOT/datasets"  # 原始数据集目录
 STAGING_DATA_DIR="$PROJECT_ROOT/staging_data" # 导航数据暂存目录
 UPLOAD_DIR="$PROJECT_ROOT/upload_data"  # 待上传场景保存目录
 LOGS_DIR="$PROJECT_ROOT/logs"  # 日志保存目录
 
-# 创建必要目录
-mkdir -p "$DATASETS_DIR"
 mkdir -p "$STAGING_DATA_DIR"
 mkdir -p "$UPLOAD_DIR"
 mkdir -p "$LOGS_DIR"
-
 
 # 创建运行日志目录
 LOG_DIR="$LOGS_DIR/collection/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
 export LOG_DIR
-
-# 关闭 Python 输出缓冲
 export PYTHONUNBUFFERED=1
 
 trap '' PIPE
@@ -113,11 +108,11 @@ while read -r SCENE_DIR; do
     SCENE_NAME=$(basename "$SCENE_DIR")
     SAVE_SCENE_DIR="$STAGING_DATASET_DIR/$SCENE_NAME/$TARGET_TYPE"
 
-    # TARGET_SCENE_NAME="0001_839920"
-    # if [ "$SCENE_NAME" != "$TARGET_SCENE_NAME" ]; then
-    #     echo "跳过非指定场景: $SCENE_NAME (只处理: $TARGET_SCENE_NAME)"
-    #     continue
-    # fi
+    TARGET_SCENE_NAME="0001_839920"
+    if [ "$SCENE_NAME" != "$TARGET_SCENE_NAME" ]; then
+        echo "跳过非指定场景: $SCENE_NAME (只处理: $TARGET_SCENE_NAME)"
+        continue
+    fi
 
     if [ -n "${failed_scenes_map["$SCENE_NAME"]}" ]; then
         echo -e "跳过失败场景: $SCENE_NAME\n"
@@ -206,7 +201,5 @@ while read -r SCENE_DIR; do
 
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
-
 trap '' SIGINT
-
 exit 0

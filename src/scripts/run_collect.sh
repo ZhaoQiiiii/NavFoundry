@@ -2,8 +2,10 @@
 
 # >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 配置项 >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 
-# 数据集名称
-DATASET_NAME="InteriorGS_0001_0200"
+# 数据集目录
+DATASETS_DIR="/media/wzq/diffrobot132/Datasets"
+DATASET_NAME="InteriorGS"
+# DATASET_NAME="InteriorGS_0001_0200"
 # DATASET_NAME="InteriorGS_0201_0400"
 # DATASET_NAME="InteriorGS_0401_0600"
 # DATASET_NAME="InteriorGS_0601_0800"
@@ -71,6 +73,7 @@ fi
 docker exec -it gs-collection bash -c "
     source /opt/ros/noetic/setup.bash
     source /opt/diffrobot/bin/activate
+    export DATASETS_DIR='$DATASETS_DIR'
     export DATASET_NAME='$DATASET_NAME'
     export TARGET_TYPE='$TARGET_TYPE'
     export TASK_GROUPS_NUM=$TASK_GROUPS_NUM
