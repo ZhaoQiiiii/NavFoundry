@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""targets_generator 共享工具模块.
+
+= occ_map: 体素占用栅格
+  read_occ_file       — 读取 .occ 二进制文件
+  load_occ_grid       — 加载原始 + 预膨胀占用栅格
+  world_to_grid       — 世界坐标 → 体素栅格索引
+  trace_ray_3d        — 3D DDA 射线遍历
+  is_point_safe       — 检查点是否在可飞自由空间
+
+= labels: 语义标注
+  read_labels_data    — 读取 labels.json
+  clean_labels_data   — 阈值过滤 + 重叠去重
+
+= bbox: 包围盒几何
+  get_bbox_coords     — 提取 x/y/z 坐标列表
+  get_bbox_center     — 计算几何中心
+  check_bbox_inside   — 点是否在 bbox 内
+  calc_disturb        — 按 bbox 对角线计算扰动范围
+
+= floor_plan: 2D 语义平面图
+  plot_floor_plan     — 绘制 labels bbox 多边形, 保存为临时 pickle
+"""
+
+import copy
+import json
+import math
+import os
+import pickle
+import sys
+import tempfile
+
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.patches import Polygon
+
+
+# ============================================================
+# occ_map — 体素占用栅格
+# ============================================================
+
+
+def read_occ_file(occ_path):
+    """读取单个 .occ 文件 (44B header + uint8 体素数据)."""
+    with open(occ_path, "rb") as f:
+        header = f.read(44)
+        occ = np.fromfile(f, dtype=np.uint8)
+    dims_raw = np.frombuffer(header[:12], dtype=np.int32)
+    origin_raw = np.frombuffer(header[12:36], dtype=np.float64)
+    resolution = float(np.frombuffer(header[36:44], dtype=np.float64)[0])
+    dims = (int(dims_raw[0]), int(dims_raw[1]), int(dims_raw[2]))
+    origin = origin_raw.astype(np.float64)
+    occ = occ.reshape(dims).astype(bool)
+    return occ, origin, resolution, dims
+
+
+def load_occ_grid(scene_path):
+    """加载原始与预膨胀占用栅格, 返回 grid_ctx 字典."""
+    occ_path = os.path.join(scene_path, "3dgs.occ")
+    inflated_path = os.path.join(scene_path, "3dgs_inflated.occ")
+
+    if not os.path.exists(occ_path) or not os.path.exists(inflated_path):
+        st_tools = os.path.join(os.path.dirname(__file__), "..", "splat-transform_tools")
+        sys.path.insert(0, st_tools)
+        try:
+            from voxel_octree import convert as octree_to_occ
+        except ImportError as e:
+            print(f"错误: 无法导入 voxel_octree ({e}), 且 .occ 不存在: {occ_path}")
+            sys.exit(1)
+        try:
+            print("3dgs.occ / 3dgs_inflated.occ 不存在, 正在从八叉树生成...")
+            octree_to_occ(scene_path, resolution=0.1, base="3dgs")
+        except Exception as e:
+            print(f"错误: 从八叉树生成 .occ 失败: {e}")
+            sys.exit(1)
+
+    occ, origin, resolution, dims = read_occ_file(occ_path)
+    occ_inflated, _, _, _ = read_occ_file(inflated_path)
+
+    return {
+        "occ": occ,
+        "occ_inflated": occ_inflated,
+        "origin": origin,
+        "resolution": resolution,
+        "dims": dims,
+    }
+
+
+def world_to_grid(point, grid_ctx, dimension="3D"):
+    """世界坐标 → 体素栅格索引."""
+    origin = grid_ctx["origin"]
+    res = grid_ctx["resolution"]
+    dims = grid_ctx["dims"]
+
+    ix = int(np.floor((point[0] - origin[0]) / res))
+    iy = int(np.floor((point[1] - origin[1]) / res))
+
+    if dimension == "2D":
+        if 0 <= ix < dims[0] and 0 <= iy < dims[1]:
+            return ix, iy
+        return None, None
+
+    iz = int(np.floor((point[2] - origin[2]) / res))
+    if 0 <= ix < dims[0] and 0 <= iy < dims[1] and 0 <= iz < dims[2]:
+        return ix, iy, iz
+    return None, None, None
+
+
+def trace_ray_3d(start, direction, max_dist, grid_ctx):
+    """3D DDA (Amanatides & Woo) 体素遍历."""
+    occ = grid_ctx["occ"]
+    origin = grid_ctx["origin"]
+    res = grid_ctx["resolution"]
+    dims = grid_ctx["dims"]
+    nx, ny, nz = dims
+
+    start = np.asarray(start, dtype=np.float64)
+    direction = np.asarray(direction, dtype=np.float64)
+
+    if max_dist < 1e-10:
+        ix, iy, iz = world_to_grid(start, grid_ctx)
+        if ix is not None and occ[ix, iy, iz]:
+            return start.copy(), 0.0
+        return None, float("inf")
+
+    ix = int(np.floor((start[0] - origin[0]) / res))
+    iy = int(np.floor((start[1] - origin[1]) / res))
+    iz = int(np.floor((start[2] - origin[2]) / res))
+
+    step_x = 1 if direction[0] > 0 else (-1 if direction[0] < 0 else 0)
+    step_y = 1 if direction[1] > 0 else (-1 if direction[1] < 0 else 0)
+    step_z = 1 if direction[2] > 0 else (-1 if direction[2] < 0 else 0)
+
+    if step_x != 0:
+        next_x = (ix + 1) if step_x > 0 else ix
+        t_max_x = (next_x * res + origin[0] - start[0]) / direction[0]
+        t_delta_x = res / abs(direction[0])
+    else:
+        t_max_x = float("inf"); t_delta_x = float("inf")
+
+    if step_y != 0:
+        next_y = (iy + 1) if step_y > 0 else iy
+        t_max_y = (next_y * res + origin[1] - start[1]) / direction[1]
+        t_delta_y = res / abs(direction[1])
+    else:
+        t_max_y = float("inf"); t_delta_y = float("inf")
+
+    if step_z != 0:
+        next_z = (iz + 1) if step_z > 0 else iz
+        t_max_z = (next_z * res + origin[2] - start[2]) / direction[2]
+        t_delta_z = res / abs(direction[2])
+    else:
+        t_max_z = float("inf"); t_delta_z = float("inf")
+
+    dist = 0.0
+    while dist < max_dist:
+        if 0 <= ix < nx and 0 <= iy < ny and 0 <= iz < nz:
+            if occ[ix, iy, iz]:
+                return start + direction * dist, dist
+        if t_max_x < t_max_y:
+            if t_max_x < t_max_z:
+                dist = t_max_x
+                if dist >= max_dist: break
+                ix += step_x; t_max_x += t_delta_x
+            else:
+                dist = t_max_z
+                if dist >= max_dist: break
+                iz += step_z; t_max_z += t_delta_z
+        else:
+            if t_max_y < t_max_z:
+                dist = t_max_y
+                if dist >= max_dist: break
+                iy += step_y; t_max_y += t_delta_y
+            else:
+                dist = t_max_z
+                if dist >= max_dist: break
+                iz += step_z; t_max_z += t_delta_z
+    return None, float("inf")
+
+
+def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None, clearance_voxels=1):
+    """判断点是否位于可飞自由空间."""
+    occ_inf = grid_ctx["occ_inflated"]
+    dims = grid_ctx["dims"]
+    c = clearance_voxels
+
+    ix, iy, iz = world_to_grid(pos, grid_ctx)
+    if ix is None:
+        return False
+
+    for items in labels_data.values():
+        for item in items:
+            if ignore_ins_id is not None and item["ins_id"] == ignore_ins_id:
+                continue
+            if check_bbox_inside(pos, item["bbox"], dimension="3D"):
+                return False
+
+    x0, x1 = max(0, ix - c), min(dims[0] - 1, ix + c)
+    y0, y1 = max(0, iy - c), min(dims[1] - 1, iy + c)
+    z0, z1 = max(0, iz - c), min(dims[2] - 1, iz + c)
+    if np.any(occ_inf[x0 : x1 + 1, y0 : y1 + 1, z0 : z1 + 1]):
+        return False
+
+    return True
+
+
+# ============================================================
+# labels — 语义标注
+# ============================================================
+
+
+def read_labels_data(labels_json):
+    """读取 labels.json, 返回 {label: [{ins_id, bbox}, ...]}."""
+    with open(labels_json, "r", encoding="utf-8") as file:
+        labels = json.load(file)
+
+    label_data = {}
+    for item in labels:
+        if "label" in item and "bounding_box" in item:
+            label = item["label"]
+            label = str(label).strip().lower()
+            label = label.replace("_", " ").replace("  ", " ")
+
+            ins_id = item.get("ins_id", "N/A")
+            bbox = item["bounding_box"]
+
+            if label not in label_data:
+                label_data[label] = []
+            label_data[label].append({"ins_id": ins_id, "bbox": bbox})
+
+    return label_data
+
+
+def clean_labels_data(
+    labels_data,
+    volume_thr=(0.1, 20),
+    flat_thr=0.1,
+    height_thr=(0.2, 2.0),
+    cover_thr=0.75,
+    banned_labels=("house",),
+):
+    """基于标签规则过滤与去重."""
+    cleaned_labels_data = copy.deepcopy(labels_data)
+
+    for label, items in list(cleaned_labels_data.items()):
+        valid_items = []
+        for item in items:
+            bbox = item["bbox"]
+            x_coords, y_coords, z_coords = get_bbox_coords(bbox)
+            size_x = max(x_coords) - min(x_coords)
+            size_y = max(y_coords) - min(y_coords)
+            size_z = max(z_coords) - min(z_coords)
+            volume = size_x * size_y * size_z
+            mean_z = np.mean(z_coords)
+
+            if volume < volume_thr[0] or volume > volume_thr[1]:
+                continue
+            if size_x < flat_thr or size_y < flat_thr or size_z < flat_thr:
+                continue
+            if mean_z < height_thr[0] or mean_z > height_thr[1]:
+                continue
+            if label in banned_labels:
+                continue
+            valid_items.append(item)
+
+        if valid_items:
+            cleaned_labels_data[label] = valid_items
+        else:
+            del cleaned_labels_data[label]
+
+    sorted_items = []
+    for label, items in cleaned_labels_data.items():
+        for item in items:
+            bbox = item["bbox"]
+            x_coords, y_coords, _ = get_bbox_coords(bbox)
+            area = (max(x_coords) - min(x_coords)) * (max(y_coords) - min(y_coords))
+            sorted_items.append({"label": label, "item": item, "area": area})
+    sorted_items.sort(key=lambda x: x["area"], reverse=True)
+
+    def _max_cover_ratio(bbox1, bbox2):
+        xs1, ys1, _ = get_bbox_coords(bbox1)
+        xs2, ys2, _ = get_bbox_coords(bbox2)
+        inter_x1, inter_x2 = max(min(xs1), min(xs2)), min(max(xs1), max(xs2))
+        inter_y1, inter_y2 = max(min(ys1), min(ys2)), min(max(ys1), max(ys2))
+        if inter_x1 >= inter_x2 or inter_y1 >= inter_y2:
+            return 0.0
+        inter_area = (inter_x2 - inter_x1) * (inter_y2 - inter_y1)
+        area1 = (max(xs1) - min(xs1)) * (max(ys1) - min(ys1))
+        area2 = (max(xs2) - min(xs2)) * (max(ys2) - min(ys2))
+        return max(inter_area / area1 if area1 > 0 else 0.0,
+                   inter_area / area2 if area2 > 0 else 0.0)
+
+    kept = []
+    for cur in sorted_items:
+        cur_bbox = cur["item"]["bbox"]
+        cur_area = cur["area"]
+        should_add, to_remove = True, []
+        for i, k in enumerate(kept):
+            if _max_cover_ratio(k["item"]["bbox"], cur_bbox) > cover_thr:
+                if cur_area > k["area"]:
+                    to_remove.append(i)
+                else:
+                    should_add = False
+                    break
+        if should_add:
+            for i in sorted(to_remove, reverse=True):
+                kept.pop(i)
+            kept.append(cur)
+
+    kept.sort(key=lambda x: x["area"], reverse=True)
+    result = {}
+    for item in kept:
+        label = item["label"]
+        result.setdefault(label, []).append(item["item"])
+    return result
+
+
+# ============================================================
+# bbox — 包围盒几何
+# ============================================================
+
+
+def get_bbox_coords(bbox):
+    """从 bbox 顶点列表中提取 x/y/z 坐标."""
+    return [
+        [point["x"] for point in bbox],
+        [point["y"] for point in bbox],
+        [point["z"] for point in bbox],
+    ]
+
+
+def get_bbox_center(bbox):
+    """计算 bbox 几何中心."""
+    if not bbox or len(bbox) < 4:
+        return 0, 0, 0
+    xs = [p["x"] for p in bbox]
+    ys = [p["y"] for p in bbox]
+    if "z" in bbox[0]:
+        zs = [p["z"] for p in bbox]
+        return sum(xs) / len(xs), sum(ys) / len(ys), sum(zs) / len(zs)
+    return sum(xs) / len(xs), sum(ys) / len(ys), 1.0
+
+
+def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
+    """检查点是否位于 bbox 内."""
+    x_coords, y_coords, z_coords = get_bbox_coords(bbox)
+    min_x, max_x = min(x_coords), max(x_coords)
+    min_y, max_y = min(y_coords), max(y_coords)
+    min_z, max_z = min(z_coords), max(z_coords)
+    epsilon = 1e-6 + margin
+    px, py, pz = point
+    inside_x = min_x - epsilon <= px <= max_x + epsilon
+    inside_y = min_y - epsilon <= py <= max_y + epsilon
+    if dimension == "2D":
+        return inside_x and inside_y
+    inside_z = min_z - epsilon <= pz <= max_z + epsilon
+    return inside_x and inside_y and inside_z if dimension == "3D" else False
+
+
+def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.35):
+    """按物体 2D bbox 对角线动态计算扰动范围."""
+    xs, ys, _ = get_bbox_coords(item["bbox"])
+    w = max(xs) - min(xs)
+    h = max(ys) - min(ys)
+    d = float(np.clip(math.sqrt(w**2 + h**2) * base_ratio, min_d, max_d))
+    return [round(d, 3), round(d, 3), 0.0]
+
+
+# ============================================================
+# floor_plan — 2D 语义平面图
+# ============================================================
+
+
+def plot_floor_plan(labels_data, highlighted_ids=None):
+    """绘制 2D 语义平面图, 保存为临时 pickle 供后续叠图使用."""
+    fig, ax = plt.subplots(figsize=(16, 10))
+    highlighted_ids = set(highlighted_ids) if highlighted_ids else set()
+
+    for label, items in labels_data.items():
+        for idx, item in enumerate(items):
+            bbox = item["bbox"]
+            ins_id = item["ins_id"]
+            if len(bbox) >= 4:
+                bottom_x = [bbox[i]["x"] for i in range(4)]
+                bottom_y = [bbox[i]["y"] for i in range(4)]
+                center_x = sum(bottom_x) / 4
+                center_y = sum(bottom_y) / 4
+                angles = [np.arctan2(bottom_y[i] - center_y, bottom_x[i] - center_x) for i in range(4)]
+                indices = np.argsort(angles)
+                sorted_x = [bottom_x[i] for i in indices]
+                sorted_y = [bottom_y[i] for i in indices]
+                ax.add_patch(Polygon(
+                    list(zip(sorted_x, sorted_y)), closed=True,
+                    facecolor="none", edgecolor="black", linewidth=1.5, alpha=1, zorder=300,
+                ))
+                color = "red" if ins_id in highlighted_ids else "black"
+                ax.text(center_x, center_y, f"{label}", color=color,
+                        fontsize=6, fontweight="bold", ha="center", va="center", zorder=300)
+
+    ax.set_xlabel("X axis"); ax.set_ylabel("Y axis")
+    ax.grid(True, alpha=1); ax.set_aspect("equal", adjustable="box")
+
+    tmp = tempfile.NamedTemporaryFile(suffix=".pickle", delete=False)
+    tmp.close()
+    with open(tmp.name, "wb") as f:
+        pickle.dump(fig, f)
+    plt.close(fig)
+    return tmp.name
