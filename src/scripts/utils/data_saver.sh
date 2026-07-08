@@ -38,7 +38,7 @@ echo "=========================================="
 
 echo "启动位置和图像记录器..."
 echo "等待接收目标点触发信号..."
-python3 "$(dirname "$0")/../ros_ws/ros_utils/src/data_collection/data_saver.py" "$OUTPUT_DIR" "$IMAGE_DIR" "$DATA_FILE"
+python3 "$(dirname "$0")/../../ros_ws/ros_utils/src/data_collection/data_saver.py" "$OUTPUT_DIR" "$IMAGE_DIR" "$DATA_FILE"
 
 
 echo "=========================================="

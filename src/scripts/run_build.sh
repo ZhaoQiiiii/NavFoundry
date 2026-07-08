@@ -32,7 +32,7 @@ fi
 
 DOCKER_CMD+=(
     "cd /workspace/GS-Collection/src;"
-    "bash scripts/build.sh $BUILD_TARGET;"
+    "bash scripts/utils/build.sh $BUILD_TARGET;"
 )
 
 docker exec -it gs-collection bash -c "${DOCKER_CMD[*]}"

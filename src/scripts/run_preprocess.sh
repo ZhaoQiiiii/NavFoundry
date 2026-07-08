@@ -46,4 +46,4 @@ fi
 
 # 运行预处理脚本
 export DATASET_NAME SCENE_TYPE MAX_JOBS OCC_RESOLUTION INFLATE_RADIUS DENOISE_MAX_SIZE
-bash "$SCRIPT_DIR/preprocess.sh"
+bash "$SCRIPT_DIR/utils/preprocess.sh"

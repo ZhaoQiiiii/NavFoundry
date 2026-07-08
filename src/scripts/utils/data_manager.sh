@@ -15,7 +15,7 @@
 # - bash data_manager.sh check --scene_path "$UPLOAD_SCENES_DIR/0001_839920" --max_group 10 --max_execution 3
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TOOLS_DIR="$SCRIPT_DIR/../tools/data_manager"
+TOOLS_DIR="$SCRIPT_DIR/../../tools/data_manager"
 
 case "${1:-}" in
     scan)
@@ -56,7 +56,7 @@ case "${1:-}" in
             esac
         done
 
-        PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+        PROJECT_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
         ENV_FILE="$PROJECT_ROOT/.envs/${ENV_NAME}.env"
         if [ -f "$ENV_FILE" ]; then
             echo "[Prompts Enricher] 读取配置: $ENV_FILE (MODE=${MODE:-ssh})"

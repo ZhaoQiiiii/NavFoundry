@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GCOPTER_WS="$ROOT/ros_ws/gcopter"
 ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
 
@@ -15,7 +15,7 @@ DEFAULT_TARGET="all"  # all | gcopter | ros-utils
 TARGET="${1:-$DEFAULT_TARGET}"
 
 usage() {
-    echo "Usage: bash scripts/build.sh [all|gcopter|ros-utils]" >&2
+    echo "Usage: bash scripts/utils/build.sh [all|gcopter|ros-utils]" >&2
 }
 
 require_dir() {

@@ -6,7 +6,7 @@
 # 用法: bash occ_map_publisher.sh <scene_dir>
 #
 
-cd "$(dirname "${BASH_SOURCE[0]}")/../ros_ws/ros_utils"
+cd "$(dirname "${BASH_SOURCE[0]}")/../../ros_ws/ros_utils"
 source devel/setup.bash
 
 SCENE_DIR=${1:-/home/wzq}

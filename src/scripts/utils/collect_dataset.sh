@@ -21,7 +21,7 @@ export UNITY_ENABLED
 
 
 # 项目根目录
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
 # 基础路径 (建议别动)
 SRC_DIR="$PROJECT_ROOT/src"  # 源代码目录
@@ -70,7 +70,7 @@ fi
 DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
 STAGING_DATASET_DIR="$STAGING_DATA_DIR/$DATASET_NAME"
 
-bash "$SRC_DIR/scripts/data_manager.sh" move --source "$STAGING_DATASET_DIR" --dest "$UPLOAD_DIR/$DATASET_NAME" --file "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE"
+bash "$SRC_DIR/scripts/utils/data_manager.sh" move --source "$STAGING_DATASET_DIR" --dest "$UPLOAD_DIR/$DATASET_NAME" --file "$FINISHED_SCENES_LOG" -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE"
 declare -A finished_scenes_map
 if [ -f "$FINISHED_SCENES_LOG" ]; then
     while IFS= read -r scene_name; do
@@ -88,15 +88,15 @@ postprocess_scene() {
   local upl_dir="$UPLOAD_DIR/$DATASET_NAME/$scene_name/$TARGET_TYPE"
 
 	# move
-	bash "$SRC_DIR/scripts/data_manager.sh" move \
+	bash "$SRC_DIR/scripts/utils/data_manager.sh" move \
 		--source "$STAGING_DATASET_DIR" --dest "$UPLOAD_DIR/$DATASET_NAME" --file "$FINISHED_SCENES_LOG" \
 		-t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE"
 
 	# enrich
-	bash "$SRC_DIR/scripts/data_manager.sh" enrich --scene_dir "$upl_dir"
+	bash "$SRC_DIR/scripts/utils/data_manager.sh" enrich --scene_dir "$upl_dir"
 
 	# index
-	bash "$SRC_DIR/scripts/data_manager.sh" index --scene_dir "$upl_dir"
+	bash "$SRC_DIR/scripts/utils/data_manager.sh" index --scene_dir "$upl_dir"
 }
 
 
@@ -159,7 +159,7 @@ while read -r SCENE_DIR; do
     fi
 
     # 启动 collect_scene.sh
-    "$SRC_DIR/scripts/collect_scene.sh" \
+    "$SRC_DIR/scripts/utils/collect_scene.sh" \
         "$SRC_DIR" \
         "$SCENE_DIR" \
         "$STAGING_DATA_DIR" \

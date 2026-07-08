@@ -2,7 +2,7 @@
 
 SRC_DIR="$1" # 项目源码目录
 if [ -z "$SRC_DIR" ]; then
-    SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+    SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 fi
 
 max_timeout=60  # 超时时间 (s)
@@ -142,39 +142,39 @@ launch_tmux_window "ROS-Core" \
 echo "启动 Gcopter..."
 launch_tmux_window "Gcopter" \
     "echo '=== Gcopter 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/gcopter.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/gcopter.log;
+     bash $SRC_DIR/scripts/utils/gcopter.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/gcopter.log;
      echo '=== Gcopter 启动 (\$(date)) ===';"
 
 if [ "${UNITY_ENABLED:-false}" = "true" ]; then
 echo "启动 TCP..."
 launch_tmux_window "TCP" \
     "echo '=== TCP 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/tcp.sh 2>&1 | tee -a $LOG_DIR/tcp.log;
+     bash $SRC_DIR/scripts/utils/tcp.sh 2>&1 | tee -a $LOG_DIR/tcp.log;
      echo '=== TCP 结束 (\$(date)) ===';"
 fi
 
 echo "启动 Gsplat Renderer..."
 launch_tmux_window "Gsplat-Renderer" \
     "echo '=== Gsplat Renderer 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/gsplat_renderer.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gsplat_renderer.log;
+     bash $SRC_DIR/scripts/utils/gsplat_renderer.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gsplat_renderer.log;
      echo '=== Gsplat Renderer 结束 (\$(date)) ===';"
 
 echo "启动 GSPC Publisher..."
 launch_tmux_window "GSPC-Publiser" \
     "echo '=== GSPC Publisher 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/gspc_publisher.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
+     bash $SRC_DIR/scripts/utils/gspc_publisher.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
      echo '=== GSPC Publisher 结束 (\$(date)) ===';"
 
 echo "启动 Occ-Map Publisher..."
 launch_tmux_window "Occ-Map" \
     "echo '=== Occ Map Publisher 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/occ_map_publisher.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/occ_map_publisher.log;
+     bash $SRC_DIR/scripts/utils/occ_map_publisher.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/occ_map_publisher.log;
      echo '=== Occ Map Publisher 结束 (\$(date)) ===';"
 
 echo "启动 Rviz..."
 launch_tmux_window "Rviz" \
     "echo '=== Rviz 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/rviz.sh;
+     bash $SRC_DIR/scripts/utils/rviz.sh;
      echo '=== Rviz 结束 (\$(date)) ===';"
 
 
@@ -205,7 +205,7 @@ if [ $TASK_COUNT -gt 1 ]; then
     echo -e "启动 $GOAL_SENDER_TITLE (第 $cycle 轮)..."
     CYCLE_WIN1="Pub-${cycle}"
 
-    PUB_COMMAND="$SRC_DIR/scripts/goal_sender.sh ${TASK_CONFIG[@]} && \
+    PUB_COMMAND="$SRC_DIR/scripts/utils/goal_sender.sh ${TASK_CONFIG[@]} && \
     echo '已到达目标点' && \
     touch $PUB_GOAL_DONE_FILE"
 
@@ -223,7 +223,7 @@ if [ $TASK_COUNT -gt 1 ]; then
         "echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 等待旋转完成 (\$(date)) ===';
          while [ ! -f $PUB_YAW_DONE_FILE ]; do sleep 0.5; done;
          echo '=== 旋转完成，开始记录数据 (\$(date)) ===';
-         { $SRC_DIR/scripts/data_saver.sh $SRC_DIR/temp/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
+         { $SRC_DIR/scripts/utils/data_saver.sh $SRC_DIR/temp/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
          echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
          sleep 1;"
     sleep 0.5

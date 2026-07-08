@@ -14,7 +14,7 @@ DENOISE_SOR_NEIGHBORS="${DENOISE_SOR_NEIGHBORS:-20}"
 DENOISE_SOR_STD_RATIO="${DENOISE_SOR_STD_RATIO:-2.0}"
 
 # 项目路径推导
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SRC_DIR="$PROJECT_ROOT/src"
 DATASETS_DIR="$PROJECT_ROOT/datasets"
 DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
@@ -29,7 +29,7 @@ exec > >(tee -a "$LOG_DIR/main.log") 2>&1
 # 工具路径
 DECOMPRESS_TOOL="$SRC_DIR/tools/splat-transform_tools/decompress.sh"
 GS_DENOISE="$SRC_DIR/tools/splat-transform_tools/gs_denoise.py"
-VOXELIZE_TOOL="$SRC_DIR/scripts/splat-transform_tools.sh"
+VOXELIZE_TOOL="$SRC_DIR/scripts/utils/splat-transform_tools.sh"
 VOXEL_OCTREE="$SRC_DIR/tools/splat-transform_tools/voxel_octree.py"
 
 export PYTHONUNBUFFERED=1

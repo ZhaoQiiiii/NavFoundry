@@ -10,7 +10,7 @@ echo "  GCOPTER Planner 启动脚本"
 echo "=========================================="
 
 # 推导项目根目录
-SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # 初始化位置
 INIT_X=${1:-0.0}
@@ -40,7 +40,7 @@ if [ -f "$GCOPTER_DEVEL" ]; then
     source "$GCOPTER_DEVEL"
 else
     echo "错误: gcopter workspace 未编译 ($GCOPTER_DEVEL 不存在)"
-    echo "请先运行: bash scripts/build.sh gcopter"
+    echo "请先运行: bash scripts/utils/build.sh gcopter"
     exit 1
 fi
 

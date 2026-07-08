@@ -14,12 +14,13 @@ DATASET_NAME="InteriorGS_0001_0200"
 TARGET_TYPE="navigation" 
 
 # Note:
-# - navigation(nav): 导航轨迹
+# - hybird: 混合采集类型 (包含所有轨迹类型)
+# - navigation (nav): 导航轨迹
 # - roaming: 漫游轨迹数据
 # - orbit: 环绕轨迹
 # - tracking: 跟踪轨迹
 # - traverse: 穿越轨迹
-# - aerobatic(aero): 特技飞行轨迹
+# - aerobatic (aero): 特技飞行轨迹
 # - pattern: 特定形状轨迹
 
 
@@ -77,5 +78,5 @@ docker exec -it gs-collection bash -c "
     export TARGETS_NUM=$TARGETS_NUM
     export MAX_SCENES_NUM=$MAX_SCENES_NUM
     export UNITY_ENABLED=$UNITY_ENABLED
-    cd /workspace/GS-Collection/src && bash scripts/collect_dataset.sh
+    cd /workspace/GS-Collection/src && bash scripts/utils/collect_dataset.sh
 "
