@@ -138,6 +138,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             echo 
             echo -e "[$(date)] 任务组 $CURRENT_GROUP - 第 $cycle 次执行"
             echo -e "[$(date)] 当前 collect_data 中文件数: $CURRENT_FILES / $TARGET_FILES"
+            
             # 检查是否已收集足够文件
             if [ $CURRENT_FILES -ge $TARGET_FILES ]; then
                 echo "[$(date)] 已收集到 $CURRENT_FILES 个文件，目标为 $TARGET_FILES 个"

@@ -113,20 +113,20 @@ done
 
 
 echo
-echo "[$(date)] 任务配置读取完成..."
-echo "[$(date)] 启动核心程序..."
+echo "[$(date)] 任务配置读取完成！启动核心程序:"
 
-# ROS Master 端口（默认 11311，被占用则自动 +1 寻找可用端口）
+
+echo "[$(date)] 启动 ROS Core..."
 ROS_MASTER_PORT="${ROS_MASTER_PORT:-11311}"  
 while timeout 1 bash -c "echo >/dev/tcp/127.0.0.1/${ROS_MASTER_PORT}" 2>/dev/null; do
     echo "[$(date)] 端口 ${ROS_MASTER_PORT} 已被占用，尝试 ${ROS_MASTER_PORT}+1 ..."
     ROS_MASTER_PORT=$((ROS_MASTER_PORT + 1))
 done
+
 echo "[$(date)] 使用 ROS Master 端口: ${ROS_MASTER_PORT}"
 export ROS_MASTER_URI="http://localhost:${ROS_MASTER_PORT}"
 export ROS_IP="127.0.0.1"
 
-echo "[$(date)] 启动 ROS Core..."
 launch_tmux_window "ROS-Core" \
     "echo '=== ROS Core 启动 (\$(date)) ===';
      . /opt/ros/noetic/setup.bash;

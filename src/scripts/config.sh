@@ -5,8 +5,8 @@ export DATASETS_DIR="/media/wzq/diffrobot1321/Datasets"
 export DATASET_NAME="InteriorGS"
 # export DATASET_NAME="Marble"
 
-# export TARGET_SCENE_NAME="0001_839920"
-export TARGET_SCENE_NAME="0002_839955"
+export TARGET_SCENE_NAME="0001_839920"
+# export TARGET_SCENE_NAME="0002_839955"
 
 
 # run_generate.sh
