@@ -121,7 +121,6 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
         # 提取数据块到 task.txt（跳过 Group 行，纯数据不含数字行头）
         END_LINE=$((CURRENT_LINE + DATA_LINES))
         printf '%s\n' "${ALL_LINES[@]:$CURRENT_LINE:$DATA_LINES}" > "$TASK_FILE"
-        cat "$TASK_FILE"
 
         # 计算目标文件数量
         TARGET_FILES=$((EXECUTIONS_NUM * TARGETS_NUM))
