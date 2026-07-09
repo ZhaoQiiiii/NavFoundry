@@ -3,11 +3,9 @@ set -uo pipefail
 
 # 基本参数
 DATASET_NAME="${DATASET_NAME:-InteriorGS_0001_0200}"
-SCENE_TYPE="${SCENE_TYPE:-surface}"
-MAX_JOBS="${MAX_JOBS:-4}"
+PLY_NAME="${PLY_NAME:-3dgs.ply}"
 OCC_RESOLUTION="${OCC_RESOLUTION:-0.1}"
 INFLATE_RADIUS="${INFLATE_RADIUS:-0.3}"
-PLY_NAME="${PLY_NAME:-3dgs.ply}"
 DENOISE_MAX_SIZE="${DENOISE_MAX_SIZE:-3.0}"
 DENOISE_MIN_OPACITY="${DENOISE_MIN_OPACITY:-0.1}"
 DENOISE_SOR_NEIGHBORS="${DENOISE_SOR_NEIGHBORS:-20}"
@@ -117,10 +115,10 @@ while read -r SCENE_DIR; do
     if [ -f "$DENOISED_PLY" ]; then
         bash "$VOXELIZE_TOOL" voxelize \
             "$DENOISED_PLY" \
-            "--$SCENE_TYPE" \
+            "--surface" \
             --out-name "$PLY_BASE" &>/dev/null
         if [ -f "$SCENE_DIR/${PLY_BASE}.voxel.json" ]; then
-            echo "完成 ($SCENE_TYPE, voxel=$OCC_RESOLUTION)"
+            echo "完成"
         else
             echo "失败"
         fi
