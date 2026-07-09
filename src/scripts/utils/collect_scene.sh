@@ -197,7 +197,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 exit 404
             fi
 
-            echo -e "[$(date)] 等待1秒后检查文件数量..."
+            echo -e "[$(date)] 等待 1 秒后检查文件数量..."
             sleep 1
             if [ "$SIG_RECEIVED" = true ]; then
                 echo -e "[$(date)] 用户在等待期间中断！"

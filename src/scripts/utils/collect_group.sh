@@ -44,24 +44,24 @@ cleanup() {
     if [ "$CLEANED_UP" = true ]; then return; fi
     CLEANED_UP=true
 
-    echo -e "正在关闭所有程序和 tmux 会话..."
+    echo -e "[$(date)] 正在关闭所有程序和 tmux 会话..."
 
     # 1. 先通知 data_saver.py 安全退出
     DATA_SAVER_PID=$(pgrep -f "data_saver.py" 2>/dev/null || true)
     if [ -n "$DATA_SAVER_PID" ]; then
-        echo "正在通知 data_saver 安全退出 (PID: $DATA_SAVER_PID)..."
+        echo "[$(date)] 正在通知 data_saver 安全退出 (PID: $DATA_SAVER_PID)..."
         kill -TERM $DATA_SAVER_PID 2>/dev/null || true
 
         for _ in $(seq 1 30); do
             if ! kill -0 $DATA_SAVER_PID 2>/dev/null; then
-                echo "data_saver 已安全退出"
+                echo "[$(date)] data_saver 已安全退出"
                 break
             fi
             sleep 0.1
         done
 
         if kill -0 $DATA_SAVER_PID 2>/dev/null; then
-            echo "data_saver 未响应 SIGTERM，强制终止"
+            echo "[$(date)] data_saver 未响应 SIGTERM，强制终止"
             kill -KILL $DATA_SAVER_PID 2>/dev/null || true
         fi
     fi
@@ -71,7 +71,7 @@ cleanup() {
 
     rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE \
           /tmp/program_start_dirs.txt /tmp/current_all_dirs.txt
-    echo -e "所有程序已终止！\n"
+    echo -e "[$(date)] 所有程序已终止！\n"
     sleep 1
 }
 
@@ -201,7 +201,7 @@ if [ $TASK_COUNT -gt 1 ]; then
     CYCLE_WIN1="Pub-${cycle}"
 
     PUB_COMMAND="$SRC_DIR/scripts/utils/goal_sender.sh ${TASK_CONFIG[@]} && \
-    echo '已到达目标点' && \
+    echo '[$(date)] 已到达目标点' && \
     touch $PUB_GOAL_DONE_FILE"
 
     launch_tmux_window "$CYCLE_WIN1" \
@@ -212,7 +212,7 @@ if [ $TASK_COUNT -gt 1 ]; then
     sleep 0.5
 
     # 启动 Data Saver（等待原地旋转完成后才开始记录）
-    echo -e "启动 $DATA_SAVER_TITLE (第 $cycle 轮)..."
+    echo -e "[$(date)] 启动 $DATA_SAVER_TITLE (第 $cycle 轮)..."
     CYCLE_WIN2="Save-${cycle}"
     launch_tmux_window "$CYCLE_WIN2" \
         "echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 等待旋转完成 (\$(date)) ===';
