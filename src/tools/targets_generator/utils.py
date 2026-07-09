@@ -1,26 +1,4 @@
 #!/usr/bin/env python3
-"""targets_generator 共享工具模块.
-
-= occ_map: 体素占用栅格
-  read_occ_file       — 读取 .occ 二进制文件
-  load_occ_grid       — 加载原始 + 预膨胀占用栅格
-  world_to_grid       — 世界坐标 → 体素栅格索引
-  trace_ray_3d        — 3D DDA 射线遍历
-  is_point_safe       — 检查点是否在可飞自由空间
-
-= labels: 语义标注
-  read_labels_data    — 读取 labels.json
-  clean_labels_data   — 阈值过滤 + 重叠去重
-
-= bbox: 包围盒几何
-  get_bbox_coords     — 提取 x/y/z 坐标列表
-  get_bbox_center     — 计算几何中心
-  check_bbox_inside   — 点是否在 bbox 内
-  calc_disturb        — 按 bbox 对角线计算扰动范围
-
-= floor_plan: 2D 语义平面图
-  plot_floor_plan     — 绘制 labels bbox 多边形, 保存为临时 pickle
-"""
 
 import copy
 import json
@@ -29,19 +7,31 @@ import os
 import pickle
 import sys
 import tempfile
+import random
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Polygon
 
+# 起点采样
+DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
+DEFAULT_START_STRIDE = 3  # 起点候选池采样步长 (1=全采样)
 
-# ============================================================
-# occ_map — 体素占用栅格
-# ============================================================
+# 标签过滤
+DEFAULT_VOLUME_THR = (0.1, 20)  # 物体体积过滤阈值 (m³)
+DEFAULT_FLAT_THR = 0.1  # 扁平物体过滤阈值 (m)
+DEFAULT_HEIGHT_THR = (0.2, 2.0)  # 物体中心高度过滤阈值 (m)
+DEFAULT_COVER_THR = 0.75  # bbox 重叠去重阈值
+DEFAULT_BANNED_LABELS = ("house",)  # 禁用标签
+
+#
+# Occupancy GridMap
+#
 
 
 def read_occ_file(occ_path):
-    """读取单个 .occ 文件 (44B header + uint8 体素数据)."""
+    # 读取单个 .occ 文件 (44B header + uint8 体素数据)
+
     with open(occ_path, "rb") as f:
         header = f.read(44)
         occ = np.fromfile(f, dtype=np.uint8)
@@ -55,7 +45,8 @@ def read_occ_file(occ_path):
 
 
 def load_occ_grid(scene_path):
-    """加载原始与预膨胀占用栅格, 返回 grid_ctx 字典."""
+    # 加载原始与预膨胀占用栅格, 返回 grid_ctx 字典
+
     occ_path = os.path.join(scene_path, "3dgs.occ")
     inflated_path = os.path.join(scene_path, "3dgs_inflated.occ")
 
@@ -87,7 +78,8 @@ def load_occ_grid(scene_path):
 
 
 def world_to_grid(point, grid_ctx, dimension="3D"):
-    """世界坐标 → 体素栅格索引."""
+    # 世界坐标 → 体素栅格索引
+
     origin = grid_ctx["origin"]
     res = grid_ctx["resolution"]
     dims = grid_ctx["dims"]
@@ -107,7 +99,8 @@ def world_to_grid(point, grid_ctx, dimension="3D"):
 
 
 def trace_ray_3d(start, direction, max_dist, grid_ctx):
-    """3D DDA (Amanatides & Woo) 体素遍历."""
+    # 3D DDA (Amanatides & Woo) 体素遍历
+
     occ = grid_ctx["occ"]
     origin = grid_ctx["origin"]
     res = grid_ctx["resolution"]
@@ -136,21 +129,24 @@ def trace_ray_3d(start, direction, max_dist, grid_ctx):
         t_max_x = (next_x * res + origin[0] - start[0]) / direction[0]
         t_delta_x = res / abs(direction[0])
     else:
-        t_max_x = float("inf"); t_delta_x = float("inf")
+        t_max_x = float("inf")
+        t_delta_x = float("inf")
 
     if step_y != 0:
         next_y = (iy + 1) if step_y > 0 else iy
         t_max_y = (next_y * res + origin[1] - start[1]) / direction[1]
         t_delta_y = res / abs(direction[1])
     else:
-        t_max_y = float("inf"); t_delta_y = float("inf")
+        t_max_y = float("inf")
+        t_delta_y = float("inf")
 
     if step_z != 0:
         next_z = (iz + 1) if step_z > 0 else iz
         t_max_z = (next_z * res + origin[2] - start[2]) / direction[2]
         t_delta_z = res / abs(direction[2])
     else:
-        t_max_z = float("inf"); t_delta_z = float("inf")
+        t_max_z = float("inf")
+        t_delta_z = float("inf")
 
     dist = 0.0
     while dist < max_dist:
@@ -160,26 +156,188 @@ def trace_ray_3d(start, direction, max_dist, grid_ctx):
         if t_max_x < t_max_y:
             if t_max_x < t_max_z:
                 dist = t_max_x
-                if dist >= max_dist: break
-                ix += step_x; t_max_x += t_delta_x
+                if dist >= max_dist:
+                    break
+                ix += step_x
+                t_max_x += t_delta_x
             else:
                 dist = t_max_z
-                if dist >= max_dist: break
-                iz += step_z; t_max_z += t_delta_z
+                if dist >= max_dist:
+                    break
+                iz += step_z
+                t_max_z += t_delta_z
         else:
             if t_max_y < t_max_z:
                 dist = t_max_y
-                if dist >= max_dist: break
-                iy += step_y; t_max_y += t_delta_y
+                if dist >= max_dist:
+                    break
+                iy += step_y
+                t_max_y += t_delta_y
             else:
                 dist = t_max_z
-                if dist >= max_dist: break
-                iz += step_z; t_max_z += t_delta_z
+                if dist >= max_dist:
+                    break
+                iz += step_z
+                t_max_z += t_delta_z
     return None, float("inf")
 
 
+def sample_start_position(grid_ctx, labels_data):
+    # 两阶段初始位置生成
+
+    height_range = DEFAULT_HEIGHT_RANGE
+    stride = DEFAULT_START_STRIDE
+
+    pool_key = "start_pool"
+
+    # 阶段 A：构建候选池 (仅首次)
+    if pool_key not in grid_ctx:
+        occ_inf = grid_ctx["occ_inflated"]
+        origin = grid_ctx["origin"]
+        dims = grid_ctx["dims"]
+        res = grid_ctx["resolution"]
+        nx, ny, nz = dims
+
+        # Z 层范围: height_range → 栅格索引
+        iz_min = int((height_range[0] - origin[2]) / res)
+        iz_max = int((height_range[1] - origin[2]) / res)
+        iz_min = max(0, iz_min)
+        iz_max = min(nz - 1, iz_max)
+
+        if iz_min > iz_max:
+            print(f"错误: height_range {height_range} 超出栅格 Z 范围！")
+            grid_ctx[pool_key] = []
+            return None
+
+        # 预提取所有 label bbox 的 2D 范围 + 并集边界 (条件 3 查询 + 条件 4 约束)
+        label_bboxes_2d = []
+        xmin_all, xmax_all = float("inf"), float("-inf")
+        ymin_all, ymax_all = float("inf"), float("-inf")
+        for items in labels_data.values():
+            for item in items:
+                xc, yc, _ = get_bbox_coords(item["bbox"])
+                bxmin, bxmax = min(xc), max(xc)
+                bymin, bymax = min(yc), max(yc)
+                label_bboxes_2d.append((bxmin, bxmax, bymin, bymax))
+                xmin_all = min(xmin_all, bxmin)
+                xmax_all = max(xmax_all, bxmax)
+                ymin_all = min(ymin_all, bymin)
+                ymax_all = max(ymax_all, bymax)
+
+        pool = []
+        s = stride
+        for iz in range(iz_min, iz_max + 1):
+            zw = origin[2] + (iz + 0.5) * res
+
+            for ix in range(0, nx, s):
+                wx = origin[0] + (ix + 0.5) * res
+
+                # 条件 4 X 分量: 在 label bbox 2D 并集内
+                if not (xmin_all <= wx <= xmax_all):
+                    continue
+
+                for iy in range(0, ny, s):
+                    # 条件 1: 膨胀栅格中该体素自由
+                    if occ_inf[ix, iy, iz]:
+                        continue
+
+                    # 条件 2: 下方存在支撑面 (不悬空 > 3m)
+                    floor_iz = None
+                    for iz2 in range(iz - 1, -1, -1):
+                        if occ_inf[ix, iy, iz2]:
+                            floor_iz = iz2
+                            break
+                    if floor_iz is None:
+                        continue
+                    floor_z = origin[2] + (floor_iz + 0.5) * res
+                    if zw - floor_z > 3.0:
+                        continue
+
+                    wy = origin[1] + (iy + 0.5) * res
+
+                    # 条件 4 Y 分量: label 并集内
+                    if not (ymin_all <= wy <= ymax_all):
+                        continue
+
+                    # 条件 3: 不在任何 label bbox 内 (2D)
+                    in_bbox = False
+                    for bxmin, bxmax, bymin, bymax in label_bboxes_2d:
+                        if bxmin <= wx <= bxmax and bymin <= wy <= bymax:
+                            in_bbox = True
+                            break
+                    if in_bbox:
+                        continue
+
+                    pool.append([wx, wy, zw])
+
+        random.shuffle(pool)
+        grid_ctx[pool_key] = pool
+        grid_ctx["start_pool_idx"] = 0
+
+    # 阶段 B：从候选池中顺序取用 (不重复)
+    pool = grid_ctx[pool_key]
+    idx = grid_ctx["start_pool_idx"]
+    if idx >= len(pool):
+        return None
+
+    pos = list(pool[idx])
+    grid_ctx["start_pool_idx"] = idx + 1
+    return pos
+
+
+def check_visibility(cur_pos, next_item, grid_ctx):
+    # 多射线可视性判断:
+    # - 从 cur_pos 射向目标 bbox 的 9 个采样点 (1 个中心 + 8 个顶点)
+    # - 只要有一条射线无遮挡 (含命中目标自身), 即判可见
+
+    # 单条射线判断依据:
+    # - 无命中 -> 视线通畅
+    # - 命中点距采样点 < margin -> 采样点前无遮挡
+    # - 命中点落在 bbox 内 -> 命中目标自身 (非遮挡)
+
+    bbox = next_item["bbox"]
+    x_coords, y_coords, z_coords = get_bbox_coords(bbox)
+    x_min, x_max = min(x_coords), max(x_coords)
+    y_min, y_max = min(y_coords), max(y_coords)
+    z_min, z_max = min(z_coords), max(z_coords)
+    cx, cy, cz = get_bbox_center(bbox)
+
+    # 9 射线: bbox 中心 + 8 个顶点, 任意一条通过即判可见
+    samples = [
+        [cx, cy, cz],
+        [x_min, y_min, z_min],
+        [x_min, y_min, z_max],
+        [x_min, y_max, z_min],
+        [x_min, y_max, z_max],
+        [x_max, y_min, z_min],
+        [x_max, y_min, z_max],
+        [x_max, y_max, z_min],
+        [x_max, y_max, z_max],
+    ]
+
+    origin = np.array(cur_pos, dtype=np.float64)
+    for sample in samples:
+        ray_vec = np.array(sample) - origin
+        ray_len = float(np.linalg.norm(ray_vec))
+        if ray_len < 1e-6:
+            return True
+        ray_dir = ray_vec / ray_len
+
+        hit_xyz, hit_dist = trace_ray_3d(origin, ray_dir, ray_len, grid_ctx)
+
+        if hit_xyz is None:
+            return True
+        if hit_dist >= ray_len:
+            return True
+        if check_bbox_inside(hit_xyz, bbox, dimension="3D"):
+            return True
+
+    return False
+
+
 def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None, clearance_voxels=1):
-    """判断点是否位于可飞自由空间."""
+    # 判断点是否位于可飞自由空间
+
     occ_inf = grid_ctx["occ_inflated"]
     dims = grid_ctx["dims"]
     c = clearance_voxels
@@ -204,13 +362,35 @@ def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None, clearance_voxe
     return True
 
 
-# ============================================================
-# labels — 语义标注
-# ============================================================
+def is_disturb_zone_safe(pos, disturb, grid_ctx, labels_data, ignore_ins_id=None):
+    # 检查扰动容差区域是否安全
+    # 对 3D 包围盒的 8 个顶点 + 中心点采样, 全部通过 is_point_safe 才返回 True
+
+    dx, dy, dz = disturb[0], disturb[1], disturb[2]
+    samples = [
+        pos,
+        [pos[0] + dx, pos[1] + dy, pos[2] + dz],
+        [pos[0] + dx, pos[1] + dy, pos[2] - dz],
+        [pos[0] + dx, pos[1] - dy, pos[2] + dz],
+        [pos[0] + dx, pos[1] - dy, pos[2] - dz],
+        [pos[0] - dx, pos[1] + dy, pos[2] + dz],
+        [pos[0] - dx, pos[1] + dy, pos[2] - dz],
+        [pos[0] - dx, pos[1] - dy, pos[2] + dz],
+        [pos[0] - dx, pos[1] - dy, pos[2] - dz],
+    ]
+    for s in samples:
+        if not is_point_safe(s, grid_ctx, labels_data, ignore_ins_id=ignore_ins_id):
+            return False
+    return True
+
+
+#
+# Labels
+#
 
 
 def read_labels_data(labels_json):
-    """读取 labels.json, 返回 {label: [{ins_id, bbox}, ...]}."""
+    # 读取 labels.json, 返回 {label: [{ins_id, bbox}, ...]}
     with open(labels_json, "r", encoding="utf-8") as file:
         labels = json.load(file)
 
@@ -231,15 +411,14 @@ def read_labels_data(labels_json):
     return label_data
 
 
-def clean_labels_data(
-    labels_data,
-    volume_thr=(0.1, 20),
-    flat_thr=0.1,
-    height_thr=(0.2, 2.0),
-    cover_thr=0.75,
-    banned_labels=("house",),
-):
-    """基于标签规则过滤与去重."""
+def clean_labels_data(labels_data):
+    volume_thr = DEFAULT_VOLUME_THR
+    flat_thr = DEFAULT_FLAT_THR
+    height_thr = DEFAULT_HEIGHT_THR
+    cover_thr = DEFAULT_COVER_THR
+    banned_labels = DEFAULT_BANNED_LABELS
+
+    # 基于标签规则过滤与去重
     cleaned_labels_data = copy.deepcopy(labels_data)
 
     for label, items in list(cleaned_labels_data.items()):
@@ -287,8 +466,7 @@ def clean_labels_data(
         inter_area = (inter_x2 - inter_x1) * (inter_y2 - inter_y1)
         area1 = (max(xs1) - min(xs1)) * (max(ys1) - min(ys1))
         area2 = (max(xs2) - min(xs2)) * (max(ys2) - min(ys2))
-        return max(inter_area / area1 if area1 > 0 else 0.0,
-                   inter_area / area2 if area2 > 0 else 0.0)
+        return max(inter_area / area1 if area1 > 0 else 0.0, inter_area / area2 if area2 > 0 else 0.0)
 
     kept = []
     for cur in sorted_items:
@@ -315,13 +493,8 @@ def clean_labels_data(
     return result
 
 
-# ============================================================
-# bbox — 包围盒几何
-# ============================================================
-
-
 def get_bbox_coords(bbox):
-    """从 bbox 顶点列表中提取 x/y/z 坐标."""
+    # 从 bbox 顶点列表中提取 x/y/z 坐标
     return [
         [point["x"] for point in bbox],
         [point["y"] for point in bbox],
@@ -330,7 +503,7 @@ def get_bbox_coords(bbox):
 
 
 def get_bbox_center(bbox):
-    """计算 bbox 几何中心."""
+    # 计算 bbox 几何中心
     if not bbox or len(bbox) < 4:
         return 0, 0, 0
     xs = [p["x"] for p in bbox]
@@ -342,7 +515,7 @@ def get_bbox_center(bbox):
 
 
 def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
-    """检查点是否位于 bbox 内."""
+    # 检查点是否位于 bbox 内
     x_coords, y_coords, z_coords = get_bbox_coords(bbox)
     min_x, max_x = min(x_coords), max(x_coords)
     min_y, max_y = min(y_coords), max(y_coords)
@@ -357,8 +530,8 @@ def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
     return inside_x and inside_y and inside_z if dimension == "3D" else False
 
 
-def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.35):
-    """按物体 2D bbox 对角线动态计算扰动范围."""
+def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.30):
+    # 按物体 2D bbox 对角线动态计算扰动范围
     xs, ys, _ = get_bbox_coords(item["bbox"])
     w = max(xs) - min(xs)
     h = max(ys) - min(ys)
@@ -366,13 +539,13 @@ def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.35):
     return [round(d, 3), round(d, 3), 0.0]
 
 
-# ============================================================
-# floor_plan — 2D 语义平面图
-# ============================================================
+#
+# Floor Plan
+#
 
 
 def plot_floor_plan(labels_data, highlighted_ids=None):
-    """绘制 2D 语义平面图, 保存为临时 pickle 供后续叠图使用."""
+    # 绘制 2D 语义平面图, 保存为临时 pickle 供后续叠图使用
     fig, ax = plt.subplots(figsize=(16, 10))
     highlighted_ids = set(highlighted_ids) if highlighted_ids else set()
 
@@ -389,16 +562,34 @@ def plot_floor_plan(labels_data, highlighted_ids=None):
                 indices = np.argsort(angles)
                 sorted_x = [bottom_x[i] for i in indices]
                 sorted_y = [bottom_y[i] for i in indices]
-                ax.add_patch(Polygon(
-                    list(zip(sorted_x, sorted_y)), closed=True,
-                    facecolor="none", edgecolor="black", linewidth=1.5, alpha=1, zorder=300,
-                ))
+                ax.add_patch(
+                    Polygon(
+                        list(zip(sorted_x, sorted_y)),
+                        closed=True,
+                        facecolor="none",
+                        edgecolor="black",
+                        linewidth=1.5,
+                        alpha=1,
+                        zorder=300,
+                    )
+                )
                 color = "red" if ins_id in highlighted_ids else "black"
-                ax.text(center_x, center_y, f"{label}", color=color,
-                        fontsize=6, fontweight="bold", ha="center", va="center", zorder=300)
+                ax.text(
+                    center_x,
+                    center_y,
+                    f"{label}",
+                    color=color,
+                    fontsize=6,
+                    fontweight="bold",
+                    ha="center",
+                    va="center",
+                    zorder=300,
+                )
 
-    ax.set_xlabel("X axis"); ax.set_ylabel("Y axis")
-    ax.grid(True, alpha=1); ax.set_aspect("equal", adjustable="box")
+    ax.set_xlabel("X axis")
+    ax.set_ylabel("Y axis")
+    ax.grid(True, alpha=1)
+    ax.set_aspect("equal", adjustable="box")
 
     tmp = tempfile.NamedTemporaryFile(suffix=".pickle", delete=False)
     tmp.close()
