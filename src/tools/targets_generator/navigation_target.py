@@ -17,6 +17,8 @@ import utils
 
 
 def generate_targets_path(labels_data, targets_num, grid_ctx):
+    # 生成目标点路径
+    # 基本逻辑: 先限制池子 (只用新的)，跑不通就放开池子 (全部可用)，再跑不通换起点
 
     labels_data_buffer = copy.deepcopy(labels_data)
 
@@ -29,24 +31,26 @@ def generate_targets_path(labels_data, targets_num, grid_ctx):
         return []
 
     #
-    # 2. 回溯搜索目标点序列
+    # 2. 展平 items + 两趟回溯 (优先未使用 item, 兜底全量)
     #
 
-    # 展平所有 item → 候选列表 (回溯时 shuffle 保证随机性)
     all_items = []
     for label, items in labels_data_buffer.items():
         for item in items:
             all_items.append((label, item))
 
+    used_ids = grid_ctx.setdefault("used_item_ids", set())
+    unused_items = [x for x in all_items if x[1]["ins_id"] not in used_ids]
+
     dbg = {"none": 0, "bbox": 0, "dist": 0, "vis": 0, "safe": 0}
     backtrack_calls = 0
 
-    def backtrack(last_pos, selected_set, depth):
+    def backtrack(candidates_pool, last_pos, selected_set, depth):
         nonlocal backtrack_calls
         if depth == targets_num:
             return []
 
-        candidates = all_items.copy()
+        candidates = candidates_pool.copy()
         random.shuffle(candidates)
 
         for label, item in candidates:
@@ -69,7 +73,7 @@ def generate_targets_path(labels_data, targets_num, grid_ctx):
 
             # Check 2: 距离检查
             distance = float(np.linalg.norm(np.array(cur_pos) - np.array(last_pos)))
-            if distance < 2.0 or distance > 10.0:
+            if distance < 1.0 or distance > 10.0:
                 dbg["dist"] += 1
                 continue
 
@@ -85,20 +89,31 @@ def generate_targets_path(labels_data, targets_num, grid_ctx):
 
             # Check 5: 扰动容差区域安全检查
             cur_disturb = utils.calc_disturb(item)
-            if not utils.is_disturb_zone_safe(cur_pos, cur_disturb, grid_ctx, labels_data_buffer, ignore_ins_id=item_id):
+            if not utils.is_disturb_zone_safe(
+                cur_pos, cur_disturb, grid_ctx, labels_data_buffer, ignore_ins_id=item_id
+            ):
                 dbg["safe"] += 1
                 continue
 
-            result = backtrack(cur_pos, selected_set | {item_id}, depth + 1)
+            result = backtrack(candidates_pool, cur_pos, selected_set | {item_id}, depth + 1)
             if result is not None:
                 return [(label, item, cur_pos)] + result
 
         return None
 
-    path = backtrack(start_pos, set(), 0)
+    # 两趟回溯: Pass 1 优先未使用 items, Pass 2 降级全量兜底
+    path = None
+    if len(unused_items) >= targets_num:
+        path = backtrack(unused_items, start_pos, set(), 0)
+    if path is None:
+        path = backtrack(all_items, start_pos, set(), 0)
 
     if path is None:
         return []
+
+    # 标记已使用的 item
+    for _, item, _ in path:
+        used_ids.add(item["ins_id"])
 
     #
     # 3. 构造路径节点
@@ -126,7 +141,7 @@ def generate_targets_path(labels_data, targets_num, grid_ctx):
     #
 
     item_order = tuple(node["item"]["ins_id"] for node in targets_path if node["item"] is not None)
-    seen_orders = grid_ctx.setdefault("seen_orders", set())
+    seen_orders = set()
     if item_order in seen_orders:
         return []
     seen_orders.add(item_order)
@@ -455,7 +470,7 @@ def main():
             break
 
         if pool_size > 0 and failed_count >= pool_size:
-            print(f"× 错误: 池中 {pool_size} 个起点均已尝试, 无法生成更多任务组！")
+            print(f"× 错误: 起点候选池中 {pool_size} 个起点均已尝试, 无法生成更多任务组！")
             break
 
         # Targets Path

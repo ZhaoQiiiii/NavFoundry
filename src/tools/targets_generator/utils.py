@@ -530,7 +530,7 @@ def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
     return inside_x and inside_y and inside_z if dimension == "3D" else False
 
 
-def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.30):
+def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.20):
     # 按物体 2D bbox 对角线动态计算扰动范围
     xs, ys, _ = get_bbox_coords(item["bbox"])
     w = max(xs) - min(xs)
