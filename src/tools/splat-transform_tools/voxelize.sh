@@ -27,7 +27,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # --- 场景类型 (决定 fill 策略) ---
 # surface: 仅体素化表面, 不做任何 fill。无人机 3D 规划 (gcopter) 与目标点生成
-#          (navigation_target 的可视性射线) 均需要「稀疏表面图」: external-fill 会把
+#          (object_target 的可视性射线) 均需要「稀疏表面图」: external-fill 会把
 #          外壳之外的空间密封成近实心 (占据 ~80%), 射线几乎全被挡 → 可视性检查全灭
 #          → 目标点无法生成。故无人机管线默认 surface。
 SCENE_TYPE="surface"        # surface: 仅表面 (无人机规划) | indoor: external-fill 密封 | outdoor: floor-fill

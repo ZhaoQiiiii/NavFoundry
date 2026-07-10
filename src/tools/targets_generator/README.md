@@ -31,7 +31,7 @@ cleaned = utils.clean_labels_data(labels)
 
 ### 飞行模式脚本
 
-- `navigation_target.py` — **导航**模式,当前唯一成熟的实现。
+- `object_target.py` — **导航**模式,当前唯一成熟的实现。
   核心算法: 随机采样 + 4 重检查(bbox/距离/可视性/安全) → 生成目标点序列。
   全局参数保留在文件顶部 (5 个): `height_range`, `start_pool_stride`, `visibility_margin`, `dist_thr`, `disturb_pos`, `max_attempts`。
 - `tracking_target.py` — 跟踪; `traverse_target.py` — 穿越; `orbit_target.py` — 环绕。
@@ -67,9 +67,9 @@ cleaned = utils.clean_labels_data(labels)
 ## 平面图生成 (两阶段)
 
 1. `plot_floor_plan(labels_data, highlighted_ids)` → 临时 pickle (utils.py,纯场景 bbox 多边形)
-2. `render_nav_plan(targets_path, tmp_pickle, png, pickle_output, scene_name)` → png + 最终 pickle (navigation_target.py,叠 path 图层)
+2. `render_nav_plan(targets_path, tmp_pickle, png, pickle_output, scene_name)` → png + 最终 pickle (object_target.py,叠 path 图层)
 3. 临时 pickle 用完即删 (`os.unlink`)
 
 ## 现状提醒
 
-多数模式是占位或模板派生,**navigation 是实际主力**。若要理解目标点如何生成,直接看 `navigation_target.py`。共享工具的使用方式见 `utils.py` 各函数的 docstring。
+多数模式是占位或模板派生,**navigation 是实际主力**。若要理解目标点如何生成,直接看 `object_target.py`。共享工具的使用方式见 `utils.py` 各函数的 docstring。

@@ -12,7 +12,7 @@ START_ID="$6"
 
 case "$MODE" in
     navigation|nav)
-        python3 "$TOOLS_DIR/navigation_target.py" \
+        python3 "$TOOLS_DIR/object_target.py" \
             --groups-num "$TASK_GROUPS_NUM" \
             --targets-num "$TARGETS_NUM" \
             --scene-path "$SCENE_DIR" \
