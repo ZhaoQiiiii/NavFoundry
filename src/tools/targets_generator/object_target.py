@@ -136,16 +136,6 @@ def generate_targets_path(labels_data, targets_num, grid_ctx):
         }
         targets_path.append(node)
 
-    #
-    # 4. 路径去重
-    #
-
-    item_order = tuple(node["item"]["ins_id"] for node in targets_path if node["item"] is not None)
-    seen_orders = set()
-    if item_order in seen_orders:
-        return []
-    seen_orders.add(item_order)
-
     return targets_path
 
 
