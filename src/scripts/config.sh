@@ -23,9 +23,9 @@ export DENOISE_SOR_STD_RATIO=2.0      # SOR 去噪标准差倍数
 
 
 # run_collect.sh
-export TARGET_TYPE="point"
+# export TARGET_TYPE="point"
 # export TARGET_TYPE="object"
-# export TARGET_TYPE="orbit"
+export TARGET_TYPE="orbit"
 # export TARGET_TYPE="pattern"
 # export TARGET_TYPE="roaming"
 # export TARGET_TYPE="tracking"
