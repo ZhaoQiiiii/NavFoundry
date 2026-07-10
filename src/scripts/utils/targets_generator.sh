@@ -11,8 +11,16 @@ SCENE_PLANS_DIR="$5"
 START_ID="$6"
 
 case "$MODE" in
-    navigation|nav)
+    object)
         python3 "$TOOLS_DIR/object_target.py" \
+            --groups-num "$TASK_GROUPS_NUM" \
+            --targets-num "$TARGETS_NUM" \
+            --scene-path "$SCENE_DIR" \
+            --tasks-path "$SCENE_PLANS_DIR" \
+            --start-id "$START_ID"
+        ;;
+    point)
+        python3 "$TOOLS_DIR/point_target.py" \
             --groups-num "$TASK_GROUPS_NUM" \
             --targets-num "$TARGETS_NUM" \
             --scene-path "$SCENE_DIR" \
@@ -69,7 +77,7 @@ case "$MODE" in
         ;;
     *)
         echo "未知模式: '$MODE'"
-        echo "支持: navigation(nav) | tracking | traverse | orbit | roaming | aerobatic(aero) | pattern"
+        echo "支持: object | point | tracking | traverse | orbit | roaming | aerobatic(aero) | pattern"
         exit 1
         ;;
 esac
