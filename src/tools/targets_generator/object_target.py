@@ -483,7 +483,7 @@ def main():
             pbar.set_postfix(
                 {
                     "尝试次数": f"{failed_count}/{total_attempts}",
-                    "轮次": f"{cur_round}/{utils.DEFAULT_START_POOL_ROUNDS}",
+                    "检索轮次": f"{cur_round}/{utils.DEFAULT_START_POOL_ROUNDS}",
                 }
             )
             continue
@@ -494,7 +494,7 @@ def main():
         pbar.set_postfix(
             {
                 "尝试次数": f"{failed_count}/{total_attempts}",
-                "轮次": f"{cur_round}/{utils.DEFAULT_START_POOL_ROUNDS}",
+                "检索轮次": f"{cur_round}/{utils.DEFAULT_START_POOL_ROUNDS}",
             }
         )
 

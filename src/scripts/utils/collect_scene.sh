@@ -31,10 +31,11 @@ DATASETS_DIR=$(dirname "$(dirname "$SCENE_DIR")")  # 数据集目录
 SAVE_SCENE_DIR="$STAGING_DATA_DIR/$DATASET_NAME/$SCENE_NAME/$TARGET_TYPE"  # 场景数据暂存目录
 
 
-
-# 生成指定类型标点
+# 生成指定类型目标点
 rm -rf "$SCENE_PLANS_DIR"
 mkdir -p "$SCENE_PLANS_DIR"
+
+echo -e "[$(date)] 正在生成目标点..."
 bash "$SRC_DIR/scripts/utils/targets_generator.sh" \
   "$TARGET_TYPE" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
 GEN_EXIT_CODE=$?
@@ -59,6 +60,9 @@ if [ $VALID_GROUPS_NUM -lt $TASK_GROUPS_NUM ]; then
     echo -e "[$(date)] 错误：有效任务组数量不足 ($VALID_GROUPS_NUM/$TASK_GROUPS_NUM)"
     exit 4
 fi
+
+echo -e "[$(date)] 成功生成 $VALID_GROUPS_NUM/$TASK_GROUPS_NUM 组目标点！"
+
 
 # 预扫描计算任务组数
 TASK_GROUPS=0
