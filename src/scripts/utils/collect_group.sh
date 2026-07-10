@@ -96,7 +96,7 @@ if [ -d "$SRC_DIR/temp/collect_data" ]; then
 else
     touch "$PROGRAM_START_DIRS"
 fi
-echo "[$(date)] 已记录程序启动前的文件夹状态"
+echo "[$(date)] 已记录程序启动前的文件夹状态！"
 
 
 # 读取 scene.txt 和 task.txt 文件配置

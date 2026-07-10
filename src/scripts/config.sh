@@ -23,8 +23,8 @@ export DENOISE_SOR_STD_RATIO=2.0      # SOR 去噪标准差倍数
 
 
 # run_collect.sh
-# export TARGET_TYPE="point"
-export TARGET_TYPE="object"
+export TARGET_TYPE="point"
+# export TARGET_TYPE="object"
 # export TARGET_TYPE="orbit"
 # export TARGET_TYPE="pattern"
 # export TARGET_TYPE="roaming"
@@ -35,6 +35,6 @@ export TARGET_TYPE="object"
 
 export TASK_GROUPS_NUM=10             # 任务组数量
 export EXECUTIONS_NUM=3               # 每个任务组的执行次数
-export TARGETS_NUM=5                  # 每次执行时的目标点数量
+export TARGETS_NUM=5                  # 每次执行时的目标点数量 (仅对 point, object 生效)
 export MAX_SCENES_NUM=10              # 单次运行最大处理场景数
 export UNITY_ENABLED="False"          # Unity 第三人称可视化 (True / False)

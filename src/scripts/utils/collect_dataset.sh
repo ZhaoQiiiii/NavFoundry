@@ -16,7 +16,7 @@ export TASK_GROUPS_NUM EXECUTIONS_NUM TARGETS_NUM TARGET_TYPE UNITY_ENABLED
 # 定义任务类型
 # - 离散任务: 每个任务组中各个 targets 独立采集
 # - 连续任务: 每个任务组中仅有一次采集
-DISCRETE_TASKS="${DISCRETE_TASKS:-point object roaming}"
+DISCRETE_TASKS="${DISCRETE_TASKS:-point object}"
 export DISCRETE_TASKS
 
 is_discrete() {
