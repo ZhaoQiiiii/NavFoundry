@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 
 import argparse
-import copy
 import math
 import os
 import pickle
@@ -16,11 +15,6 @@ from tqdm import tqdm
 
 import utils
 
-# 随机目标点参数
-DEFAULT_STEP_RANGE = (1.0, 10.0)  # 相邻目标点距离范围 (m)
-DEFAULT_DISTURB = [0.10, 0.10, 0.0]  # 固定扰动容差 (无物体 bbox 可依赖)
-MAX_ATTEMPTS_PER_STEP = 50  # 每步随机采样最大尝试次数
-
 
 class PointTarget:
     def __init__(self, labels_data, targets_num, grid_ctx):
@@ -28,56 +22,19 @@ class PointTarget:
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx
 
-    @staticmethod
-    def _random_point_in_scene(grid_ctx):
-        """在场景自由空间中随机采样一个点 (不检查距离, 供内部调用)."""
-        origin = grid_ctx["origin"]
-        res = grid_ctx["resolution"]
-        dims = grid_ctx["dims"]
-        nx, ny, _ = dims
-        height_range = utils.DEFAULT_HEIGHT_RANGE
-
-        x_min = origin[0]
-        x_max = origin[0] + nx * res
-        y_min = origin[1]
-        y_max = origin[1] + ny * res
-
-        wx = random.uniform(x_min, x_max)
-        wy = random.uniform(y_min, y_max)
-        wz = random.uniform(*height_range)
-        return [wx, wy, wz]
-
-    def _sample_next_point(self, last_pos):
-        """在自由空间中为给定前驱点随机采一个满足距离+安全约束的目标点."""
-        for _ in range(MAX_ATTEMPTS_PER_STEP):
-            cur_pos = self._random_point_in_scene(self.grid_ctx)
-
-            # Check 1: 位置安全检查 (膨胀栅格 + label bbox)
-            if not utils.is_point_safe(cur_pos, self.grid_ctx, self.labels_data):
-                continue
-
-            # Check 2: 距离检查
-            distance = float(np.linalg.norm(np.array(cur_pos) - np.array(last_pos)))
-            if distance < DEFAULT_STEP_RANGE[0] or distance > DEFAULT_STEP_RANGE[1]:
-                continue
-
-            # Check 3: 扰动容差区域安全检查
-            if not utils.is_disturb_zone_safe(cur_pos, DEFAULT_DISTURB, self.grid_ctx, self.labels_data):
-                continue
-
-            return cur_pos
-
-        return None
-
     def generate_targets_path(self):
-        labels_data_buffer = copy.deepcopy(self.labels_data)
 
         #
         # 1. 生成初始位置
         #
 
-        start_pos = utils.sample_start_position(self.grid_ctx, labels_data_buffer)
+        start_pos = utils.sample_start_position(self.grid_ctx, self.labels_data)
         if start_pos is None:
+            return []
+
+        used_starts = self.grid_ctx.setdefault("used_starts", set())
+        start_key = (round(start_pos[0], 2), round(start_pos[1], 2), round(start_pos[2], 2))
+        if start_key in used_starts:
             return []
 
         #
@@ -88,9 +45,24 @@ class PointTarget:
             if depth == self.targets_num:
                 return []
 
-            for _ in range(MAX_ATTEMPTS_PER_STEP):
-                cur_pos = self._sample_next_point(last_pos)
-                if cur_pos is None:
+            for _ in range(100):
+                cur_pos = self.generate_random_point()
+
+                # Check 1: 位置安全检查
+                if not utils.is_point_safe(cur_pos, self.grid_ctx, self.labels_data):
+                    continue
+
+                # Check 2: 距离检查
+                distance = float(np.linalg.norm(np.array(cur_pos) - np.array(last_pos)))
+                if distance < 1.0 or distance > 10.0:
+                    continue
+
+                # Check 3: 地面支撑检查
+                if not utils.check_ground_below(cur_pos, self.grid_ctx):
+                    continue
+
+                # Check 4: 扰动容差区域安全检查
+                if not utils.is_disturb_zone_safe(cur_pos, [0.20, 0.20, 0.0], self.grid_ctx, self.labels_data):
                     continue
 
                 result = backtrack(cur_pos, depth + 1)
@@ -119,7 +91,7 @@ class PointTarget:
                 "id": i + 1,
                 "pos": cur_pos,
                 "yaw": cur_yaw,
-                "disturb": list(DEFAULT_DISTURB),
+                "disturb": [0.20, 0.20, 0.0],
             }
             targets_path.append(node)
             prev_pos = cur_pos
@@ -134,6 +106,7 @@ class PointTarget:
         if pos_key in seen_orders:
             return []
         seen_orders.add(pos_key)
+        used_starts.add(start_key)
 
         return targets_path
 
@@ -228,35 +201,38 @@ class PointTarget:
         plt.close(fig)
 
     def generate_raw_prompts(self, group_id, targets_path):
-        start_yaw = 0.0
         prompts = ["Group " + str(group_id)]
 
-        for i in range(len(targets_path) - 1):
-            cur_yaw = math.degrees(start_yaw if i == 0 else targets_path[i]["yaw"])
-            next_yaw = math.degrees(targets_path[i + 1]["yaw"])
-            yaw_diff = (next_yaw - cur_yaw + 180) % 360 - 180
-
-            if 30 < yaw_diff <= 60:
-                direction = "front-left"
-            elif 60 < yaw_diff <= 90:
-                direction = "left"
-            elif 90 < yaw_diff <= 150:
-                direction = "rear-left"
-            elif -60 <= yaw_diff < -30:
-                direction = "front-right"
-            elif -90 <= yaw_diff < -60:
-                direction = "right"
-            elif -150 <= yaw_diff < -90:
-                direction = "rear-right"
-            elif -30 <= abs(yaw_diff) <= 30:
-                direction = "front"
-            else:
-                direction = "rear"
-
-            next_id = targets_path[i + 1]["id"]
-            prompts.append(f"Move to the {direction} waypoint #{next_id}")
+        for node in targets_path[1:]:
+            x, y, z = node["pos"]
+            prompts.append(f"Move to ({x:.2f}, {y:.2f}, {z:.2f})")
 
         return "\n".join(prompts)
+
+    def generate_random_point(self):
+        # 在 label bbox 的 xy 2D 并集范围内随机采样一个点
+        height_range = utils.DEFAULT_HEIGHT_RANGE
+
+        # label bbox 的 xy 并集边界 (首次计算后缓存)
+        bounds = self.grid_ctx.get("label_xy_bounds")
+        if bounds is None:
+            xmin_all, xmax_all = float("inf"), float("-inf")
+            ymin_all, ymax_all = float("inf"), float("-inf")
+            for items in self.labels_data.values():
+                for item in items:
+                    xc, yc, _ = utils.get_bbox_coords(item["bbox"])
+                    xmin_all = min(xmin_all, min(xc))
+                    xmax_all = max(xmax_all, max(xc))
+                    ymin_all = min(ymin_all, min(yc))
+                    ymax_all = max(ymax_all, max(yc))
+            bounds = (xmin_all, xmax_all, ymin_all, ymax_all)
+            self.grid_ctx["label_xy_bounds"] = bounds
+
+        x_min, x_max, y_min, y_max = bounds
+        wx = random.uniform(x_min, x_max)
+        wy = random.uniform(y_min, y_max)
+        wz = random.uniform(*height_range)
+        return [wx, wy, wz]
 
     @staticmethod
     def calculate_target_yaw(p1, p2):
@@ -314,14 +290,15 @@ def main():
 
     pbar = None
     total_attempts = None
+    error_msg = ""
 
     while valid_groups_num < groups_num:
         if "start_pool" in grid_ctx and len(grid_ctx["start_pool"]) == 0:
-            (tqdm.write if pbar else print)("× 错误: 起点候选池为空, 无法生成任务！\n")
+            error_msg = "× 错误: 起点候选池为空, 无法生成任务！\n"
             break
 
         if total_attempts is not None and failed_count >= total_attempts:
-            tqdm.write(
+            error_msg = (
                 f"× 错误: 起点候选池 {len(grid_ctx['start_pool'])} 个起点经 "
                 f"{utils.DEFAULT_START_POOL_ROUNDS} 轮循环均已尝试, 无法生成更多任务组！\n"
             )
@@ -332,35 +309,23 @@ def main():
         if pbar is None:
             pool_size = len(grid_ctx.get("start_pool", []))
             if pool_size == 0:
-                print("× 错误: 起点候选池为空, 无法生成任务！\n")
+                error_msg = "× 错误: 起点候选池为空, 无法生成任务！\n"
                 break
             total_attempts = pool_size * utils.DEFAULT_START_POOL_ROUNDS
             pbar = tqdm(
                 total=groups_num,
                 desc="[Point Target]",
-                bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}{postfix}]",
+                bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}{postfix}]",
             )
 
         if len(targets_path) < targets_num + 1:
             failed_count += 1
-            cur_round = grid_ctx.get("start_pool_round", 1)
-            pbar.set_postfix(
-                {
-                    "失败次数": f"{failed_count}/{total_attempts}",
-                    "轮次": f"{cur_round}/{utils.DEFAULT_START_POOL_ROUNDS}",
-                }
-            )
+            pbar.set_postfix({"失败次数": f"{failed_count}/{total_attempts}"})
             continue
 
         valid_groups_num += 1
         pbar.update(1)
-        cur_round = grid_ctx.get("start_pool_round", 1)
-        pbar.set_postfix(
-            {
-                "失败次数": f"{failed_count}/{total_attempts}",
-                "轮次": f"{cur_round}/{utils.DEFAULT_START_POOL_ROUNDS}",
-            }
-        )
+        pbar.set_postfix({"失败次数": f"{failed_count}/{total_attempts}"})
 
         task_contents.append(utils.targets_path_to_txt(targets_path, start_id))
 
@@ -375,6 +340,11 @@ def main():
         # Prompts
         prompts_content.append(generator.generate_raw_prompts(start_id, targets_path))
         start_id += 1
+
+    if pbar is not None:
+        pbar.close()
+    if error_msg:
+        print(error_msg)
 
     #
     # 3. 写入数据
