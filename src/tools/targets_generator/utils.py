@@ -245,18 +245,9 @@ def sample_start_position(grid_ctx, labels_data):
                         continue
 
                     # 条件 2: 下方存在支撑面 (不悬空 > 3m)
-                    floor_iz = None
-                    for iz2 in range(iz - 1, -1, -1):
-                        if occ_inf[ix, iy, iz2]:
-                            floor_iz = iz2
-                            break
-                    if floor_iz is None:
-                        continue
-                    floor_z = origin[2] + (floor_iz + 0.5) * res
-                    if zw - floor_z > 3.0:
-                        continue
-
                     wy = origin[1] + (iy + 0.5) * res
+                    if not check_ground_below([wx, wy, zw], grid_ctx):
+                        continue
 
                     # 条件 4 Y 分量: label 并集内
                     if not (ymin_all <= wy <= ymax_all):
@@ -551,6 +542,28 @@ def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.20):
     h = max(ys) - min(ys)
     d = float(np.clip(math.sqrt(w**2 + h**2) * base_ratio, min_d, max_d))
     return [round(d, 3), round(d, 3), 0.0]
+
+
+def check_ground_below(pos, grid_ctx, max_gap=3.0):
+    # 检查目标点下方是否存在支撑面 (不悬空超过 max_gap 米)
+
+    ix, iy, iz = world_to_grid(pos, grid_ctx)
+    if ix is None:
+        return False
+
+    occ_inf = grid_ctx["occ_inflated"]
+    origin = grid_ctx["origin"]
+    res = grid_ctx["resolution"]
+
+    # 向下扫描找最近的障碍体素
+    for iz2 in range(iz - 1, -1, -1):
+        if occ_inf[ix, iy, iz2]:
+            floor_z = origin[2] + (iz2 + 0.5) * res
+            if abs(pos[2] - floor_z) > max_gap:
+                return False
+            return True
+
+    return False
 
 
 #

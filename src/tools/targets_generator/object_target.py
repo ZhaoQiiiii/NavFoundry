@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 
 import argparse
-import copy
 import math
 import os
 import pickle
@@ -24,79 +23,75 @@ class ObjectTarget:
         self.grid_ctx = grid_ctx
 
     def generate_targets_path(self):
-        labels_data_buffer = copy.deepcopy(self.labels_data)
 
         #
         # 1. 生成初始位置
         #
 
-        start_pos = utils.sample_start_position(self.grid_ctx, labels_data_buffer)
+        start_pos = utils.sample_start_position(self.grid_ctx, self.labels_data)
         if start_pos is None:
             return []
 
         #
-        # 2. 展平 items + 两趟回溯 (优先未使用 item, 兜底全量)
+        # 2. 展平 items + 单趟回溯 (按全局使用频率软排序, 低频优先)
         #
 
         all_items = []
-        for label, items in labels_data_buffer.items():
+        for label, items in self.labels_data.items():
             for item in items:
                 all_items.append((label, item))
 
-        used_ids = self.grid_ctx.setdefault("used_item_ids", set())
-        unused_items = [x for x in all_items if x[1]["ins_id"] not in used_ids]
-
-        dbg = {"none": 0, "bbox": 0, "dist": 0, "vis": 0, "safe": 0}
-        backtrack_calls = 0
-
         def backtrack(candidates_pool, last_pos, selected_set, depth):
-            nonlocal backtrack_calls
             if depth == self.targets_num:
                 return []
 
             candidates = candidates_pool.copy()
-            random.shuffle(candidates)
+
+            # 低频优先排序: item 被成功选入路径的次数越少, 排在越前面
+            usage_count = self.grid_ctx.setdefault("item_usage_count", {})
+
+            def _usage_key(x):
+                cnt = usage_count.get(x[1]["ins_id"], 0)
+                return cnt + random.random() * 0.5
+
+            candidates.sort(key=_usage_key)
 
             for label, item in candidates:
                 item_id = item["ins_id"]
                 if item_id in selected_set:
                     continue
 
-                backtrack_calls += 1
-
-                # 计算目标点位置
-                cur_pos = self.calculate_target_pos(last_pos, item)
-                if cur_pos is None:
-                    dbg["none"] += 1
+                # Check 1: 位置简单检查 (最便宜, 且无需目标点)
+                if utils.check_bbox_inside(last_pos, item["bbox"]):
                     continue
 
-                # Check 1: 位置简单检查 (3d bbox)
-                if utils.check_bbox_inside(last_pos, item["bbox"]):
-                    dbg["bbox"] += 1
+                # 计算目标点位置 (后续检查的输入)
+                cur_pos = self.calculate_target_pos(last_pos, item)
+                if cur_pos is None:
                     continue
 
                 # Check 2: 距离检查
                 distance = float(np.linalg.norm(np.array(cur_pos) - np.array(last_pos)))
                 if distance < 1.0 or distance > 10.0:
-                    dbg["dist"] += 1
                     continue
 
-                # Check 3: 可视性检查
-                if not utils.check_visibility(cur_pos, item, self.grid_ctx):
-                    dbg["vis"] += 1
+                # Check 3: 地面支撑检查
+                if not utils.check_ground_below(cur_pos, self.grid_ctx):
                     continue
 
-                # Check 4: 观测点安全检查
-                if not utils.is_point_safe(cur_pos, self.grid_ctx, labels_data_buffer, ignore_ins_id=item_id):
-                    dbg["safe"] += 1
+                # Check 4: 目标点安全检查
+                if not utils.is_point_safe(cur_pos, self.grid_ctx, self.labels_data, ignore_ins_id=item_id):
                     continue
 
                 # Check 5: 扰动容差区域安全检查
                 cur_disturb = utils.calc_disturb(item)
                 if not utils.is_disturb_zone_safe(
-                    cur_pos, cur_disturb, self.grid_ctx, labels_data_buffer, ignore_ins_id=item_id
+                    cur_pos, cur_disturb, self.grid_ctx, self.labels_data, ignore_ins_id=item_id
                 ):
-                    dbg["safe"] += 1
+                    continue
+
+                # Check 6: 可视性检查 (最昂贵, 放最后剪枝)
+                if not utils.check_visibility(cur_pos, item, self.grid_ctx):
                     continue
 
                 result = backtrack(candidates_pool, cur_pos, selected_set | {item_id}, depth + 1)
@@ -105,12 +100,8 @@ class ObjectTarget:
 
             return None
 
-        # 两趟回溯: Pass 1 优先未使用 items, Pass 2 降级全量兜底
-        path = None
-        if len(unused_items) >= self.targets_num:
-            path = backtrack(unused_items, start_pos, set(), 0)
-        if path is None:
-            path = backtrack(all_items, start_pos, set(), 0)
+        # 单趟回溯: 全量池按使用频率软排序, 低频物体优先, 逐位置优雅回退
+        path = backtrack(all_items, start_pos, set(), 0)
 
         if path is None:
             return []
@@ -162,9 +153,11 @@ class ObjectTarget:
             used_item_sets.add(item_set)
             self.grid_ctx["strict_failures"] = 0
 
-        # 标记已使用的 item (所有去重检查通过后才标记)
+        # 累加使用频率 (所有去重检查通过后才计数)
+        usage_count = self.grid_ctx.setdefault("item_usage_count", {})
         for _, item, _ in path:
-            used_ids.add(item["ins_id"])
+            ins_id = item["ins_id"]
+            usage_count[ins_id] = usage_count.get(ins_id, 0) + 1
 
         return targets_path
 
@@ -301,6 +294,8 @@ class ObjectTarget:
 
     @staticmethod
     def calculate_target_pos(cur_pos, item):
+        # 计算物体的观测目标点
+
         height_range = utils.DEFAULT_HEIGHT_RANGE
         offset_pos = 0.5
         max_obs_dist = 2.0
@@ -414,14 +409,15 @@ def main():
 
     pbar = None
     total_attempts = None
+    error_msg = ""
 
     while valid_groups_num < groups_num:
         if "start_pool" in grid_ctx and len(grid_ctx["start_pool"]) == 0:
-            (tqdm.write if pbar else print)("× 错误: 起点候选池为空, 无法生成任务！\n")
+            error_msg = "× 错误: 起点候选池为空, 无法生成任务！\n"
             break
 
         if total_attempts is not None and failed_count >= total_attempts:
-            tqdm.write(
+            error_msg = (
                 f"× 错误: 起点候选池 {len(grid_ctx['start_pool'])} 个起点经 "
                 f"{utils.DEFAULT_START_POOL_ROUNDS} 轮循环均已尝试, 无法生成更多任务组！\n"
             )
@@ -432,35 +428,23 @@ def main():
         if pbar is None:
             pool_size = len(grid_ctx.get("start_pool", []))
             if pool_size == 0:
-                print("× 错误: 起点候选池为空, 无法生成任务！\n")
+                error_msg = "× 错误: 起点候选池为空, 无法生成任务！\n"
                 break
             total_attempts = pool_size * utils.DEFAULT_START_POOL_ROUNDS
             pbar = tqdm(
                 total=groups_num,
                 desc="[Object Target]",
-                bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}{postfix}]",
+                bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}{postfix}]",
             )
 
         if len(targets_path) < targets_num + 1:
             failed_count += 1
-            cur_round = grid_ctx.get("start_pool_round", 1)
-            pbar.set_postfix(
-                {
-                    "失败次数": f"{failed_count}/{total_attempts}",
-                    "轮次": f"{cur_round}/{utils.DEFAULT_START_POOL_ROUNDS}",
-                }
-            )
+            pbar.set_postfix({"失败次数": f"{failed_count}/{total_attempts}"})
             continue
 
         valid_groups_num += 1
         pbar.update(1)
-        cur_round = grid_ctx.get("start_pool_round", 1)
-        pbar.set_postfix(
-            {
-                "失败次数": f"{failed_count}/{total_attempts}",
-                "轮次": f"{cur_round}/{utils.DEFAULT_START_POOL_ROUNDS}",
-            }
-        )
+        pbar.set_postfix({"失败次数": f"{failed_count}/{total_attempts}"})
 
         task_contents.append(utils.targets_path_to_txt(targets_path, start_id))
 
@@ -476,6 +460,11 @@ def main():
         # Prompts
         prompts_content.append(generator.generate_raw_prompts(start_id, targets_path))
         start_id += 1
+
+    if pbar is not None:
+        pbar.close()
+    if error_msg:
+        print(error_msg)
 
     #
     # 3. 写入数据
