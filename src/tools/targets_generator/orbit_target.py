@@ -1,300 +1,484 @@
 #!/usr/bin/env python3
 
 import argparse
+import copy
 import math
-import threading
+import os
+import pickle
+import random
+import shutil
+import sys
 
-import rospy  # type: ignore
-import tf.transformations as tf_trans  # type: ignore
-from geometry_msgs.msg import PointStamped, PoseStamped, Quaternion  # type: ignore
-from nav_msgs.msg import Odometry, Path  # type: ignore
-from std_msgs.msg import Bool, Header  # type: ignore
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.patches import FancyArrowPatch
+from tqdm import tqdm
 
-target_bbox = {"center_x": 8.0, "center_y": 5.0, "center_z": 1.0, "size_x": 5.0, "size_y": 3.0, "size_z": 3.0}
+import utils
+
+# 环绕飞行参数
+ORBIT_RADIUS_OFFSET = 2.0  # 环绕半径偏移 (叠加在 bbox 对角线半长之上)
+ORBIT_HEIGHT_OFFSET = 0.5  # 期望高度偏移 (叠加在 bbox 中心高度之上)
+START_ANGLE_ATTEMPTS = 24  # 起始位置采样尝试次数
 
 
-def shutdown_cb(_):
-    rospy.signal_shutdown("Node shutdown.")
+class OrbitTarget:
+    def __init__(self, labels_data, targets_num, grid_ctx):
+        self.labels_data = labels_data
+        self.targets_num = targets_num
+        self.grid_ctx = grid_ctx
 
+    def generate_targets_path(self):
+        labels_data_buffer = copy.deepcopy(self.labels_data)
 
-class OrbitRoutePlannerTest:
-    def __init__(self, input_topic, output_topic, goal_processed_topic, loop_mode=False):
-        self.lock = threading.Lock()
+        #
+        # 1. 展平 items + 过滤已使用
+        #
 
-        # 基本容器
-        self.odom_frame_id = "world"
-        self.received_odom = False
-        self.latest_odom = None
-        self.loop_mode = loop_mode
-        self.finished = False
-        self.last_publish_time = None  # 上一个航点发布时间 (用于超时兜底)
-        self.last_published_wp = None  # 上一个航点信息
-        self.waypoint_published = False  # 记录当前点是否已经发送过，防止高频重规划
-        self.orbit_waypoints = []  # 保存所有离散的三维航点
-        self.current_wp_index = 0  # 当前正在前往的航点索引
+        all_items = []
+        for label, items in labels_data_buffer.items():
+            for item in items:
+                all_items.append((label, item))
 
-        # 绕飞参数
-        self.orbit_points_count = 6  # 环视航点数
-        self.orbit_radius_offest = 2.0  # 环视半径偏移
-        self.orbit_height_offset = 0.5  # 期望高度偏移
-        self.reach_tolerance = 0.5  # 触发 "到达目标点" 的 2D 距离阈值 (/planning/goal_processed)
-        self.wp_timeout = 30.0  # 单个航点的最长等待时间
-        self.min_wp_dist = 0.8  # 最小目标距离 (cur_odom to waypoint)
+        used_ids = self.grid_ctx.setdefault("used_item_ids", set())
+        unused_items = [x for x in all_items if x[1]["ins_id"] not in used_ids]
 
-        # ROS Utils
-        rospy.Subscriber(input_topic, Odometry, self.odomCallback)
-        rospy.Subscriber(goal_processed_topic, PointStamped, self.goalProcessedCallback)
-        rospy.Timer(rospy.Duration(0.1), self.stateMachineCallback)
-        self.path_pub = rospy.Publisher(output_topic, Path, queue_size=1, latch=True)
-        self.face_center_pub = rospy.Publisher("/planning/face_target_center", PointStamped, queue_size=1, latch=True)
-        self.done_pub = rospy.Publisher("/inspection/orbit_done", Bool, queue_size=1, latch=True)
-        self.publish_face_target_center()
+        # 优先未使用 item, 兜底全量
+        candidates_pool = unused_items if unused_items else all_items
+        candidates = candidates_pool.copy()
+        random.shuffle(candidates)
 
-        rospy.loginfo("Orbit-Route Planner Test Started.")
-        rospy.loginfo(f"Listening Odom: {input_topic}")
-        rospy.loginfo(f"Listening Goal-Processed: {goal_processed_topic}")
-        rospy.loginfo(f"Publishing Waypoints to: {output_topic}")
+        #
+        # 2. 遍历候选物体, 尝试生成有效环绕路径
+        #
 
-    # Basic
-    def generate_orbit_waypoints(self):
-        """
-        一次性生成所有的绕飞航点 (只有位置，朝向由 ego-planner 中的 traj_server 实时计算)
-        """
-        cx, cy, cz = target_bbox["center_x"], target_bbox["center_y"], target_bbox["center_z"]
-        orbit_radius = max(target_bbox["size_x"], target_bbox["size_y"]) / 2.0 + self.orbit_radius_offest
+        for label, item in candidates:
+            item_id = item["ins_id"]
+            bbox = item["bbox"]
+            center_x, center_y, center_z = utils.get_bbox_center(bbox)
+            x_coords, y_coords, _ = utils.get_bbox_coords(bbox)
+            size_x = max(x_coords) - min(x_coords)
+            size_y = max(y_coords) - min(y_coords)
+            disturb = utils.calc_disturb(item)
 
-        waypoints = []
-        for i in range(self.orbit_points_count):
-            theta = 2.0 * math.pi * i / self.orbit_points_count
-            pose = PoseStamped()
-            pose.pose.position.x = cx + orbit_radius * math.cos(theta)
-            pose.pose.position.y = cy + orbit_radius * math.sin(theta)
-            pose.pose.position.z = cz + self.orbit_height_offset
-            waypoints.append(pose)
+            #
+            # 2a. 生成环绕航点
+            #
 
-        return waypoints
+            orbit_radius = max(size_x, size_y) / 2.0 + ORBIT_RADIUS_OFFSET
+            height_range = utils.DEFAULT_HEIGHT_RANGE
+            target_z = float(np.clip(center_z + ORBIT_HEIGHT_OFFSET, *height_range))
 
-    def reorder_waypoints_from_nearest(self):
-        """
-        根据当前 odom 位置，将最近的航点排到列表最前面。
-        保持原有循环顺序 (逆时针)，确保绕飞从无人机当前位置开始。
-        """
-        if not self.orbit_waypoints or self.latest_odom is None:
-            return
+            angle_offset = random.uniform(0, 2 * math.pi)
 
-        op = self.latest_odom.pose.pose.position
-        nearest_idx = 0
-        nearest_dist = float("inf")
-        for i, wp in enumerate(self.orbit_waypoints):
-            d = math.sqrt(
-                (wp.pose.position.x - op.x) ** 2 + (wp.pose.position.y - op.y) ** 2 + (wp.pose.position.z - op.z) ** 2
-            )
-            if d < nearest_dist:
-                nearest_dist = d
-                nearest_idx = i
+            raw_waypoints = []
+            for i in range(self.targets_num):
+                theta = angle_offset + 2.0 * math.pi * i / self.targets_num
+                wp_x = center_x + orbit_radius * math.cos(theta)
+                wp_y = center_y + orbit_radius * math.sin(theta)
+                wp_pos = [wp_x, wp_y, target_z]
+                # 朝向始终指向物体中心
+                wp_yaw = math.atan2(center_y - wp_y, center_x - wp_x)
 
-        if nearest_idx != 0:
-            rospy.loginfo(
-                "Reordering orbit: nearest wp=%d (dist=%.2fm). " "Original wp0 is now at index %d.",
-                nearest_idx,
-                nearest_dist,
-                (len(self.orbit_waypoints) - nearest_idx) % len(self.orbit_waypoints),
-            )
-            self.orbit_waypoints = self.orbit_waypoints[nearest_idx:] + self.orbit_waypoints[:nearest_idx]
-
-    def advance_to_next_waypoint(self, reason):
-        """
-        推进 current_wp_index 并清掉 waypoint_published 标志
-        - Loop Mode: 到尾后回到 0
-        - Single-Round Mode: 到尾后置 finished=True，并安排关停
-        """
-        if self.finished:
-            return
-
-        prev = self.current_wp_index
-        next_index = self.current_wp_index + 1
-
-        if next_index >= len(self.orbit_waypoints):  # Check last waypoint
-            if self.loop_mode:  # Loop Mode
-                self.current_wp_index = 0
-                rospy.loginfo(f"[{reason}] Reached waypoint {prev}. Looping back to 0.")
-            else:  # Single-Round Mode
-                self.finished = True
-                self.clear_face_target_center()
-                self.publish_inspection_done()
-                rospy.loginfo(f"[{reason}] Reached final waypoint {prev}. Orbit complete, shutting down node.")
-                rospy.Timer(rospy.Duration(0.5), shutdown_cb, oneshot=True)
-                return
-
-        else:  # Normal advance
-            self.current_wp_index = next_index
-            rospy.loginfo(f"[{reason}] Reached waypoint {prev}. Advancing to {self.current_wp_index}.")
-
-        self.waypoint_published = False
-        self.last_publish_time = None
-
-    def clear_face_target_center(self):
-        msg = PointStamped()
-        msg.header.stamp = rospy.Time.now()
-        msg.header.frame_id = "world"
-        msg.point.x, msg.point.y, msg.point.z = 0.0, 0.0, float("nan")
-        self.face_center_pub.publish(msg)
-        rospy.loginfo("Cleared face-target center. (Reverting to motion-direction yaw)")
-
-    def wp_too_close(self, target_pose):
-        """
-        检查当前 waypoint 是否满足安全距离阈值
-        """
-        tx = target_pose.pose.position.x
-        ty = target_pose.pose.position.y
-        tz = target_pose.pose.position.z
-
-        # 1. 检查与当前 odom 的距离
-        if self.latest_odom is not None:
-            op = self.latest_odom.pose.pose.position
-            d_odom = math.sqrt((tx - op.x) ** 2 + (ty - op.y) ** 2 + (tz - op.z) ** 2)
-            if d_odom < self.min_wp_dist:
-                return True, f"d_odom={d_odom:.2f}m"
-
-        # 2. 检查与上一个 waypoint 的距离
-        if self.last_published_wp is not None:
-            lx, ly, lz = self.last_published_wp
-            d_prev = math.sqrt((tx - lx) ** 2 + (ty - ly) ** 2 + (tz - lz) ** 2)
-            if d_prev < self.min_wp_dist:
-                return True, f"d_prev={d_prev:.2f}m"
-
-        return False, ""
-
-    # ROS
-    def odomCallback(self, msg):
-        """
-        高频接收 Odom，用于更新当前无人机位置并检查是否到达目标
-        """
-        with self.lock:
-            self.latest_odom = msg
-
-            # 初始化: 收到第一帧 Odom 时，生成航点序列
-            if not self.received_odom:
-                self.odom_frame_id = "world"
-                self.orbit_waypoints = self.generate_orbit_waypoints()
-                # self.reorder_waypoints_from_nearest()
-                self.received_odom = True
-                self.waypoint_published = False
-                mode_str = "loop" if self.loop_mode else "single-round"
-                rospy.loginfo(f"Generated {len(self.orbit_waypoints)} waypoints [{mode_str}]. Ready to fly.")
-
-    def goalProcessedCallback(self, _):
-        """
-        事件驱动: 收到来自 orbit ego-planner 的新航点信息，则会立即推进到下一个航点
-        orbit ego-planner 完成 / 跳过 / 放弃当前 goal 时都会发一条 /planning/goal_processed
-        """
-        with self.lock:
-            if self.finished or not self.received_odom or not self.waypoint_published:
-                return
-            self.advance_to_next_waypoint("goal_processed")
-
-    def stateMachineCallback(self, _):
-        """
-        状态机定时器:
-          1. 正常发布 waypoint
-          2. 距离兜底（话题丢失时仍可推进）
-          3. 超时兜底（避免任何意外原因导致死锁）
-        """
-        with self.lock:
-            if self.finished or not self.received_odom or self.latest_odom is None:
-                return
-
-            target_pose = self.orbit_waypoints[self.current_wp_index]
-
-            # 1. 正常发布 waypoint
-            if not self.waypoint_published:
-                too_close, why = self.wp_too_close(target_pose)
-                if too_close:
-                    rospy.logwarn(f"Skip waypoint {self.current_wp_index} ({why} < {self.min_wp_dist:.2f}m).")
-                    self.advance_to_next_waypoint(f"too_close:{why}")
-                    return
-
-                self.publish_current_waypoint(target_pose)
-                self.waypoint_published = True
-                self.last_publish_time = rospy.Time.now()
-                self.last_published_wp = (
-                    target_pose.pose.position.x,
-                    target_pose.pose.position.y,
-                    target_pose.pose.position.z,
+                raw_waypoints.append(
+                    {
+                        "pos": wp_pos,
+                        "yaw": wp_yaw,
+                        "theta": theta,
+                    }
                 )
-                return
 
-            # 2. 距离兜底
-            op = self.latest_odom.pose.pose.position
-            dist = math.hypot(op.x - target_pose.pose.position.x, op.y - target_pose.pose.position.y)
-            if dist < self.reach_tolerance:
-                self.advance_to_next_waypoint(f"dist<{self.reach_tolerance:.2f}m")
-                return
+            #
+            # 2b. 逐航点安全检查
+            #
 
-            # 3. 超时兜底
-            if self.last_publish_time is not None:
-                elapsed = (rospy.Time.now() - self.last_publish_time).to_sec()
-                if elapsed > self.wp_timeout:
-                    rospy.logwarn(f"Waypoint {self.current_wp_index} timed out after {elapsed:.1f}s. Forcing advance.")
-                    self.advance_to_next_waypoint("timeout")
+            valid_waypoints = []
+            for wp in raw_waypoints:
+                wp_pos = wp["pos"]
 
-    def publish_current_waypoint(self, target_pose):
-        """
-        将单个目标点打包成 EGO-Planner 兼容的 Path 消息并发布
-        """
-        path_msg = Path()
-        path_msg.header.frame_id = self.odom_frame_id
-        path_msg.header.stamp = rospy.Time.now()
+                # Check 1: 观测点安全检查
+                if not utils.is_point_safe(wp_pos, self.grid_ctx, labels_data_buffer, ignore_ins_id=item_id):
+                    continue
 
-        # 目标点的 header 也要赋值
-        target_pose.header = path_msg.header
+                # Check 2: 扰动容差区域安全检查
+                if not utils.is_disturb_zone_safe(
+                    wp_pos, disturb, self.grid_ctx, labels_data_buffer, ignore_ins_id=item_id
+                ):
+                    continue
 
-        # ego-planner C++ 端只读取 poses[0]
-        path_msg.poses.append(target_pose)
+                # Check 3: 可视性检查
+                if not utils.check_visibility(wp_pos, item, self.grid_ctx):
+                    continue
 
-        self.path_pub.publish(path_msg)
-        rospy.loginfo(
-            f"--> Published Waypoint [{self.current_wp_index}]: "
-            f"x={target_pose.pose.position.x:.2f}, "
-            f"y={target_pose.pose.position.y:.2f}, "
-            f"z={target_pose.pose.position.z:.2f}"
+                valid_waypoints.append(wp)
+
+            if len(valid_waypoints) < self.targets_num:
+                continue  # 安全航点不足, 换下一个物体
+
+            #
+            # 2c. 采样起始位置 (在环绕圆上, 与航点保持角度分离)
+            #
+
+            start_pos = self.sample_orbit_start(
+                (center_x, center_y, center_z),
+                orbit_radius,
+                target_z,
+                valid_waypoints,
+                disturb,
+                labels_data_buffer,
+                item_id,
+            )
+
+            if start_pos is None:
+                continue  # 无安全起始位置, 换下一个物体
+
+            #
+            # 2d. 构造路径节点
+            #
+
+            start_node = {"id": 0, "pos": start_pos, "item": None}
+            targets_path = [start_node]
+
+            for i, wp in enumerate(valid_waypoints):
+                node = {
+                    "id": i + 1,
+                    "pos": wp["pos"],
+                    "yaw": wp["yaw"],
+                    "item": {"label": label, "ins_id": item_id, "bbox": bbox},
+                    "disturb": disturb,
+                }
+                targets_path.append(node)
+
+            #
+            # 2e. 路径去重 (渐进式: 优先物品集合互斥 → 降级仅要求顺序不同)
+            #
+
+            item_order = tuple(node["item"]["ins_id"] for node in targets_path if node["item"] is not None)
+            item_set = frozenset(item_order)
+
+            # 顺序去重: 完全相同的访问序列 → 拒绝
+            seen_orders = self.grid_ctx.setdefault("seen_orders", set())
+            if item_order in seen_orders:
+                return []
+            seen_orders.add(item_order)
+
+            # 集合去重: 相同物品集合 → 渐进式拒绝
+            used_item_sets = self.grid_ctx.setdefault("used_item_sets", set())
+            if item_set in used_item_sets:
+                strict_failures = self.grid_ctx.get("strict_failures", 0)
+                pool_size = len(self.grid_ctx.get("start_pool", []))
+                # 环绕模式没有 start_pool, 用 3 做兜底
+                strict_limit = max(pool_size // 2, 3) if pool_size > 0 else 3
+                if strict_failures < strict_limit:
+                    self.grid_ctx["strict_failures"] = strict_failures + 1
+                    return []
+            else:
+                used_item_sets.add(item_set)
+                self.grid_ctx["strict_failures"] = 0
+
+            # 标记已使用的 item (所有去重检查通过后才标记)
+            used_ids.add(item_id)
+
+            return targets_path
+
+        return []
+
+    def sample_orbit_start(self, center, orbit_radius, target_z, waypoints, disturb, labels_data, item_id):
+        # 在环绕圆上采样一个安全的起始位置 (与已有航点保持足够角度分离)
+
+        wp_angles = {wp["theta"] % (2 * math.pi) for wp in waypoints}
+
+        for _ in range(START_ANGLE_ATTEMPTS):
+            test_angle = random.uniform(0, 2 * math.pi)
+
+            # 与最近航点至少间隔半个航点扇区
+            min_sep = math.pi / max(len(waypoints), 1)
+            too_close = False
+            for wa in wp_angles:
+                diff = abs(test_angle - wa)
+                diff = min(diff, 2 * math.pi - diff)
+                if diff < min_sep:
+                    too_close = True
+                    break
+            if too_close:
+                continue
+
+            test_pos = [
+                center[0] + orbit_radius * math.cos(test_angle),
+                center[1] + orbit_radius * math.sin(test_angle),
+                target_z,
+            ]
+
+            if not utils.is_point_safe(test_pos, self.grid_ctx, labels_data, ignore_ins_id=item_id):
+                continue
+            if not utils.is_disturb_zone_safe(test_pos, disturb, self.grid_ctx, labels_data, ignore_ins_id=item_id):
+                continue
+
+            return test_pos
+
+        return None
+
+    def render_floor_plan(self, targets_path, base_pickle_path, final_pickle_path, image_path, scene_name):
+        with open(base_pickle_path, "rb") as file:
+            fig = pickle.load(file)
+
+        ax = fig.axes[0]
+
+        # 提取环绕几何信息 (从航点推算圆心与半径)
+        if len(targets_path) > 1:
+            wp_positions = [np.array(node["pos"][:2]) for node in targets_path if node["id"] != 0]
+            if wp_positions:
+                orbit_center_2d = np.mean(wp_positions, axis=0)
+                orbit_radius = float(np.mean([np.linalg.norm(p - orbit_center_2d) for p in wp_positions]))
+                # 环绕路径圆 (虚线)
+                circle_theta = np.linspace(0, 2 * np.pi, 200)
+                circle_x = orbit_center_2d[0] + orbit_radius * np.cos(circle_theta)
+                circle_y = orbit_center_2d[1] + orbit_radius * np.sin(circle_theta)
+                ax.plot(
+                    circle_x,
+                    circle_y,
+                    color="blue",
+                    linestyle=":",
+                    alpha=0.5,
+                    linewidth=1.0,
+                    zorder=100,
+                    label="orbit",
+                )
+
+        # Nodes
+        for i, node in enumerate(targets_path):
+            color = "red" if node["id"] == 0 else "green"
+            label = "start" if node["id"] == 0 else "target"
+            markersize = 8 if node["id"] == 0 else 6
+
+            ax.plot(
+                node["pos"][0],
+                node["pos"][1],
+                marker="o",
+                color=color,
+                markersize=markersize,
+                linestyle="none",
+                zorder=500,
+                label=label,
+            )
+
+            # yaw
+            if i > 0:
+                cur_pos = np.array([node["pos"][0], node["pos"][1]])
+                yaw_rad = node["yaw"]
+                dir_vec = np.array([np.cos(yaw_rad), np.sin(yaw_rad)])
+
+                arrow = FancyArrowPatch(
+                    cur_pos,
+                    cur_pos + dir_vec * 0.5,
+                    arrowstyle="->",
+                    color="green",
+                    linewidth=1.5,
+                    linestyle="--",
+                    mutation_scale=12,
+                    zorder=500,
+                )
+                ax.add_patch(arrow)
+
+        # Lines
+        for i in range(len(targets_path) - 1):
+            arrow = FancyArrowPatch(
+                targets_path[i]["pos"],
+                targets_path[i + 1]["pos"],
+                arrowstyle="->",
+                color="orange",
+                linewidth=1.5,
+                mutation_scale=12,
+                zorder=500,
+            )
+            ax.add_patch(arrow)
+
+        # Items (ellipse markers + id labels)
+        for node in targets_path:
+            if node["id"] == 0:
+                continue
+
+            center_x, center_y, _ = utils.get_bbox_center(node["item"]["bbox"])
+
+            width, height, angle = 0.8, 0.5, 0
+            t = np.linspace(0, 2 * np.pi, 100)
+            ellipse_x = center_x + width * np.cos(t) * np.cos(angle) - height * np.sin(t) * np.sin(angle)
+            ellipse_y = center_y + width * np.cos(t) * np.sin(angle) + height * np.sin(t) * np.cos(angle)
+
+            ax.plot(ellipse_x, ellipse_y, color="red", linestyle="--", alpha=0.7, linewidth=1.5)
+            ax.text(
+                center_x,
+                center_y + 0.3,
+                f"{node['id']}",
+                color="red",
+                fontsize=10,
+                fontweight="bold",
+                ha="center",
+                va="center",
+                zorder=500,
+            )
+
+        # Plot Configuration
+        ax.set_title(scene_name)
+
+        handles, labels = ax.get_legend_handles_labels()
+        by_label = dict(zip(labels, handles))
+        ax.legend(
+            by_label.values(),
+            by_label.keys(),
+            loc="upper left",
+            bbox_to_anchor=(1.02, 1),
+            borderaxespad=0.0,
         )
 
-    def publish_inspection_done(self):
-        msg = Bool()
-        msg.data = True
-        self.done_pub.publish(msg)
-        rospy.loginfo("Published inspection done signal to /inspection/orbit_done.")
+        plt.savefig(image_path, dpi=300, bbox_inches="tight")
 
-    def publish_face_target_center(self):
-        msg = PointStamped()
-        msg.header.stamp = rospy.Time.now()
-        msg.header.frame_id = "world"
-        msg.point.x = target_bbox["center_x"]
-        msg.point.y = target_bbox["center_y"]
-        msg.point.z = target_bbox["center_z"]
-        self.face_center_pub.publish(msg)
-        rospy.loginfo(f"Published face-target center: ({msg.point.x:.2f}, {msg.point.y:.2f}, {msg.point.z:.2f})")
+        with open(final_pickle_path, "wb") as file:
+            pickle.dump(fig, file)
+
+        plt.close(fig)
+
+    def generate_raw_prompts(self, group_id, targets_path):
+
+        def _yaw_to_direction(deg):
+            deg = deg % 360
+            if 30 < deg <= 60:
+                return "front-left"
+            elif 60 < deg <= 120:
+                return "left"
+            elif 120 < deg <= 150:
+                return "rear-left"
+            elif 150 < deg <= 210:
+                return "rear"
+            elif 210 < deg <= 240:
+                return "rear-right"
+            elif 240 < deg <= 300:
+                return "right"
+            elif 300 < deg <= 330:
+                return "front-right"
+            else:
+                return "front"
+
+        item_label = targets_path[1]["item"]["label"]
+        item_id = targets_path[1]["item"]["ins_id"]
+        total = len(targets_path) - 1
+
+        prompts = ["Group " + str(group_id)]
+        for i in range(1, len(targets_path)):
+            yaw_deg = math.degrees(targets_path[i]["yaw"])
+            direction = _yaw_to_direction(yaw_deg)
+            prompts.append(f"Orbit around {item_label} #{item_id} ({i}/{total}) from the {direction}")
+
+        return "\n".join(prompts)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", type=str, default="/drone_0_visual_slam/odom")
-    parser.add_argument("--output", type=str, default="/waypoint_generator/waypoints")
-    parser.add_argument("--goal-processed", dest="goal_processed", type=str, default="/planning/goal_processed")
-    parser.add_argument("--loop", action="store_true", help="Enable loop orbit mode.")
-    args, unknown = parser.parse_known_args()
+    parser.add_argument("--groups-num", type=int, required=True, help="任务组数量")
+    parser.add_argument("--targets-num", type=int, required=True, help="每组目标点数量")
+    parser.add_argument("--scene-path", required=True, help="场景目录")
+    parser.add_argument("--tasks-path", required=True, help="任务输出目录")
+    parser.add_argument("--start-id", type=int, required=True, help="起始任务组编号")
+    args = parser.parse_args()
 
-    rospy.init_node("orbit_route_planner_test")
+    groups_num = args.groups_num
+    targets_num = args.targets_num
+    scene_path = args.scene_path
+    tasks_path = args.tasks_path
+    start_id = args.start_id
 
-    OrbitRoutePlannerTest(
-        input_topic=rospy.get_param("~input_topic", args.input),
-        output_topic=rospy.get_param("~output_topic", args.output),
-        goal_processed_topic=rospy.get_param("~goal_processed_topic", args.goal_processed),
-        loop_mode=rospy.get_param("~loop_mode", args.loop),
+    #
+    # 1. 读取数据
+    #
+
+    scene_name = os.path.basename(os.path.normpath(scene_path))
+    labels_file = os.path.join(scene_path, "labels.json")
+    tasks_file = os.path.join(tasks_path, "all_tasks.txt")
+    prompts_file = os.path.join(tasks_path, "prompts.txt")
+
+    if os.path.exists(tasks_path):
+        shutil.rmtree(tasks_path)
+    os.makedirs(tasks_path)
+
+    if not os.path.exists(labels_file):
+        print(f"错误: labels.json 不存在: {labels_file}")
+        sys.exit(1)
+
+    grid_ctx = utils.load_occ_grid(scene_path)
+    labels_data = utils.read_labels_data(labels_file)
+    cleaned_labels_data = utils.clean_labels_data(labels_data)
+
+    #
+    # 2. 生成任务组数据
+    #
+
+    generator = OrbitTarget(cleaned_labels_data, targets_num, grid_ctx)
+
+    valid_groups_num = 0
+    failed_count = 0
+    task_contents = []
+    prompts_content = []
+
+    # 环绕模式的失败上限: 基于可用物体数量
+    all_items_count = sum(len(items) for items in cleaned_labels_data.values())
+    max_failed_attempts = max(all_items_count * 3, 30)
+
+    pbar = tqdm(
+        total=groups_num,
+        desc="[Orbit Target]",
+        bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}{postfix}]",
     )
 
-    rospy.spin()
+    while valid_groups_num < groups_num:
+        if failed_count >= max_failed_attempts:
+            tqdm.write(f"× 错误: 连续失败 {failed_count} 次, 已无可用物体生成环绕任务！\n")
+            break
+
+        targets_path = generator.generate_targets_path()
+
+        if len(targets_path) < targets_num + 1:
+            failed_count += 1
+            pbar.set_postfix({"尝试次数": f"{failed_count}/{max_failed_attempts}"})
+            continue
+
+        valid_groups_num += 1
+        pbar.update(1)
+        item_info = targets_path[1]["item"]
+        pbar.set_postfix(
+            {
+                "尝试次数": f"{failed_count}/{max_failed_attempts}",
+                "目标": f"{item_info['label']}#{item_info['ins_id']}",
+            }
+        )
+
+        task_contents.append(utils.targets_path_to_txt(targets_path, start_id))
+
+        # Floor Plan
+        image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
+        pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
+        items_id = {node["item"]["ins_id"] for node in targets_path if node["id"] != 0}
+
+        temp_pickle_path = utils.plot_floor_plan(cleaned_labels_data, highlighted_ids=items_id)
+        generator.render_floor_plan(targets_path, temp_pickle_path, pickle_path, image_path, scene_name)
+        os.unlink(temp_pickle_path)
+
+        # Prompts
+        prompts_content.append(generator.generate_raw_prompts(start_id, targets_path))
+        start_id += 1
+
+    pbar.close()
+
+    #
+    # 3. 写入数据
+    #
+
+    tasks_contents = "\n".join(task_contents) + "\n"
+    with open(tasks_file, "w", encoding="utf-8") as f:
+        f.write(tasks_contents)
+
+    prompts_content = "\n".join(prompts_content) + "\n"
+    with open(prompts_file, "w", encoding="utf-8") as f:
+        f.write(prompts_content)
 
 
 if __name__ == "__main__":
