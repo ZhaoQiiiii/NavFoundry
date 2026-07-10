@@ -54,7 +54,15 @@ fi
 # 将任务文件全部读入数组
 TOTAL_LINES=$(awk 'END {print NR}' "$ALL_TASK_FILE")
 mapfile -t ALL_LINES < "$ALL_TASK_FILE"
-VALID_GROUPS_NUM=$((TOTAL_LINES / (TARGETS_NUM + 2)))
+
+GROUP_HEADERS=()
+for ((i=0; i<TOTAL_LINES; i++)); do
+    [[ "${ALL_LINES[$i]}" =~ ^Group\  ]] && GROUP_HEADERS+=($((i+1)))
+done
+GROUP_HEADERS+=($((TOTAL_LINES + 1)))
+
+VALID_GROUPS_NUM=$((${#GROUP_HEADERS[@]} - 1))
+TASK_GROUPS=$VALID_GROUPS_NUM
 
 if [ $VALID_GROUPS_NUM -lt $TASK_GROUPS_NUM ]; then
     echo -e "[$(date)] 错误：有效任务组数量不足 ($VALID_GROUPS_NUM/$TASK_GROUPS_NUM)"
@@ -62,29 +70,6 @@ if [ $VALID_GROUPS_NUM -lt $TASK_GROUPS_NUM ]; then
 fi
 
 echo -e "[$(date)] 成功生成 $VALID_GROUPS_NUM/$TASK_GROUPS_NUM 组目标点！"
-
-
-# 预扫描计算任务组数
-TASK_GROUPS=0
-CURRENT_LINE=1
-
-while [ $CURRENT_LINE -le $TOTAL_LINES ]; do
-    LINE_CONTENT="${ALL_LINES[$((CURRENT_LINE - 1))]}"
-
-    # 跳过空行
-    if [ -z "$LINE_CONTENT" ]; then
-        CURRENT_LINE=$((CURRENT_LINE + 1))
-        continue
-    fi
-
-    # 匹配 Group N 行作为任务组头
-    if [[ "$LINE_CONTENT" =~ ^Group\ ([0-9]+) ]]; then
-        TASK_GROUPS=$((TASK_GROUPS + 1))
-        CURRENT_LINE=$((CURRENT_LINE + TARGETS_NUM + 2))
-    else
-        CURRENT_LINE=$((CURRENT_LINE + 1))
-    fi
-done
 
 
 # 循环处理每个任务组
@@ -115,19 +100,19 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
 
         # 检查当前任务组编号是否小于 START_GROUP
         if [ $CURRENT_GROUP -lt $START_GROUP ]; then
-            CURRENT_LINE=$((CURRENT_LINE + TARGETS_NUM + 2))
+            CURRENT_LINE=${GROUP_HEADERS[$CURRENT_GROUP]}
             continue
         fi
 
-        # 读取当前任务组数据（跳过 Group N 行，数据行数 = TARGETS_NUM + 1）
-        DATA_LINES=$((TARGETS_NUM + 1))
-        
+        # 读取当前任务组数据（根据相邻 Group header 间距自动推断行数）
+        DATA_LINES=$((${GROUP_HEADERS[$CURRENT_GROUP]} - CURRENT_LINE - 1))
+
         # 提取数据块到 task.txt（跳过 Group 行，纯数据不含数字行头）
-        END_LINE=$((CURRENT_LINE + DATA_LINES))
         printf '%s\n' "${ALL_LINES[@]:$CURRENT_LINE:$DATA_LINES}" > "$TASK_FILE"
 
         # 计算目标文件数量
-        TARGET_FILES=$((EXECUTIONS_NUM * TARGETS_NUM))
+        TARGETS_IN_GROUP=$((DATA_LINES - 1))
+        TARGET_FILES=$((EXECUTIONS_NUM * TARGETS_IN_GROUP))
 
         # 循环执行直到当前任务组收集到足够文件
         cycle=1
@@ -231,14 +216,14 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             GROUP_TIMEOUT="false"
         else
             # 归档当前任务组数据 (collect_data --> staging_data)
-            bash "$SRC_DIR/scripts/utils/data_manager.sh" organize --files-per-group $((DATA_LINES-1)) --source-dir "$TEMP_SAVE_DATA_DIR" --target-dir "$SAVE_SCENE_DIR"
+            bash "$SRC_DIR/scripts/utils/data_manager.sh" organize --files-per-group $TARGETS_IN_GROUP --source-dir "$TEMP_SAVE_DATA_DIR" --target-dir "$SAVE_SCENE_DIR"
             echo -e "[$(date)] 任务组 $CURRENT_GROUP 的执行已完成，共执行了 $((cycle-1)) 次！"
             find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
             SUCCESSFUL_GROUPS=$((SUCCESSFUL_GROUPS + 1))
         fi
 
         # 更新 CURRENT_LINE 以处理下一个任务组
-        CURRENT_LINE=$((CURRENT_LINE + DATA_LINES + 1))
+        CURRENT_LINE=${GROUP_HEADERS[$CURRENT_GROUP]}
         if [ $CURRENT_GROUP -lt $TASK_GROUPS ]; then
             echo -e "[$(date)] 等待 0.5 秒后处理下一个任务组..."
             sleep 0.5
@@ -272,7 +257,6 @@ stage_scene_plans() {
 trim_uncollected_groups() {
     local uncollected_file="$1"
     local target_plans="$2"
-    local targets_num="$3"
 
     declare -A remove_set
     while IFS= read -r g; do
@@ -281,55 +265,61 @@ trim_uncollected_groups() {
 
     # all_tasks.txt
     if [ -f "$target_plans/all_tasks.txt" ]; then
+        local all_tasks_file="$target_plans/all_tasks.txt"
+        mapfile -t ALL_TASK_TRIM_LINES < "$all_tasks_file"
+        local total=${#ALL_TASK_TRIM_LINES[@]}
+
+        # 扫描 Group header 行号
+        local hdrs=()
+        for ((i=0; i<total; i++)); do
+            [[ "${ALL_TASK_TRIM_LINES[$i]}" =~ ^Group\  ]] && hdrs+=($i)
+        done
+        hdrs+=($total)  # 哨兵
+
         local tmp_file="$target_plans/all_tasks_tmp.txt"
         > "$tmp_file"
-        local line_num=1
-        local total_lines=$(wc -l < "$target_plans/all_tasks.txt")
 
-        while [ $line_num -le $total_lines ]; do
-            local first_line=$(sed -n "${line_num}p" "$target_plans/all_tasks.txt")
-            if [[ "$first_line" =~ ^Group\ ([0-9]+) ]]; then
-                local block_lines=$((targets_num + 1))
-                if [ -z "${remove_set[${BASH_REMATCH[1]}]}" ]; then
-                    sed -n "${line_num},$((line_num + block_lines))p" "$target_plans/all_tasks.txt" >> "$tmp_file"
-                fi
-                line_num=$((line_num + block_lines + 1))
-            else
-                line_num=$((line_num + 1))
+        for ((g=0; g<${#hdrs[@]}-1; g++)); do
+            local hdr_line="${ALL_TASK_TRIM_LINES[${hdrs[$g]}]}"
+            [[ "$hdr_line" =~ ^Group\ ([0-9]+) ]]
+            local group_id="${BASH_REMATCH[1]}"
+
+            if [ -z "${remove_set[$group_id]}" ]; then
+                for ((j=${hdrs[$g]}; j<${hdrs[$g+1]}; j++)); do
+                    echo "${ALL_TASK_TRIM_LINES[$j]}" >> "$tmp_file"
+                done
             fi
         done
-        mv "$tmp_file" "$target_plans/all_tasks.txt"
+        mv "$tmp_file" "$all_tasks_file"
     fi
 
     # prompts.txt
     if [ -f "$target_plans/prompts.txt" ]; then
+        local prompts_file="$target_plans/prompts.txt"
+        mapfile -t PROMPT_TRIM_LINES < "$prompts_file"
+        local total=${#PROMPT_TRIM_LINES[@]}
+
+        local hdrs=()
+        for ((i=0; i<total; i++)); do
+            [[ "${PROMPT_TRIM_LINES[$i]}" =~ ^Group\  ]] && hdrs+=($i)
+        done
+        hdrs+=($total)  # 哨兵
+
         local tmp_file="$target_plans/prompts_tmp.txt"
         > "$tmp_file"
-        local in_group=false
-        local lines_in_group=0
-        local skip_current=false
 
-        while IFS= read -r line; do
-            if [[ "$line" =~ ^Group\ ([0-9]+) ]]; then
-                in_group=true
-                lines_in_group=0
-                if [ -n "${remove_set[${BASH_REMATCH[1]}]}" ]; then
-                    skip_current=true
-                else
-                    skip_current=false
-                    echo "$line" >> "$tmp_file"
-                fi
-            elif [ "$in_group" = true ]; then
-                lines_in_group=$((lines_in_group + 1))
-                if [ "$skip_current" = false ]; then
-                    echo "$line" >> "$tmp_file"
-                fi
-                if [ $lines_in_group -ge $targets_num ]; then
-                    in_group=false
-                fi
+        for ((g=0; g<${#hdrs[@]}-1; g++)); do
+            local hdr_line="${PROMPT_TRIM_LINES[${hdrs[$g]}]}"
+            [[ "$hdr_line" =~ ^Group\ ([0-9]+) ]]
+            local group_id="${BASH_REMATCH[1]}"
+
+            if [ -z "${remove_set[$group_id]}" ]; then
+                for ((j=${hdrs[$g]}; j<${hdrs[$g+1]}; j++)); do
+                    echo "${PROMPT_TRIM_LINES[$j]}" >> "$tmp_file"
+                done
             fi
-        done < "$target_plans/prompts.txt"
-        mv "$tmp_file" "$target_plans/prompts.txt"
+        done
+        mv "$tmp_file" "$prompts_file"
     fi
 
     # floor_plan files
@@ -365,7 +355,7 @@ if [ "$GCOPTER_CRASH" = "true" ]; then
     if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
         stage_scene_plans
         if [ -s "$UNCOLLECTED_GROUPS_FILE" ]; then
-            trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans" "$TARGETS_NUM"
+            trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans"
         fi
         echo -e "[$(date)] 已成功转移数据！"
     else
@@ -391,7 +381,7 @@ elif [ "$INTERRUPT_FLAG" = "true" ]; then
     if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
         stage_scene_plans
         if [ -s "$UNCOLLECTED_GROUPS_FILE" ]; then
-            trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans" "$TARGETS_NUM"
+            trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans"
         fi
         echo -e "[$(date)] 已成功转移数据！"
     else
@@ -411,7 +401,7 @@ elif [ $FAILED_GROUPS -gt 0 ]; then
     trap '' SIGINT
 
     stage_scene_plans
-    trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans" "$TARGETS_NUM"
+    trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans"
 
     echo -e "[$(date)] 已成功转移数据！"
     exit 1
