@@ -33,6 +33,17 @@ class GoalSender:
         }
         self.fsm_signals = {"traj_done": False, "goal_abandoned": False}
 
+    def set_target(self, tx, ty, tz, yaw):
+        """连续模式：更新目标点并重置到达状态"""
+        self.target_pt = {"x": tx, "y": ty, "z": tz}
+        self.yaw = yaw
+        self.reached["flag"] = False
+        self.reached["last_dist"] = float("inf")
+        self.reached["last_speed"] = float("inf")
+        self.reached["stable_start"] = None
+        self.fsm_signals["traj_done"] = False
+        self.fsm_signals["goal_abandoned"] = False
+
     # ---- ROS callbacks ----
 
     def odom_callback(self, msg: Odometry):
@@ -172,6 +183,74 @@ class GoalSender:
 
             rate.sleep()
 
+    def run_continuous(self, targets):
+        """连续模式：顺序发送多个目标点，到达一个后重置并发送下一个"""
+        rospy.init_node("goal_sender", anonymous=True, disable_signals=True)
+
+        # Subscribers
+        rospy.Subscriber(self.odom_topic, Odometry, self.odom_callback, queue_size=1)
+        rospy.Subscriber("/traj_done", Bool, self.traj_done_callback, queue_size=1)
+        rospy.Subscriber("/goal_abandoned", Bool, self.goal_abandoned_callback, queue_size=1)
+        rospy.Subscriber("/goal_adjusted", PoseStamped, self.goal_adjusted_callback, queue_size=1)
+
+        # Publisher
+        pub = rospy.Publisher("/uav_actions", PoseStamped, queue_size=1, latch=True)
+        reached_pub = rospy.Publisher("/target_reached", Bool, queue_size=1)
+
+        total = len(targets)
+        for idx, (tx, ty, tz, yr, yaw_val) in enumerate(targets):
+            self.set_target(tx, ty, tz, yaw_val)
+
+            goal = PoseStamped()
+            goal.header.stamp = rospy.Time.now()
+            goal.header.frame_id = "world"
+            goal.pose.position.x = tx
+            goal.pose.position.y = ty
+            goal.pose.position.z = tz
+            q = tf.transformations.quaternion_from_euler(0, 0, yaw_val)
+            goal.pose.orientation.x = q[0]
+            goal.pose.orientation.y = q[1]
+            goal.pose.orientation.z = q[2]
+            goal.pose.orientation.w = q[3]
+            pub.publish(goal)
+
+            rospy.loginfo(
+                "[%d/%d] 目标点已发送: (%.3f, %.3f, %.3f) yaw=%.3f"
+                % (idx + 1, total, tx, ty, tz, yaw_val)
+            )
+
+            rospy.sleep(0.5)
+
+            # 等待到达
+            rate = rospy.Rate(10)
+            last_log = rospy.Time.now()
+
+            while not rospy.is_shutdown():
+                if self.fsm_signals["goal_abandoned"]:
+                    rospy.logwarn("[%d/%d] FSM 放弃当前目标，跳过" % (idx + 1, total))
+                    break
+
+                if self.reached["flag"]:
+                    reached_pub.publish(Bool(data=True))
+                    rospy.loginfo(
+                        "[%d/%d] 已到达目标点! 距离=%.3fm 速度=%.3fm/s"
+                        % (idx + 1, total, self.reached["last_dist"], self.reached["last_speed"])
+                    )
+                    break
+
+                if (rospy.Time.now() - last_log).to_sec() > 3.0:
+                    rospy.loginfo(
+                        "[%d/%d] 等待中... 距离=%.3fm 速度=%.3fm/s traj_done=%s"
+                        % (idx + 1, total, self.reached["last_dist"], self.reached["last_speed"],
+                           self.fsm_signals["traj_done"])
+                    )
+                    last_log = rospy.Time.now()
+
+                rate.sleep()
+
+        rospy.loginfo("全部 %d 个目标点已完成!" % total)
+        sys.exit(0)
+
 
 def random_target_mode():
     """--center / --range 模式：在一次 Python 进程内完成随机采样 + 目标发送"""
@@ -238,8 +317,39 @@ def exact_target_mode():
     gs.run()
 
 
+def continuous_mode():
+    """--continuous --stdin 模式：从 stdin 读取全部目标点，顺序发送"""
+    targets = []
+    for line in sys.stdin:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) < 7:
+            print("警告: 跳过格式不正确的行: %s" % line)
+            continue
+        tx = float(parts[0])
+        ty = float(parts[1])
+        tz = float(parts[2])
+        yr = float(parts[3])
+        # parts[4], parts[5] are y_range, z_range (ignored in continuous mode)
+        yaw_val = float(parts[6])
+        targets.append((tx, ty, tz, yr, yaw_val))
+
+    if not targets:
+        print("错误: stdin 中没有有效的目标点数据!")
+        sys.exit(1)
+
+    print("从 stdin 读取到 %d 个目标点" % len(targets))
+    gs = GoalSender(targets[0][0], targets[0][1], targets[0][2], targets[0][4],
+                    "/drone_0_visual_slam/odom", 0.3, 0.1, 0.5)
+    gs.run_continuous(targets)
+
+
 def main():
-    if "--center" in sys.argv:
+    if "--continuous" in sys.argv:
+        continuous_mode()
+    elif "--center" in sys.argv:
         random_target_mode()
     else:
         exact_target_mode()

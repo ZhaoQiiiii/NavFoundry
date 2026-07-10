@@ -1,5 +1,6 @@
 #!/bin/bash
 
+# 参数配置
 SRC_DIR="$1"
 SCENE_DIR="$2"
 STAGING_DATA_DIR="$3"
@@ -110,9 +111,17 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
         # 提取数据块到 task.txt（跳过 Group 行，纯数据不含数字行头）
         printf '%s\n' "${ALL_LINES[@]:$CURRENT_LINE:$DATA_LINES}" > "$TASK_FILE"
 
-        # 计算目标文件数量
+        # 计算目标文件数量 (长程: 每 target 一个 folder / 非长程: 每次执行一个 folder)
         TARGETS_IN_GROUP=$((DATA_LINES - 1))
-        TARGET_FILES=$((EXECUTIONS_NUM * TARGETS_IN_GROUP))
+        if is_discrete; then
+            TARGET_FILES=$((EXECUTIONS_NUM * TARGETS_IN_GROUP))
+            ORGANIZE_FILES_PER_GROUP=$TARGETS_IN_GROUP
+            COLLECT_MODE="discrete"
+        else
+            TARGET_FILES=$EXECUTIONS_NUM
+            ORGANIZE_FILES_PER_GROUP=$EXECUTIONS_NUM
+            COLLECT_MODE="continuous"
+        fi
 
         # 循环执行直到当前任务组收集到足够文件
         cycle=1
@@ -161,7 +170,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             # 启动 collect_group.sh
             (
                 cd "$SRC_DIR" || exit 404
-                "$SRC_DIR/scripts/utils/collect_group.sh" "$SRC_DIR"
+                "$SRC_DIR/scripts/utils/collect_group.sh" "$SRC_DIR" "$COLLECT_MODE"
             )
 
             # 处理 collect_group.sh 退出码
@@ -216,7 +225,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             GROUP_TIMEOUT="false"
         else
             # 归档当前任务组数据 (collect_data --> staging_data)
-            bash "$SRC_DIR/scripts/utils/data_manager.sh" organize --files-per-group $TARGETS_IN_GROUP --source-dir "$TEMP_SAVE_DATA_DIR" --target-dir "$SAVE_SCENE_DIR"
+            bash "$SRC_DIR/scripts/utils/data_manager.sh" organize --files-per-group $ORGANIZE_FILES_PER_GROUP --source-dir "$TEMP_SAVE_DATA_DIR" --target-dir "$SAVE_SCENE_DIR"
             echo -e "[$(date)] 任务组 $CURRENT_GROUP 的执行已完成，共执行了 $((cycle-1)) 次！"
             find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
             SUCCESSFUL_GROUPS=$((SUCCESSFUL_GROUPS + 1))

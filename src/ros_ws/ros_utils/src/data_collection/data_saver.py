@@ -29,6 +29,7 @@ class DataSaver:
     }
 
     def __init__(self, output_dir, image_dir, data_file):
+        self.keep_alive = "--keep-alive" in sys.argv
         self.recording = False
         self.start_recording_time = None
         self.last_recording_time = None
@@ -501,8 +502,18 @@ class DataSaver:
         print(f"[OK] 额外记录第 {self.extra_frames_count}/{self.max_extra_frames} 帧")
 
         if self.extra_frames_count >= self.max_extra_frames:
-            print(f"[OK] 已完成额外记录 {self.max_extra_frames} 帧! 将停止记录...")
-            self.stop_recording(f"已到达目标点并完成额外记录{self.max_extra_frames}帧")
+            if self.keep_alive:
+                # 连续模式：重置状态，等待下一个目标点，不 shutdown
+                print(f"[OK] 已完成额外记录 {self.max_extra_frames} 帧! 等待下一个目标点...")
+                self.recording = False
+                self.reached_target = False
+                self.extra_frames_count = 0
+                if self.extra_frame_timer:
+                    self.extra_frame_timer.shutdown()
+                    self.extra_frame_timer = None
+            else:
+                print(f"[OK] 已完成额外记录 {self.max_extra_frames} 帧! 将停止记录...")
+                self.stop_recording(f"已到达目标点并完成额外记录{self.max_extra_frames}帧")
 
     def stop_recording(self, reason):
         if not self.recording:
@@ -552,13 +563,15 @@ class DataSaver:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 4:
+    # 过滤 --keep-alive 标志，提取位置参数
+    pos_args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if len(pos_args) < 3:
         print("参数错误，请依次传入: 输出目录、图像目录、数据文件！")
-        print("使用方法: python3 data_saver.py <output_dir> <image_dir> <data_file>")
+        print("使用方法: python3 data_saver.py [--keep-alive] <output_dir> <image_dir> <data_file>")
         sys.exit(1)
 
     rospy.init_node("position_image_recorder")
-    recorder = DataSaver(output_dir=sys.argv[1], image_dir=sys.argv[2], data_file=sys.argv[3])
+    recorder = DataSaver(output_dir=pos_args[0], image_dir=pos_args[1], data_file=pos_args[2])
 
     try:
         rospy.spin()

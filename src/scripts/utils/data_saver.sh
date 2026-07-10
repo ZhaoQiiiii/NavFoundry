@@ -1,5 +1,19 @@
 #!/bin/bash
 
+KEEP_ALIVE=false
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --keep-alive)
+            KEEP_ALIVE=true
+            shift
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
 SAVE_DIR="${1:-./temp/collect_data}" # 设置数据保存路径（可通过参数传入）
 mkdir -p "$SAVE_DIR"
 
@@ -38,7 +52,15 @@ echo "=========================================="
 
 echo "启动位置和图像记录器..."
 echo "等待接收目标点触发信号..."
-python3 "$(dirname "$0")/../../ros_ws/ros_utils/src/data_collection/data_saver.py" "$OUTPUT_DIR" "$IMAGE_DIR" "$DATA_FILE"
+
+KEEP_ALIVE_FLAG=""
+if [ "$KEEP_ALIVE" = true ]; then
+    KEEP_ALIVE_FLAG="--keep-alive"
+    echo "连续记录模式 (--keep-alive)"
+fi
+
+python3 "$(dirname "$0")/../../ros_ws/ros_utils/src/data_collection/data_saver.py" \
+    $KEEP_ALIVE_FLAG "$OUTPUT_DIR" "$IMAGE_DIR" "$DATA_FILE"
 
 
 echo "=========================================="

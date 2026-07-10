@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# 读取参数
+# 参数配置
 DATASETS_DIR="${DATASETS_DIR:-/media/wzq/diffrobot132/Datasets}"  # 数据集根目录
 DATASET_NAME="${DATASET_NAME:-InteriorGS}"  # 数据集名称
 
@@ -9,29 +9,36 @@ EXECUTIONS_NUM="${EXECUTIONS_NUM:-3}"  # 每个任务组的执行次数
 TARGETS_NUM="${TARGETS_NUM:-5}"  # 每次执行时的目标点数量
 MAX_SCENES_NUM="${MAX_SCENES_NUM:-10}"  # 最大处理场景数量
 TARGET_TYPE="${TARGET_TYPE:-navigation}"  # 目标点类型
-export TASK_GROUPS_NUM EXECUTIONS_NUM TARGETS_NUM TARGET_TYPE
-
 UNITY_ENABLED="${UNITY_ENABLED:-False}"  # True / False
-export UNITY_ENABLED
+export TASK_GROUPS_NUM EXECUTIONS_NUM TARGETS_NUM TARGET_TYPE UNITY_ENABLED
 
-# 项目根目录
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
-# 基础路径
+# 定义任务类型
+# - 离散任务: 每个任务组中各个 targets 独立采集
+# - 连续任务: 每个任务组中仅有一次采集
+DISCRETE_TASKS="${DISCRETE_TASKS:-point object roaming}"
+export DISCRETE_TASKS
+
+is_discrete() {
+    [[ " $DISCRETE_TASKS " =~ " $TARGET_TYPE " ]]
+}
+export -f is_discrete
+
+
+# 路径配置
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"  # 项目根目录
 SRC_DIR="$PROJECT_ROOT/src"  # 源代码目录
 STAGING_DATA_DIR="$PROJECT_ROOT/staging_data" # 导航数据暂存目录
 UPLOAD_DIR="$PROJECT_ROOT/upload_data"  # 待上传场景保存目录
-LOGS_DIR="$PROJECT_ROOT/logs"  # 日志保存目录
-
 mkdir -p "$STAGING_DATA_DIR"
 mkdir -p "$UPLOAD_DIR"
-mkdir -p "$LOGS_DIR"
 
-# 创建运行日志目录
+LOGS_DIR="$PROJECT_ROOT/logs"  # 日志保存目录
 LOG_DIR="$LOGS_DIR/collection/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
 export LOG_DIR
 export PYTHONUNBUFFERED=1
+
 
 trap '' PIPE
 trap '' SIGINT  

@@ -4,6 +4,7 @@ SRC_DIR="$1" # 项目源码目录
 if [ -z "$SRC_DIR" ]; then
     SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 fi
+COLLECT_MODE="${2:-discrete}"  # 任务类型 (discrete | continuous)
 
 max_timeout=60  # 超时时间 (s)
 SESSION_NAME="collect_group" # tmux 会话名
@@ -179,11 +180,82 @@ task_stuck=false
 DATA_SAVER_TITLE="Data Saver"
 GOAL_SENDER_TITLE="Goal Sender"
 
-if [ $TASK_COUNT -gt 1 ]; then
-  for cycle in $(seq 1 $((TASK_COUNT-1))); do # 从 task.txt 第三行开始读取配置
+
+# --- 连续任务 --- 
+if [ "$COLLECT_MODE" = "continuous" ]; then
+
+    echo "[$(date)] 启动 Data Saver..."
+    launch_tmux_window "$DATA_SAVER_TITLE" \
+        "echo '=== $DATA_SAVER_TITLE 启动 (\$(date)) ===';
+         { $SRC_DIR/scripts/utils/data_saver.sh --keep-alive $SRC_DIR/temp/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
+         echo '=== $DATA_SAVER_TITLE 完成 (\$(date)) ===';
+         sleep 1;"
+    sleep 0.5
+
+    echo "[$(date)] 启动 Goal Sender..."
+    launch_tmux_window "$GOAL_SENDER_TITLE" \
+        "echo '=== $GOAL_SENDER_TITLE 启动 (\$(date)) ===';
+         tail -n +2 $TASK_FILE | $SRC_DIR/scripts/utils/goal_sender.sh --continuous && touch $PUB_GOAL_DONE_FILE;
+         echo '=== $GOAL_SENDER_TITLE 完成 (\$(date)) ===';
+         sleep 2;"
+    sleep 0.5
+
+    timeout_counter=0
+    task_stuck=false
+
+    # 等待 Goal Sender 完成
+    while [ ! -f $PUB_GOAL_DONE_FILE ]; do
+        sleep 1
+        timeout_counter=$((timeout_counter + 1))
+        echo -e "连续模式状态: $GOAL_SENDER_TITLE ⏳ (${timeout_counter}/${max_timeout}s)"
+
+        if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
+            echo "[$(date)] 警告：GCOPTER 节点已崩溃或未注册，提前终止！"
+            task_stuck=true
+            break
+        fi
+
+        if [ $timeout_counter -ge $max_timeout ]; then
+            echo "[$(date)] 警告：运行超过 ${max_timeout} 秒，判定为卡住状态！"
+            task_stuck=true
+            break
+        fi
+    done
+
+    if [ "$task_stuck" = true ]; then
+        echo "[$(date)] 因超时/crash终止！"
+        DATA_SAVER_PID=$(pgrep -f "data_saver.py" 2>/dev/null || true)
+        [ -n "$DATA_SAVER_PID" ] && kill -TERM $DATA_SAVER_PID 2>/dev/null || true
+        exit 1
+    fi
+
+    # Goal Sender 完成 → 通知 Data Saver 关闭
+    echo "[$(date)] Goal Sender 已完成，通知 Data Saver 关闭..."
+    DATA_SAVER_PID=$(pgrep -f "data_saver.py" 2>/dev/null || true)
+    if [ -n "$DATA_SAVER_PID" ]; then
+        kill -TERM $DATA_SAVER_PID 2>/dev/null || true
+        for _ in $(seq 1 30); do
+            if ! kill -0 $DATA_SAVER_PID 2>/dev/null; then
+                echo "[$(date)] Data Saver 已安全退出！"
+                break
+            fi
+            sleep 0.5
+        done
+    fi
+
+    touch $SAVE_DONE_FILE 2>/dev/null || true
+    rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE
+
+    echo "[$(date)] 当前任务组已采集完成！"
+    exit 0
+
+# --- 离散任务 ---
+elif [ $TASK_COUNT -gt 1 ]; then
+
+  for cycle in $(seq 1 $((TASK_COUNT-1))); do
 
     rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
-    TASK_CONFIG=(${TASK_CONFIGS[$cycle]}) # 读取 TASK_CONFIGS 当前行
+    TASK_CONFIG=(${TASK_CONFIGS[$cycle]})
 
     GOAL_PARAMS=(${TASK_CONFIG[@]})
     LAST_PARAM="${TASK_CONFIG[${#TASK_CONFIG[@]}-1]}"
@@ -242,7 +314,7 @@ if [ $TASK_COUNT -gt 1 ]; then
         fi
         echo -e "第 $cycle 轮状态: $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
-        # 检查 GCOPTER 节点是否正常运行（通过 ROS Master 查询，避免命令行误匹配）
+        # 检查 GCOPTER 节点是否正常运行
         if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
             echo "[$(date)] 警告：GCOPTER 节点已崩溃或未注册，提前终止当前轮次"
             exit 3
@@ -305,10 +377,7 @@ if [ $TASK_COUNT -gt 1 ]; then
 
     # 正常完成时对文件进行清理
     if [ -f $SAVE_DONE_FILE ] && [ -f $PUB_GOAL_DONE_FILE ]; then
-        echo "[$(date)] 第 $cycle 轮 $DATA_SAVER_TITLE 和 $GOAL_SENDER_TITLE 均已完成"
-
         rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE
-
         echo "[$(date)] 第 $cycle 轮完成，等待 2 秒后启动下一轮..."
         sleep 2
     fi

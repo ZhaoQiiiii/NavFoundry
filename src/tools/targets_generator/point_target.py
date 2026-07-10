@@ -346,7 +346,7 @@ def main():
             cur_round = grid_ctx.get("start_pool_round", 1)
             pbar.set_postfix(
                 {
-                    "尝试次数": f"{failed_count}/{total_attempts}",
+                    "失败次数": f"{failed_count}/{total_attempts}",
                     "轮次": f"{cur_round}/{utils.DEFAULT_START_POOL_ROUNDS}",
                 }
             )
@@ -357,7 +357,7 @@ def main():
         cur_round = grid_ctx.get("start_pool_round", 1)
         pbar.set_postfix(
             {
-                "尝试次数": f"{failed_count}/{total_attempts}",
+                "失败次数": f"{failed_count}/{total_attempts}",
                 "轮次": f"{cur_round}/{utils.DEFAULT_START_POOL_ROUNDS}",
             }
         )
