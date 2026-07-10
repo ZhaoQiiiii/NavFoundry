@@ -13,17 +13,18 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Polygon
 
-# 起点采样
-DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
-DEFAULT_START_STRIDE = 3  # 起点候选池采样步长 (1=全采样)
-DEFAULT_START_POOL_ROUNDS = 3  # 起点池循环复用轮数
-
 # 标签过滤
 DEFAULT_VOLUME_THR = (0.1, 20)  # 物体体积过滤阈值 (m³)
 DEFAULT_FLAT_THR = 0.1  # 扁平物体过滤阈值 (m)
 DEFAULT_HEIGHT_THR = (0.2, 2.0)  # 物体中心高度过滤阈值 (m)
 DEFAULT_COVER_THR = 0.75  # bbox 重叠去重阈值
 DEFAULT_BANNED_LABELS = ("house",)  # 禁用标签
+
+# 起点采样
+DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
+DEFAULT_START_STRIDE = 3  # 起点候选池采样步长 (1=全采样)
+DEFAULT_START_POOL_ROUNDS = 3  # 起点池循环复用轮数
+
 
 #
 # Occupancy GridMap
@@ -401,6 +402,7 @@ def is_disturb_zone_safe(pos, disturb, grid_ctx, labels_data, ignore_ins_id=None
 
 def read_labels_data(labels_json):
     # 读取 labels.json, 返回 {label: [{ins_id, bbox}, ...]}
+
     with open(labels_json, "r", encoding="utf-8") as file:
         labels = json.load(file)
 
@@ -422,6 +424,8 @@ def read_labels_data(labels_json):
 
 
 def clean_labels_data(labels_data):
+    # 清洗原始的标签数据
+
     volume_thr = DEFAULT_VOLUME_THR
     flat_thr = DEFAULT_FLAT_THR
     height_thr = DEFAULT_HEIGHT_THR
@@ -550,12 +554,13 @@ def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.20):
 
 
 #
-# Floor Plan
+# Misc
 #
 
 
 def plot_floor_plan(labels_data, highlighted_ids=None):
     # 绘制 2D 语义平面图, 保存为临时 pickle 供后续叠图使用
+
     fig, ax = plt.subplots(figsize=(16, 10))
     highlighted_ids = set(highlighted_ids) if highlighted_ids else set()
 
@@ -609,13 +614,8 @@ def plot_floor_plan(labels_data, highlighted_ids=None):
     return tmp.name
 
 
-#
-# Targets Path → TXT
-#
-
-
 def targets_path_to_txt(path, group_id):
-    # 将路径格式化为任务文本
+    # Targets Paht → Tasks Text
 
     # 示例:
     # Group 1
