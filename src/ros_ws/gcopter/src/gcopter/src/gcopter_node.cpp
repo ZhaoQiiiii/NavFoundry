@@ -24,27 +24,11 @@
 
 #include "gcopter/firi.hpp"
 #include "gcopter/flatness.hpp"
-#include "gcopter/geo_utils.hpp"
 #include "gcopter/gcopter.hpp"
+#include "gcopter/geo_utils.hpp"
 #include "gcopter/sfc_gen.hpp"
 #include "gcopter/trajectory.hpp"
 #include "gcopter/voxel_map.hpp"
-
-// ============================================================
-//  GcopterPlanner — 集成 GCOPTER 全局规划 + FSM + 轨迹执行 + 偏航控制
-//
-//  与采集管线的接口兼容：
-//   订阅: /uav_actions                 ← pub_goal.py
-//         /drone_0_visual_slam/odom    ← SO3 simulator
-//         /planning/yaw_cmd (Float64)  ← pub_yaw.py
-//   发布: /planning/pos_cmd (PositionCommand) → SO3 controller
-//         /traj_done      (Bool)   → pub_goal.py
-//         /goal_abandoned (Bool)   → pub_goal.py
-//         /gcopter/voxel_map_vis  (PointCloud2, latched) → RViz
-//
-//  占据栅格: 从 .occ 稠密占据栅格加载并发布可视化
-//            (.occ 由 voxel_octree.py 从 splat-transform 八叉树生成)
-// ============================================================
 
 namespace {
 
@@ -349,8 +333,8 @@ class GcopterPlanner {
 
     // Extract target yaw from PoseStamped orientation quaternion
     {
-      tf::Quaternion q(msg->pose.orientation.x, msg->pose.orientation.y,
-                       msg->pose.orientation.z, msg->pose.orientation.w);
+      tf::Quaternion q(msg->pose.orientation.x, msg->pose.orientation.y, msg->pose.orientation.z,
+                       msg->pose.orientation.w);
       double roll, pitch;
       tf::Matrix3x3(q).getRPY(roll, pitch, target_yaw_);
       has_target_yaw_ = true;
@@ -377,8 +361,8 @@ class GcopterPlanner {
     has_odom_ = true;
 
     // Record current yaw from odometry
-    tf::Quaternion q_odom(msg->pose.pose.orientation.x, msg->pose.pose.orientation.y,
-                          msg->pose.pose.orientation.z, msg->pose.pose.orientation.w);
+    tf::Quaternion q_odom(msg->pose.pose.orientation.x, msg->pose.pose.orientation.y, msg->pose.pose.orientation.z,
+                          msg->pose.pose.orientation.w);
     double roll, pitch;
     tf::Matrix3x3(q_odom).getRPY(roll, pitch, current_yaw_);
   }
@@ -540,8 +524,8 @@ class GcopterPlanner {
 
     gcopter::GCOPTER_PolytopeSFC gcopter;
     if (!gcopter.setup(config_.weightT, iniState, finState, hPolys, INFINITY, config_.smoothingEps,
-                       config_.integralIntervs, magnitudeBounds, penaltyWeights, physicalParams,
-                       yaw_start, yaw_target, config_.yawAlignWeight)) {
+                       config_.integralIntervs, magnitudeBounds, penaltyWeights, physicalParams, yaw_start, yaw_target,
+                       config_.yawAlignWeight)) {
       ROS_WARN("GCOPTER setup failed");
       return false;
     }

@@ -46,7 +46,6 @@ case "$MODE" in
     orbit)
         python3 "$TOOLS_DIR/orbit_target.py" \
             --groups-num "$TASK_GROUPS_NUM" \
-            --targets-num "$TARGETS_NUM" \
             --scene-path "$SCENE_DIR" \
             --tasks-path "$SCENE_PLANS_DIR" \
             --start-id "$START_ID"

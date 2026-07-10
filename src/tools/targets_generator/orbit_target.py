@@ -17,42 +17,30 @@ from tqdm import tqdm
 import utils
 
 # 环绕飞行参数
-ORBIT_RADIUS_OFFSET = 2.0  # 环绕半径偏移 (叠加在 bbox 对角线半长之上)
-ORBIT_HEIGHT_OFFSET = 0.5  # 期望高度偏移 (叠加在 bbox 中心高度之上)
-START_ANGLE_ATTEMPTS = 24  # 起始位置采样尝试次数
+DEFAULT_ORBIT_RADIUS_OFFSET = 2.0  # 环绕半径偏移
+DEFAULT_ORBIT_HEIGHT_OFFSET = 0.5  # 期望高度偏移
+DEFAULT_ORBIT_POINTS = 8  # 默认环绕圆上的航点数
+DEFAULT_MIN_ORBIT_WAYPOINTS = 4  # 最少有效航点数
 
 
 class OrbitTarget:
-    def __init__(self, labels_data, targets_num, grid_ctx):
+    def __init__(self, labels_data, grid_ctx, orbit_points=DEFAULT_ORBIT_POINTS):
         self.labels_data = labels_data
-        self.targets_num = targets_num
         self.grid_ctx = grid_ctx
+        self.orbit_points = orbit_points
+        self.orbit_candidates = []
 
-    def generate_targets_path(self):
+    def select_orbit_items(self):
+        # 读取 items
         labels_data_buffer = copy.deepcopy(self.labels_data)
-
-        #
-        # 1. 展平 items + 过滤已使用
-        #
-
         all_items = []
         for label, items in labels_data_buffer.items():
             for item in items:
                 all_items.append((label, item))
 
-        used_ids = self.grid_ctx.setdefault("used_item_ids", set())
-        unused_items = [x for x in all_items if x[1]["ins_id"] not in used_ids]
-
-        # 优先未使用 item, 兜底全量
-        candidates_pool = unused_items if unused_items else all_items
-        candidates = candidates_pool.copy()
-        random.shuffle(candidates)
-
-        #
-        # 2. 遍历候选物体, 尝试生成有效环绕路径
-        #
-
-        for label, item in candidates:
+        # 遍历所有 items
+        candidates = []
+        for label, item in all_items:
             item_id = item["ins_id"]
             bbox = item["bbox"]
             center_x, center_y, center_z = utils.get_bbox_center(bbox)
@@ -61,25 +49,21 @@ class OrbitTarget:
             size_y = max(y_coords) - min(y_coords)
             disturb = utils.calc_disturb(item)
 
-            #
-            # 2a. 生成环绕航点
-            #
-
-            orbit_radius = max(size_x, size_y) / 2.0 + ORBIT_RADIUS_OFFSET
+            # 生成环绕航点
+            orbit_radius = max(size_x, size_y) / 2.0 + DEFAULT_ORBIT_RADIUS_OFFSET
             height_range = utils.DEFAULT_HEIGHT_RANGE
-            target_z = float(np.clip(center_z + ORBIT_HEIGHT_OFFSET, *height_range))
+            target_z = float(np.clip(center_z + DEFAULT_ORBIT_HEIGHT_OFFSET, *height_range))
 
             angle_offset = random.uniform(0, 2 * math.pi)
-
             raw_waypoints = []
-            for i in range(self.targets_num):
-                theta = angle_offset + 2.0 * math.pi * i / self.targets_num
+            for i in range(self.orbit_points):
+                theta = angle_offset + 2.0 * math.pi * i / self.orbit_points
                 wp_x = center_x + orbit_radius * math.cos(theta)
                 wp_y = center_y + orbit_radius * math.sin(theta)
                 wp_pos = [wp_x, wp_y, target_z]
+
                 # 朝向始终指向物体中心
                 wp_yaw = math.atan2(center_y - wp_y, center_x - wp_x)
-
                 raw_waypoints.append(
                     {
                         "pos": wp_pos,
@@ -88,10 +72,7 @@ class OrbitTarget:
                     }
                 )
 
-            #
-            # 2b. 逐航点安全检查
-            #
-
+            # 航点安全检查
             valid_waypoints = []
             for wp in raw_waypoints:
                 wp_pos = wp["pos"]
@@ -106,117 +87,112 @@ class OrbitTarget:
                 ):
                     continue
 
-                # Check 3: 可视性检查
-                if not utils.check_visibility(wp_pos, item, self.grid_ctx):
-                    continue
-
                 valid_waypoints.append(wp)
 
-            if len(valid_waypoints) < self.targets_num:
-                continue  # 安全航点不足, 换下一个物体
+            if len(valid_waypoints) >= DEFAULT_MIN_ORBIT_WAYPOINTS:
+                candidates.append(
+                    {
+                        "label": label,
+                        "item": item,
+                        "waypoints": valid_waypoints,
+                        "disturb": disturb,
+                    }
+                )
+
+        random.shuffle(candidates)
+        self.orbit_candidates = candidates
+
+    def generate_targets_path(self):
+        labels_data_buffer = copy.deepcopy(self.labels_data)
+        used_ids = self.grid_ctx.setdefault("used_item_ids", set())
+
+        # 优先未使用物体, 兜底全量
+        unused = [c for c in self.orbit_candidates if c["item"]["ins_id"] not in used_ids]
+        pick_pool = unused if unused else self.orbit_candidates
+
+        #
+        # 1. 遍历候选, 尝试生成有效环绕路径
+        #
+
+        for candidate in pick_pool:
+            label = candidate["label"]
+            item = candidate["item"]
+            item_id = item["ins_id"]
+            valid_waypoints = candidate["waypoints"]
+            disturb = candidate["disturb"]
 
             #
-            # 2c. 采样起始位置 (在环绕圆上, 与航点保持角度分离)
+            # 1a. 去重检查 (在消耗起点前先做, 避免浪费)
             #
 
-            start_pos = self.sample_orbit_start(
-                (center_x, center_y, center_z),
-                orbit_radius,
-                target_z,
-                valid_waypoints,
-                disturb,
-                labels_data_buffer,
-                item_id,
-            )
+            item_order = tuple(item_id for _ in valid_waypoints)
+            item_set = frozenset(item_order)
 
+            seen_orders = self.grid_ctx.setdefault("seen_orders", set())
+            if item_order in seen_orders:
+                continue
+
+            used_item_sets = self.grid_ctx.setdefault("used_item_sets", set())
+            if item_set in used_item_sets:
+                strict_failures = self.grid_ctx.get("strict_failures", 0)
+                pool_size = len(self.grid_ctx.get("start_pool", []))
+                strict_limit = max(pool_size // 2, 3) if pool_size > 0 else 3
+                if strict_failures < strict_limit:
+                    self.grid_ctx["strict_failures"] = strict_failures + 1
+                    continue
+            else:
+                used_item_sets.add(item_set)
+                self.grid_ctx["strict_failures"] = 0
+
+            #
+            # 1b. 采样起始位置 (复用 utils)
+            #
+
+            start_pos = utils.sample_start_position(self.grid_ctx, labels_data_buffer)
             if start_pos is None:
-                continue  # 无安全起始位置, 换下一个物体
+                return []
 
             #
-            # 2d. 构造路径节点
+            # 1c. 找离起点最近的航点, 以此作为第一个目标点, 其余保持环绕顺序
+            #
+
+            nearest_idx = 0
+            nearest_dist = float("inf")
+            for i, wp in enumerate(valid_waypoints):
+                d = float(np.linalg.norm(np.array(wp["pos"]) - np.array(start_pos)))
+                if d < nearest_dist:
+                    nearest_dist = d
+                    nearest_idx = i
+
+            reordered = valid_waypoints[nearest_idx:] + valid_waypoints[:nearest_idx]
+
+            #
+            # 1d. 构造路径节点
             #
 
             start_node = {"id": 0, "pos": start_pos, "item": None}
             targets_path = [start_node]
 
-            for i, wp in enumerate(valid_waypoints):
+            for i, wp in enumerate(reordered):
                 node = {
                     "id": i + 1,
                     "pos": wp["pos"],
                     "yaw": wp["yaw"],
-                    "item": {"label": label, "ins_id": item_id, "bbox": bbox},
+                    "item": {"label": label, "ins_id": item_id, "bbox": item["bbox"]},
                     "disturb": disturb,
                 }
                 targets_path.append(node)
 
             #
-            # 2e. 路径去重 (渐进式: 优先物品集合互斥 → 降级仅要求顺序不同)
+            # 1e. 注册去重 + 标记已使用
             #
 
-            item_order = tuple(node["item"]["ins_id"] for node in targets_path if node["item"] is not None)
-            item_set = frozenset(item_order)
-
-            # 顺序去重: 完全相同的访问序列 → 拒绝
-            seen_orders = self.grid_ctx.setdefault("seen_orders", set())
-            if item_order in seen_orders:
-                return []
             seen_orders.add(item_order)
-
-            # 集合去重: 相同物品集合 → 渐进式拒绝
-            used_item_sets = self.grid_ctx.setdefault("used_item_sets", set())
-            if item_set in used_item_sets:
-                strict_failures = self.grid_ctx.get("strict_failures", 0)
-                pool_size = len(self.grid_ctx.get("start_pool", []))
-                # 环绕模式没有 start_pool, 用 3 做兜底
-                strict_limit = max(pool_size // 2, 3) if pool_size > 0 else 3
-                if strict_failures < strict_limit:
-                    self.grid_ctx["strict_failures"] = strict_failures + 1
-                    return []
-            else:
-                used_item_sets.add(item_set)
-                self.grid_ctx["strict_failures"] = 0
-
-            # 标记已使用的 item (所有去重检查通过后才标记)
             used_ids.add(item_id)
 
             return targets_path
 
         return []
-
-    def sample_orbit_start(self, center, orbit_radius, target_z, waypoints, disturb, labels_data, item_id):
-        # 在环绕圆上采样一个安全的起始位置 (与已有航点保持足够角度分离)
-
-        wp_angles = {wp["theta"] % (2 * math.pi) for wp in waypoints}
-
-        for _ in range(START_ANGLE_ATTEMPTS):
-            test_angle = random.uniform(0, 2 * math.pi)
-
-            # 与最近航点至少间隔半个航点扇区
-            min_sep = math.pi / max(len(waypoints), 1)
-            too_close = False
-            for wa in wp_angles:
-                diff = abs(test_angle - wa)
-                diff = min(diff, 2 * math.pi - diff)
-                if diff < min_sep:
-                    too_close = True
-                    break
-            if too_close:
-                continue
-
-            test_pos = [
-                center[0] + orbit_radius * math.cos(test_angle),
-                center[1] + orbit_radius * math.sin(test_angle),
-                target_z,
-            ]
-
-            if not utils.is_point_safe(test_pos, self.grid_ctx, labels_data, ignore_ins_id=item_id):
-                continue
-            if not utils.is_disturb_zone_safe(test_pos, disturb, self.grid_ctx, labels_data, ignore_ins_id=item_id):
-                continue
-
-            return test_pos
-
-        return None
 
     def render_floor_plan(self, targets_path, base_pickle_path, final_pickle_path, image_path, scene_name):
         with open(base_pickle_path, "rb") as file:
@@ -339,35 +315,34 @@ class OrbitTarget:
         plt.close(fig)
 
     def generate_raw_prompts(self, group_id, targets_path):
-
-        def _yaw_to_direction(deg):
-            deg = deg % 360
-            if 30 < deg <= 60:
-                return "front-left"
-            elif 60 < deg <= 120:
-                return "left"
-            elif 120 < deg <= 150:
-                return "rear-left"
-            elif 150 < deg <= 210:
-                return "rear"
-            elif 210 < deg <= 240:
-                return "rear-right"
-            elif 240 < deg <= 300:
-                return "right"
-            elif 300 < deg <= 330:
-                return "front-right"
-            else:
-                return "front"
-
-        item_label = targets_path[1]["item"]["label"]
-        item_id = targets_path[1]["item"]["ins_id"]
-        total = len(targets_path) - 1
-
+        start_yaw = 0.0
         prompts = ["Group " + str(group_id)]
-        for i in range(1, len(targets_path)):
-            yaw_deg = math.degrees(targets_path[i]["yaw"])
-            direction = _yaw_to_direction(yaw_deg)
-            prompts.append(f"Orbit around {item_label} #{item_id} ({i}/{total}) from the {direction}")
+
+        for i in range(len(targets_path) - 1):
+            cur_yaw = math.degrees(start_yaw if i == 0 else targets_path[i]["yaw"])
+            next_yaw = math.degrees(targets_path[i + 1]["yaw"])
+            yaw_diff = (next_yaw - cur_yaw + 180) % 360 - 180
+
+            if 30 < yaw_diff <= 60:
+                direction = "front-left"
+            elif 60 < yaw_diff <= 90:
+                direction = "left"
+            elif 90 < yaw_diff <= 150:
+                direction = "rear-left"
+            elif -60 <= yaw_diff < -30:
+                direction = "front-right"
+            elif -90 <= yaw_diff < -60:
+                direction = "right"
+            elif -150 <= yaw_diff < -90:
+                direction = "rear-right"
+            elif -30 <= abs(yaw_diff) <= 30:
+                direction = "front"
+            else:
+                direction = "rear"
+
+            next_id = targets_path[i + 1]["item"]["ins_id"]
+            next_label = targets_path[i + 1]["item"]["label"]
+            prompts.append(f"Orbit around {next_label} #{next_id} to the {direction}")
 
         return "\n".join(prompts)
 
@@ -375,14 +350,12 @@ class OrbitTarget:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--groups-num", type=int, required=True, help="任务组数量")
-    parser.add_argument("--targets-num", type=int, required=True, help="每组目标点数量")
     parser.add_argument("--scene-path", required=True, help="场景目录")
     parser.add_argument("--tasks-path", required=True, help="任务输出目录")
     parser.add_argument("--start-id", type=int, required=True, help="起始任务组编号")
     args = parser.parse_args()
 
     groups_num = args.groups_num
-    targets_num = args.targets_num
     scene_path = args.scene_path
     tasks_path = args.tasks_path
     start_id = args.start_id
@@ -409,19 +382,29 @@ def main():
     cleaned_labels_data = utils.clean_labels_data(labels_data)
 
     #
-    # 2. 生成任务组数据
+    # 2. 寻找所有适合环绕的物体
     #
 
-    generator = OrbitTarget(cleaned_labels_data, targets_num, grid_ctx)
+    generator = OrbitTarget(cleaned_labels_data, grid_ctx)
+    generator.select_orbit_items()
+
+    if not generator.orbit_candidates:
+        print("× 错误: 场景中没有适合环绕的物体！")
+        sys.exit(1)
+
+    total_candidates = len(generator.orbit_candidates)
+    print(f"预扫描完成: {total_candidates} 个物体适合环绕 (最少需 {DEFAULT_MIN_ORBIT_WAYPOINTS} 个有效航点)")
+
+    #
+    # 3. 生成任务组数据
+    #
 
     valid_groups_num = 0
     failed_count = 0
     task_contents = []
     prompts_content = []
 
-    # 环绕模式的失败上限: 基于可用物体数量
-    all_items_count = sum(len(items) for items in cleaned_labels_data.values())
-    max_failed_attempts = max(all_items_count * 3, 30)
+    max_failed_attempts = max(total_candidates * 3, 30)
 
     pbar = tqdm(
         total=groups_num,
@@ -436,7 +419,7 @@ def main():
 
         targets_path = generator.generate_targets_path()
 
-        if len(targets_path) < targets_num + 1:
+        if not targets_path:
             failed_count += 1
             pbar.set_postfix({"尝试次数": f"{failed_count}/{max_failed_attempts}"})
             continue
@@ -469,7 +452,7 @@ def main():
     pbar.close()
 
     #
-    # 3. 写入数据
+    # 4. 写入数据
     #
 
     tasks_contents = "\n".join(task_contents) + "\n"

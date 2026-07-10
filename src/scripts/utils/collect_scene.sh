@@ -274,7 +274,7 @@ trim_uncollected_groups() {
         for ((i=0; i<total; i++)); do
             [[ "${ALL_TASK_TRIM_LINES[$i]}" =~ ^Group\  ]] && hdrs+=($i)
         done
-        hdrs+=($total)  # 哨兵
+        hdrs+=($total)
 
         local tmp_file="$target_plans/all_tasks_tmp.txt"
         > "$tmp_file"
@@ -303,7 +303,7 @@ trim_uncollected_groups() {
         for ((i=0; i<total; i++)); do
             [[ "${PROMPT_TRIM_LINES[$i]}" =~ ^Group\  ]] && hdrs+=($i)
         done
-        hdrs+=($total)  # 哨兵
+        hdrs+=($total)
 
         local tmp_file="$target_plans/prompts_tmp.txt"
         > "$tmp_file"
