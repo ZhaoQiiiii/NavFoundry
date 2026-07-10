@@ -173,7 +173,7 @@ launch_tmux_window "Rviz" \
      echo '=== Rviz 结束 (\$(date)) ===';"
 
 
-echo "[$(date)] 开始执行循环任务..."
+echo "[$(date)] 开始执行循环任务！"
 task_stuck=false
 
 DATA_SAVER_TITLE="Data Saver"

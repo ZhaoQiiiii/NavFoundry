@@ -12,13 +12,13 @@ import sys
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import FancyArrowPatch
+from tqdm import tqdm
 
 import utils
 
 
-def generate_targets_path(labels_data, targets_num, grid_ctx):
-    # 生成目标点路径
-    # 基本逻辑: 先限制池子 (只用新的)，跑不通就放开池子 (全部可用)，再跑不通换起点
+def generate_targets_path_object(labels_data, targets_num, grid_ctx):
+    # GridMap + Labels Data → Targets Path
 
     labels_data_buffer = copy.deepcopy(labels_data)
 
@@ -111,10 +111,6 @@ def generate_targets_path(labels_data, targets_num, grid_ctx):
     if path is None:
         return []
 
-    # 标记已使用的 item
-    for _, item, _ in path:
-        used_ids.add(item["ins_id"])
-
     #
     # 3. 构造路径节点
     #
@@ -137,54 +133,41 @@ def generate_targets_path(labels_data, targets_num, grid_ctx):
         targets_path.append(node)
 
     #
-    # 4. 路径去重
+    # 4. 路径去重 (渐进式: 优先物品集合互斥 → 降级仅要求顺序不同)
     #
 
     item_order = tuple(node["item"]["ins_id"] for node in targets_path if node["item"] is not None)
+    item_set = frozenset(item_order)
+
+    # 顺序去重: 完全相同的访问序列 → 拒绝
     seen_orders = grid_ctx.setdefault("seen_orders", set())
     if item_order in seen_orders:
         return []
     seen_orders.add(item_order)
 
+    # 集合去重: 相同物品集合 → 渐进式拒绝
+    used_item_sets = grid_ctx.setdefault("used_item_sets", set())
+    if item_set in used_item_sets:
+        strict_failures = grid_ctx.get("strict_failures", 0)
+        pool_size = len(grid_ctx.get("start_pool", []))
+        strict_limit = max(pool_size // 2, 3)
+        if strict_failures < strict_limit:
+            grid_ctx["strict_failures"] = strict_failures + 1
+            return []
+    else:
+        used_item_sets.add(item_set)
+        grid_ctx["strict_failures"] = 0  # 成功找到新集合, 重置计数器
+
+    # 标记已使用的 item (所有去重检查通过后才标记)
+    for _, item, _ in path:
+        used_ids.add(item["ins_id"])
+
     return targets_path
 
 
-def targets_path_to_txt(path, group_id):
+def render_floor_plan_object(targets_path, base_pickle_path, final_pickle_path, image_path, scene_name):
+    # Raw Floor Plan → Object Plan
 
-    # 示例:
-    # Group 1
-    # 0.00 0.00 1.50                              # 初始位置
-    # 2.687 1.359 1.500 0.20 0.20 0.20 0.471      # 目标点1
-    # 4.526 -2.434 1.500 0.20 0.20 0.20 -1.115    # 目标点2
-    # -0.584 -3.389 1.500 0.20 0.20 0.20 -2.957   # 目标点3
-    # -2.505 -2.127 1.500 0.20 0.20 0.20 2.588    # 目标点4
-
-    # 任务组序号
-    txt_content = [f"Group {group_id}"]
-
-    # 初始位置  # 格式：x y z yaw
-    start_node = path[0]
-    start_pos = start_node["pos"]
-    txt_content.append(f"{start_pos[0]:.2f} {start_pos[1]:.2f} {start_pos[2]:.2f}")
-
-    # 目标点  # 格式：x y z x_range y_range z_range yaw
-    for i in range(1, len(path)):
-        node = path[i]
-        target_pos = node["pos"]
-        target_yaw = node["yaw"]
-        disturb = node["disturb"]
-        line = (
-            f"{target_pos[0]:.3f} {target_pos[1]:.3f} {target_pos[2]:.3f} "
-            f"{disturb[0]:.2f} {disturb[1]:.2f} {disturb[2]:.2f} "
-            f"{target_yaw:.3f}"
-        )
-        txt_content.append(line)
-
-    targets_txt = "\n".join(txt_content)
-    return targets_txt
-
-
-def render_nav_plan(targets_path, base_pickle_path, final_pickle_path, image_path, scene_name):
     with open(base_pickle_path, "rb") as file:
         fig = pickle.load(file)
 
@@ -301,7 +284,7 @@ def render_nav_plan(targets_path, base_pickle_path, final_pickle_path, image_pat
     plt.close(fig)
 
 
-def generate_prompts(group_id, targets_path):
+def generate_raw_prompts_object(group_id, targets_path):
     # 生成简单的 prompts 对应于目标点路径，返回 prompts_txt 字符串
 
     start_yaw = 0.0
@@ -462,31 +445,60 @@ def main():
     task_contents = []
     prompts_content = []
 
+    pbar = None
+    total_attempts = None
+
     while valid_groups_num < groups_num:
-        pool_size = len(grid_ctx.get("start_pool", []))
-
-        if "start_pool" in grid_ctx and pool_size == 0:
-            print("× 错误: 起点候选池为空, 无法生成任务！")
+        # 起点池已构建但为空 → 退出
+        if "start_pool" in grid_ctx and len(grid_ctx["start_pool"]) == 0:
+            (tqdm.write if pbar else print)("× 错误: 起点候选池为空, 无法生成任务！\n")
             break
 
-        if pool_size > 0 and failed_count >= pool_size:
-            print(f"× 错误: 起点候选池中 {pool_size} 个起点均已尝试, 无法生成更多任务组！")
+        # 起点池耗尽 → 退出
+        if total_attempts is not None and failed_count >= total_attempts:
+            tqdm.write(
+                f"× 错误: 起点候选池 {len(grid_ctx['start_pool'])} 个起点经 "
+                f"{utils.DEFAULT_START_POOL_ROUNDS} 轮循环均已尝试, 无法生成更多任务组！\n"
+            )
             break
 
-        # Targets Path
-        print(f"正在生成第 {valid_groups_num + 1}/{groups_num} 组任务...")
-        targets_path = generate_targets_path(cleaned_labels_data, targets_num, grid_ctx)
+        targets_path = generate_targets_path_object(cleaned_labels_data, targets_num, grid_ctx)
+
+        # 首次调用后延迟初始化 tqdm
+        if pbar is None:
+            pool_size = len(grid_ctx.get("start_pool", []))
+            if pool_size == 0:
+                print("× 错误: 起点候选池为空, 无法生成任务！\n")
+                break
+            total_attempts = pool_size * utils.DEFAULT_START_POOL_ROUNDS
+            pbar = tqdm(
+                total=groups_num,
+                desc="[Object Target]",
+                bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}{postfix}]",
+            )
 
         if len(targets_path) < targets_num + 1:
             failed_count += 1
-            limit_str = f"{pool_size}" if pool_size > 0 else "?"
-            print(f"× 任务组生成失败, 尝试重新生成！ (失败次数: {failed_count}/{limit_str})\n")
+            cur_round = grid_ctx.get("start_pool_round", 1)
+            pbar.set_postfix(
+                {
+                    "尝试次数": f"{failed_count}/{total_attempts}",
+                    "轮次": f"{cur_round}/{utils.DEFAULT_START_POOL_ROUNDS}",
+                }
+            )
             continue
 
         valid_groups_num += 1
-        print(f"✓ 成功生成第 {valid_groups_num}/{groups_num} 组有效任务！ (目标点数量: {len(targets_path) - 1})\n")
+        pbar.update(1)
+        cur_round = grid_ctx.get("start_pool_round", 1)
+        pbar.set_postfix(
+            {
+                "尝试次数": f"{failed_count}/{total_attempts}",
+                "轮次": f"{cur_round}/{utils.DEFAULT_START_POOL_ROUNDS}",
+            }
+        )
 
-        task_contents.append(targets_path_to_txt(targets_path, start_id))
+        task_contents.append(utils.targets_path_to_txt(targets_path, start_id))
 
         # Floor Plan
         image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
@@ -494,11 +506,11 @@ def main():
         items_id = {node["item"]["ins_id"] for node in targets_path if node["id"] != 0}
 
         temp_pickle_path = utils.plot_floor_plan(cleaned_labels_data, highlighted_ids=items_id)
-        render_nav_plan(targets_path, temp_pickle_path, pickle_path, image_path, scene_name)
+        render_floor_plan_object(targets_path, temp_pickle_path, pickle_path, image_path, scene_name)
         os.unlink(temp_pickle_path)
 
         # Prompts
-        prompts_content.append(generate_prompts(start_id, targets_path))
+        prompts_content.append(generate_raw_prompts_object(start_id, targets_path))
         start_id += 1
 
     #

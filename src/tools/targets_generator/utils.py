@@ -16,6 +16,7 @@ from matplotlib.patches import Polygon
 # 起点采样
 DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
 DEFAULT_START_STRIDE = 3  # 起点候选池采样步长 (1=全采样)
+DEFAULT_START_POOL_ROUNDS = 3  # 起点池循环复用轮数
 
 # 标签过滤
 DEFAULT_VOLUME_THR = (0.1, 20)  # 物体体积过滤阈值 (m³)
@@ -183,10 +184,11 @@ def trace_ray_3d(start, direction, max_dist, grid_ctx):
 
 
 def sample_start_position(grid_ctx, labels_data):
-    # 两阶段初始位置生成
+    # 两阶段初始位置生成, 支持多轮循环复用起点池
 
     height_range = DEFAULT_HEIGHT_RANGE
     stride = DEFAULT_START_STRIDE
+    max_rounds = DEFAULT_START_POOL_ROUNDS
 
     pool_key = "start_pool"
 
@@ -273,12 +275,20 @@ def sample_start_position(grid_ctx, labels_data):
         random.shuffle(pool)
         grid_ctx[pool_key] = pool
         grid_ctx["start_pool_idx"] = 0
+        grid_ctx["start_pool_round"] = 1
 
-    # 阶段 B：从候选池中顺序取用 (不重复)
+    # 阶段 B：从候选池中顺序取用, 支持多轮循环复用
     pool = grid_ctx[pool_key]
     idx = grid_ctx["start_pool_idx"]
     if idx >= len(pool):
-        return None
+        current_round = grid_ctx.get("start_pool_round", 1)
+        if current_round < max_rounds:
+            random.shuffle(pool)
+            grid_ctx["start_pool_round"] = current_round + 1
+            grid_ctx["start_pool_idx"] = 0
+            idx = 0
+        else:
+            return None
 
     pos = list(pool[idx])
     grid_ctx["start_pool_idx"] = idx + 1
@@ -597,3 +607,40 @@ def plot_floor_plan(labels_data, highlighted_ids=None):
         pickle.dump(fig, f)
     plt.close(fig)
     return tmp.name
+
+
+#
+# Targets Path → TXT
+#
+
+
+def targets_path_to_txt(path, group_id):
+    # 将路径格式化为任务文本
+
+    # 示例:
+    # Group 1
+    # 0.00 0.00 1.50                              # 初始位置
+    # 2.687 1.359 1.500 0.20 0.20 0.20 0.471      # 目标点1
+    # 4.526 -2.434 1.500 0.20 0.20 0.20 -1.115    # 目标点2
+
+    txt_content = [f"Group {group_id}"]
+
+    # 初始位置
+    start_node = path[0]
+    start_pos = start_node["pos"]
+    txt_content.append(f"{start_pos[0]:.2f} {start_pos[1]:.2f} {start_pos[2]:.2f}")
+
+    # 目标点: x y z x_range y_range z_range yaw
+    for i in range(1, len(path)):
+        node = path[i]
+        target_pos = node["pos"]
+        target_yaw = node["yaw"]
+        disturb = node["disturb"]
+        line = (
+            f"{target_pos[0]:.3f} {target_pos[1]:.3f} {target_pos[2]:.3f} "
+            f"{disturb[0]:.2f} {disturb[1]:.2f} {disturb[2]:.2f} "
+            f"{target_yaw:.3f}"
+        )
+        txt_content.append(line)
+
+    return "\n".join(txt_content)

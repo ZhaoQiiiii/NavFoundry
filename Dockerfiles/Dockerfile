@@ -171,7 +171,8 @@ RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
   pandas \
   openai \
   Pillow \
-  catkin-tools
+  catkin-tools \
+  tqdm
 
 
 # =======================================================

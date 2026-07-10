@@ -47,8 +47,9 @@
 
 ## Python 环境约定
 
-- 预处理用宿主机项目内 **`.venv`**(Python 3.10),由 `setup_venv.sh` 通过 **uv** 创建并安装依赖(numpy/scipy/openai/Pillow)。支持 `--force` 重建。
-- 未来可能引入 torch,并把 generation 与 preprocess 合并到同一 `.venv`。
+- **预处理** (`run_preprocess.sh`) — 宿主机项目内 **`.venv`**(Python 3.10),由 `setup_venv.sh` 通过 **uv** 创建(numpy/scipy/openai/Pillow)。支持 `--force` 重建。
+- **采集/生成** (`run_collect.sh` / `run_generate.sh`) — 在 **`gs-collection:latest` 容器内**运行,使用容器内 `/opt/diffrobot` venv(Python 3.10,装有 torch/gsplat/matplotlib/pandas/tqdm 等,见 Dockerfile 第 7 节)。**不依赖宿主机 `.venv`**。
+- 两个 Python 环境独立,不要混用。
 
 ---
 
