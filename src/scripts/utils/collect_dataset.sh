@@ -1,28 +1,32 @@
 #!/bin/bash
 
 # 参数配置
-DATASETS_DIR="${DATASETS_DIR:-/media/wzq/diffrobot132/Datasets}"  # 数据集根目录
-DATASET_NAME="${DATASET_NAME:-InteriorGS}"  # 数据集名称
+DATASETS_DIR="${DATASETS_DIR}"  # 数据集根目录
+DATASET_NAME="${DATASET_NAME}"  # 数据集名称
+if [ ! -d "$DATASETS_DIR" ]; then
+    echo "× 数据集目录不存在: $DATASETS_DIR/$DATASET_NAME"
+    exit 1
+fi
 
 TASK_GROUPS_NUM="${TASK_GROUPS_NUM:-10}"  # 任务组数量
 EXECUTIONS_NUM="${EXECUTIONS_NUM:-3}"  # 每个任务组的执行次数
 TARGETS_NUM="${TARGETS_NUM:-5}"  # 每次执行时的目标点数量
 MAX_SCENES_NUM="${MAX_SCENES_NUM:-10}"  # 最大处理场景数量
-TARGET_TYPE="${TARGET_TYPE:-navigation}"  # 目标点类型
+TARGET_TYPE="${TARGET_TYPE:-object}"  # 目标点类型
 UNITY_ENABLED="${UNITY_ENABLED:-False}"  # True / False
-export TASK_GROUPS_NUM EXECUTIONS_NUM TARGETS_NUM TARGET_TYPE UNITY_ENABLED
+export UNITY_ENABLED
 
 
 # 定义任务类型
-# - 离散任务: 每个任务组中各个 targets 独立采集
-# - 连续任务: 每个任务组中仅有一次采集
-DISCRETE_TASKS="${DISCRETE_TASKS:-point object}"
+# - 离散任务: 任务组中的各个 targets 相互独立，分别完成不同任务
+# - 连续任务: 任务组中的各个 targets 相互耦合，共同完成一个任务
+DISCRETE_TASKS="point object"
 export DISCRETE_TASKS
 
-is_discrete() {
+IS_DISCRETE_TASK() {
     [[ " $DISCRETE_TASKS " =~ " $TARGET_TYPE " ]]
 }
-export -f is_discrete
+export -f IS_DISCRETE_TASK
 
 
 # 路径配置

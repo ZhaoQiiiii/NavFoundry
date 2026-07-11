@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # base
-export DATASETS_DIR="/media/wzq/diffrobot1321/Datasets"
+export DATASETS_DIR="/media/wzq/diffrobot132/Datasets"
 export DATASET_NAME="InteriorGS"
 # export DATASET_NAME="Marble"
 
