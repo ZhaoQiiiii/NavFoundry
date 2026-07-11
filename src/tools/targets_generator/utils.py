@@ -5,9 +5,9 @@ import json
 import math
 import os
 import pickle
+import random
 import sys
 import tempfile
-import random
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -337,8 +337,8 @@ def check_visibility(cur_pos, next_item, grid_ctx):
     return False
 
 
-def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None, clearance_voxels=1):
-    # 判断点是否位于可飞自由空间
+def is_point_safe(pos, other_bboxes, grid_ctx, clearance_voxels=1):
+    # 检查点是否位于可飞自由空间 (使用预提取的 bbox 范围)
 
     occ_inf = grid_ctx["occ_inflated"]
     dims = grid_ctx["dims"]
@@ -348,13 +348,18 @@ def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None, clearance_voxe
     if ix is None:
         return False
 
-    for items in labels_data.values():
-        for item in items:
-            if ignore_ins_id is not None and item["ins_id"] == ignore_ins_id:
-                continue
-            if check_bbox_inside(pos, item["bbox"], dimension="3D"):
-                return False
+    # bbox 碰撞 (预提取范围, 纯数值比较)
+    px, py, pz = pos
+    eps = 1e-6
+    for b in other_bboxes:
+        if (
+            b["xmin"] - eps <= px <= b["xmax"] + eps
+            and b["ymin"] - eps <= py <= b["ymax"] + eps
+            and b["zmin"] - eps <= pz <= b["zmax"] + eps
+        ):
+            return False
 
+    # 膨胀栅格
     x0, x1 = max(0, ix - c), min(dims[0] - 1, ix + c)
     y0, y1 = max(0, iy - c), min(dims[1] - 1, iy + c)
     z0, z1 = max(0, iz - c), min(dims[2] - 1, iz + c)
@@ -364,13 +369,11 @@ def is_point_safe(pos, grid_ctx, labels_data, ignore_ins_id=None, clearance_voxe
     return True
 
 
-def is_disturb_zone_safe(pos, disturb, grid_ctx, labels_data, ignore_ins_id=None):
+def is_disturb_zone_safe(pos, disturb, other_bboxes, grid_ctx):
     # 检查扰动容差区域是否安全
-    # 对 3D 包围盒的 8 个顶点 + 中心点采样, 全部通过 is_point_safe 才返回 True
 
     dx, dy, dz = disturb[0], disturb[1], disturb[2]
-    samples = [
-        pos,
+    corners = [
         [pos[0] + dx, pos[1] + dy, pos[2] + dz],
         [pos[0] + dx, pos[1] + dy, pos[2] - dz],
         [pos[0] + dx, pos[1] - dy, pos[2] + dz],
@@ -380,8 +383,8 @@ def is_disturb_zone_safe(pos, disturb, grid_ctx, labels_data, ignore_ins_id=None
         [pos[0] - dx, pos[1] - dy, pos[2] + dz],
         [pos[0] - dx, pos[1] - dy, pos[2] - dz],
     ]
-    for s in samples:
-        if not is_point_safe(s, grid_ctx, labels_data, ignore_ins_id=ignore_ins_id):
+    for corner in corners:
+        if not is_point_safe(corner, other_bboxes, grid_ctx):
             return False
     return True
 
@@ -389,6 +392,27 @@ def is_disturb_zone_safe(pos, disturb, grid_ctx, labels_data, ignore_ins_id=None
 #
 # Labels
 #
+
+
+def extract_bbox_ranges(labels_data):
+    # 预提取所有 bbox 范围
+
+    result = []
+    for items in labels_data.values():
+        for it in items:
+            xc, yc, zc = get_bbox_coords(it["bbox"])
+            result.append(
+                {
+                    "xmin": min(xc),
+                    "xmax": max(xc),
+                    "ymin": min(yc),
+                    "ymax": max(yc),
+                    "zmin": min(zc),
+                    "zmax": max(zc),
+                    "ins_id": it["ins_id"],
+                }
+            )
+    return result
 
 
 def read_labels_data(labels_json):
@@ -415,7 +439,7 @@ def read_labels_data(labels_json):
 
 
 def clean_labels_data(labels_data):
-    # 清洗原始的标签数据
+    # 清洗原始标签数据
 
     volume_thr = DEFAULT_VOLUME_THR
     flat_thr = DEFAULT_FLAT_THR

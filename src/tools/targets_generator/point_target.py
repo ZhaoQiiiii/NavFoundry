@@ -37,6 +37,8 @@ class PointTarget:
         if start_key in used_starts:
             return []
 
+        all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
+
         #
         # 2. 回溯生成随机目标点序列
         #
@@ -49,7 +51,7 @@ class PointTarget:
                 cur_pos = self.generate_random_point()
 
                 # Check 1: 位置安全检查
-                if not utils.is_point_safe(cur_pos, self.grid_ctx, self.labels_data):
+                if not utils.is_point_safe(cur_pos, all_bbox_ranges, self.grid_ctx):
                     continue
 
                 # Check 2: 距离检查
@@ -62,7 +64,7 @@ class PointTarget:
                     continue
 
                 # Check 4: 扰动容差区域安全检查
-                if not utils.is_disturb_zone_safe(cur_pos, [0.20, 0.20, 0.0], self.grid_ctx, self.labels_data):
+                if not utils.is_disturb_zone_safe(cur_pos, [0.20, 0.20, 0.0], all_bbox_ranges, self.grid_ctx):
                     continue
 
                 result = backtrack(cur_pos, depth + 1)

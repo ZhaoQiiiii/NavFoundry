@@ -10,10 +10,9 @@ import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
+import utils
 from matplotlib.patches import FancyArrowPatch
 from tqdm import tqdm
-
-import utils
 
 
 class ObjectTarget:
@@ -41,6 +40,8 @@ class ObjectTarget:
             for item in items:
                 all_items.append((label, item))
 
+        all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
+
         def backtrack(candidates_pool, last_pos, selected_set, depth):
             if depth == self.targets_num:
                 return []
@@ -61,11 +62,11 @@ class ObjectTarget:
                 if item_id in selected_set:
                     continue
 
-                # Check 1: 位置简单检查 (最便宜, 且无需目标点)
+                # Check 1: 位置简单检查
                 if utils.check_bbox_inside(last_pos, item["bbox"]):
                     continue
 
-                # 计算目标点位置 (后续检查的输入)
+                # 计算目标点位置
                 cur_pos = self.calculate_target_pos(last_pos, item)
                 if cur_pos is None:
                     continue
@@ -80,14 +81,13 @@ class ObjectTarget:
                     continue
 
                 # Check 4: 目标点安全检查
-                if not utils.is_point_safe(cur_pos, self.grid_ctx, self.labels_data, ignore_ins_id=item_id):
+                other_bboxes = [b for b in all_bbox_ranges if b["ins_id"] != item_id]
+                if not utils.is_point_safe(cur_pos, other_bboxes, self.grid_ctx):
                     continue
 
                 # Check 5: 扰动容差区域安全检查
                 cur_disturb = utils.calc_disturb(item)
-                if not utils.is_disturb_zone_safe(
-                    cur_pos, cur_disturb, self.grid_ctx, self.labels_data, ignore_ins_id=item_id
-                ):
+                if not utils.is_disturb_zone_safe(cur_pos, cur_disturb, other_bboxes, self.grid_ctx):
                     continue
 
                 # Check 6: 可视性检查 (最昂贵, 放最后剪枝)
