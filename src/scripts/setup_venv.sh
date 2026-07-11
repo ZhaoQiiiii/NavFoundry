@@ -31,6 +31,6 @@ VIRTUAL_ENV="$VENV_DIR" uv pip install \
     "openai>=1.0" \
     "Pillow>=9.0"
 
-echo "[done] 完成"
-echo "激活方式: source $VENV_DIR/bin/activate"
+echo "[done] 成功创建！"
+echo "[done] 激活方式: source $VENV_DIR/bin/activate"
 echo 

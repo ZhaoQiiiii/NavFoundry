@@ -10,10 +10,10 @@ ARG http_proxy
 ARG https_proxy
 ENV http_proxy=${http_proxy} \
   https_proxy=${https_proxy} \
-  no_proxy=mirrors.aliyun.com,mirrors.tuna.tsinghua.edu.cn,pypi.tuna.tsinghua.edu.cn,localhost,127.0.0.1,::1
+  no_proxy=mirrors.aliyun.com,localhost,127.0.0.1,::1
 
-RUN sed -i 's/archive.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
-  sed -i 's/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list
+RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list && \
+  sed -i 's/security.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list
 
 
 # =======================================================
@@ -117,11 +117,8 @@ RUN mkdir -p /usr/share/keyrings && \
 # =======================================================
 # 6. 安装 uv，并创建 Python 3.10 虚拟环境
 # =======================================================
-RUN curl -fsSL https://github.com/astral-sh/uv/releases/download/0.11.18/uv-x86_64-unknown-linux-gnu.tar.gz -o uv.tar.gz && \
-  tar -xzf uv.tar.gz && \
-  mv uv-x86_64-unknown-linux-gnu/uv /bin/ && \
-  mv uv-x86_64-unknown-linux-gnu/uvx /bin/ && \
-  rm -rf uv.tar.gz uv-x86_64-unknown-linux-gnu
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh
+ENV PATH="/root/.local/bin:$PATH"
 
 RUN uv python install 3.10 && \
   uv venv --python=3.10 /opt/diffrobot
@@ -148,7 +145,7 @@ ENV UV_HTTP_TIMEOUT=300
 RUN uv pip install --no-cache \
   torch==2.7.0 \
   --index-url https://mirrors.aliyun.com/pytorch-wheels/cu128/ \
-  --extra-index-url https://pypi.tuna.tsinghua.edu.cn/simple \
+  --extra-index-url https://mirrors.aliyun.com/pypi/simple/ \
   --index-strategy unsafe-best-match
 
 RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
