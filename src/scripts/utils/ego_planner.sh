@@ -1,0 +1,33 @@
+#!/bin/bash
+
+# 推导项目根目录
+SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+# 初始化位置
+INIT_X=${1:-0.0}
+INIT_Y=${2:-0.0}
+INIT_Z=${3:-1.5}
+
+echo "初始位置: x=$INIT_X, y=$INIT_Y, z=$INIT_Z"
+
+# 读取场景目录
+SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt" 2>/dev/null || echo "")
+echo "场景目录: $SCENE_DIR"
+
+sleep 1
+
+# Source ego-planner-sfc workspace devel
+EGO_DEVEL="$SRC_DIR/ros_ws/ego-planner-sfc/devel/setup.bash"
+if [ -f "$EGO_DEVEL" ]; then
+    source "$EGO_DEVEL"
+else
+    echo "错误: ego-planner-sfc workspace 未编译 ($EGO_DEVEL 不存在)"
+    echo "请先运行: bash scripts/utils/build.sh ego-planner"
+    exit 1
+fi
+
+echo "正在启动 EGO-Planner..."
+roslaunch ego_planner collect_sim.launch \
+    init_x:=$INIT_X \
+    init_y:=$INIT_Y \
+    init_z:=$INIT_Z

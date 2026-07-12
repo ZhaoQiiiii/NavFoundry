@@ -1,0 +1,150 @@
+<launch>
+  <!-- ======================================================== -->
+  <!--  collect_sim.launch                                       -->
+  <!--  Data-collection simulation entry point.                  -->
+  <!--  Backward-compatible with the old ego-planner pipeline:   -->
+  <!--    - pub_goal.py  → /uav_actions (remapped from /goal)    -->
+  <!--    - pub_yaw.py   → /planning/yaw_cmd                     -->
+  <!--    - /traj_done, /goal_abandoned  published by FSM        -->
+  <!--    - Node name: ego_planner_node (no drone_id prefix)     -->
+  <!-- ======================================================== -->
+
+  <arg name="map_size_x" default="40.0"/>
+  <arg name="map_size_y" default="40.0"/>
+  <arg name="map_size_z" default="3.0"/>
+
+  <!-- Initial drone pose (passed from ego_planner.sh) -->
+  <arg name="init_x" default="0.0"/>
+  <arg name="init_y" default="0.0"/>
+  <arg name="init_z" default="1.5"/>
+
+  <!-- Odometry topic -->
+  <arg name="odom_topic" default="/drone_0_visual_slam/odom"/>
+
+  <!-- Point cloud topic (from gspc_publisher.sh via 3DGS pipeline) -->
+  <arg name="cloud_topic" default="/mid360/points"/>
+
+  <!-- ======================================================== -->
+  <!--  Main planner node (MANUAL_TARGET mode, flight_type=1)    -->
+  <!-- ======================================================== -->
+  <node pkg="ego_planner" name="ego_planner_node" type="ego_planner_node" output="screen">
+    <!-- Odom -->
+    <remap from="~odom_world" to="$(arg odom_topic)"/>
+    <!-- Safety stop -->
+    <remap from="~mandatory_stop" to="/mandatory_stop_to_planner"/>
+    <!-- Goal input: /goal (MANUAL_TARGET) remapped to /uav_actions -->
+    <remap from="/goal" to="/uav_actions"/>
+    <!-- Grid map: odom for localization -->
+    <remap from="~grid_map/odom" to="$(arg odom_topic)"/>
+    <!-- Grid map: point cloud from gspc_publisher -->
+    <remap from="~grid_map/cloud" to="$(arg cloud_topic)"/>
+    <!-- Grid map: camera pose & depth (unused in LiDAR mode) -->
+    <remap from="~grid_map/pose" to="pcl_render_node/camera_pose"/>
+    <remap from="~grid_map/depth" to="pcl_render_node/depth"/>
+    <!-- Position command: direct to controller -->
+    <remap from="/position_cmd" to="/planning/pos_cmd"/>
+    <!-- Yaw command -->
+    <remap from="~planning/yaw_cmd" to="/planning/yaw_cmd"/>
+    <!-- Trajectory broadcast (unused in collection) -->
+    <remap from="~planning/broadcast_traj_send" to="/broadcast_traj_from_planner"/>
+    <remap from="~planning/broadcast_traj_recv" to="/bridge/broadcast_traj_from_planner"/>
+    <!-- Internal topics -->
+    <remap from="~planning/trajectory" to="/planning/trajectory"/>
+    <remap from="~planning/data_display" to="/planning/data_display"/>
+    <remap from="~planning/heartbeat" to="/traj_server/heartbeat"/>
+
+    <!-- traj_server params -->
+    <param name="traj_server/time_forward" value="1.0" type="double"/>
+
+    <!-- fsm params -->
+    <param name="fsm/flight_type" value="1" type="int"/>  <!-- MANUAL_TARGET -->
+    <param name="fsm/drone_id" value="0"/>
+    <param name="fsm/emergency_time" value="1.0" type="double"/>
+    <param name="fsm/realworld_experiment" value="false"/>
+    <param name="fsm/fail_safe" value="true"/>
+    <param name="fsm/ground_height_measurement" value="false" type="bool"/>
+
+    <!-- grid_map params -->
+    <param name="grid_map/resolution" value="0.1"/>
+    <param name="grid_map/map_size_x" value="$(arg map_size_x)"/>
+    <param name="grid_map/map_size_y" value="$(arg map_size_y)"/>
+    <param name="grid_map/map_size_z" value="$(arg map_size_z)"/>
+    <param name="grid_map/local_update_range_x" value="8.0"/>
+    <param name="grid_map/local_update_range_y" value="8.0"/>
+    <param name="grid_map/local_update_range_z" value="4.0"/>
+    <param name="grid_map/obstacles_inflation" value="0.1"/>
+    <param name="grid_map/local_map_margin" value="10"/>
+    <param name="grid_map/enable_virtual_wall" value="false"/>
+    <param name="grid_map/virtual_ceil" value="3.0"/>
+    <param name="grid_map/virtual_ground" value="-0.1"/>
+    <param name="grid_map/visual_inflat_map_height" value="2.0"/>
+
+    <!-- camera params (unused in LiDAR mode, required by code) -->
+    <param name="grid_map/cx" value="321.04638671875"/>
+    <param name="grid_map/cy" value="243.44969177246094"/>
+    <param name="grid_map/fx" value="387.229248046875"/>
+    <param name="grid_map/fy" value="387.229248046875"/>
+    <param name="grid_map/k_depth_scaling_factor" value="1.0"/>
+    <param name="grid_map/skip_pixel" value="2"/>
+    <param name="grid_map/use_depth_filter" value="true"/>
+    <param name="grid_map/depth_filter_maxdist" value="4.5"/>
+    <param name="grid_map/depth_filter_mindist" value="0.1"/>
+    <param name="grid_map/depth_filter_margin" value="2"/>
+    <param name="grid_map/p_hit" value="0.90"/>
+    <param name="grid_map/p_miss" value="0.45"/>
+    <param name="grid_map/p_min" value="0.12"/>
+    <param name="grid_map/p_max" value="0.90"/>
+    <param name="grid_map/p_occ" value="0.80"/>
+    <param name="grid_map/fading_time" value="2.0"/>
+    <param name="grid_map/min_ray_length" value="0.1"/>
+    <param name="grid_map/max_ray_length" value="4.0"/>
+    <param name="grid_map/show_occ_time" value="false"/>
+    <param name="grid_map/pose_type" value="1"/>
+    <param name="grid_map/frame_id" value="world"/>
+    <param name="grid_map/hit_accum_max" value="40"/>
+    <param name="grid_map/hit_accum_threshold" value="10"/>
+
+    <!-- perception_utils: FOV visualization (matching depth camera ~79°×64°) -->
+    <param name="perception_utils/top_angle" value="0.56" type="double"/>
+    <param name="perception_utils/left_angle" value="0.69" type="double"/>
+    <param name="perception_utils/right_angle" value="0.69" type="double"/>
+    <param name="perception_utils/max_dist" value="5.0" type="double"/>
+    <param name="perception_utils/vis_dist" value="1.0" type="double"/>
+
+    <!-- manager params -->
+    <param name="manager/max_vel" value="1.0" type="double"/>
+    <param name="manager/max_acc" value="1.0" type="double"/>
+    <param name="manager/use_multitopology_trajs" value="false" type="bool"/>
+    <param name="manager/drone_id" value="0"/>
+
+    <!-- optimization params -->
+    <param name="optimization/weight_obstacle" value="10000.0" type="double"/>
+    <param name="optimization/weight_obstacle_soft" value="0.0" type="double"/>
+    <param name="optimization/weight_trust_region" value="10.0" type="double"/>
+    <param name="optimization/weight_curve_fitting" value="1000.0" type="double"/>
+    <param name="optimization/weight_plane" value="10.0" type="double"/>
+    <param name="optimization/weight_swarm" value="10000.0" type="double"/>
+    <param name="optimization/weight_feasibility" value="250.0" type="double"/>
+    <param name="optimization/weight_sqrvariance" value="0.0" type="double"/>
+    <param name="optimization/weight_time" value="10.0" type="double"/>
+    <param name="optimization/obstacle_clearance" value="0.1" type="double"/>
+    <param name="optimization/obstacle_clearance_soft" value="1.5" type="double"/>
+    <param name="optimization/swarm_clearance" value="0.45" type="double"/>
+    <param name="optimization/max_jer" value="4.0" type="double"/>
+    <param name="optimization/max_sna" value="5.0" type="double"/>
+  </node>
+
+  <!-- ======================================================== -->
+  <!--  Simulator (adapted for collect mode)                     -->
+  <!-- ======================================================== -->
+  <include file="$(find ego_planner)/launch/include/collect_simulator.xml">
+    <arg name="map_size_x_" value="$(arg map_size_x)"/>
+    <arg name="map_size_y_" value="$(arg map_size_y)"/>
+    <arg name="map_size_z_" value="$(arg map_size_z)"/>
+    <arg name="init_x_" value="$(arg init_x)"/>
+    <arg name="init_y_" value="$(arg init_y)"/>
+    <arg name="init_z_" value="$(arg init_z)"/>
+    <arg name="odometry_topic" value="$(arg odom_topic)"/>
+  </include>
+
+</launch>

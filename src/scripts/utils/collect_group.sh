@@ -133,11 +133,11 @@ launch_tmux_window "ROS-Core" \
      roscore -p ${ROS_MASTER_PORT};
      echo '=== ROS Core 结束 (\$(date)) ===';"
 
-echo "[$(date)] 启动 Gcopter..."
-launch_tmux_window "Gcopter" \
-    "echo '=== Gcopter 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/utils/gcopter.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/gcopter.log;
-     echo '=== Gcopter 启动 (\$(date)) ===';"
+echo "[$(date)] 启动 Ego-Planner..."
+launch_tmux_window "Ego-Planner" \
+    "echo '=== Ego-Planner 启动 (\$(date)) ===';
+     bash $SRC_DIR/scripts/utils/ego_planner.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/ego_planner.log;
+     echo '=== Ego-Planner 结束 (\$(date)) ===';"
 
 if [ "${UNITY_ENABLED:-false}" = "true" ]; then
 echo "[$(date)] 启动 TCP..."
@@ -207,8 +207,8 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
         timeout_counter=$((timeout_counter + 1))
         echo -e "连续模式状态: $GOAL_SENDER_TITLE ⏳ (${timeout_counter}/${max_timeout}s)"
 
-        if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
-            echo "[$(date)] 警告：GCOPTER 节点已崩溃或未注册，提前终止！"
+        if ! rosnode list 2>/dev/null | grep -q "ego_planner_node"; then
+            echo "[$(date)] 警告：Ego-Planner 节点已崩溃或未注册，提前终止！"
             task_stuck=true
             break
         fi
@@ -312,9 +312,9 @@ elif [ $TASK_COUNT -gt 1 ]; then
         fi
         echo -e "第 $cycle 轮状态: $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
-        # 检查 GCOPTER 节点是否正常运行
-        if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
-            echo "[$(date)] 警告：GCOPTER 节点已崩溃或未注册，提前终止当前轮次"
+        # 检查 Ego-Planner 节点是否正常运行
+        if ! rosnode list 2>/dev/null | grep -q "ego_planner_node"; then
+            echo "[$(date)] 警告：Ego-Planner 节点已崩溃或未注册，提前终止当前轮次"
             exit 3
         fi
 
