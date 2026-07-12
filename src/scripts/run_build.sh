@@ -2,7 +2,7 @@
 set -euo pipefail
 
 CLEAN_FIRST=false
-BUILD_TARGET="all"  # all | gcopter | ros-utils
+BUILD_TARGET="all"  # all | ego-planner | ros-utils
 
 if [[ "${1:-}" == "--clean" ]]; then
     CLEAN_FIRST=true
@@ -22,7 +22,7 @@ DOCKER_CMD=(
 if $CLEAN_FIRST; then
     DOCKER_CMD+=(
         "echo '=== 清理 + 编译 (--clean) ===';"
-        "for ws in ros_ws/gcopter ros_ws/ros_utils; do"
+        "for ws in ros_ws/ego-planner ros_ws/ros_utils; do"
         "  echo \"[clean] \$ws ...\";"
         "  rm -rf /workspace/GS-Collection/src/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null;"
         "  echo '  -> cleaned.';"

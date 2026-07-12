@@ -85,7 +85,7 @@ SUCCESSFUL_GROUPS=0
 FAILED_GROUPS=0
 
 INTERRUPT_FLAG="false"
-GCOPTER_CRASH="false"
+PLANNER_CRASH="false"
 
 while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ]; do
     # 跳过空行
@@ -187,8 +187,8 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 INTERRUPT_FLAG="true"
                 break 2
             elif [ $EXIT_CODE -eq 3 ]; then
-                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行: GCOPTER 节点崩溃！\n"
-                GCOPTER_CRASH="true"
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行: EGO-Planner 节点崩溃！\n"
+                PLANNER_CRASH="true"
                 break 2
             else
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行出现异常错误！ (退出码: $EXIT_CODE) \n"
@@ -347,8 +347,8 @@ trim_uncollected_groups() {
 
 
 # 处理各类采集情况
-if [ "$GCOPTER_CRASH" = "true" ]; then
-    echo -e "[$(date)] GCOPTER 节点崩溃，放弃当前场景！"
+if [ "$PLANNER_CRASH" = "true" ]; then
+    echo -e "[$(date)] EGO-Planner 节点崩溃，放弃当前场景！"
     echo -e "[$(date)] 正在转移已采集数据..."
     trap '' SIGINT
     

@@ -115,17 +115,16 @@ done
 
 echo "[$(date)] 任务配置读取完成！启动核心程序:"
 
-echo "[$(date)] 启动 ROS Core..."
 ROS_MASTER_PORT="${ROS_MASTER_PORT:-11311}"  
 while timeout 1 bash -c "echo >/dev/tcp/127.0.0.1/${ROS_MASTER_PORT}" 2>/dev/null; do
     echo "[$(date)] 端口 ${ROS_MASTER_PORT} 已被占用，尝试 ${ROS_MASTER_PORT}+1 ..."
     ROS_MASTER_PORT=$((ROS_MASTER_PORT + 1))
 done
 
-echo "[$(date)] 使用 ROS Master 端口: ${ROS_MASTER_PORT}"
 export ROS_MASTER_URI="http://localhost:${ROS_MASTER_PORT}"
 export ROS_IP="127.0.0.1"
 
+echo "[$(date)] 启动 ROS Core (端口: ${ROS_MASTER_PORT})..."
 launch_tmux_window "ROS-Core" \
     "echo '=== ROS Core 启动 (\$(date)) ===';
      . /opt/ros/noetic/setup.bash;
@@ -133,11 +132,11 @@ launch_tmux_window "ROS-Core" \
      roscore -p ${ROS_MASTER_PORT};
      echo '=== ROS Core 结束 (\$(date)) ===';"
 
-echo "[$(date)] 启动 Ego-Planner..."
-launch_tmux_window "Ego-Planner" \
-    "echo '=== Ego-Planner 启动 (\$(date)) ===';
+echo "[$(date)] 启动 EGO-Planner..."
+launch_tmux_window "EGO-Planner" \
+    "echo '=== EGO-Planner 启动 (\$(date)) ===';
      bash $SRC_DIR/scripts/utils/ego_planner.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/ego_planner.log;
-     echo '=== Ego-Planner 结束 (\$(date)) ===';"
+     echo '=== EGO-Planner 结束 (\$(date)) ===';"
 
 if [ "${UNITY_ENABLED:-false}" = "true" ]; then
 echo "[$(date)] 启动 TCP..."
@@ -208,7 +207,7 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
         echo -e "连续模式状态: $GOAL_SENDER_TITLE ⏳ (${timeout_counter}/${max_timeout}s)"
 
         if ! rosnode list 2>/dev/null | grep -q "ego_planner_node"; then
-            echo "[$(date)] 警告：Ego-Planner 节点已崩溃或未注册，提前终止！"
+            echo "[$(date)] EGO-Planner 节点已崩溃或未注册，提前终止！"
             task_stuck=true
             break
         fi
@@ -312,9 +311,9 @@ elif [ $TASK_COUNT -gt 1 ]; then
         fi
         echo -e "第 $cycle 轮状态: $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
-        # 检查 Ego-Planner 节点是否正常运行
+        # 检查 EGO-Planner 节点是否正常运行
         if ! rosnode list 2>/dev/null | grep -q "ego_planner_node"; then
-            echo "[$(date)] 警告：Ego-Planner 节点已崩溃或未注册，提前终止当前轮次"
+            echo "[$(date)] EGO-Planner 节点已崩溃或未注册，提前终止当前轮次"
             exit 3
         fi
 

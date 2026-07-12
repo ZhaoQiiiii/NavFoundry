@@ -204,7 +204,7 @@ while read -r SCENE_DIR; do
         echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
     elif [ "$EXIT_CODE" -eq 3 ]; then
-        echo -e "[$(date)] 错误：GCOPTER 节点崩溃，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+        echo -e "[$(date)] 错误：EGO-Planner 节点崩溃，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
         # echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
     elif [ "$EXIT_CODE" -eq 4 ]; then

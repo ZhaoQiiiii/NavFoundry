@@ -7,16 +7,14 @@ SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 INIT_X=${1:-0.0}
 INIT_Y=${2:-0.0}
 INIT_Z=${3:-1.5}
-
 echo "初始位置: x=$INIT_X, y=$INIT_Y, z=$INIT_Z"
 
 # 读取场景目录
 SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt" 2>/dev/null || echo "")
 echo "场景目录: $SCENE_DIR"
-
 sleep 1
 
-# Source ego-planner-sfc workspace devel
+# 加载代码环境
 EGO_DEVEL="$SRC_DIR/ros_ws/ego-planner-sfc/devel/setup.bash"
 if [ -f "$EGO_DEVEL" ]; then
     source "$EGO_DEVEL"
