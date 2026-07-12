@@ -1,14 +1,4 @@
 <launch>
-  <!-- ======================================================== -->
-  <!--  collect_sim.launch                                       -->
-  <!--  Data-collection simulation entry point.                  -->
-  <!--  Backward-compatible with the old ego-planner pipeline:   -->
-  <!--    - pub_goal.py  → /uav_actions (remapped from /goal)    -->
-  <!--    - pub_yaw.py   → /planning/yaw_cmd                     -->
-  <!--    - /traj_done, /goal_abandoned  published by FSM        -->
-  <!--    - Node name: ego_planner_node (no drone_id prefix)     -->
-  <!-- ======================================================== -->
-
   <arg name="map_size_x" default="40.0"/>
   <arg name="map_size_y" default="40.0"/>
   <arg name="map_size_z" default="3.0"/>

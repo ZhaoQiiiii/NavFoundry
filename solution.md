@@ -1,0 +1,746 @@
+# ego-planner-sfc 融合方案
+
+> 创建日期: 2026-07-12
+> 目标: 以 ego-planner-v3 为主体，引入 gcopter 的几何工具代码（FIRI、VoxelMap、geo_utils），在 PolyTrajOptimizer 中新增 SFC 约束代价项，使 ego-planner-sfc 兼具全局最优性与实时重规划能力。
+
+---
+
+## 一、背景与问题
+
+### 1.1 现有规划器对比
+
+| 维度 | ego-planner-v3 (当前 sfc) | gcopter |
+|------|--------------------------|---------|
+| **地图来源** | 局部 LiDAR 点云实时建图 (raycast) | 全局预膨胀 `.occ` 体素地图 |
+| **前端路径** | A* 在局部 grid_map 上搜索 | RRT 在全局体素地图上搜索 |
+| **避障方式** | 梯度优化 + 软约束 (ESDF 碰撞代价) | SFC 凸多面体硬约束 |
+| **轨迹优化** | MINCO 5 阶多项式 (L-BFGS) | MINCO 5 阶多项式 (L-BFGS) |
+| **重规划** | 支持 (100Hz 碰撞检测 + 动态重规划) | 不支持 (单次规划) |
+| **动态避障** | 支持 (新点云 → 重规划) | 不支持 |
+| **全局最优** | 无 (只有局部地图) | 有 (全局地图 + SFC) |
+| **连续目标** | FSM 天然支持 (WAIT_TARGET 循环) | 简单 FSM，busy 时忽略新 goal |
+| **离散目标** | 可用 | 可用 (但无重规划) |
+
+### 1.2 任务类型分类
+
+来自 `src/scripts/utils/collect_dataset.sh:22-24`：
+
+```bash
+DISCRETE_TASKS="point object"   # 各目标点相互独立
+# 其余均为连续任务: orbit, pattern, roaming, tracking, traverse, aerobatic, bypass
+```
+
+- **离散任务** (`collect_group.sh:249-382`): 逐目标循环 —— 发单个 goal → 等到达 → 存数据 → 下一个。各目标互不依赖。
+- **连续任务** (`collect_group.sh:182-247`): goal_sender 以 `--continuous` 模式一次性读取全部目标点 (`pub_goal.py run_continuous()`)，顺序发送，到达一个立即发下一个。目标间有时序耦合。
+
+### 1.3 核心矛盾
+
+- **gcopter 对连续任务失效**：FSM 仅 INIT→WAIT_GOAL→PLAN→EXECUTE，收到 goal 时若正执行会直接忽略。连续任务中 goal_sender 到达第一个目标后立即发送第二个，gcopter 错过 → 流程卡死
+- **ego-planner-v3 缺乏全局性**：FSM 天然支持 WAIT_TARGET 循环，可处理连续目标，但前端路径靠 density evaluation（射线评估），无全局障碍信息 → U 型障碍物后方目标无法到达
+
+### 1.4 ego-planner-sfc 当前状态
+
+**与 ego-planner-v3 完全相同**，`gcopter.hpp` 在 traj_opt 中被完全注释掉，零 SFC 集成。`map_interface/` 包存在但未参与规划。
+
+---
+
+## 二、方案总览
+
+### 2.1 核心思路
+
+**以 ego-planner-v3 为主体，从 gcopter 仅引入几何工具代码（FIRI、VoxelMap、geo_utils），在 PolyTrajOptimizer 中新增 SFC 约束代价项。**
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    ego-planner-sfc (融合后)                   │
+│                                                              │
+│  ┌──────────────────┐    ┌──────────────────────────────┐   │
+│  │  全局 SFC 图层     │    │    局部 grid_map 图层         │   │
+│  │  (预计算, 静态)    │    │    (实时 LiDAR, 始终运行)     │   │
+│  │                    │    │                              │   │
+│  │  • 加载 scene_sfc  │    │  • raycast 更新 (始终运行)    │   │
+│  │  • 凸多面体图      │    │  • ESDF 维护 (始终运行)       │   │
+│  │  • A* 图搜索走廊   │    │  • checkCollision() 安全监控  │   │
+│  │  • 提供 SFC 代价   │    │  • 膨胀系数 = 0 (地图已预膨胀) │   │
+│  └────────┬─────────┘    └────────────┬─────────────────┘   │
+│           │                           │                      │
+│           │   前向保证                  │   反向验证            │
+│           ▼                           ▼                      │
+│         ┌─────────────────────────────────────┐              │
+│         │      PolyTrajOptimizer (改造后)      │              │
+│         │  代价 = 光滑性 + 可行性 + 时间       │              │
+│         │       + ESDF 障碍物代价 (保留)       │              │
+│         │       + SFC 边界代价 (新增) ★        │              │
+│         │  → 输出: poly_traj::Trajectory       │              │
+│         │  → TrajServer 直接消费，无格式转换    │              │
+│         └─────────────────────────────────────┘              │
+│                                                              │
+│  SFC 已编码全局静态障碍物信息，grid_map 不再加载 .occ         │
+│  grid_map 仅依赖 LiDAR 点云，膨胀系数 = 0 (与预膨胀一致)     │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 2.2 SFC + grid_map 的分工
+
+两者不是"切换"关系，而是**安全分层**：
+
+| 组件 | 职责 | 始终运行？ |
+|------|------|----------|
+| SFC 图层 | `GEN_NEW_TRAJ` 时提供 SFC 代价项，引导轨迹保持在全局最优走廊内 | ✅ |
+| grid_map | LiDAR 点云建图 + `checkCollision()` 安全监控，膨胀系数 = 0（与预膨胀地图一致） | ✅ |
+
+- **SFC 是前向保证**：优化时 SFC 代价项将轨迹"拉入"预计算的安全走廊。SFC 已编码了全局静态障碍物信息
+- **grid_map 是反向验证**：`checkCollision()` 用 LiDAR 点云验证轨迹安全，膨胀系数 = 0 避免二次膨胀，与 SFC 的预膨胀地图保持一致
+- grid_map 不需要加载 `.occ`，SFC 和 LiDAR 各自覆盖了静态/动态两个维度
+- 不需要任何 flag 来切换 SFC 和 grid_map
+
+### 2.3 与 gcopter 的代码关系
+
+| gcopter 文件 | 引入 ego-planner-sfc？ | 用途 |
+|-------------|---------------------|------|
+| `firi.hpp` | ✅ 是 | 预计算工具：凸多面体膨胀 |
+| `voxel_map.hpp` | ✅ 是 | 预计算工具：加载 `.occ` 用于 SFC 生成 |
+| `voxel_dilater.hpp` | ✅ 是 | voxel_map 依赖 |
+| `geo_utils.hpp` | ✅ 是 | 多面体相交测试 (overlap)，邻接图构建 |
+| `sdlp.hpp` | ✅ 是 | FIRI 的 MVIE 线性规划依赖 |
+| `quickhull.hpp` | ✅ 是 | geo_utils 顶点枚举依赖 |
+| `minco.hpp` | ❌ 不引入 | gcopter 的 MINCO 实现，ego-planner 已有自己的 |
+| `flatness.hpp` | ❌ 不引入 | gcopter 的物理约束，ego-planner 用 vel/acc/jerk 约束 |
+| `gcopter.hpp` | ❌ 不引入 | GCOPTER_PolytopeSFC 整机，不需要 |
+| `sfc_gen.hpp` | ❌ 不引入 | RRT + convexCover，预计算工具用 FIRI 替代 |
+| `trajectory.hpp` | ❌ 不引入 | gcopter 的 Trajectory<5>，不需要 |
+
+**关键点**：ego-planner-sfc **不引入 gcopter 的优化器**，只在现有的 PolyTrajOptimizer 中新增一个 SFC 代价项。输出仍然是 `poly_traj::Trajectory`，TrajServer 无感知。gcopter 的几何工具仅用于**预计算阶段**（生成 scene_sfc.bin），运行时只依赖 SfcMap 和 grid_map。
+
+### 2.4 向后兼容
+
+- `sfc/enabled` 默认 `false`，未生成 SFC 时自动退化为纯局部规划（当前 ego-planner-v3 行为）
+- 所有现有 launch 文件无需修改即可工作
+- 离线 SFC 生成是可选步骤，跳过时系统行为与当前完全一致
+
+---
+
+## 三、三个规划器的本质区别与计算耗时对比
+
+### 3.1 核心差异
+
+| 维度 | ego-planner-v3 | gcopter | ego-planner-sfc (融合) |
+|------|---------------|---------|----------------------|
+| **地图** | 局部滚动 grid_map，raycast 实时更新 | 全局 VoxelMap，启动加载 .occ | 同 v3 的 grid_map (LiDAR 碰撞检测，膨胀系数=0) + 预计算 SFC 图层 |
+| **前端路径搜索** | A* 在局部 ESDF 上 | RRT 在全局体素地图上 | **无在线 RRT**，预计算 SFC 图上 A* 搜索走廊链 (~0.3ms) |
+| **障碍约束** | ESDF 梯度软代价 (权重 10000) | SFC 多面体硬约束 (优化变量在凸组合内) | ESDF 软代价 (保留) + **SFC 边界软代价 (新增)**，L-BFGS 联合优化 |
+| **优化器** | PolyTrajOptimizer (L-BFGS) | GCOPTER_PolytopeSFC (L-BFGS) | **PolyTrajOptimizer (不变)**，仅新增代价项 |
+| **输出格式** | poly_traj::Trajectory | gcopter::Trajectory<5> | poly_traj::Trajectory (原生，无转换) |
+| **重规划** | 支持 | 不支持 | 支持 (FSM 保留) |
+| **连续目标** | FSM 天然支持 | 不支持 | FSM 天然支持 |
+| **离线预计算** | 无 | 无 | 需要 (每场景 ~1-2s) |
+
+### 3.2 计算耗时对比
+
+| 阶段 | ego-planner-v3 | gcopter | ego-planner-sfc |
+|------|---------------|---------|-----------------|
+| **启动加载** | 0 | ~50-200ms (.occ → VoxelMap) | ~10-50ms (scene_sfc.bin) |
+| **前端路径** | ~1-5ms (A* 在局部 grid_map) | ~20ms (RRT) + ~5-20ms (convexCover) | **~0.2ms** (locatePoint ×2) + **~0.3ms** (A* 在 SFC 图) |
+| **轨迹优化** | ~5-50ms (ESDF + 光滑 + 可行性) | ~10-50ms (SFC 硬约束) | ~5-50ms (同 v3 + SFC 代价项增量 ~0.1ms) |
+| **单次规划总计** | **~10-75ms** | **~35-90ms** | **~10-56ms** |
+| **重规划** | ~10-75ms | 不支持 | ~10-56ms (重搜 SFC 走廊 + 重优化) |
+
+### 3.3 同场景行为差异
+
+| 场景 | ego-planner-v3 | gcopter | ego-planner-sfc |
+|------|---------------|---------|-----------------|
+| U 型障碍物，目标在后方 | A* 看不到绕行路径 → 失败或反复重规划 | RRT 找到绕行路径 → 成功 | SFC 走廊链绕过 U 型 → A* 找到 → SFC 代价引导优化成功 |
+| 简单直线目标 | A* 直连 → 成功 | RRT 直连 → 成功 | 正常 |
+| 动态障碍物突然出现 | ESDF 更新 → 重规划绕开 | 无法处理 | grid_map 检测碰撞 → 重搜 SFC 替代走廊；未来：PolyTrajOptimizer 局部微调 |
+
+---
+
+## 四、FIRI 算法在全局 SFC 生成中的用法
+
+### 4.1 FIRI 接口
+
+来自 gcopter 的 `firi.hpp`：
+
+```cpp
+bool firi(const Eigen::MatrixX4d &bd,      // 全局 bounding box (6×4，6 个半平面)
+          const Eigen::Matrix3Xd &pc,       // 附近障碍物表面点 (3×N)
+          const Eigen::Vector3d &a,         // 线段起点 (必须在 bd 内)
+          const Eigen::Vector3d &b,         // 线段终点 (必须在 bd 内)
+          Eigen::MatrixX4d &hPoly,          // 输出: M×4 半空间矩阵
+          const int iterations = 4,
+          const double epsilon = 1.0e-6)
+```
+
+每行 `[h0, h1, h2, h3]` 表示约束平面：**h0·x + h1·y + h2·z + h3 ≤ 0**。
+
+内部原理：迭代 4 轮，每轮将当前椭球变换到单位球空间 → 找最近违反约束的障碍物/边界 → 添加分离平面 → 重新拟合 MVIE（最大体积内接椭球）。
+
+### 4.2 全局 SFC 预计算策略：种子点膨胀
+
+在自由空间中放置 3D 网格种子点（步长 ~2m），对每个种子点 `p_seed`，用一对极近但不同的点调用 FIRI：
+
+```
+a = p_seed
+b = p_seed + (0.01, 0, 0)   // 沿 x 轴微小偏移，避免 FIRI 内部叉积除零
+firi(bd, nearby_surf_points, a, b, hPoly)
+```
+
+> **为什么不能 `a == b`**：FIRI 内部第 330 行有 `(fwd_a - pc).cross(fwd_b - pc).normalized()`。若 `a == b`，叉积为零 → NaN。两点间距 1cm 对多面体结果无影响，但保证数值稳定。
+
+FIRI 从 p_seed 处的单位球 MVIE 开始向外膨胀到被障碍物和边界"夹紧"，输出该种子点处的最大无碰凸多面体。
+
+**优势**：系统化覆盖自由空间，不依赖随机采样；每个种子点的膨胀可并行。
+
+**障碍表面点获取**：`VoxelMap::getSurf()` 返回膨胀后占据体素的"外壳"体素坐标。全部 surf 点载入 KD-tree，每次调用 FIRI 时只查询该种子点附近（如 7m 半径内）的子集作为 `pc`。
+
+### 4.3 预计算工具
+
+使用 **C++ CLI 程序**（非 Python），直接调用 gcopter 的 FIRI、VoxelMap 等 C++ 头文件库：
+
+```bash
+./sfc_generate --occ 3dgs_inflated.occ --output scene_sfc.bin --seed-step 2.0
+```
+
+流程：
+1. 加载 `3dgs_inflated.occ` → VoxelMap
+2. 提取全部障碍物表面点 → KD-tree
+3. 在自由空间中放置种子点网格 → 调用 FIRI 膨胀
+4. 冗余裁剪（带连通性检查，见 §5.2）
+5. 覆盖率验证（随机采样 5000 点，目标 > 95%）
+6. 构建邻接图（AABB 预筛选 + overlap 精确检测）
+7. 序列化 scene_sfc.bin
+
+---
+
+## 五、全局 SFC 地图如何保证全面覆盖
+
+### 5.1 输入数据
+
+使用 **膨胀体素地图** `3dgs_inflated.occ`（`OCC_RESOLUTION=0.1m`，`INFLATE_RADIUS=0.3m`，由 `run_preprocess.sh` 的体素化步骤生成）。SFC 多面体在其**补集（自由空间）**中生长，天然保证膨胀间距。
+
+### 5.2 覆盖方法
+
+```
+Step 1: 加载 3dgs_inflated.occ → VoxelMap
+Step 2: 提取障碍物表面点 (VoxelMap::getSurf) → KD-tree
+Step 3: 在自由空间中放置 3D 网格种子点 (步长 = 2m)
+        - 过滤: 丢弃占据体素中的种子点
+Step 4: 对每个有效种子点，调用 FIRI 膨胀凸多面体
+Step 5: 冗余裁剪 (贪心):
+        - 按多面体体积降序排列
+        - 对每个候选移除的多面体，检查它是否是其邻居间的 articulation point:
+            → 若是 (移除会导致邻居不连通) → 保留
+            → 若不是 → 可以安全移除
+Step 6: 覆盖率验证:
+        - 在自由空间中随机采样 5000 个点
+        - 测试每个点是否至少被一个多面体包含
+        - 若覆盖率 < 95% → 减小步长 (如 1.5m) → 重新生成
+Step 7: 构建邻接图 (AABB 预筛选 + geo_utils::overlap 精确检测)
+Step 8: 序列化 scene_sfc.bin
+```
+
+### 5.3 为什么种子网格能保证高覆盖率
+
+- **种子点均匀分布**：2m 步长在 20m×20m×4m 典型室内场景中产生 ~200 个种子点
+- **FIRI 向外膨胀**：每个种子点处的 MVIE 从单位球开始向外膨胀，直到被四面八方障碍物夹紧 → 每个多面体都尽可能大
+- **相邻种子点的多面体彼此重叠**：相邻种子间距 2m，而典型室内走廊宽度 > 3m，相邻多面体必然大量重叠 → 不留盲区
+- **边界处理**：场景 AABB 约束多面体不超出边界
+
+### 5.4 盲区处理
+
+- 覆盖率验证步骤检测到盲区时，自动在盲区中补充种子点
+- 运行时若 odom/goal 落入盲区（极罕见），`locatePoint()` 返回最近多面体 + 优化器退化为纯 ESDF 代价
+
+---
+
+## 六、运行时 SFC 图搜索
+
+### 6.1 给定 odom 和目标点后的完整流程
+
+```
+输入: odom_pos (Eigen::Vector3d), goal_pos (Eigen::Vector3d)
+
+1. 定位起止点 (成员查询, 非投影)
+   start_poly_id = sfc_map.locatePoint(odom_pos)
+   goal_poly_id  = sfc_map.locatePoint(goal_pos)
+
+2. A* 图搜索
+   corridor_ids = sfc_map.findCorridor(start_poly_id, goal_poly_id)
+
+3. 提取走廊约束
+   hPolys = [sfc_map.polyhedra[id].hPoly for id in corridor_ids]
+
+4. 将 hPolys 传入 PolyTrajOptimizer (作为新增 SFC 代价项的数据源)
+   → cost_total = ... + w_sfc * cost_sfc(ctrl_pts, hPolys)
+   → L-BFGS 优化 → poly_traj::Trajectory (原生格式)
+```
+
+### 6.2 locatePoint 的实现：成员查询，非投影
+
+对于一个查询点 `p = (x, y, z)` 和候选多面体 `hPoly`（M×4 半空间矩阵）：
+
+```
+判定 p 是否在多面体内:
+  for i in 0..M-1:
+      if hPoly(i,0)*x + hPoly(i,1)*y + hPoly(i,2)*z + hPoly(i,3) > ε:
+          return false
+  return true
+```
+
+定位流程：
+1. 计算 p 落入哪个空间索引网格 cell
+2. 取出该 cell 中的候选多面体 ID 列表
+3. 对每个候选做半空间成员测试，找到第一个包含 p 的多面体 → 返回其 ID
+4. 若全不包含 → 返回 center 距 p 最近的多面体 ID（不修改 p 的坐标）
+
+### 6.3 findCorridor 的实现 (A\*)
+
+Heuristic：
+```
+h(poly_id) = || center(poly_id) - goal_pos ||
+```
+
+多面体中心到目标点的欧氏距离，admissible（三角形不等式保证），A\* 最优。边权 = 两多面体中心欧氏距离。
+
+效果：200 节点图探索 ~20-50 节点，~0.3ms。大场景 (50m×50m, ~1250 节点)：~1-2ms。
+
+### 6.4 边界回退
+
+| 情况 | 处理 |
+|------|------|
+| start/goal 在盲区 | locatePoint 返回最近多面体，正常搜索 |
+| 图搜索无路径 | 退化为 A* + 纯 ESDF 代价（当前 v3 行为） |
+| SFC 走廊链长度 > 0 | ESDF + SFC 联合代价优化 |
+| 优化失败 | 退化为纯 ESDF 代价 |
+| 目标在占据空间 | `mondifyInCollisionFinalGoal` 回退或 `/goal_abandoned` |
+
+---
+
+## 七、SFC 约束代价项设计（新增到 PolyTrajOptimizer）
+
+### 7.1 代价函数
+
+对每个约束点（控制点）`p_i`，找到它在走廊链中对应的多面体 `hPoly[k]`：
+
+```
+cost_sfc(p, hPoly):
+  for each half-plane j in hPoly:
+      d_j = hPoly(j,0)*p.x + hPoly(j,1)*p.y + hPoly(j,2)*p.z + hPoly(j,3)
+      if d_j > 0:  // 点在半平面外侧 (违反约束)
+          cost += d_j²
+          grad += 2 * d_j * hPoly.row(j).head<3>()
+  return cost, grad
+```
+
+与现有 `obstacleGradCostP` 结构一致（逐控制点计算代价+梯度），L-BFGS 优化框架无需修改。
+
+### 7.2 权重策略
+
+SFC 代价权重 `w_sfc` 应**小于** ESDF 障碍物代价权重 `w_obs`（10000），原因：
+- SFC 是"引导"，提供全局方向
+- ESDF 是"安全底线"，必须推开局部障碍物
+- 建议 `w_sfc = 1000`，约为 `w_obs` 的 1/10
+
+### 7.3 约束点的来源与序数比例映射
+
+**约束点的生成链**（所有值均为默认配置下的典型值）：
+
+```
+max_vel = 1.0 m/s                              ← 最大飞行速度
+  ↓
+planning_horizen_ = max(3×max_vel, 6.0) = 6m   ← 一次规划看 6m 远
+  ↓
+polyTraj_piece_length = planning_horizen_ / 6  = 1m  ← 每段轨迹 1m 长
+  ↓
+在 6m horizon 上每隔 1m 采一个 waypoint → 7 个 waypoints → piece_num = 7-1 = 6 段
+  ↓
+CPsNumPerPiece = 5                             ← 每段内插 5 个约束点
+  ↓
+约束点总数 ≈ 5 × (6-1) = 25 个，沿轨迹均匀有序分布
+```
+
+**初始路径的生成**（density evaluation，密度评估）：从起点向目标方向发射一族射线（~20 条，呈椭圆锥形扇面），对每条射线用 ESDF 评估安全分数——沿途各采样点距离障碍物越远分越高，选安全分最高的射线，沿其每隔 ~1m 采 waypoints。这不是 RRT 也不是 A\*——射线是直的，不能绕过障碍物。这正是 SFC 要弥补的缺陷：SFC 走廊链能告诉优化器绕过 U 型障碍物的路径，而射线做不到。
+
+| 参数 | 控制什么 | 链条中的位置 |
+|------|---------|------------|
+| `max_vel` | 飞多快 | → 决定 `planning_horizen_`（越快要看越远） |
+| `planning_horizen_` | 看多远 | → 决定路径总长 → waypoints 个数 |
+| `polyTraj_piece_length` | 段多长 | → 决定每段轨迹物理长度 → `piece_num` |
+| `CPsNumPerPiece` | 每段几个检测点 | → 决定约束点密度 |
+
+**序数比例映射**：约束点沿轨迹有序（从起点到终点），SFC 多面体也沿走廊链有序。按序号比例分配：
+
+```
+约束点 cp_i (共 N 个) → 多面体 P_{floor(i × K / N)}  (共 K 个)
+```
+
+例如 N=25, K=5：cp_0~4 → P_0, cp_5~9 → P_1, ..., cp_20~24 → P_4。无需计算距离，确定性强，零开销。
+
+---
+
+## 八、碰撞检测：grid_map + 膨胀系数 = 0
+
+### 8.1 方案
+
+SFC 已编码了全局静态障碍物信息（从 `3dgs_inflated.occ` 生成），grid_map **不需要再加载 `.occ`**。grid_map 仅依赖 LiDAR 点云做实时感知。
+
+为保证一致性，参考 gcopter 的 `collect_sim.launch` 中 `DilateRadius=0` 的做法，将 grid_map 的膨胀系数设为 0：
+
+```xml
+<!-- collect_sim.launch -->
+<param name="grid_map/obstacles_inflation" value="0.0"/>
+```
+
+`3dgs_inflated.occ` 本身已是预膨胀地图（`INFLATE_RADIUS=0.3m`），grid_map 不再二次膨胀，两者的障碍物边界一致。
+
+### 8.2 膨胀系数的作用
+
+`obstacles_inflation`（单位：米）从 launch 参数加载后，经过一次转换和一次直接使用，两种方式生效：
+
+```
+mp_.resolution_ = max(mp_.obstacles_inflation_ / 3, 0.1);   // 分辨率，不低于 0.1m
+mp_.inf_grid_   = ceil((mp_.obstacles_inflation_ - 1e-5) / mp_.resolution_);  // 扩散圈数
+```
+
+**÷3 的含义**：开发者规定膨胀圈数 `inf_grid_` 最多 3 圈（计算量限制）。由 `inf_grid_ = ceil(inflation / resolution)`，要保证 ≤ 3 就需要 `resolution ≥ inflation / 3`。0.1m 是精度下限。
+
+| `inflation` | `inflation / 3` | `max(..., 0.1)` | 实际 `resolution` | `inf_grid_` |
+|-------------|-----------------|-----------------|-------------------|-------------|
+| 0 | 0 | 0.1 | **0.1m** | **0** |
+| 0.1 | 0.033 | 0.1 | **0.1m** | **1** |
+| 0.3 | 0.1 | 0.1 | **0.1m** | **3** |
+| 1.0 | 0.333 | 0.333 | **0.333m** | **3** |
+
+我们设 0 时，两个渠道都归零：
+
+| 方式 | 生效位置 | `inflation=0` 时 |
+|------|---------|-----------------|
+| 体素扩散 | `changeInfBuf()`：被占体素向 `[-inf_grid, +inf_grid]` 邻域逐体素 +1 | `inf_grid_=0`，循环仅跑 (0,0,0) 一次 → 不扩散 |
+| 距离缩减 | `getDistance()`：ESDF 距离直接减去该值 | 减 0 → 返回原始距离 |
+
+零膨胀 + SFC 自带 0.3m 预膨胀裕度 = 不重复膨胀，保持一致。
+
+---
+
+## 九、全局 SFC 地图数据结构
+
+### 9.1 文件格式 (`scene_sfc.bin`)
+
+```
+header:
+  - version: uint32
+  - num_polyhedra: uint32
+  - bbox_min: float64[3]
+  - bbox_max: float64[3]
+  - occ_resolution: float64          # 校验与 .occ 一致性
+
+polyhedra[]:
+  - num_planes: uint32
+  - hPoly: float64[num_planes × 4]   # 半空间矩阵 (行主序)
+  - center: float64[3]
+  - bbox_min/max: float64[6]          # 多面体 AABB (加速空间查询 + 邻接预筛选)
+
+spatial_index:
+  - grid_dims: uint32[3]
+  - grid_cell_size: float64
+  - cells[]: uint32[]                 # 每个 cell → polyhedron_ids 列表
+
+adjacency:
+  - num_edges: uint32
+  - edges[]: uint32[2] × num_edges    # [poly_id_a, poly_id_b]
+```
+
+### 9.2 邻接图构建（AABB 预筛选）
+
+每个凸多面体预存其 **AABB（Axis-Aligned Bounding Box，轴对齐包围盒）**：`[xmin, xmax] × [ymin, ymax] × [zmin, zmax]`（已在 scene_sfc.bin 的 `bbox_min/max` 字段中）。
+
+两个 AABB **相交**当且仅当三个轴上都重叠：
+
+```
+xmin_i < xmax_j AND xmax_i > xmin_j  AND
+ymin_i < ymax_j AND ymax_i > ymin_j  AND
+zmin_i < zmax_j AND zmax_i > zmin_j
+```
+
+（6 次浮点比较，~1ns）
+
+构建时对每对多面体使用 broad-phase / narrow-phase 模式：
+
+```
+对每对 (i, j):
+  1. Broad-phase: AABB(i) 与 AABB(j) 是否相交？
+     → 6 次浮点比较，~1ns
+     → 不相交 → 跳过 (> 90% 对被剔除)
+     → 相交   → Step 2
+  2. Narrow-phase: geo_utils::overlap(hPoly[i], hPoly[j], 0.01)
+     → 精确凸多面体相交测试，~0.1-0.5ms
+     → 为真 → 添加边 (i, j)
+```
+
+效果：200 多面体，20,000 对中 > 90% 被 AABB 快速剔除，只剩 ~1000-2000 对需要精确 overlap 测试，总耗时 ~0.1-1s。
+
+---
+
+## 十、关键细节
+
+### 10.1 多面体数量控制
+
+室内场景（20m×20m×4m），2m 步长 → ~200 种子点 → ~200 个多面体（冗余裁剪后 ~150）。A\* 搜索 ~0.3ms。大场景（50m×50m）~1250 种子 → 裁剪后 ~800，A\* 搜索 ~1-2ms。
+
+### 10.2 连续目标点的走廊热启动
+
+连续任务中相邻目标点空间接近（orbit 圆弧路径点间距 < 2m），上个目标的走廊链末尾多面体大概率覆盖下个目标的起点。缓存上次的 `goal_poly_id`，新目标搜索时若 odom 在同一多面体，优先在局部邻域试探。
+
+### 10.3 SFC 预计算性能
+
+~200 种子点 × 4 次 FIRI 迭代 × MVIE L-BFGS 优化，每种子 ~5-10ms → 总计 **~1-2s**。邻接图构建 ~0.1-1s。预处理总计 ~2-3s。
+
+### 10.4 体素地图一致性
+
+SFC 预计算使用 `3dgs_inflated.occ`（已预膨胀）。运行时 grid_map 的膨胀系数设为 0，LiDAR 点云在预膨胀场景中构建的占据栅格与 SFC 预计算源保持一致。`scene_sfc.bin` header 记录 `occ_resolution`，加载时校验。
+
+### 10.5 编译依赖
+
+从 gcopter 复制以下仅头文件的库，**仅用于预计算工具（`sfc_generate.cpp`）**，运行时不需要：
+
+| 文件 | 用途 |
+|------|------|
+| `firi.hpp` | FIRI 凸多面体膨胀 |
+| `voxel_map.hpp` | 体素地图（加载 `.occ` 用于 SFC 生成） |
+| `voxel_dilater.hpp` | 体素膨胀宏 |
+| `geo_utils.hpp` | 多面体相交测试 (overlap) |
+| `sdlp.hpp` | 线性规划（FIRI MVIE 依赖） |
+| `quickhull.hpp` | 快速凸包（geo_utils 依赖） |
+
+运行时**不依赖** gcopter 的任何代码，只依赖 SfcMap（自研）和 grid_map（已有）。
+
+**不引入**：`minco.hpp`、`flatness.hpp`、`gcopter.hpp`、`sfc_gen.hpp`、`trajectory.hpp`、`lbfgs.hpp`（ego-planner 已有自己的 L-BFGS）。
+
+---
+
+## 十一、分阶段实施计划
+
+### 阶段 A：SFC 预计算工具（C++ CLI）
+
+**文件**：`src/tools/sfc_generator/sfc_generate.cpp`
+
+**流程**：
+1. 加载 `3dgs_inflated.occ` → VoxelMap
+2. 提取全部障碍物表面点 → KD-tree
+3. 自由空间中 ~2m 步长种子点
+4. 每种子点 FIRI 膨胀（`a = seed, b = seed + (0.01, 0, 0)`）
+5. 冗余裁剪（带 articulation point 检查）
+6. 覆盖率验证（随机采样 5000 点，> 95%）
+7. 邻接图构建（AABB 预筛选 + overlap 精确检测）
+8. 序列化 scene_sfc.bin
+
+### 阶段 B：SfcMap 模块
+
+**文件**：
+- `plan_env/include/plan_env/sfc_map.h`
+- `plan_env/src/sfc_map.cpp`
+
+**核心方法**：
+- `loadFromFile(path)` — 加载 scene_sfc.bin，构建空间索引 + 邻接表
+- `locatePoint(pt)` → poly_id — 半空间成员查询
+- `findCorridor(start_id, goal_id)` → corridor_ids — A\* (heuristic = 中心到目标欧氏距离)
+- `getCorridorConstraints(corridor_ids)` → hPolys
+- `isLoaded()` → bool
+
+### 阶段 C：PolyTrajOptimizer 新增 SFC 代价项
+
+**文件**：`traj_opt/src/poly_traj_optimizer.cpp`
+
+**改动**：在 `costFunctionCallback` 中新增：
+- `sfcGradCostP(i_dp, p, gradp, costp)` — 计算控制点到所属多面体边界的距离代价
+- 权重 `w_sfc` 新增为优化参数（`optimization/weight_sfc`，默认 1000）
+
+### 阶段 D：改造 planner_manager
+
+**文件**：`plan_manage/src/planner_manager.cpp`
+
+**改动**：
+- `initPlanModules()` 中加载 SfcMap
+- `reboundReplan()` 中：若 SFC 可用 → `locatePoint` + `findCorridor` → 将 hPolys 传入 PolyTrajOptimizer
+- `checkCollision()` 保持不变（继续用 grid_map + 膨胀系数 = 0）
+- SFC 不可用时回退原逻辑
+
+### 阶段 E：FSM 适配
+
+**文件**：`plan_manage/src/ego_replan_fsm.cpp`
+
+**改动**：
+- `GEN_NEW_TRAJ`：走 SFC 增强的 planner_manager
+- `REPLAN_TRAJ`：重搜索 SFC 走廊 + 重优化
+- 新增 `sfc/enabled`、`sfc/map_file` 参数读取
+- grid_map 订阅和 raycast 保持运行
+
+### 阶段 F：采集流程对接
+
+- `ego_planner.sh`：自动发现 `$SCENE_DIR/scene_sfc.bin`，存在则传 `sfc/enabled=true`
+- `collect_sim.launch`：新增 `sfc/enabled`、`sfc/map_file` 参数；`obstacles_inflation` 改为 0
+- `run_preprocess.sh`：体素化后插入 SFC 生成步骤
+
+---
+
+## 十三、采集程序与 ego-planner-sfc 的接口分析
+
+### 13.1 调用链路
+
+```
+run_collect.sh
+  → container_create.sh (启动 gs-collection 容器)
+  → docker exec → collect_dataset.sh
+      → collect_scene.sh $SCENE_DIR ...
+          → targets_generator.sh → all_tasks.txt (目标点序列)
+          → 循环每个任务组:
+              → collect_group.sh
+                  → ego_planner.sh $INIT_PARAMS       ← 启动规划器
+                  → gspc_publisher.sh $SCENE_DIR       ← 点云发布
+                  → gsplat_renderer.sh $SCENE_DIR       ← 渲染
+                  → goal_sender.sh (--continuous 或逐目标) ← 发送目标
+                  → data_saver.sh                        ← 数据落盘
+```
+
+### 13.2 关键接口逐层分析
+
+**层 1：collect_group.sh → ego_planner.sh**
+
+```
+collect_group.sh:
+  SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt")   # 场景目录
+  INIT_PARAMS=$(sed -n "1p" "$SRC_DIR/temp/task.txt") # 初始位姿 "x y z"
+  bash ego_planner.sh $INIT_PARAMS
+
+ego_planner.sh:
+  INIT_X=${1:-0.0}, INIT_Y=${2:-0.0}, INIT_Z=${3:-1.5}
+  SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt")
+  roslaunch ego_planner collect_sim.launch init_x:=$INIT_X init_y:=$INIT_Y init_z:=$INIT_Z
+```
+
+✅ **无改动**。`ego_planner.sh` 已经拿到了 `SCENE_DIR`，SFC 文件就在 `$SCENE_DIR/scene_sfc.bin`。
+
+**层 2：ego_planner.sh → collect_sim.launch**
+
+当前传递的 arg：
+```
+init_x, init_y, init_z
+```
+
+需要新增：
+```
+sfc/enabled:  由 ego_planner.sh 自动检测 scene_sfc.bin 是否存在
+sfc/map_file: $SCENE_DIR/scene_sfc.bin
+```
+
+改动：`ego_planner.sh` 加 3 行检测逻辑，`collect_sim.launch` 加 2 个 arg。
+
+**层 3：ROS Topic 接口（完全不改）**
+
+| Topic | 方向 | 类型 | 说明 |
+|-------|------|------|------|
+| `/uav_actions` → `/goal` | sub | PoseStamped | goal_sender 发布，FSM waypointCallback 消费 |
+| `/drone_0_visual_slam/odom` → `~odom_world` | sub | Odometry | 仿真 odom，FSM odometryCallback 消费 |
+| `/mid360/points` → `~grid_map/cloud` | sub | PointCloud2 | gspc_publisher 发布，grid_map 消费 |
+| `/planning/pos_cmd` ← `/position_cmd` | pub | PositionCommand | FSM/traj_server 发布，so3_control 消费 |
+| `/planning/yaw_cmd` | sub | Float64 | 外部 yaw 指令 |
+| `/traj_done` | pub | Bool | FSM 发布，pub_goal.py 消费 |
+| `/goal_abandoned` | pub | Bool | FSM 发布，pub_goal.py 消费 |
+| `/goal_adjusted` | pub | PoseStamped | FSM 发布（目标被障碍物挡住时调整），pub_goal.py 消费 |
+
+✅ **全都不改**。SFC 的引入对 topic 层完全透明——优化器内部新增代价项，输入输出不变。
+
+**层 4：launch 参数变更**
+
+| 参数 | 当前值 | 新值 | 说明 |
+|------|--------|------|------|
+| `grid_map/obstacles_inflation` | 0.1 | **0** | 不二次膨胀 |
+| `sfc/enabled` | (无) | **自动检测** | scene_sfc.bin 存在 → true |
+| `sfc/map_file` | (无) | **`$SCENE_DIR/scene_sfc.bin`** | SFC 地图路径 |
+| `optimization/weight_sfc` | (无) | **1000** | SFC 代价权重 |
+
+**层 5：规划器 FSM 的碰撞检测**
+
+```
+当前: checkCollision() → map->getOcc(pos) → getInflateOccupancy(pos)
+                                            → occ_buf_inf_ (inf_grid=1, 膨胀 0.1m)
+新:   checkCollision() → map->getOcc(pos) → getInflateOccupancy(pos)
+                                            → occ_buf_inf_ (inf_grid=0, 不膨胀)
+```
+
+✅ **调用代码不动**，只改 launch 中的 `obstacles_inflation` 值。
+
+**层 6：预处理链**
+
+```
+当前: 解压 → 去噪 → 体素化 → 建图
+新:   解压 → 去噪 → 体素化 → 建图 → [SFC 生成]
+```
+
+SFC 生成读取 `3dgs_inflated.occ`，输出 `scene_sfc.bin` 到场景目录。后续采集时 `ego_planner.sh` 自动发现。
+
+### 13.3 总结：接口影响范围
+
+| 层 | 改动量 | 说明 |
+|----|--------|------|
+| ROS Topics | **零** | 所有 topic 不变 |
+| pub_goal.py / data_saver.py | **零** | 不感知规划器内部 |
+| collect_group.sh / collect_scene.sh | **零** | 不感知 |
+| ego_planner.sh | **3 行** | 检测 scene_sfc.bin + 传参 |
+| collect_sim.launch | **4 行** | 新参数 + 改 inflation |
+| planner_manager.cpp | ~50 行 | SFC 走廊搜索逻辑 |
+| poly_traj_optimizer.cpp | ~30 行 | SFC 代价函数 |
+| ego_replan_fsm.cpp | ~10 行 | 参数读取 |
+| run_preprocess.sh | **2 行** | SFC 生成步骤 |
+| 新增文件 | **3 个** | sfc_generate.cpp + sfc_map.h/cpp |
+
+---
+
+## 十二、需要修改/新增的文件清单
+
+### 新增文件
+
+| 文件 | 用途 |
+|------|------|
+| `src/tools/sfc_generator/sfc_generate.cpp` | SFC 预计算工具 (C++ CLI) |
+| `src/ros_ws/ego-planner-sfc/src/planner/ego_planner/plan_env/include/plan_env/sfc_map.h` | SfcMap 类声明 |
+| `src/ros_ws/ego-planner-sfc/src/planner/ego_planner/plan_env/src/sfc_map.cpp` | SfcMap 实现 |
+
+### 从 gcopter 引入（仅几何工具）
+
+| 文件 | 用途 |
+|------|------|
+| `firi.hpp` | FIRI 凸多面体膨胀 |
+| `voxel_map.hpp` | 体素地图（预计算工具加载 .occ） |
+| `voxel_dilater.hpp` | 体素膨胀宏 |
+| `geo_utils.hpp` | 多面体相交测试 |
+| `sdlp.hpp` | 线性规划求解器 |
+| `quickhull.hpp` | 快速凸包 |
+
+### 需修改的已有文件
+
+| 文件 | 改动 |
+|------|------|
+| `traj_opt/src/poly_traj_optimizer.cpp` | 新增 `sfcGradCostP` + `w_sfc` 权重 |
+| `traj_opt/include/optimizer/poly_traj_optimizer.h` | 新增 SFC 代价方法声明 + 权重成员 |
+| `plan_manage/src/planner_manager.cpp` | SFC 走廊搜索 + grid_map 碰撞检测 (膨胀系数=0) |
+| `plan_manage/include/plan_manage/planner_manager.h` | 新增 SfcMap 成员、`use_sfc_` 标志 |
+| `plan_manage/src/ego_replan_fsm.cpp` | 新增 SFC 参数读取 |
+| `plan_manage/include/plan_manage/ego_replan_fsm.h` | 新增参数标志 |
+| `plan_manage/launch/collect_sim.launch` | 新增 `sfc/*` 参数 |
+| `traj_opt/CMakeLists.txt` | 添加引入的 header 路径 |
+| `plan_env/CMakeLists.txt` | 添加 sfc_map.cpp 编译 |
+| `src/scripts/utils/ego_planner.sh` | 新增 `--sfc-file` 参数传递 |
+| `src/scripts/run_preprocess.sh` | 预处理链加入 SFC 生成 |
+
+### 不需要修改的文件
+
+- `traj_server.cpp/h` — 不感知
+- `grid_map.cpp/h` — 完整保留
+- `raycast.cpp/h` — 完整保留
+- `path_searching/` (A*) — 保留作回退
+- `uav_simulator/` — 全部不变
+- `traj_utils/plan_container.hpp` — 兼容
+- `ros_utils/` (pub_goal.py 等) — 不感知
+- `collect_group.sh` / `collect_scene.sh` / `collect_dataset.sh` — 无需改动
+- `targets_generator/` — 无需改动

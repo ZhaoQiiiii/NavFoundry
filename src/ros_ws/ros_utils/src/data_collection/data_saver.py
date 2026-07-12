@@ -563,7 +563,6 @@ class DataSaver:
 
 
 if __name__ == "__main__":
-    # 过滤 --keep-alive 标志，提取位置参数
     pos_args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if len(pos_args) < 3:
         print("参数错误，请依次传入: 输出目录、图像目录、数据文件！")
