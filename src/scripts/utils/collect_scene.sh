@@ -23,7 +23,7 @@ mkdir -p "$TEMP_SAVE_DATA_DIR"
 
 SCENE_PLANS_DIR="$TEMP_SAVE_DATA_DIR/scene_plans"
 ALL_TASK_FILE="$SCENE_PLANS_DIR/all_tasks.txt" # 所有任务组文件 (临时)
-TASK_FILE="$TEMP_DIR/task.txt" # 当前任务组文件 (临时)
+export TASK_FILE="$TEMP_DIR/task.txt"  # 当前任务组文件 (临时)
 
 echo "$SCENE_DIR" > "$TEMP_DIR/scene.txt"  # 场景目录
 SCENE_NAME=$(basename "$SCENE_DIR")  # 场景名称

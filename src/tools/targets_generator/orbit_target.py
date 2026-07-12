@@ -71,6 +71,10 @@ class OrbitTarget:
             phi_ref = math.atan2(start_pos[1] - center_y, start_pos[0] - center_x)
             r_start = math.hypot(start_pos[0] - center_x, start_pos[1] - center_y)
 
+            # 检查起点与目标物体之间的距离
+            if r_start > MAX_ORBIT_RADIUS:
+                continue
+
             bbox_diag = math.hypot(size_x, size_y)
             r_min = bbox_diag / 2.0 + 1.0
             r_max = min(r_start, MAX_ORBIT_RADIUS)
@@ -171,12 +175,7 @@ class OrbitTarget:
 
         ax = fig.axes[0]
 
-        if len(targets_path) > 1:
-            wp_x = [node["pos"][0] for node in targets_path if node["id"] != 0]
-            wp_y = [node["pos"][1] for node in targets_path if node["id"] != 0]
-            if wp_x:
-                ax.plot(wp_x, wp_y, color="blue", linestyle=":", alpha=0.5, linewidth=1.0, zorder=100, label="orbit")
-
+        # Node
         for i, node in enumerate(targets_path):
             color = "red" if node["id"] == 0 else "green"
             lbl = "start" if node["id"] == 0 else "target"
@@ -206,6 +205,7 @@ class OrbitTarget:
                 )
                 ax.add_patch(arrow)
 
+        # Path
         for i in range(len(targets_path) - 1):
             arrow = FancyArrowPatch(
                 targets_path[i]["pos"],
@@ -218,6 +218,7 @@ class OrbitTarget:
             )
             ax.add_patch(arrow)
 
+        # Item
         for node in targets_path:
             if node["id"] == 0:
                 continue
@@ -475,18 +476,22 @@ def main():
 
         if not targets_path:
             failed_count += 1
-            pbar.set_postfix({
+            pbar.set_postfix(
+                {
                     "失败次数": f"{failed_count}/{total_attempts}",
                     "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
-                })
+                }
+            )
             continue
 
         valid_groups_num += 1
         pbar.update(1)
-        pbar.set_postfix({
-                    "失败次数": f"{failed_count}/{total_attempts}",
-                    "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
-                })
+        pbar.set_postfix(
+            {
+                "失败次数": f"{failed_count}/{total_attempts}",
+                "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
+            }
+        )
 
         task_contents.append(utils.targets_path_to_txt(targets_path, start_id))
 

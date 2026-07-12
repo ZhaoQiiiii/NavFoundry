@@ -170,7 +170,7 @@ while read -r SCENE_DIR; do
             START_ID=$((MAX_EXISTING_NUM + 1))
         fi
     else
-        echo -e "[$(date)] 开始采集场景：$SCENE_NAME (任务组数量：0/$TASK_GROUPS_NUM)"
+        echo -e "[$(date)] 开始采集场景：$SCENE_NAME (当前任务组数量：0/$TASK_GROUPS_NUM)"
     fi
 
     # 启动 collect_scene.sh
@@ -223,6 +223,5 @@ done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
 echo "[$(date)] 采集结束：共成功采集 $COLLECT_SCENES_COUNT 个场景！"
-
 trap '' SIGINT
 exit 0
