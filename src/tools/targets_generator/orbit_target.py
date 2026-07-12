@@ -475,12 +475,18 @@ def main():
 
         if not targets_path:
             failed_count += 1
-            pbar.set_postfix({"失败次数": f"{failed_count}/{total_attempts}"})
+            pbar.set_postfix({
+                    "失败次数": f"{failed_count}/{total_attempts}",
+                    "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
+                })
             continue
 
         valid_groups_num += 1
         pbar.update(1)
-        pbar.set_postfix({"失败次数": f"{failed_count}/{total_attempts}"})
+        pbar.set_postfix({
+                    "失败次数": f"{failed_count}/{total_attempts}",
+                    "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
+                })
 
         task_contents.append(utils.targets_path_to_txt(targets_path, start_id))
 
@@ -511,4 +517,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)

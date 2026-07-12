@@ -36,7 +36,7 @@ SAVE_SCENE_DIR="$STAGING_DATA_DIR/$DATASET_NAME/$SCENE_NAME/$TARGET_TYPE"  # 场
 rm -rf "$SCENE_PLANS_DIR"
 mkdir -p "$SCENE_PLANS_DIR"
 
-echo -e "[$(date)] 正在生成目标点..."
+echo -e "[$(date)] 开始生成 $TARGET_TYPE 目标点 (目标组数: $TASK_GROUPS_NUM)"
 bash "$SRC_DIR/scripts/utils/targets_generator.sh" \
   "$TARGET_TYPE" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
 GEN_EXIT_CODE=$?
