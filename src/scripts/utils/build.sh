@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# 路径配置
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 EGO_PLANNER_WS="$ROOT/ros_ws/ego-planner-sfc"
 ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
