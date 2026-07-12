@@ -108,13 +108,13 @@ echo -e "====================================================="
 echo -e "                    采集参数配置"
 echo -e "====================================================="
 
-echo -e " - 数据集名称: $DATASET_NAME"
-echo -e " - 目标点类型: $TARGET_TYPE"
-echo -e " - 任务组数量: $TASK_GROUPS_NUM"
-echo -e " - 执行次数: $EXECUTIONS_NUM"
-echo -e " - 目标点数量: $TARGETS_NUM"
-echo -e " - 最大处理场景数量: $MAX_SCENES_NUM"
-echo -e " - 是否 Unity 可视化: $UNITY_ENABLED"
+echo -e " - 数据集名称：$DATASET_NAME"
+echo -e " - 目标点类型：$TARGET_TYPE"
+echo -e " - 任务组数量：$TASK_GROUPS_NUM"
+echo -e " - 执行次数：$EXECUTIONS_NUM"
+echo -e " - 目标点数量：$TARGETS_NUM"
+echo -e " - 最大处理场景数量：$MAX_SCENES_NUM"
+echo -e " - 是否 Unity 可视化：$UNITY_ENABLED"
 echo
 
 
@@ -135,12 +135,12 @@ while read -r SCENE_DIR; do
     fi
 
     if [ -n "${failed_scenes_map["$SCENE_NAME"]}" ]; then
-        echo -e "[$(date)] 跳过失败场景: $SCENE_NAME\n"
+        echo -e "[$(date)] 跳过失败场景：$SCENE_NAME\n"
         continue
     fi
 
     if [ -n "${finished_scenes_map["$SCENE_NAME"]}" ]; then
-        echo -e "[$(date)] 跳过已采集完毕的场景: $SCENE_NAME\n"
+        echo -e "[$(date)] 跳过已采集完毕的场景：$SCENE_NAME\n"
         continue
     fi
 
@@ -152,12 +152,12 @@ while read -r SCENE_DIR; do
         EXISTING_GROUPS=$(find "$SAVE_SCENE_DIR" -mindepth 1 -maxdepth 1 -type d -name "[0-9]*" | wc -l)
         
         if [ "$EXISTING_GROUPS" -ge "$TASK_GROUPS_NUM" ]; then
-            echo -e "[$(date)] 跳过已采集完毕的场景: $SCENE_NAME (任务组数量: $EXISTING_GROUPS/$TASK_GROUPS_NUM)\n"
+            echo -e "[$(date)] 跳过已采集完毕的场景：$SCENE_NAME (任务组数量：$EXISTING_GROUPS/$TASK_GROUPS_NUM)\n"
             continue
 
         else
             ACTUAL_TASK_GROUPS_NUM=$((TASK_GROUPS_NUM - EXISTING_GROUPS))
-            echo -e "[$(date)] 开始采集场景: $SCENE_NAME (任务组数量: $EXISTING_GROUPS/$TASK_GROUPS_NUM)\n"
+            echo -e "[$(date)] 开始采集场景：$SCENE_NAME (任务组数量：$EXISTING_GROUPS/$TASK_GROUPS_NUM)\n"
             
             MAX_EXISTING_NUM=0
             for existing_dir in "$SAVE_SCENE_DIR"/[0-9]*/; do
@@ -170,7 +170,7 @@ while read -r SCENE_DIR; do
             START_ID=$((MAX_EXISTING_NUM + 1))
         fi
     else
-        echo -e "[$(date)] 开始采集场景: $SCENE_NAME (任务组数量: 0/$TASK_GROUPS_NUM)\n"
+        echo -e "[$(date)] 开始采集场景：$SCENE_NAME (任务组数量：0/$TASK_GROUPS_NUM)"
     fi
 
     # 启动 collect_scene.sh
@@ -196,33 +196,33 @@ while read -r SCENE_DIR; do
 
     elif [ "$EXIT_CODE" -eq 1 ]; then
         COLLECT_SCENES_COUNT=$((COLLECT_SCENES_COUNT + 1))
-        echo -e "[$(date)] 警告: 场景 $SCENE_NAME 部分采集成功（有任务组失败），退出码: $EXIT_CODE"
+        echo -e "[$(date)] 警告：场景 $SCENE_NAME 部分采集成功（有任务组失败），退出码: $EXIT_CODE"
         echo -e "[$(date)] 已成功采集 $COLLECT_SCENES_COUNT 个场景！(采集场景数量最大限制: $MAX_SCENES_NUM)\n"
 
     elif [ "$EXIT_CODE" -eq 2 ]; then
-        echo -e "[$(date)] 错误: 所有任务组采集失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+        echo -e "[$(date)] 错误：所有任务组采集失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
         echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
     elif [ "$EXIT_CODE" -eq 3 ]; then
-        echo -e "[$(date)] 错误: GCOPTER 节点崩溃，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+        echo -e "[$(date)] 错误：GCOPTER 节点崩溃，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
         # echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
     elif [ "$EXIT_CODE" -eq 4 ]; then
-        echo -e "[$(date)] 错误: 目标点生成失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+        echo -e "[$(date)] 错误：目标点生成失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
         # echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
     elif [ "$EXIT_CODE" -eq 99 ]; then
-        echo -e "[$(date)] 警告: 用户提前终止，停止采集，退出码: $EXIT_CODE\n"
+        echo -e "[$(date)] 警告：用户提前终止，停止采集，退出码: $EXIT_CODE\n"
         break
 
     elif [ "$EXIT_CODE" -eq 404 ]; then
-        echo -e "[$(date)] 错误: 出现未知错误，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+        echo -e "[$(date)] 错误：出现未知错误，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
     fi
 
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
-echo "[$(date)] 采集结束: 共成功采集 $COLLECT_SCENES_COUNT 个场景！"
+echo "[$(date)] 采集结束：共成功采集 $COLLECT_SCENES_COUNT 个场景！"
 
 trap '' SIGINT
 exit 0

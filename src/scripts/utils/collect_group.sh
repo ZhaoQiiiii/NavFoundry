@@ -113,9 +113,7 @@ for ((i=1; i<=TASK_COUNT-1; i++)); do # 第二行到最后一行 = 目标点
 done
 
 
-echo
 echo "[$(date)] 任务配置读取完成！启动核心程序:"
-
 
 echo "[$(date)] 启动 ROS Core..."
 ROS_MASTER_PORT="${ROS_MASTER_PORT:-11311}"  

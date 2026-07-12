@@ -10,10 +10,9 @@ import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
+import utils
 from matplotlib.patches import FancyArrowPatch
 from tqdm import tqdm
-
-import utils
 
 
 class PointTarget:
@@ -165,22 +164,6 @@ class PointTarget:
                 zorder=500,
             )
             ax.add_patch(arrow)
-
-        # 目标点编号标注 (无物体关联, 直接标在航点上)
-        for node in targets_path:
-            if node["id"] == 0:
-                continue
-            ax.text(
-                node["pos"][0],
-                node["pos"][1] + 0.3,
-                f"{node['id']}",
-                color="green",
-                fontsize=10,
-                fontweight="bold",
-                ha="center",
-                va="center",
-                zorder=500,
-            )
 
         # Plot Configuration
         ax.set_title(scene_name)
