@@ -35,6 +35,26 @@ void EGOPlannerManager::initPlanModules(ros::NodeHandle &nh, PlanningVisualizati
     poly_traj_opt_->setSwarmTrajs(&traj_.swarm_traj);
     poly_traj_opt_->setDroneId(pp_.drone_id);
 
+    // SFC 地图初始化
+    nh.param("sfc/enabled", use_sfc_, false);
+    std::string sfc_map_file;
+    nh.param("sfc/map_file", sfc_map_file, std::string(""));
+    if (use_sfc_ && !sfc_map_file.empty())
+    {
+      sfc_map_.reset(new SfcMap);
+      if (sfc_map_->loadFromFile(sfc_map_file))
+      {
+        ROS_INFO("[PlannerManager] SfcMap loaded: %lu polyhedra from %s",
+                 sfc_map_->getPolyhedra().size(), sfc_map_file.c_str());
+      }
+      else
+      {
+        ROS_WARN("[PlannerManager] Failed to load SfcMap from %s, falling back to pure local planning",
+                 sfc_map_file.c_str());
+        use_sfc_ = false;
+      }
+    }
+
     visualization_ = vis;
     his_dendat_.clear();
     srand(ros::Time::now().nsec);
@@ -106,6 +126,39 @@ PLAN_RET EGOPlannerManager::reboundReplan(const Eigen::Vector3d &start_pt, const
         point_set.push_back(cstr_pts.col(i));
     visualization_->displayInitPathList(point_set, 0.2, 0);
     t_start = ros::Time::now();
+
+    // SFC corridor search (if available)
+    if (isSfcReady())
+    {
+      int start_id = sfc_map_->locatePoint(start_pt);
+      if (start_id < 0)
+        start_id = sfc_map_->getNearestPolyId(start_pt);
+
+      int goal_id = sfc_map_->locatePoint(final_goal);
+      if (goal_id < 0)
+        goal_id = sfc_map_->getNearestPolyId(final_goal);
+
+      std::vector<int> corridor = sfc_map_->findCorridor(start_id, goal_id);
+
+      if (!corridor.empty())
+      {
+        auto hPolys = sfc_map_->getCorridorConstraints(corridor);
+        poly_traj_opt_->setSfcCorridor(hPolys);
+        poly_traj_opt_->setUseSfc(true);
+        ROS_INFO("[PlannerManager] SFC corridor: %lu polyhedra (%d->%d)",
+                 hPolys.size(), start_id, goal_id);
+      }
+      else
+      {
+        poly_traj_opt_->setSfcCorridor({});
+        poly_traj_opt_->setUseSfc(false);
+        ROS_WARN("[PlannerManager] SFC corridor empty, falling back to pure ESDF");
+      }
+    }
+    else
+    {
+      poly_traj_opt_->setUseSfc(false);
+    }
 
 
     //

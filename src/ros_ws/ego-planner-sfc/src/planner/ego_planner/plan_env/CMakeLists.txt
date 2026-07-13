@@ -39,10 +39,11 @@ include_directories(
 
 link_directories(${PCL_LIBRARY_DIRS})
 
-add_library( plan_env 
+add_library( plan_env
     src/grid_map.cpp
     src/grid_map_frontier_part.cpp
     src/raycast.cpp
+    src/sfc_map.cpp
 )
 
 target_link_libraries( plan_env

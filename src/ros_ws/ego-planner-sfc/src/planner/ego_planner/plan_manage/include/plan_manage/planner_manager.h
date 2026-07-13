@@ -6,6 +6,7 @@
 #include <optimizer/poly_traj_optimizer.h>
 #include <optimizer/poly_traj_utils.hpp>
 #include <plan_env/grid_map.h>
+#include <plan_env/sfc_map.h>
 #include <ros/ros.h>
 #include <traj_utils/DataDisp.h>
 #include <traj_utils/plan_container.hpp>
@@ -67,11 +68,17 @@ class EGOPlannerManager {
     inline int getContinousFailureCount(void) {
         return continous_failures_count_;
     }
+    inline bool isSfcReady(void) {
+        return use_sfc_ && sfc_map_ && sfc_map_->isLoaded();
+    }
 
   private:
     PlanningVisualization::Ptr visualization_;
 
     PolyTrajOptimizer::Ptr poly_traj_opt_;
+
+    SfcMap::Ptr sfc_map_;
+    bool use_sfc_{false};
 
     int continous_failures_count_{0}, success_cnt_{0}, failure_cnt_{0};
     double sum_success_time_{0.0};

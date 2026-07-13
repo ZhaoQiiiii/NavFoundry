@@ -134,6 +134,10 @@ namespace ego_planner
     std::vector<std::pair<Eigen::Vector3d, double>> restrict_plane_;
     PlanParameters pp_cpy_;
 
+    // SFC data
+    std::vector<Eigen::MatrixX4d> sfc_hPolys_;
+    bool use_sfc_{false};
+
     int drone_id_;
     int cps_num_prePiece_, cps_num_prePiece_Long_; // number of distinctive constraint points each piece
     int variable_num_;                             // optimization variables
@@ -166,6 +170,7 @@ namespace ego_planner
     double wei_feas_, wei_feas_mod_;                                               // feasibility weight
     double wei_sqrvar_;                                                            // squared variance weight
     double wei_time_;                                                              // time weight
+    double wei_sfc_;                                                               // sfc corridor weight
     double obs_clearance_, obs_clearance4_, obs_clearance_soft_, swarm_clearance_; // safe distance
     double max_vel_, max_acc_, max_jer_, max_sna_;                                 // dynamic limits
     Eigen::Vector3d start_jerk_;
@@ -196,6 +201,8 @@ namespace ego_planner
     void setMaxVelAcc(double max_vel, double max_acc);
     void setCPsNumPerPiece(const int N);
     void setPlanParametersCopy(const PlanParameters &pp_cpy);
+    void setSfcCorridor(const std::vector<Eigen::MatrixX4d> &hPolys);
+    void setUseSfc(bool use_sfc);
 
     /* helper functions */
     inline const ConstraintPoints &getControlPoints(void) { return cps_; }
@@ -280,6 +287,11 @@ namespace ego_planner
                            const Eigen::Vector3d &p,
                            Eigen::Vector3d &gradp,
                            double &costp);
+
+    bool sfcGradCostP(const int i_dp,
+                      const Eigen::Vector3d &p,
+                      Eigen::Vector3d &gradp,
+                      double &costp);
 
     bool ESDFGradCostP(const int i_dp,
                        const Eigen::Vector3d &p,

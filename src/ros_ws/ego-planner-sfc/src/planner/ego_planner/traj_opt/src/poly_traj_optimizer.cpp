@@ -396,7 +396,7 @@ namespace ego_planner
 
     Eigen::VectorXd gradT(opt->piece_num_);
     double smoo_cost = 0, time_cost = 0;
-    Eigen::VectorXd obs_swarm_feas_qvar_plane_unknonmap_crvfit_costs(7);
+    Eigen::VectorXd obs_swarm_feas_qvar_plane_unknonmap_crvfit_sfc_costs(8);
 
     opt->VirtualT2RealT(t, T); // Unbounded virtual time to real time
 
@@ -404,7 +404,7 @@ namespace ego_planner
 
     opt->initAndGetSmoothnessGradCost2PT(gradT, smoo_cost); // Smoothness cost
 
-    opt->addPVAJGradCost2CT(gradT, obs_swarm_feas_qvar_plane_unknonmap_crvfit_costs, opt->cps_num_prePiece_); // Time int cost
+    opt->addPVAJGradCost2CT(gradT, obs_swarm_feas_qvar_plane_unknonmap_crvfit_sfc_costs, opt->cps_num_prePiece_); // Time int cost
 
     if (opt->allowRebound())
     {
@@ -422,7 +422,7 @@ namespace ego_planner
 
     opt->iter_num_ += 1;
     opt->total_iter_num_ += 1;
-    return smoo_cost + obs_swarm_feas_qvar_plane_unknonmap_crvfit_costs.sum() + time_cost;
+    return smoo_cost + obs_swarm_feas_qvar_plane_unknonmap_crvfit_sfc_costs.sum() + time_cost;
   }
 
   /* callbacks by the L-BFGS optimizer */
@@ -435,7 +435,7 @@ namespace ego_planner
     Eigen::VectorXd T = opt->jerkOpt_.get_T1();
 
     double smoo_cost = 0;
-    Eigen::VectorXd obs_swarm_feas_qvar_plane_unknonmap_costs(6);
+    Eigen::VectorXd obs_swarm_feas_qvar_plane_unknonmap_costs(7);
 
     opt->jerkOpt_.generate(P, T); // Generate trajectory from {P,T}
 
@@ -2274,6 +2274,16 @@ namespace ego_planner
           cost_rec(0) += omg * step * costp;
         }
 
+        // sfc corridor
+        if (sfcGradCostP(i_dp, pos, gradp, costp))
+        {
+          gradViolaPc = beta0 * gradp.transpose();
+          gradViolaPt = alpha * gradp.transpose() * vel;
+          jerkOpt_.get_gdC().block<6, 3>(i * 6, 0) += omg * step * gradViolaPc;
+          gdT(i) += omg * (costp / K + step * gradViolaPt);
+          cost_rec(7) += omg * step * costp;
+        }
+
         // restrict plane
         if (i < N - 1 && j == K && restrictplaneGradCostP(i, pos, gradp, costp))
         {
@@ -2673,6 +2683,14 @@ namespace ego_planner
           costs(0) += omg * step * costp;
         }
 
+        // sfc corridor
+        if (sfcGradCostP(i_dp, pos, gradp, costp))
+        {
+          Eigen::Matrix<double, 6, 3> gradViolaPc = beta0 * gradp.transpose();
+          jerkOpt_.get_gdC().block<6, 3>(i * 6, 0) += omg * step * gradViolaPc;
+          costs(6) += omg * step * costp;
+        }
+
         s1 += step;
         if (j != K || (j == K && i == N - 1))
         {
@@ -2747,6 +2765,47 @@ namespace ego_planner
     //   costp += wei_obs_soft_ * pow(dist - obs_clearance_soft_, 2);
     //   gradp += wei_obs_soft_ * 2.0 * (dist - obs_clearance_soft_) * dist_grad;
     // }
+
+    return ret;
+  }
+
+  bool PolyTrajOptimizer::sfcGradCostP(const int i_dp,
+                                        const Eigen::Vector3d &p,
+                                        Eigen::Vector3d &gradp,
+                                        double &costp)
+  {
+    if (i_dp == 0 || i_dp > ConstraintPoints::two_thirds_id(cps_.points.cols(), touch_goal_ || pp_cpy_.speed_mode == PlanParameters::MODE::FAST))
+      return false;
+
+    if (!use_sfc_ || sfc_hPolys_.empty())
+      return false;
+
+    // 序数比例映射：cp_i → poly_{floor(i * K / N)}
+    int N = cps_.cp_size;
+    int K = static_cast<int>(sfc_hPolys_.size());
+    if (N <= 0 || K <= 0)
+      return false;
+
+    int poly_idx = (i_dp * K) / N;
+    if (poly_idx >= K)
+      poly_idx = K - 1;
+
+    const Eigen::MatrixX4d &hPoly = sfc_hPolys_[poly_idx];
+    gradp.setZero();
+    costp = 0;
+    bool ret = false;
+
+    for (int j = 0; j < hPoly.rows(); ++j)
+    {
+      double d = hPoly(j, 0) * p(0) + hPoly(j, 1) * p(1)
+               + hPoly(j, 2) * p(2) + hPoly(j, 3);
+      if (d > 0) // 点在半平面外侧（违反约束）
+      {
+        ret = true;
+        costp += wei_sfc_ * d * d;
+        gradp += wei_sfc_ * 2.0 * d * hPoly.row(j).head<3>().transpose();
+      }
+    }
 
     return ret;
   }
@@ -3206,6 +3265,7 @@ namespace ego_planner
     nh.param("optimization/swarm_clearance", swarm_clearance_, -1.0);
     nh.param("optimization/max_jer", max_jer_, -1.0);
     nh.param("optimization/max_sna", max_sna_, -1.0);
+    nh.param("optimization/weight_sfc", wei_sfc_, -1.0);
 
     obs_clearance4_ = pow(obs_clearance_, 4);
   }
@@ -3238,5 +3298,9 @@ namespace ego_planner
   void PolyTrajOptimizer::setCPsNumPerPiece(const int N) { cps_num_prePiece_ = N, cps_num_prePiece_Long_ = N; }
 
   void PolyTrajOptimizer::setPlanParametersCopy(const PlanParameters &pp_cpy) { pp_cpy_ = pp_cpy; }
+
+  void PolyTrajOptimizer::setSfcCorridor(const std::vector<Eigen::MatrixX4d> &hPolys) { sfc_hPolys_ = hPolys; }
+
+  void PolyTrajOptimizer::setUseSfc(bool use_sfc) { use_sfc_ = use_sfc; }
 
 } // namespace ego_planner

@@ -24,8 +24,21 @@ else
     exit 1
 fi
 
+# SFC 支持：自动检测场景目录下的 scene_sfc.bin
+SFC_ENABLED="false"
+SFC_MAP_FILE=""
+if [ -n "$SCENE_DIR" ] && [ -f "$SCENE_DIR/scene_sfc.bin" ]; then
+    SFC_ENABLED="true"
+    SFC_MAP_FILE="$SCENE_DIR/scene_sfc.bin"
+    echo "检测到 SFC 地图: $SFC_MAP_FILE"
+else
+    echo "未检测到 SFC 地图，使用纯局部规划"
+fi
+
 echo "正在启动 EGO-Planner..."
 roslaunch ego_planner collect_sim.launch \
     init_x:=$INIT_X \
     init_y:=$INIT_Y \
-    init_z:=$INIT_Z
+    init_z:=$INIT_Z \
+    sfc_enabled:=$SFC_ENABLED \
+    sfc_map_file:=$SFC_MAP_FILE

@@ -113,7 +113,8 @@ for ((i=1; i<=TASK_COUNT-1; i++)); do # 第二行到最后一行 = 目标点
 done
 
 
-echo "[$(date)] 任务配置读取完成！启动核心程序:"
+echo "[$(date)] 任务配置读取完成！"
+echo "[$(date)] 开始启动核心程序！"
 
 ROS_MASTER_PORT="${ROS_MASTER_PORT:-11311}"  
 while timeout 1 bash -c "echo >/dev/tcp/127.0.0.1/${ROS_MASTER_PORT}" 2>/dev/null; do

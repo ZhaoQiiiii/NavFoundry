@@ -14,6 +14,10 @@
   <!-- Point cloud topic (from gspc_publisher.sh via 3DGS pipeline) -->
   <arg name="cloud_topic" default="/mid360/points"/>
 
+  <!-- SFC params (passed from ego_planner.sh) -->
+  <arg name="sfc_enabled" default="false"/>
+  <arg name="sfc_map_file" default=""/>
+
   <!-- ======================================================== -->
   <!--  Main planner node (MANUAL_TARGET mode, flight_type=1)    -->
   <!-- ======================================================== -->
@@ -62,7 +66,7 @@
     <param name="grid_map/local_update_range_x" value="8.0"/>
     <param name="grid_map/local_update_range_y" value="8.0"/>
     <param name="grid_map/local_update_range_z" value="4.0"/>
-    <param name="grid_map/obstacles_inflation" value="0.1"/>
+    <param name="grid_map/obstacles_inflation" value="0.0"/>
     <param name="grid_map/local_map_margin" value="10"/>
     <param name="grid_map/enable_virtual_wall" value="false"/>
     <param name="grid_map/virtual_ceil" value="3.0"/>
@@ -107,6 +111,10 @@
     <param name="manager/use_multitopology_trajs" value="false" type="bool"/>
     <param name="manager/drone_id" value="0"/>
 
+    <!-- sfc params -->
+    <param name="sfc/enabled" value="$(arg sfc_enabled)" type="bool"/>
+    <param name="sfc/map_file" value="$(arg sfc_map_file)" type="string"/>
+
     <!-- optimization params -->
     <param name="optimization/weight_obstacle" value="10000.0" type="double"/>
     <param name="optimization/weight_obstacle_soft" value="0.0" type="double"/>
@@ -120,6 +128,7 @@
     <param name="optimization/obstacle_clearance" value="0.1" type="double"/>
     <param name="optimization/obstacle_clearance_soft" value="1.5" type="double"/>
     <param name="optimization/swarm_clearance" value="0.45" type="double"/>
+    <param name="optimization/weight_sfc" value="1000.0" type="double"/>
     <param name="optimization/max_jer" value="4.0" type="double"/>
     <param name="optimization/max_sna" value="5.0" type="double"/>
   </node>
