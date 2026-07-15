@@ -378,20 +378,32 @@ CPsNumPerPiece = 5                             ← 每段内插 5 个约束点
 
 ---
 
-## 八、碰撞检测：grid_map + 膨胀系数 = 0
+## 八、碰撞检测：统一膨胀半径
 
 ### 8.1 方案
 
-SFC 已编码了全局静态障碍物信息（从 `3dgs_inflated.occ` 生成），grid_map **不需要再加载 `.occ`**。grid_map 仅依赖 LiDAR 点云做实时感知。
+grid_map **不需要加载 `.occ`**，仅依赖 LiDAR 点云做实时感知。SFC 从 `3dgs_inflated.occ`（预膨胀 `INFLATE_RADIUS=0.3m`）生成，grid_map 使用**相同膨胀半径**以保证安全裕度一致。
 
-为保证一致性，参考 gcopter 的 `collect_sim.launch` 中 `DilateRadius=0` 的做法，将 grid_map 的膨胀系数设为 0：
+核心逻辑：SFC 在膨胀体素**补集**中生长 → 多面体边界天然 = 真实障碍物表面 + `INFLATE_RADIUS`。grid_map 的 `obstacles_inflation` 设为**相同值**，ESDF 距离场和 `checkCollision()` 也在同一裕度上判断安全。
 
 ```xml
 <!-- collect_sim.launch -->
-<param name="grid_map/obstacles_inflation" value="0.0"/>
+<param name="grid_map/obstacles_inflation" value="0.3"/>  <!-- 与 INFLATE_RADIUS 一致 -->
 ```
 
-`3dgs_inflated.occ` 本身已是预膨胀地图（`INFLATE_RADIUS=0.3m`），grid_map 不再二次膨胀，两者的障碍物边界一致。
+**为何必须一致？** 假设 `obstacles_inflation` = 0（不膨胀），而 SFC 多面体自带 0.3m 膨胀裕度：
+
+- SFC 代价把轨迹往距真实表面 0.3m 外的走廊"拉"
+- ESDF 梯度允许轨迹贴到真实表面为止
+- 两个代价项互相矛盾，SFC 引导力被 ESDF 削弱
+
+统一为 0.3m 后，三个子系统的安全边界对齐：
+
+| 组件 | 有效边界 | 来源 |
+|------|---------|------|
+| SFC 多面体 | 距真实表面 +0.3m | 预计算（FIRI 在膨胀体素补集中生长） |
+| grid_map ESDF | 距真实表面 +0.3m | 运行时（LiDAR raycast + 体素膨胀） |
+| checkCollision | 距真实表面 +0.3m | 运行时（`getInflateOccupancy`） |
 
 ### 8.2 膨胀系数的作用
 
@@ -411,14 +423,14 @@ mp_.inf_grid_   = ceil((mp_.obstacles_inflation_ - 1e-5) / mp_.resolution_);  //
 | 0.3 | 0.1 | 0.1 | **0.1m** | **3** |
 | 1.0 | 0.333 | 0.333 | **0.333m** | **3** |
 
-我们设 0 时，两个渠道都归零：
+统一设为 0.3m 时，两种生效方式：
 
-| 方式 | 生效位置 | `inflation=0` 时 |
-|------|---------|-----------------|
-| 体素扩散 | `changeInfBuf()`：被占体素向 `[-inf_grid, +inf_grid]` 邻域逐体素 +1 | `inf_grid_=0`，循环仅跑 (0,0,0) 一次 → 不扩散 |
-| 距离缩减 | `getDistance()`：ESDF 距离直接减去该值 | 减 0 → 返回原始距离 |
+| 方式 | 生效位置 | `inflation=0.3` 时 |
+|------|---------|-------------------|
+| 体素扩散 | `changeInfBuf()`：被占体素向 `[-inf_grid, +inf_grid]` 邻域逐体素 +1 | `inf_grid_=3`，被占体素向 3 圈邻域扩散 |
+| 距离缩减 | `getDistance()`：ESDF 距离减去该值 | 减 0.3m → ESDF 距离自动扣除膨胀裕度 |
 
-零膨胀 + SFC 自带 0.3m 预膨胀裕度 = 不重复膨胀，保持一致。
+grid_map 膨胀逻辑完全不动，只改参数值。`INFLATE_RADIUS=0.3` 作为唯一事实来源，由 `config.sh` 统一下发到预计算和运行时两处。
 
 ---
 
@@ -495,9 +507,13 @@ zmin_i < zmax_j AND zmax_i > zmin_j
 
 ~200 种子点 × 4 次 FIRI 迭代 × MVIE L-BFGS 优化，每种子 ~5-10ms → 总计 **~1-2s**。邻接图构建 ~0.1-1s。预处理总计 ~2-3s。
 
-### 10.4 体素地图一致性
+### 10.4 体素地图与膨胀参数一致性
 
-SFC 预计算使用 `3dgs_inflated.occ`（已预膨胀）。运行时 grid_map 的膨胀系数设为 0，LiDAR 点云在预膨胀场景中构建的占据栅格与 SFC 预计算源保持一致。`scene_sfc.bin` header 记录 `occ_resolution`，加载时校验。
+SFC 预计算使用 `3dgs_inflated.occ`（已预膨胀 `INFLATE_RADIUS`）。运行时 grid_map 的 `obstacles_inflation` 使用**相同值**（`INFLATE_RADIUS`），由 `config.sh` 统一下发。
+
+- 预计算端：`config.sh` → `run_preprocess.sh` → 体素化脚本（`INFLATE_RADIUS` 作为膨胀参数） → `3dgs_inflated.occ` → `sfc_generate`（FIRI 在膨胀体素补集中生长）
+- 运行时端：`config.sh` → `collect_group.sh` → `ego_planner.sh` → `roslaunch ... obstacles_inflation:=$INFLATE_RADIUS`
+- `scene_sfc.bin` header 记录 `occ_resolution`，加载时校验
 
 ### 10.5 编译依赖
 
@@ -654,7 +670,7 @@ sfc/map_file: $SCENE_DIR/scene_sfc.bin
 
 | 参数 | 当前值 | 新值 | 说明 |
 |------|--------|------|------|
-| `grid_map/obstacles_inflation` | 0.1 | **0** | 不二次膨胀 |
+| `grid_map/obstacles_inflation` | 0.1 | **0.3**（统一 `$INFLATE_RADIUS`） | 与预计算膨胀保持一致 |
 | `sfc/enabled` | (无) | **自动检测** | scene_sfc.bin 存在 → true |
 | `sfc/map_file` | (无) | **`$SCENE_DIR/scene_sfc.bin`** | SFC 地图路径 |
 | `optimization/weight_sfc` | (无) | **1000** | SFC 代价权重 |
@@ -665,10 +681,10 @@ sfc/map_file: $SCENE_DIR/scene_sfc.bin
 当前: checkCollision() → map->getOcc(pos) → getInflateOccupancy(pos)
                                             → occ_buf_inf_ (inf_grid=1, 膨胀 0.1m)
 新:   checkCollision() → map->getOcc(pos) → getInflateOccupancy(pos)
-                                            → occ_buf_inf_ (inf_grid=0, 不膨胀)
+                                            → occ_buf_inf_ (inf_grid=3, 膨胀 0.3m)
 ```
 
-✅ **调用代码不动**，只改 launch 中的 `obstacles_inflation` 值。
+✅ **调用代码不动**，只改 launch 中的 `obstacles_inflation` 值。膨胀参数由 `config.sh` 的 `INFLATE_RADIUS` 统一控制。
 
 **层 6：预处理链**
 
@@ -686,9 +702,9 @@ SFC 生成读取 `3dgs_inflated.occ`，输出 `scene_sfc.bin` 到场景目录。
 | ROS Topics | **零** | 所有 topic 不变 |
 | pub_goal.py / data_saver.py | **零** | 不感知规划器内部 |
 | collect_group.sh / collect_scene.sh | **零** | 不感知 |
-| ego_planner.sh | **3 行** | 检测 scene_sfc.bin + 传参 |
-| collect_sim.launch | **4 行** | 新参数 + 改 inflation |
-| planner_manager.cpp | ~50 行 | SFC 走廊搜索逻辑 |
+| ego_planner.sh | **10 行** | 检测 scene_sfc.bin + 传参（SFC + inflation） |
+| collect_sim.launch | **6 行** | 新参数 + inflation 用 arg 传入 |
+| planner_manager.cpp | ~35 行 | SFC 走廊搜索逻辑 |
 | poly_traj_optimizer.cpp | ~30 行 | SFC 代价函数 |
 | ego_replan_fsm.cpp | ~10 行 | 参数读取 |
 | run_preprocess.sh | **2 行** | SFC 生成步骤 |
@@ -730,7 +746,8 @@ SFC 生成读取 `3dgs_inflated.occ`，输出 `scene_sfc.bin` 到场景目录。
 | `plan_manage/launch/collect_sim.launch` | 新增 `sfc/*` 参数 |
 | `traj_opt/CMakeLists.txt` | 添加引入的 header 路径 |
 | `plan_env/CMakeLists.txt` | 添加 sfc_map.cpp 编译 |
-| `src/scripts/utils/ego_planner.sh` | 新增 `--sfc-file` 参数传递 |
+| `src/scripts/utils/ego_planner.sh` | 新增 SFC 检测 + `obstacles_inflation` 参数传递 |
+| `src/scripts/utils/collect_group.sh` | 传入 `$INFLATE_RADIUS` 给 `ego_planner.sh` |
 | `src/scripts/run_preprocess.sh` | 预处理链加入 SFC 生成 |
 
 ### 不需要修改的文件

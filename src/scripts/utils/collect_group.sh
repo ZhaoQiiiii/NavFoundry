@@ -136,7 +136,7 @@ launch_tmux_window "ROS-Core" \
 echo "[$(date)] 启动 EGO-Planner..."
 launch_tmux_window "EGO-Planner" \
     "echo '=== EGO-Planner 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/utils/ego_planner.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/ego_planner.log;
+     bash $SRC_DIR/scripts/utils/ego_planner.sh $INIT_PARAMS \${INFLATE_RADIUS:-0.3} 2>&1 | tee -a $LOG_DIR/ego_planner.log;
      echo '=== EGO-Planner 结束 (\$(date)) ===';"
 
 if [ "${UNITY_ENABLED:-false}" = "true" ]; then

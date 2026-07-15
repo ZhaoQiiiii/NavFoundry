@@ -2,6 +2,7 @@ build/
 devel/
 install/
 release/
+bin/
 
 .idea/
 .vscode/

@@ -140,6 +140,17 @@ while read -r SCENE_DIR; do
         echo "跳过 (无 voxel.json)"
     fi
     echo
+
+    # 阶段 5: SFC 全局多面体生成 (可选)
+    SFC_GENERATE_BIN="$SRC_DIR/tools/sfc_generator/bin/sfc_generate"
+    if [ -f "$SCENE_DIR/3dgs_inflated.occ" ] && [ -x "$SFC_GENERATE_BIN" ]; then
+        echo -n "[$SCENE_NAME] SFC 生成 ... "
+        if "$SFC_GENERATE_BIN" --occ "$SCENE_DIR/3dgs_inflated.occ" --output "$SCENE_DIR/scene_sfc.bin" --seed-step 2.0 --quiet 2>/dev/null; then
+            echo "完成"
+        else
+            echo "失败 (将继续使用纯局部规划)"
+        fi
+    fi
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 
