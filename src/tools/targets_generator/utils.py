@@ -49,8 +49,9 @@ def read_occ_file(occ_path):
 def load_occ_grid(scene_path):
     # 加载原始与预膨胀占用栅格, 返回 grid_ctx 字典
 
-    occ_path = os.path.join(scene_path, "3dgs.occ")
-    inflated_path = os.path.join(scene_path, "3dgs_inflated.occ")
+    output_dir = os.path.join(scene_path, "output")
+    occ_path = os.path.join(output_dir, "3dgs.occ")
+    inflated_path = os.path.join(output_dir, "3dgs_inflated.occ")
 
     if not os.path.exists(occ_path) or not os.path.exists(inflated_path):
         st_tools = os.path.join(os.path.dirname(__file__), "..", "splat-transform_tools")
@@ -62,7 +63,8 @@ def load_occ_grid(scene_path):
             sys.exit(1)
         try:
             print("3dgs.occ / 3dgs_inflated.occ 不存在, 正在从八叉树生成...")
-            octree_to_occ(scene_path, resolution=0.1, base="3dgs")
+            os.makedirs(output_dir, exist_ok=True)
+            octree_to_occ(output_dir, resolution=0.1, base="3dgs")
         except Exception as e:
             print(f"错误: 从八叉树生成 .occ 失败: {e}")
             sys.exit(1)

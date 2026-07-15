@@ -103,7 +103,6 @@ postprocess_scene() {
 
 
 # 主循环
-echo
 echo -e "====================================================="
 echo -e "                    采集参数配置"
 echo -e "====================================================="
@@ -157,7 +156,7 @@ while read -r SCENE_DIR; do
 
         else
             ACTUAL_TASK_GROUPS_NUM=$((TASK_GROUPS_NUM - EXISTING_GROUPS))
-            echo -e "[$(date)] 开始采集场景：$SCENE_NAME (当前任务组数量：$EXISTING_GROUPS/$TASK_GROUPS_NUM)\n"
+            echo -e "[$(date)] 开始采集场景：$SCENE_NAME (当前任务组数量：$EXISTING_GROUPS/$TASK_GROUPS_NUM)"
             
             MAX_EXISTING_NUM=0
             for existing_dir in "$SAVE_SCENE_DIR"/[0-9]*/; do

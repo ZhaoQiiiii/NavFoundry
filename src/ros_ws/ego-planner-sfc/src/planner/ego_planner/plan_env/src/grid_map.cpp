@@ -8,7 +8,7 @@ void GridMap::initMap(ros::NodeHandle &nh) {
     node_.param("grid_map/pose_type", mp_.pose_type_, 1);
     node_.param("grid_map/odom_depth_timeout", mp_.odom_depth_timeout_, 0.25);
 
-    // node_.param("grid_map/resolution", mp_.resolution_, -1.0);
+    node_.param("grid_map/resolution", mp_.resolution_, -1.0);
     node_.param("grid_map/local_update_range_x", mp_.local_update_range3d_(0), -1.0);
     node_.param("grid_map/local_update_range_y", mp_.local_update_range3d_(1), -1.0);
     node_.param("grid_map/local_update_range_z", mp_.local_update_range3d_(2), -1.0);
@@ -55,8 +55,10 @@ void GridMap::initMap(ros::NodeHandle &nh) {
     //   ROS_WARN("Inflation is too big, which will cause siginificant computation! Resolution enalrged to %f
     //   automatically.", mp_.resolution_);
     // }
-    const int DefaultInfGrid = 3;
-    mp_.resolution_ = max(mp_.obstacles_inflation_ / DefaultInfGrid, 0.1);
+    if (mp_.resolution_ < 0) {
+      const int DefaultInfGrid = 3;
+      mp_.resolution_ = max(mp_.obstacles_inflation_ / DefaultInfGrid, 0.1);
+    }
     mp_.inf_grid_ = ceil((mp_.obstacles_inflation_ - 1e-5) / mp_.resolution_);
 
     mp_.resolution_inv_ = 1 / mp_.resolution_;

@@ -3,13 +3,14 @@
 # 推导项目根目录
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-# 初始化位置 (参数 1-3) & 膨胀半径 (参数 4)
+# 读取参数
 INIT_X=${1:-0.0}
 INIT_Y=${2:-0.0}
 INIT_Z=${3:-1.5}
-INFLATE_RADIUS=${4:-0.3}
+OCC_RESOLUTION=${4:-0.1}
+INFLATE_RADIUS=${5:-0.3}
 echo "初始位置: x=$INIT_X, y=$INIT_Y, z=$INIT_Z"
-echo "膨胀半径: $INFLATE_RADIUS"
+echo "分辨率: $OCC_RESOLUTION, 膨胀半径: $INFLATE_RADIUS"
 
 # 读取场景目录
 SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt" 2>/dev/null || echo "")
@@ -34,7 +35,7 @@ if [ -n "$SCENE_DIR" ] && [ -f "$SCENE_DIR/output/sfc.bin" ]; then
     SFC_MAP_FILE="$SCENE_DIR/output/sfc.bin"
     echo "检测到 SFC 地图: $SFC_MAP_FILE"
 else
-    echo "未检测到 SFC 地图，使用纯局部规划"
+    echo "未检测到 SFC 地图，使用纯局部规划！"
 fi
 
 echo "正在启动 EGO-Planner..."
@@ -42,6 +43,7 @@ roslaunch ego_planner collect_sim.launch \
     init_x:=$INIT_X \
     init_y:=$INIT_Y \
     init_z:=$INIT_Z \
+    occ_resolution:=$OCC_RESOLUTION \
     obstacles_inflation:=$INFLATE_RADIUS \
     sfc_enabled:=$SFC_ENABLED \
     sfc_map_file:=$SFC_MAP_FILE

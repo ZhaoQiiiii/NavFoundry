@@ -17,6 +17,7 @@
   <!-- SFC params (passed from ego_planner.sh) -->
   <arg name="sfc_enabled" default="false"/>
   <arg name="sfc_map_file" default=""/>
+  <arg name="occ_resolution" default="0.1"/>
   <arg name="obstacles_inflation" default="0.3"/>
 
   <!-- ======================================================== -->
@@ -67,6 +68,7 @@
     <param name="grid_map/local_update_range_x" value="8.0"/>
     <param name="grid_map/local_update_range_y" value="8.0"/>
     <param name="grid_map/local_update_range_z" value="4.0"/>
+    <param name="grid_map/resolution" value="$(arg occ_resolution)"/>
     <param name="grid_map/obstacles_inflation" value="$(arg obstacles_inflation)"/>
     <param name="grid_map/local_map_margin" value="10"/>
     <param name="grid_map/enable_virtual_wall" value="false"/>
