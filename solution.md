@@ -110,7 +110,7 @@ DISCRETE_TASKS="point object"   # 各目标点相互独立
 | `sfc_gen.hpp` | ❌ 不引入 | RRT + convexCover，预计算工具用 FIRI 替代 |
 | `trajectory.hpp` | ❌ 不引入 | gcopter 的 Trajectory<5>，不需要 |
 
-**关键点**：ego-planner-sfc **不引入 gcopter 的优化器**，只在现有的 PolyTrajOptimizer 中新增一个 SFC 代价项。输出仍然是 `poly_traj::Trajectory`，TrajServer 无感知。gcopter 的几何工具仅用于**预计算阶段**（生成 scene_sfc.bin），运行时只依赖 SfcMap 和 grid_map。
+**关键点**：ego-planner-sfc **不引入 gcopter 的优化器**，只在现有的 PolyTrajOptimizer 中新增一个 SFC 代价项。输出仍然是 `poly_traj::Trajectory`，TrajServer 无感知。gcopter 的几何工具仅用于**预计算阶段**（生成 sfc.bin），运行时只依赖 SfcMap 和 grid_map。
 
 ### 2.4 向后兼容
 
@@ -139,7 +139,7 @@ DISCRETE_TASKS="point object"   # 各目标点相互独立
 
 | 阶段 | ego-planner-v3 | gcopter | ego-planner-sfc |
 |------|---------------|---------|-----------------|
-| **启动加载** | 0 | ~50-200ms (.occ → VoxelMap) | ~10-50ms (scene_sfc.bin) |
+| **启动加载** | 0 | ~50-200ms (.occ → VoxelMap) | ~10-50ms (sfc.bin) |
 | **前端路径** | ~1-5ms (A* 在局部 grid_map) | ~20ms (RRT) + ~5-20ms (convexCover) | **~0.2ms** (locatePoint ×2) + **~0.3ms** (A* 在 SFC 图) |
 | **轨迹优化** | ~5-50ms (ESDF + 光滑 + 可行性) | ~10-50ms (SFC 硬约束) | ~5-50ms (同 v3 + SFC 代价项增量 ~0.1ms) |
 | **单次规划总计** | **~10-75ms** | **~35-90ms** | **~10-56ms** |
@@ -198,7 +198,7 @@ FIRI 从 p_seed 处的单位球 MVIE 开始向外膨胀到被障碍物和边界"
 使用 **C++ CLI 程序**（非 Python），直接调用 gcopter 的 FIRI、VoxelMap 等 C++ 头文件库：
 
 ```bash
-./sfc_generate --occ 3dgs_inflated.occ --output scene_sfc.bin --seed-step 2.0
+./sfc_generate --occ 3dgs_inflated.occ --output sfc.bin --seed-step 2.0
 ```
 
 流程：
@@ -208,7 +208,7 @@ FIRI 从 p_seed 处的单位球 MVIE 开始向外膨胀到被障碍物和边界"
 4. 冗余裁剪（带连通性检查，见 §5.2）
 5. 覆盖率验证（随机采样 5000 点，目标 > 95%）
 6. 构建邻接图（AABB 预筛选 + overlap 精确检测）
-7. 序列化 scene_sfc.bin
+7. 序列化 sfc.bin
 
 ---
 
@@ -236,7 +236,7 @@ Step 6: 覆盖率验证:
         - 测试每个点是否至少被一个多面体包含
         - 若覆盖率 < 95% → 减小步长 (如 1.5m) → 重新生成
 Step 7: 构建邻接图 (AABB 预筛选 + geo_utils::overlap 精确检测)
-Step 8: 序列化 scene_sfc.bin
+Step 8: 序列化 sfc.bin
 ```
 
 ### 5.3 为什么种子网格能保证高覆盖率
@@ -436,7 +436,7 @@ grid_map 膨胀逻辑完全不动，只改参数值。`INFLATE_RADIUS=0.3` 作�
 
 ## 九、全局 SFC 地图数据结构
 
-### 9.1 文件格式 (`scene_sfc.bin`)
+### 9.1 文件格式 (`sfc.bin`)
 
 ```
 header:
@@ -464,7 +464,7 @@ adjacency:
 
 ### 9.2 邻接图构建（AABB 预筛选）
 
-每个凸多面体预存其 **AABB（Axis-Aligned Bounding Box，轴对齐包围盒）**：`[xmin, xmax] × [ymin, ymax] × [zmin, zmax]`（已在 scene_sfc.bin 的 `bbox_min/max` 字段中）。
+每个凸多面体预存其 **AABB（Axis-Aligned Bounding Box，轴对齐包围盒）**：`[xmin, xmax] × [ymin, ymax] × [zmin, zmax]`（已在 sfc.bin 的 `bbox_min/max` 字段中）。
 
 两个 AABB **相交**当且仅当三个轴上都重叠：
 
@@ -513,7 +513,7 @@ SFC 预计算使用 `3dgs_inflated.occ`（已预膨胀 `INFLATE_RADIUS`）。运
 
 - 预计算端：`config.sh` → `run_preprocess.sh` → 体素化脚本（`INFLATE_RADIUS` 作为膨胀参数） → `3dgs_inflated.occ` → `sfc_generate`（FIRI 在膨胀体素补集中生长）
 - 运行时端：`config.sh` → `collect_group.sh` → `ego_planner.sh` → `roslaunch ... obstacles_inflation:=$INFLATE_RADIUS`
-- `scene_sfc.bin` header 记录 `occ_resolution`，加载时校验
+- `sfc.bin` header 记录 `occ_resolution`，加载时校验
 
 ### 10.5 编译依赖
 
@@ -548,7 +548,7 @@ SFC 预计算使用 `3dgs_inflated.occ`（已预膨胀 `INFLATE_RADIUS`）。运
 5. 冗余裁剪（带 articulation point 检查）
 6. 覆盖率验证（随机采样 5000 点，> 95%）
 7. 邻接图构建（AABB 预筛选 + overlap 精确检测）
-8. 序列化 scene_sfc.bin
+8. 序列化 sfc.bin
 
 ### 阶段 B：SfcMap 模块
 
@@ -557,7 +557,7 @@ SFC 预计算使用 `3dgs_inflated.occ`（已预膨胀 `INFLATE_RADIUS`）。运
 - `plan_env/src/sfc_map.cpp`
 
 **核心方法**：
-- `loadFromFile(path)` — 加载 scene_sfc.bin，构建空间索引 + 邻接表
+- `loadFromFile(path)` — 加载 sfc.bin，构建空间索引 + 邻接表
 - `locatePoint(pt)` → poly_id — 半空间成员查询
 - `findCorridor(start_id, goal_id)` → corridor_ids — A\* (heuristic = 中心到目标欧氏距离)
 - `getCorridorConstraints(corridor_ids)` → hPolys
@@ -593,7 +593,7 @@ SFC 预计算使用 `3dgs_inflated.occ`（已预膨胀 `INFLATE_RADIUS`）。运
 
 ### 阶段 F：采集流程对接
 
-- `ego_planner.sh`：自动发现 `$SCENE_DIR/scene_sfc.bin`，存在则传 `sfc/enabled=true`
+- `ego_planner.sh`：自动发现 `$SCENE_DIR/output/sfc.bin`，存在则传 `sfc/enabled=true`
 - `collect_sim.launch`：新增 `sfc/enabled`、`sfc/map_file` 参数；`obstacles_inflation` 改为 0
 - `run_preprocess.sh`：体素化后插入 SFC 生成步骤
 
@@ -634,7 +634,7 @@ ego_planner.sh:
   roslaunch ego_planner collect_sim.launch init_x:=$INIT_X init_y:=$INIT_Y init_z:=$INIT_Z
 ```
 
-✅ **无改动**。`ego_planner.sh` 已经拿到了 `SCENE_DIR`，SFC 文件就在 `$SCENE_DIR/scene_sfc.bin`。
+✅ **无改动**。`ego_planner.sh` 已经拿到了 `SCENE_DIR`，SFC 文件就在 `$SCENE_DIR/output/sfc.bin`。
 
 **层 2：ego_planner.sh → collect_sim.launch**
 
@@ -645,8 +645,8 @@ init_x, init_y, init_z
 
 需要新增：
 ```
-sfc/enabled:  由 ego_planner.sh 自动检测 scene_sfc.bin 是否存在
-sfc/map_file: $SCENE_DIR/scene_sfc.bin
+sfc/enabled:  由 ego_planner.sh 自动检测 sfc.bin 是否存在
+sfc/map_file: $SCENE_DIR/output/sfc.bin
 ```
 
 改动：`ego_planner.sh` 加 3 行检测逻辑，`collect_sim.launch` 加 2 个 arg。
@@ -671,8 +671,8 @@ sfc/map_file: $SCENE_DIR/scene_sfc.bin
 | 参数 | 当前值 | 新值 | 说明 |
 |------|--------|------|------|
 | `grid_map/obstacles_inflation` | 0.1 | **0.3**（统一 `$INFLATE_RADIUS`） | 与预计算膨胀保持一致 |
-| `sfc/enabled` | (无) | **自动检测** | scene_sfc.bin 存在 → true |
-| `sfc/map_file` | (无) | **`$SCENE_DIR/scene_sfc.bin`** | SFC 地图路径 |
+| `sfc/enabled` | (无) | **自动检测** | sfc.bin 存在 → true |
+| `sfc/map_file` | (无) | **`$SCENE_DIR/output/sfc.bin`** | SFC 地图路径 |
 | `optimization/weight_sfc` | (无) | **1000** | SFC 代价权重 |
 
 **层 5：规划器 FSM 的碰撞检测**
@@ -693,7 +693,7 @@ sfc/map_file: $SCENE_DIR/scene_sfc.bin
 新:   解压 → 去噪 → 体素化 → 建图 → [SFC 生成]
 ```
 
-SFC 生成读取 `3dgs_inflated.occ`，输出 `scene_sfc.bin` 到场景目录。后续采集时 `ego_planner.sh` 自动发现。
+SFC 生成读取 `3dgs_inflated.occ`，输出 `sfc.bin` 到场景目录。后续采集时 `ego_planner.sh` 自动发现。
 
 ### 13.3 总结：接口影响范围
 
@@ -702,7 +702,7 @@ SFC 生成读取 `3dgs_inflated.occ`，输出 `scene_sfc.bin` 到场景目录。
 | ROS Topics | **零** | 所有 topic 不变 |
 | pub_goal.py / data_saver.py | **零** | 不感知规划器内部 |
 | collect_group.sh / collect_scene.sh | **零** | 不感知 |
-| ego_planner.sh | **10 行** | 检测 scene_sfc.bin + 传参（SFC + inflation） |
+| ego_planner.sh | **10 行** | 检测 sfc.bin + 传参（SFC + inflation） |
 | collect_sim.launch | **6 行** | 新参数 + inflation 用 arg 传入 |
 | planner_manager.cpp | ~35 行 | SFC 走廊搜索逻辑 |
 | poly_traj_optimizer.cpp | ~30 行 | SFC 代价函数 |

@@ -3,13 +3,12 @@
 cd ./ros_ws/ros_utils
 source devel/setup.bash
 
-SCENE_DIR=${1:-/home/wzq}
-PLY_DIR="$SCENE_DIR/3dgs.ply"
+SCENE_DIR=$1
+PLY_FILE=$2
 
-if [ -f "$PLY_DIR" ]; then
-    roslaunch gspc_publisher gspc_publisher.launch ply_file:="$PLY_DIR"
+if [ -f "$PLY_FILE" ]; then
+    roslaunch gspc_publisher gspc_publisher.launch ply_file:="$PLY_FILE"
 else
-    echo "错误: PLY 文件不存在: $PLY_DIR"
-    echo "请检查场景目录: $SCENE_DIR"
+    echo "错误: PLY 文件不存在: $PLY_FILE"
     exit 1
 fi

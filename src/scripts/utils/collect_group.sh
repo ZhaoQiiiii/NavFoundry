@@ -156,7 +156,7 @@ launch_tmux_window "Gsplat-Renderer" \
 echo "[$(date)] 启动 GSPC Publisher..."
 launch_tmux_window "GSPC-Publiser" \
     "echo '=== GSPC Publisher 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/utils/gspc_publisher.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
+     bash $SRC_DIR/scripts/utils/gspc_publisher.sh $SCENE_DIR "$SCENE_DIR/output/3dgs_denoised.ply" 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
      echo '=== GSPC Publisher 结束 (\$(date)) ===';"
 
 echo "[$(date)] 启动 Occ-Map Publisher..."

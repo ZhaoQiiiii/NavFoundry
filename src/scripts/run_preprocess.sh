@@ -16,14 +16,12 @@ if [ "${1:-}" = "--clean" ]; then
     removed=0
     for scene_dir in "$DATASET_DIR"/*/; do
         [ -d "$scene_dir" ] || continue
-        for f in 3dgs_denoised.ply 3dgs.voxel.json 3dgs.voxel.bin 3dgs.occ 3dgs_inflated.occ; do
-            if [ -f "$scene_dir/$f" ]; then
-                rm -f "$scene_dir/$f"
-                removed=$((removed + 1))
-            fi
-        done
+        if [ -d "$scene_dir/output" ]; then
+            rm -rf "$scene_dir/output"
+            removed=$((removed + 1))
+        fi
     done
-    echo "清理完成: 共删除 $removed 个文件"
+    echo "清理完成: 共清理 $removed 个场景的 output/ 目录"
     echo
 fi
 

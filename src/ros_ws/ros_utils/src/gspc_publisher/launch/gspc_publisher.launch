@@ -1,5 +1,5 @@
 <launch>
-  <arg name="ply_file" default="3dgs_denoised.ply"/>
+  <arg name="ply_file" default="3dgs.ply"/>
 
   <node pkg="gspc_publisher" type="gspc_publisher_node" name="gspc_publisher_node" output="screen">
     <param name="odom_topic" value="/drone_0_visual_slam/odom"/>

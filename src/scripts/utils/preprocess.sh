@@ -33,12 +33,12 @@ PLY_BASE="${PLY_NAME%.ply}"
 export PYTHONUNBUFFERED=1
 
 if ! command -v docker &>/dev/null; then
-    echo "错误: 未找到 docker 命令，preprocess 依赖 splat-transform 镜像！"
+    echo "错误：未找到 docker 命令，preprocess 依赖 splat-transform 镜像！"
     exit 1
 fi
 
 if [ ! -d "$DATASET_DIR" ]; then
-    echo "错误: 数据集目录不存在: $DATASET_DIR"
+    echo "错误：数据集目录不存在: $DATASET_DIR"
     exit 1
 fi
 
@@ -58,6 +58,7 @@ fi
 TOTAL=0
 OK=0
 
+
 while read -r SCENE_DIR; do
     SCENE_NAME=$(basename "$SCENE_DIR")
 
@@ -65,15 +66,16 @@ while read -r SCENE_DIR; do
         continue
     fi
 
-    if [ -f "$SCENE_DIR/3dgs.occ" ] && [ -f "$SCENE_DIR/3dgs_inflated.occ" ]; then
-        echo "[$SCENE_NAME] ✓ 已预处理, 跳过"
-        continue
-    fi
+    OUTPUT_DIR="$SCENE_DIR/output"
+    mkdir -p "$OUTPUT_DIR"
 
-    # 阶段 1: 解压
+    # ---- 阶段 1: 解压 ----
     COMPRESSED_FILE="$SCENE_DIR/3dgs_compressed.ply"
-    PLY_FILE="$SCENE_DIR/$PLY_NAME"
-    if [ -f "$COMPRESSED_FILE" ] && [ ! -f "$PLY_FILE" ]; then
+    PLY_FILE="$OUTPUT_DIR/$PLY_NAME"
+    echo -n "[$SCENE_NAME] 解压 ... "
+    if [ -f "$PLY_FILE" ]; then
+        echo "跳过 (已存在)"
+    elif [ -f "$COMPRESSED_FILE" ]; then
         if docker run --rm \
             --gpus all \
             -e NVIDIA_DRIVER_CAPABILITIES=compute,graphics,utility \
@@ -81,24 +83,24 @@ while read -r SCENE_DIR; do
             -v "$(realpath "$SCENE_DIR"):/workspace" \
             splat-transform \
             /workspace/3dgs_compressed.ply \
-            /workspace/3dgs.ply &>/dev/null; then
-            echo "[$SCENE_NAME] 解压 ... 完成"
+            /workspace/output/3dgs.ply &>/dev/null; then
+            echo "完成"
         else
-            echo "[$SCENE_NAME] 解压 ... 失败"
+            echo "失败"
             rm -f "$PLY_FILE"
-            continue
         fi
-    elif [ -f "$PLY_FILE" ]; then
-        echo "[$SCENE_NAME] 解压 ... 跳过 (已处理)"
     else
-        echo "[$SCENE_NAME] 解压 ... 跳过 (无 compressed.ply)"
+        echo "跳过 (无 compressed.ply)"
     fi
 
-    # 阶段 2: 去噪
+    # ---- 阶段 2: 去噪 ----
+    DENOISED_PLY="$OUTPUT_DIR/${PLY_BASE}_denoised.ply"
     echo -n "[$SCENE_NAME] 去噪 ... "
-    if [ -f "$SCENE_DIR/$PLY_NAME" ]; then
+    if [ -f "$DENOISED_PLY" ]; then
+        echo "跳过 (已存在)"
+    elif [ -f "$PLY_FILE" ]; then
         if "$VENV_PY" "$GS_DENOISE" \
-            --scene-path "$SCENE_DIR" --ply-name "$PLY_NAME" \
+            --scene-path "$OUTPUT_DIR" --ply-name "$PLY_NAME" \
             --max-size "$DENOISE_MAX_SIZE" --min-opacity "$DENOISE_MIN_OPACITY" \
             --sor-neighbors "$DENOISE_SOR_NEIGHBORS" --sor-std-ratio "$DENOISE_SOR_STD_RATIO" &>/dev/null; then
             echo "完成"
@@ -109,29 +111,33 @@ while read -r SCENE_DIR; do
         echo "跳过 (无 $PLY_NAME)"
     fi
 
-    # 阶段 3: 体素化
+    # ---- 阶段 3: 体素化 ----
+    VOXEL_JSON="$OUTPUT_DIR/${PLY_BASE}.voxel.json"
     echo -n "[$SCENE_NAME] 体素化 ... "
-    DENOISED_PLY="$SCENE_DIR/${PLY_BASE}_denoised.ply"
-    if [ -f "$DENOISED_PLY" ]; then
+    if [ -f "$VOXEL_JSON" ]; then
+        echo "跳过 (已存在)"
+    elif [ -f "$DENOISED_PLY" ]; then
         bash "$VOXELIZE_TOOL" voxelize \
             "$DENOISED_PLY" \
             "--surface" \
             --out-name "$PLY_BASE" &>/dev/null
-        if [ -f "$SCENE_DIR/${PLY_BASE}.voxel.json" ]; then
+        if [ -f "$VOXEL_JSON" ]; then
             echo "完成"
         else
             echo "失败"
         fi
     else
-        echo "跳过 (无 ${PLY_BASE}_denoised.ply)"
+        echo "跳过 (无 denoised PLY)"
     fi
 
-    # 阶段 4: 占据栅格建图
+    # ---- 阶段 4: 占据栅格建图 ----
+    OCC_FILE="$OUTPUT_DIR/3dgs.occ"
+    OCC_INFLATED="$OUTPUT_DIR/3dgs_inflated.occ"
     echo -n "[$SCENE_NAME] 建图 ... "
-    if [ -f "$SCENE_DIR/3dgs.voxel.json" ]; then
-        TOTAL=$((TOTAL + 1))
-        if python3 "$VOXEL_OCTREE" --scene-path "$SCENE_DIR" --resolution "$OCC_RESOLUTION" --inflate-radius "$INFLATE_RADIUS" &>/dev/null; then
-            OK=$((OK + 1))
+    if [ -f "$OCC_FILE" ] && [ -f "$OCC_INFLATED" ]; then
+        echo "跳过 (已存在)"
+    elif [ -f "$VOXEL_JSON" ]; then
+        if python3 "$VOXEL_OCTREE" --scene-path "$OUTPUT_DIR" --resolution "$OCC_RESOLUTION" --inflate-radius "$INFLATE_RADIUS" &>/dev/null; then
             echo "完成"
         else
             echo "失败"
@@ -139,18 +145,33 @@ while read -r SCENE_DIR; do
     else
         echo "跳过 (无 voxel.json)"
     fi
-    echo
 
-    # 阶段 5: SFC 全局多面体生成 (可选)
+    # ---- 阶段 5: SFC 全局多面体生成 ----
+    SFC_OUTPUT="$OUTPUT_DIR/sfc.bin"
     SFC_GENERATE_BIN="$SRC_DIR/tools/sfc_generator/bin/sfc_generate"
-    if [ -f "$SCENE_DIR/3dgs_inflated.occ" ] && [ -x "$SFC_GENERATE_BIN" ]; then
-        echo -n "[$SCENE_NAME] SFC 生成 ... "
-        if "$SFC_GENERATE_BIN" --occ "$SCENE_DIR/3dgs_inflated.occ" --output "$SCENE_DIR/scene_sfc.bin" --seed-step 2.0 --quiet 2>/dev/null; then
+    echo -n "[$SCENE_NAME] SFC 生成 ... "
+    if [ -f "$SFC_OUTPUT" ]; then
+        echo "跳过 (已存在)"
+    elif [ -f "$OCC_INFLATED" ] && [ -x "$SFC_GENERATE_BIN" ]; then
+        if "$SFC_GENERATE_BIN" --occ "$OCC_INFLATED" --output "$SFC_OUTPUT" --seed-step 2.0 --quiet 2>/dev/null; then
             echo "完成"
         else
-            echo "失败 (将继续使用纯局部规划)"
+            echo "失败"
+        fi
+    elif [ ! -x "$SFC_GENERATE_BIN" ]; then
+        echo "跳过 (sfc_generate 未编译)"
+    else
+        echo "跳过 (无 3dgs_inflated.occ)"
+    fi
+
+    # 计数: 场景预处理完成 = .occ + sfc.bin 都存在
+    if [ -f "$OCC_INFLATED" ]; then
+        TOTAL=$((TOTAL + 1))
+        if [ -f "$SFC_OUTPUT" ]; then
+            OK=$((OK + 1))
         fi
     fi
+    echo
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
 

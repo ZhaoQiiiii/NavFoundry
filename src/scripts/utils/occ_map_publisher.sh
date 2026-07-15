@@ -10,7 +10,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../../ros_ws/ros_utils"
 source devel/setup.bash
 
 SCENE_DIR=${1:-/home/wzq}
-OCC_FILE="$SCENE_DIR/3dgs.occ"
+OCC_FILE="$SCENE_DIR/output/3dgs.occ"
 
 if [ -f "$OCC_FILE" ]; then
     python3 src/data_collection/pub_occ_map.py --occ-file "$OCC_FILE"

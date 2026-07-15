@@ -3,7 +3,7 @@
 cd ./ros_ws/ros_utils/src/gsplat_renderer/
 
 SCENE_DIR="$1"
-PLY_DIR="$SCENE_DIR/3dgs.ply"
+PLY_DIR="$SCENE_DIR/output/3dgs.ply"
 REDNERER_PARAMS_FILE="$PWD/renderer_params.yaml"
 
 if [ ! -f "$PLY_DIR" ]; then
