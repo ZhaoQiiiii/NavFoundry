@@ -1496,7 +1496,8 @@ void GridMap::publishMap() const {
                     // {
                     // if (occ_high(globalIdx2BufIdx(pos2GlobalIdx(Eigen::Vector3d(xd, yd, zd)))))
                     //   cloud.push_back(pcl::PointXYZ(xd, yd, zd));
-                    if (isocc(globalIdx2InfBufIdx(pos2GlobalIdx(Eigen::Vector3d(xd, yd, zd)))))
+                    if (isocc(globalIdx2InfBufIdx(pos2GlobalIdx(Eigen::Vector3d(xd, yd, zd)))) &&
+                        zd < mp_.visual_inflat_map_height_)
                         cloud.push_back(pcl::PointXYZ(xd, yd, zd));
                     // }
                 }

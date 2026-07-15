@@ -10,10 +10,7 @@
     <arg name="min_dist"/>
     <arg name="odometry_topic"/>
     <arg name="drone_id"/>
-
-
     <arg name="downsample_resolution_" value="0.1" />
-
 
     <node pkg="so3_quadrotor_simulator" type="quadrotor_simulator_so3" name="drone_$(arg drone_id)_quadrotor_simulator_so3" output="screen">
         <param name="rate/odom" value="200.0"/>

@@ -26,7 +26,7 @@ Panels:
     Experimental: false
     Name: Time
     SyncMode: 0
-    SyncSource: map inflated
+    SyncSource: occ_map_inflated
 Preferences:
   PromptSaveOnExit: true
 Toolbars:
@@ -197,7 +197,7 @@ Visualization Manager:
         - Alpha: 1
           Autocompute Intensity Bounds: true
           Autocompute Value Bounds:
-            Max Value: 3.549999952316284
+            Max Value: 1.9500000476837158
             Min Value: -0.44999998807907104
             Value: true
           Axis: Z
@@ -319,7 +319,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz/ThirdPersonFollower
-      Distance: 22.25139808654785
+      Distance: 26.723630905151367
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -327,17 +327,17 @@ Visualization Manager:
         Value: false
       Field of View: 0.7853981852531433
       Focal Point:
-        X: 2.1123642921447754
-        Y: 0.5117827653884888
-        Z: 0.47689369320869446
+        X: 3.549614906311035
+        Y: 0.6535966396331787
+        Z: 0.4768994152545929
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 1.1897966861724854
+      Pitch: 1.36479651927948
       Target Frame: world
-      Yaw: 1.7635796070098877
+      Yaw: 1.8335795402526855
     Saved:
       - Class: rviz/ThirdPersonFollower
         Distance: 17.48538589477539

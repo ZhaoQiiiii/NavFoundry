@@ -56,6 +56,4 @@
     <param name="cmd_topic" value="/planning/pos_cmd"/>
   </node>
 
-  <!-- No pcl_render_node: point cloud is provided externally by gspc_publisher / gsplat_renderer -->
-
 </launch>

@@ -3,48 +3,35 @@
   <arg name="map_size_y" default="40.0"/>
   <arg name="map_size_z" default="3.0"/>
 
-  <!-- Initial drone pose (passed from ego_planner.sh) -->
   <arg name="init_x" default="0.0"/>
   <arg name="init_y" default="0.0"/>
   <arg name="init_z" default="1.5"/>
 
-  <!-- Odometry topic -->
   <arg name="odom_topic" default="/drone_0_visual_slam/odom"/>
-
-  <!-- Point cloud topic (from gspc_publisher.sh via 3DGS pipeline) -->
   <arg name="cloud_topic" default="/mid360/points"/>
 
-  <!-- SFC params (passed from ego_planner.sh) -->
-  <arg name="sfc_enabled" default="false"/>
-  <arg name="sfc_map_file" default=""/>
   <arg name="occ_resolution" default="0.1"/>
   <arg name="obstacles_inflation" default="0.3"/>
 
-  <!-- ======================================================== -->
-  <!--  Main planner node (MANUAL_TARGET mode, flight_type=1)    -->
-  <!-- ======================================================== -->
+  <!-- SFC -->
+  <arg name="sfc_enabled" default="false"/>
+  <arg name="sfc_map_file" default=""/>
+  
+  <!-- Main planner node (MANUAL_TARGET mode, flight_type=1)  -->
   <node pkg="ego_planner" name="ego_planner_node" type="ego_planner_node" output="screen">
-    <!-- Odom -->
     <remap from="~odom_world" to="$(arg odom_topic)"/>
-    <!-- Safety stop -->
     <remap from="~mandatory_stop" to="/mandatory_stop_to_planner"/>
-    <!-- Goal input: /goal (MANUAL_TARGET) remapped to /uav_actions -->
     <remap from="/goal" to="/uav_actions"/>
-    <!-- Grid map: odom for localization -->
     <remap from="~grid_map/odom" to="$(arg odom_topic)"/>
-    <!-- Grid map: point cloud from gspc_publisher -->
     <remap from="~grid_map/cloud" to="$(arg cloud_topic)"/>
-    <!-- Grid map: camera pose & depth (unused in LiDAR mode) -->
     <remap from="~grid_map/pose" to="pcl_render_node/camera_pose"/>
     <remap from="~grid_map/depth" to="pcl_render_node/depth"/>
-    <!-- Position command: direct to controller -->
     <remap from="/position_cmd" to="/planning/pos_cmd"/>
-    <!-- Yaw command -->
     <remap from="~planning/yaw_cmd" to="/planning/yaw_cmd"/>
+
     <!-- Trajectory broadcast (unused in collection) -->
     <remap from="~planning/broadcast_traj_send" to="/broadcast_traj_from_planner"/>
     <remap from="~planning/broadcast_traj_recv" to="/bridge/broadcast_traj_from_planner"/>
-    <!-- Internal topics -->
     <remap from="~planning/trajectory" to="/planning/trajectory"/>
     <remap from="~planning/data_display" to="/planning/data_display"/>
     <remap from="~planning/heartbeat" to="/traj_server/heartbeat"/>
@@ -136,9 +123,7 @@
     <param name="optimization/max_sna" value="5.0" type="double"/>
   </node>
 
-  <!-- ======================================================== -->
-  <!--  Simulator (adapted for collect mode)                     -->
-  <!-- ======================================================== -->
+  <!-- Simulator -->
   <include file="$(find ego_planner)/launch/include/collect_simulator.xml">
     <arg name="map_size_x_" value="$(arg map_size_x)"/>
     <arg name="map_size_y_" value="$(arg map_size_y)"/>
