@@ -252,22 +252,6 @@ Visualization Manager:
           Value: true
         - Class: rviz/Marker
           Enabled: true
-          Marker Topic: /sfc/polyhedra_mesh
-          Name: sfc_polyhedra_mesh
-          Namespaces:
-            {}
-          Queue Size: 1
-          Value: true
-        - Class: rviz/Marker
-          Enabled: true
-          Marker Topic: /sfc/polyhedra_edge
-          Name: sfc_polyhedra_edge
-          Namespaces:
-            {}
-          Queue Size: 1
-          Value: true
-        - Class: rviz/Marker
-          Enabled: true
           Marker Topic: /sfc/corridor_mesh
           Name: sfc_corridor_mesh
           Namespaces:

@@ -6,6 +6,7 @@
 #include <optimizer/poly_traj_optimizer.h>
 #include <optimizer/poly_traj_utils.hpp>
 #include <plan_env/grid_map.h>
+#include <plan_env/global_sfc_map.h>
 #include <plan_env/sfc_map.h>
 #include <ros/ros.h>
 #include <traj_utils/DataDisp.h>
@@ -77,12 +78,10 @@ class EGOPlannerManager {
 
     PolyTrajOptimizer::Ptr poly_traj_opt_;
 
-    SfcMap::Ptr sfc_map_;
+    GlobalSfcMap::Ptr sfc_map_;
     bool use_sfc_{false};
 
-    // SFC visualization publishers (mesh 面片 + edge 棱边)
-    ros::Publisher sfc_poly_mesh_pub_;
-    ros::Publisher sfc_poly_edge_pub_;
+    // SFC 走廊可视化 (mesh 面片 + edge 棱边)
     ros::Publisher sfc_corridor_mesh_pub_;
     ros::Publisher sfc_corridor_edge_pub_;
 

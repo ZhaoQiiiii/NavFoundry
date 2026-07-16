@@ -857,3 +857,131 @@ FSM 在 `planNextWaypoint`（所有目标设定的统一入口）发布最终目
 ### 14.9 构建系统
 
 `run_build.sh all` 编译三部分：`sfc_generate`（宿主机 cmake CLI）+ `ego-planner-sfc` + `ros_utils`（容器内 catkin）。`sfc_generate` 输出到 `src/tools/sfc_generator/bin/`，`--clean` 一并清理。
+
+---
+
+## 十五、在线点对点 SFC 改造（文件级方案 + 进度）
+
+> 把当前"全局预生成 48 块多面体 + 序数比例映射"的**静态 SFC**，改造为
+> **"存全局膨胀占据图 + 每次重规划沿 A* 折线实时生成走廊 + 按 piece 绑定约束"**。
+> 本章既是文件级改动清单，也标注实现进度（✅ 已完成 / ⬜ 待做）。
+
+### 15.1 核心思路与病根对照
+
+| 病根（§十四 静态方案） | 新方案对策 |
+|------|------|
+| 静态图质心距离 A* 找走廊，可能折返 | start→goal 的 A* 折线直接膨胀，天然顺 |
+| 序数比例映射 `poly_idx=(i_dp*K)/N`（几何错位）❌ | **piece↔多面体绑定**（第 i 段轨迹落在第 i 个多面体）✅ |
+| 单点 FIRI，多面体畸形 | 路径段 `a→b` FIRI，规整 |
+| 全局静态图 vs 在线局部图双图冲突 | 单一全局膨胀图，A* 与 SFC 同源 |
+| 全场 48 块可视化糊一起 | 只画当前走廊十几块（§14 已用 mesh+edge 解决） |
+
+**关键复用（不重造轮子）**：
+- `convexCover` / `shortCut`：移植自 GCOPTER `sfc_gen.hpp`，只依赖 `firi.hpp`+`geo_utils.hpp`（本仓库 `traj_opt/include/optimizer/gcopter_geo/` 已有）。**丢弃其 `planPath`（OMPL RRT*）**。
+- 全局图：复用 `gcopter_geo/voxel_map.hpp`（`getSurf`/`getSurfInBox`/`query`/`posD2I`/`posI2D`）。
+- occ 加载：复用 `tools/sfc_generator/sfc_generate.cpp` 的 `loadOccFile`（44B header + uint8 C-order）。
+
+### 15.2 数据流总览（新）
+
+**预处理阶段**（离线，一次）：`3dgs_inflated.occ` 就地保留，**不再生成 `sfc.bin`**。
+
+**采集阶段**（在线，每次重规划）：
+```
+ego_planner 启动
+  └─ 读 3dgs_inflated.occ ─▶ 常驻全局 VoxelMap + surf 障碍表面点
+reboundReplan(start, goal):
+  1. frontendAStar: start→goal 折线（全局膨胀图，26 邻域 A*，窗口限制）
+  2. simplifyPath: line-of-sight 抽稀
+  3. 逐段取局部 surf 点（getSurfInBox 查段包围盒邻域）
+  4. convexCover: 逐段 FIRI 膨胀 → hPolys（有序，piece 对齐）
+  5. shortCut: 删冗余多面体
+  6. 优化器: setSfcCorridor(hPolys) + piece 绑定约束
+  7. 可视化: publishCorridor(mesh+edge)
+```
+
+### 15.3 文件级改动清单
+
+**✅ A. 新建 `GlobalSfcMap` 类（在线 SFC 生成器）— 已实现**
+
+新增文件：
+- `plan_env/include/plan_env/global_sfc_map.h`
+- `plan_env/src/global_sfc_map.cpp`（已加入 `plan_env/CMakeLists.txt`，容器内编译通过）
+
+已实现职责：
+- `loadOccMap(occ_path)`：`.occ` → `voxel_map::VoxelMap`，`dilate(0)` 提 surf 障碍表面。
+- `frontendAStar(start,goal,path)`：全局膨胀图上的 3D 栅格 A*（26 邻域 + 欧氏启发），搜索窗口限制在 `[start,goal]` 包围盒 ± `astar_search_margin`（默认 2.0m），稀疏哈希 open/close，`nudgeToFree` 容错（端点落障碍内则外扩到最近自由体素），端点用真实 start/goal 替换体素中心。
+- `generateCorridor(path,hPolys)`：`simplifyPath`（line-of-sight 抽稀）→ 逐段 `getSurfInBox` 取局部 surf → `convexCover` 逐段 FIRI（移植自 `sfc_gen.hpp`，去 OMPL）→ `shortCut` 删冗余。
+- `publishCorridor(...)`：复用 `SfcMap::buildPolytopeMarkers`（GCOPTER 风格 mesh+edge）。
+- 参数注入 `setParams(search_margin, simplify_eps, corridor_range, corridor_progress)`。
+
+> 设计选择：新建 `GlobalSfcMap` 而非改 `SfcMap`，语义完全不同（在线生成 vs 静态查表）。`SfcMap::buildPolytopeMarkers` 作为公共可视化 util 保留复用。
+
+**✅ B. 删除/废弃旧静态 SFC**
+- 删除 `src/tools/sfc_generator/`（整个 CLI 工具）。
+- 废弃 `plan_env/sfc_map.h/cpp` 中：`loadFromFile`/`locatePoint`/`getNearestPolyId`/`findCorridor`/`getCorridorConstraints`/`SfcPolyhedron`/邻接图/空间索引/反序列化。保留 `buildPolytopeMarkers`。
+
+**✅ C. `plan_manage/planner_manager` 接线**
+- `initPlanModules`：参数 `sfc/map_file`(.bin) → `sfc/occ_file`(.occ)；`sfc_map_.reset(new GlobalSfcMap); loadOccMap(occ_file)`；删除 `publishAllPolyhedra`；保留 4 个走廊可视化 publisher。
+- `reboundReplan`（当前 128-152 行整段重写）：
+  ```
+  if (isSfcReady()) {
+    std::vector<Eigen::Vector3d> path;
+    if (sfc_map_->frontendAStar(start_pt, final_goal, path)) {
+      std::vector<Eigen::MatrixX4d> hPolys;
+      if (sfc_map_->generateCorridor(path, hPolys)) {
+        poly_traj_opt_->setSfcCorridor(hPolys);   // 有序
+        poly_traj_opt_->setUseSfc(true);
+        sfc_map_->publishCorridor(...);
+      } else setUseSfc(false);                     // 回退纯 ESDF
+    } else setUseSfc(false);
+  }
+  ```
+
+**✅ D. 前端 A* 选型 —（决策确定 + 已实现）**
+- **A* 而非 RRT\***：确定性、有界耗时；RRT\* 随机性在高频重规划下是负资产（同一场景每帧走廊抖动）。
+- **路线 D1（已采纳）**：`GlobalSfcMap` 内自带轻量 3D A*，直接查 `VoxelMap::query`，**不复用 `dyn_a_star`**（它与在线 `MapManager` 耦合深，解耦成本 > 重写）。
+
+**✅ E. 优化器：序数映射 → piece 绑定**（`traj_opt/src/poly_traj_optimizer.cpp`）
+- 关键发现：`addPVAJGradCost2CT` 外层循环变量 `i` **就是轨迹 piece 索引**，内层 `j` 是 piece 内采样点。
+- 改法：调用处（2278、2687 行）`sfcGradCostP(i_dp,...)` → `sfcGradCostP(i,...)`；函数体按 piece 取多面体 `poly_idx = min(piece_idx, K-1)`（推荐弧长比例 `floor(piece_arc_ratio*K)`，比序号映射准）。
+- 删除 `sfcGradCostP` 开头 `i_dp > two_thirds_id → return false`（走廊约束应覆盖全轨迹）。
+- ⚠️ **本方案最需验证的一环**：piece↔poly 对齐。先打印 `piece_num` vs `hPolys.size()` 确认映射合理再调权重。
+
+**✅ F. 参数与脚本链**
+- `collect_sim.launch`：`sfc_map_file`(.bin) → `sfc_occ_file`(.occ)；新增 `sfc/astar_search_margin`(2.0)、`sfc/path_simplify_eps`(0.2)、`sfc/corridor_range`(3.0)、`sfc/corridor_progress`(3.0)；`weight_sfc` piece 绑定后重调。
+- `ego_planner.sh`：检测 `output/3dgs_inflated.occ` 而非 `output/sfc.bin`。
+- `preprocess.sh`：删除 SFC 生成阶段（Stage 5）。
+- `build.sh` / `run_build.sh`：删除 `build_sfc_generate` 及 `tools/sfc_generator` 清理逻辑。
+
+**✅ G. CMakeLists — 已完成**
+- `plan_env/CMakeLists.txt` `add_library` 已加入 `src/global_sfc_map.cpp`；`../traj_opt/include` 已在包含路径中，`firi/geo_utils/voxel_map` 头文件可直接 include。
+
+### 15.4 各步骤实时性预算
+
+| 步骤 | 典型 | 最坏 | 优化手段 |
+|------|------|------|------|
+| A* 前端（D1，限窗口） | 3~8ms | 30ms | 包围盒限制搜索范围 |
+| 路径抽稀 | <1ms | 1ms | line-of-sight 跳点 |
+| 裁局部点（getSurfInBox） | 2~5ms | 5ms | **必做**，否则遍历全场 25ms |
+| convexCover | 8~18ms | 30ms | 抽稀减段数 |
+| shortCut | 2~5ms | 8ms | — |
+| **SFC 净新增小计** | **15~35ms** | **~75ms** | — |
+| 后端优化（本就有） | 20~50ms | 80ms | — |
+
+**典型室内单次规划 35~85ms，满足 10Hz 重规划。** 最坏场景（大厅+密集家具）可能触 100ms+，届时降频到 5~8Hz。
+
+### 15.5 实施顺序与进度
+
+1. ✅ **新建 `GlobalSfcMap`**：`loadOccMap` + 内置 A*（D1）+ `convexCover`/`shortCut` 移植 + `getSurfInBox` 局部点 + 可视化。容器内 `catkin build` 全栈通过（13 包，0 失败）。
+2. ✅ **接线 planner_manager**：替换 `reboundReplan` SFC 段，先只可视化走廊（不接优化器），RViz 看走廊是否沿路径、规整。
+3. ✅ **优化器 piece 绑定**：改 `sfcGradCostP`，打印 `piece_num` vs `hPolys.size()`，调 `weight_sfc`。
+4. ✅ **清理**：删 `sfc_generator`、`preprocess.sh` Stage 5、`build.sh` 相关、旧 `sfc_map` 废弃函数。
+5. ✅ **参数与脚本链**：launch / ego_planner.sh。
+6. ⬜ **端到端采集验证**：对比"纯局部 ESDF" vs "在线 SFC"轨迹质量。
+
+### 15.6 风险点
+
+- **piece↔poly 对齐**（§15.3 E）：最大不确定性，映射策略需实测。
+- **A* 全局图性能**（§15.3 D）：大场景靠搜索窗口 + `kMaxExpand` 上限兜底。
+- **膨胀一致性**：A* 查询、FIRI 障碍点、优化器 ESDF 三者同源 `3dgs_inflated.occ`（+0.3m），无冲突。
+- **回退健壮性**：A* 失败 / 走廊空 / 段数为 0 时干净回退纯 ESDF（`setUseSfc(false)`），不崩。

@@ -2275,7 +2275,7 @@ namespace ego_planner
         }
 
         // sfc corridor
-        if (sfcGradCostP(i_dp, pos, gradp, costp))
+        if (sfcGradCostP((i + static_cast<double>(j) / K) / N, pos, gradp, costp))
         {
           gradViolaPc = beta0 * gradp.transpose();
           gradViolaPt = alpha * gradp.transpose() * vel;
@@ -2684,7 +2684,7 @@ namespace ego_planner
         }
 
         // sfc corridor
-        if (sfcGradCostP(i_dp, pos, gradp, costp))
+        if (sfcGradCostP((i + static_cast<double>(j) / K) / N, pos, gradp, costp))
         {
           Eigen::Matrix<double, 6, 3> gradViolaPc = beta0 * gradp.transpose();
           jerkOpt_.get_gdC().block<6, 3>(i * 6, 0) += omg * step * gradViolaPc;
@@ -2769,24 +2769,21 @@ namespace ego_planner
     return ret;
   }
 
-  bool PolyTrajOptimizer::sfcGradCostP(const int i_dp,
+  bool PolyTrajOptimizer::sfcGradCostP(const double prog_ratio,
                                         const Eigen::Vector3d &p,
                                         Eigen::Vector3d &gradp,
                                         double &costp)
   {
-    if (i_dp == 0 || i_dp > ConstraintPoints::two_thirds_id(cps_.points.cols(), touch_goal_ || pp_cpy_.speed_mode == PlanParameters::MODE::FAST))
-      return false;
-
     if (!use_sfc_ || sfc_hPolys_.empty())
       return false;
 
-    // 序数比例映射：cp_i → poly_{floor(i * K / N)}
-    int N = cps_.cp_size;
+    // 弧长比例映射：轨迹进度 prog_ratio ∈ [0,1] → poly_{floor(prog_ratio * K)}
+    // 走廊多面体有序 (沿 A* 折线生成), 第 i 段轨迹落在第 i 个多面体附近。
+    // 约束作用于全轨迹 (不再只前 2/3): 走廊本就覆盖 start→goal 全程。
     int K = static_cast<int>(sfc_hPolys_.size());
-    if (N <= 0 || K <= 0)
-      return false;
-
-    int poly_idx = (i_dp * K) / N;
+    int poly_idx = static_cast<int>(prog_ratio * K);
+    if (poly_idx < 0)
+      poly_idx = 0;
     if (poly_idx >= K)
       poly_idx = K - 1;
 

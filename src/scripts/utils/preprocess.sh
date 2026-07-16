@@ -146,30 +146,10 @@ while read -r SCENE_DIR; do
         echo "跳过 (无 voxel.json)"
     fi
 
-    # ---- 阶段 5: SFC 全局多面体生成 ----
-    SFC_OUTPUT="$OUTPUT_DIR/sfc.bin"
-    SFC_GENERATE_BIN="$SRC_DIR/tools/sfc_generator/bin/sfc_generate"
-    echo -n "[$SCENE_NAME] SFC 生成 ... "
-    if [ -f "$SFC_OUTPUT" ]; then
-        echo "跳过 (已存在)"
-    elif [ -f "$OCC_INFLATED" ] && [ -x "$SFC_GENERATE_BIN" ]; then
-        if "$SFC_GENERATE_BIN" --occ "$OCC_INFLATED" --output "$SFC_OUTPUT" --seed-step 2.0 --quiet 2>/dev/null; then
-            echo "完成"
-        else
-            echo "失败"
-        fi
-    elif [ ! -x "$SFC_GENERATE_BIN" ]; then
-        echo "跳过 (sfc_generate 未编译)"
-    else
-        echo "跳过 (无 3dgs_inflated.occ)"
-    fi
-
-    # 计数: 场景预处理完成 = .occ + sfc.bin 都存在
+    # 计数: 场景预处理完成 = 3dgs_inflated.occ 存在
     if [ -f "$OCC_INFLATED" ]; then
         TOTAL=$((TOTAL + 1))
-        if [ -f "$SFC_OUTPUT" ]; then
-            OK=$((OK + 1))
-        fi
+        OK=$((OK + 1))
     fi
     echo
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)

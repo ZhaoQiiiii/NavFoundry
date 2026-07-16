@@ -45,6 +45,7 @@ add_library( plan_env
     src/grid_map_frontier_part.cpp
     src/raycast.cpp
     src/sfc_map.cpp
+    src/global_sfc_map.cpp
 )
 
 target_link_libraries( plan_env

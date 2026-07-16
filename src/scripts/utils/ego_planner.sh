@@ -27,15 +27,15 @@ else
     exit 1
 fi
 
-# SFC 支持：自动检测场景目录下的 scene_sfc.bin
+# 在线 SFC 支持：自动检测场景目录下的 3dgs_inflated.occ
 SFC_ENABLED="false"
-SFC_MAP_FILE=""
-if [ -n "$SCENE_DIR" ] && [ -f "$SCENE_DIR/output/sfc.bin" ]; then
+SFC_OCC_FILE=""
+if [ -n "$SCENE_DIR" ] && [ -f "$SCENE_DIR/output/3dgs_inflated.occ" ]; then
     SFC_ENABLED="true"
-    SFC_MAP_FILE="$SCENE_DIR/output/sfc.bin"
-    echo "检测到 SFC 地图: $SFC_MAP_FILE"
+    SFC_OCC_FILE="$SCENE_DIR/output/3dgs_inflated.occ"
+    echo "检测到全局膨胀占据图: $SFC_OCC_FILE → 启用在线点对点 SFC"
 else
-    echo "未检测到 SFC 地图，使用纯局部规划！"
+    echo "未检测到 3dgs_inflated.occ，使用纯局部规划！"
 fi
 
 echo "正在启动 EGO-Planner..."
@@ -46,4 +46,4 @@ roslaunch ego_planner collect_sim.launch \
     occ_resolution:=$OCC_RESOLUTION \
     obstacles_inflation:=$INFLATE_RADIUS \
     sfc_enabled:=$SFC_ENABLED \
-    sfc_map_file:=$SFC_MAP_FILE
+    sfc_occ_file:=$SFC_OCC_FILE

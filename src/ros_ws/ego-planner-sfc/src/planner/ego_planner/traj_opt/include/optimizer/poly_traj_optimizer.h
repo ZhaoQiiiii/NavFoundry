@@ -288,7 +288,7 @@ namespace ego_planner
                            Eigen::Vector3d &gradp,
                            double &costp);
 
-    bool sfcGradCostP(const int i_dp,
+    bool sfcGradCostP(const double prog_ratio,
                       const Eigen::Vector3d &p,
                       Eigen::Vector3d &gradp,
                       double &costp);

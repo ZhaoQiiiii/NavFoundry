@@ -2,7 +2,7 @@
 set -euo pipefail
 
 CLEAN_FIRST=false
-BUILD_TARGET="all"  # all | sfc | ego-planner | ros-utils
+BUILD_TARGET="all"  # all | ego-planner | ros-utils
 
 if [[ "${1:-}" == "--clean" ]]; then
     CLEAN_FIRST=true
@@ -27,9 +27,6 @@ if $CLEAN_FIRST; then
         "  rm -rf /workspace/GS-Collection/src/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null;"
         "  echo '  -> cleaned.';"
         "done;"
-        "echo '[clean] sfc_generator ...';"
-        "rm -rf /workspace/GS-Collection/src/tools/sfc_generator/{build,bin} 2>/dev/null;"
-        "echo '  -> cleaned.';"
     )
 fi
 

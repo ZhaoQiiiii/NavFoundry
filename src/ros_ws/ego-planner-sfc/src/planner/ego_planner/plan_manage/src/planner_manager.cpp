@@ -32,25 +32,28 @@ void EGOPlannerManager::initPlanModules(ros::NodeHandle &nh, PlanningVisualizati
   poly_traj_opt_->setSwarmTrajs(&traj_.swarm_traj);
   poly_traj_opt_->setDroneId(pp_.drone_id);
 
-  // SFC 地图初始化
+  // SFC 地图初始化 (在线点对点 SFC: 全局膨胀占据图 + 实时走廊生成)
   nh.param("sfc/enabled", use_sfc_, false);
-  std::string sfc_map_file;
-  nh.param("sfc/map_file", sfc_map_file, std::string(""));
-  if (use_sfc_ && !sfc_map_file.empty()) {
-    sfc_map_.reset(new SfcMap);
-    if (sfc_map_->loadFromFile(sfc_map_file)) {
-      ROS_INFO("[PlannerManager] SfcMap loaded: %lu polyhedra from %s", sfc_map_->getPolyhedra().size(),
-               sfc_map_file.c_str());
+  std::string sfc_occ_file;
+  nh.param("sfc/occ_file", sfc_occ_file, std::string(""));
+  if (use_sfc_ && !sfc_occ_file.empty()) {
+    sfc_map_.reset(new GlobalSfcMap);
 
-      // 可视化: 发布全部多面体 mesh+edge (latched)
-      sfc_poly_mesh_pub_ = nh.advertise<visualization_msgs::Marker>("/sfc/polyhedra_mesh", 1, true);
-      sfc_poly_edge_pub_ = nh.advertise<visualization_msgs::Marker>("/sfc/polyhedra_edge", 1, true);
+    double search_margin, simplify_eps, corridor_range, corridor_progress;
+    nh.param("sfc/astar_search_margin", search_margin, 2.0);
+    nh.param("sfc/path_simplify_eps", simplify_eps, 0.2);
+    nh.param("sfc/corridor_range", corridor_range, 3.0);
+    nh.param("sfc/corridor_progress", corridor_progress, 3.0);
+    sfc_map_->setParams(search_margin, simplify_eps, corridor_range, corridor_progress);
+
+    if (sfc_map_->loadOccMap(sfc_occ_file)) {
+      ROS_INFO("[PlannerManager] GlobalSfcMap loaded occ: %s", sfc_occ_file.c_str());
+      // 走廊可视化 (每次规划刷新)
       sfc_corridor_mesh_pub_ = nh.advertise<visualization_msgs::Marker>("/sfc/corridor_mesh", 1);
       sfc_corridor_edge_pub_ = nh.advertise<visualization_msgs::Marker>("/sfc/corridor_edge", 1);
-      sfc_map_->publishAllPolyhedra(sfc_poly_mesh_pub_, sfc_poly_edge_pub_);
     } else {
-      ROS_WARN("[PlannerManager] Failed to load SfcMap from %s, falling back to pure local planning",
-               sfc_map_file.c_str());
+      ROS_WARN("[PlannerManager] Failed to load occ map %s, falling back to pure local planning",
+               sfc_occ_file.c_str());
       use_sfc_ = false;
     }
   }
@@ -124,28 +127,21 @@ PLAN_RET EGOPlannerManager::reboundReplan(const Eigen::Vector3d &start_pt, const
   visualization_->displayInitPathList(point_set, 0.2, 0);
   t_start = ros::Time::now();
 
-  // SFC corridor search (if available)
+  // 在线点对点 SFC: A* 折线 → 逐段 FIRI 走廊 (有序, piece 对齐)
   if (isSfcReady()) {
-    int start_id = sfc_map_->locatePoint(start_pt);
-    if (start_id < 0) start_id = sfc_map_->getNearestPolyId(start_pt);
-
-    int goal_id = sfc_map_->locatePoint(final_goal);
-    if (goal_id < 0) goal_id = sfc_map_->getNearestPolyId(final_goal);
-
-    std::vector<int> corridor = sfc_map_->findCorridor(start_id, goal_id);
-
-    if (!corridor.empty()) {
-      auto hPolys = sfc_map_->getCorridorConstraints(corridor);
+    std::vector<Eigen::Vector3d> astar_path;
+    std::vector<Eigen::MatrixX4d> hPolys;
+    if (sfc_map_->frontendAStar(start_pt, final_goal, astar_path) &&
+        sfc_map_->generateCorridor(astar_path, hPolys)) {
       poly_traj_opt_->setSfcCorridor(hPolys);
       poly_traj_opt_->setUseSfc(true);
-      ROS_INFO("[PlannerManager] SFC corridor: %lu polyhedra (%d->%d)", hPolys.size(), start_id, goal_id);
-
-      // 可视化: 发布走廊
-      sfc_map_->publishCorridor(sfc_corridor_mesh_pub_, sfc_corridor_edge_pub_, corridor);
+      ROS_INFO("[PlannerManager] Online SFC: A* %lu pts -> %lu polyhedra",
+               astar_path.size(), hPolys.size());
+      sfc_map_->publishCorridor(sfc_corridor_mesh_pub_, sfc_corridor_edge_pub_, hPolys);
     } else {
       poly_traj_opt_->setSfcCorridor({});
       poly_traj_opt_->setUseSfc(false);
-      ROS_WARN("[PlannerManager] SFC corridor empty, falling back to pure ESDF");
+      ROS_WARN("[PlannerManager] Online SFC failed (A*/corridor), falling back to pure ESDF");
     }
   } else {
     poly_traj_opt_->setUseSfc(false);
