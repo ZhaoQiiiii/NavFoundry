@@ -49,8 +49,8 @@ void EGOPlannerManager::initPlanModules(ros::NodeHandle &nh, PlanningVisualizati
     if (sfc_map_->loadOccMap(sfc_occ_file)) {
       ROS_INFO("[PlannerManager] GlobalSfcMap loaded occ: %s", sfc_occ_file.c_str());
       // 走廊可视化 (每次规划刷新)
-      sfc_corridor_mesh_pub_ = nh.advertise<visualization_msgs::Marker>("/sfc/corridor_mesh", 1);
-      sfc_corridor_edge_pub_ = nh.advertise<visualization_msgs::Marker>("/sfc/corridor_edge", 1);
+      sfc_mesh_pub_ = nh.advertise<visualization_msgs::Marker>("/sfc/mesh", 1);
+      sfc_edge_pub_ = nh.advertise<visualization_msgs::Marker>("/sfc/edge", 1);
     } else {
       ROS_WARN("[PlannerManager] Failed to load occ map %s, falling back to pure local planning",
                sfc_occ_file.c_str());
@@ -137,7 +137,7 @@ PLAN_RET EGOPlannerManager::reboundReplan(const Eigen::Vector3d &start_pt, const
       poly_traj_opt_->setUseSfc(true);
       ROS_INFO("[PlannerManager] Online SFC: A* %lu pts -> %lu polyhedra",
                astar_path.size(), hPolys.size());
-      sfc_map_->publishCorridor(sfc_corridor_mesh_pub_, sfc_corridor_edge_pub_, hPolys);
+      sfc_map_->publishCorridor(sfc_mesh_pub_, sfc_edge_pub_, hPolys);
     } else {
       poly_traj_opt_->setSfcCorridor({});
       poly_traj_opt_->setUseSfc(false);

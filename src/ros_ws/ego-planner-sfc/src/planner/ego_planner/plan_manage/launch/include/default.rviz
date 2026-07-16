@@ -3,8 +3,7 @@ Panels:
     Help Height: 0
     Name: Displays
     Property Tree Widget:
-      Expanded:
-        - /Mapping1
+      Expanded: ~
       Splitter Ratio: 0.5768116116523743
     Tree Height: 428
   - Class: rviz/Selection
@@ -155,7 +154,7 @@ Visualization Manager:
           Marker Topic: /ego_planner_node/goal_point
           Name: goal_point
           Namespaces:
-            {}
+            "": true
           Queue Size: 100
           Value: true
         - Class: rviz/Marker
@@ -163,7 +162,7 @@ Visualization Manager:
           Marker Topic: /ego_planner_node/optimal_list
           Name: local_traj
           Namespaces:
-            {}
+            "": true
           Queue Size: 100
           Value: true
         - Alpha: 1
@@ -252,18 +251,18 @@ Visualization Manager:
           Value: true
         - Class: rviz/Marker
           Enabled: true
-          Marker Topic: /sfc/corridor_mesh
-          Name: sfc_corridor_mesh
+          Marker Topic: /sfc/mesh
+          Name: sfc_mesh
           Namespaces:
-            {}
+            sfc_mesh: true
           Queue Size: 10
           Value: true
         - Class: rviz/Marker
           Enabled: true
-          Marker Topic: /sfc/corridor_edge
-          Name: sfc_corridor_edge
+          Marker Topic: /sfc/edge
+          Name: sfc_edge
           Namespaces:
-            {}
+            sfc_edge: true
           Queue Size: 10
           Value: true
       Enabled: true
@@ -335,7 +334,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz/ThirdPersonFollower
-      Distance: 26.723630905151367
+      Distance: 36.17609405517578
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -343,17 +342,17 @@ Visualization Manager:
         Value: false
       Field of View: 0.7853981852531433
       Focal Point:
-        X: 3.549614906311035
-        Y: 0.6535966396331787
-        Z: 0.4768994152545929
+        X: 3.8108577728271484
+        Y: -8.990884780883789
+        Z: 0.4768989384174347
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 1.36479651927948
+      Pitch: 1.3347965478897095
       Target Frame: world
-      Yaw: 1.8335795402526855
+      Yaw: 4.790460586547852
     Saved:
       - Class: rviz/ThirdPersonFollower
         Distance: 17.48538589477539

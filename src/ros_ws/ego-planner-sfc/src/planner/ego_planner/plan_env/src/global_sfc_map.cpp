@@ -455,12 +455,10 @@ void GlobalSfcMap::publishCorridor(const ros::Publisher &mesh_pub,
     return;
 
   visualization_msgs::Marker mesh_marker, edge_marker;
-  SfcMap::buildPolytopeMarkers(hPolys, "sfc_corridor",
+  SfcMap::buildPolytopeMarkers(hPolys, "sfc",
                                Eigen::Vector4d(0.0, 1.0, 0.0, 0.15), // 绿色半透明面片
                                Eigen::Vector4d(0.0, 1.0, 0.0, 0.90), // 绿色棱边
                                0.04, mesh_marker, edge_marker);
-  mesh_marker.lifetime = ros::Duration(0.5);
-  edge_marker.lifetime = ros::Duration(0.5);
 
   mesh_pub.publish(mesh_marker);
   edge_pub.publish(edge_marker);

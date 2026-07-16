@@ -81,9 +81,9 @@ class EGOPlannerManager {
     GlobalSfcMap::Ptr sfc_map_;
     bool use_sfc_{false};
 
-    // SFC 走廊可视化 (mesh 面片 + edge 棱边)
-    ros::Publisher sfc_corridor_mesh_pub_;
-    ros::Publisher sfc_corridor_edge_pub_;
+    // SFC (Safe Flight Corridor) 可视化: mesh 面片 + edge 棱边
+    ros::Publisher sfc_mesh_pub_;
+    ros::Publisher sfc_edge_pub_;
 
     int continous_failures_count_{0}, success_cnt_{0}, failure_cnt_{0};
     double sum_success_time_{0.0};

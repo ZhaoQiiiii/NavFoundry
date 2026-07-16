@@ -821,19 +821,22 @@ config.sh: INFLATE_RADIUS=0.3, OCC_RESOLUTION=0.1
 
 **结果**：48 个有效多面体（丢弃 3 个退化），覆盖率 92.2%，邻接图 498 条边，最大单轴尺寸 14.8m（场景内）。
 
-### 14.4 SFC 可视化（新增）
+### 14.4 SFC 可视化
 
-`SfcMap` 新增可视化方法，`planner_manager` 调用，发布三个话题：
+> SFC = **Safe Flight Corridor**（安全飞行走廊）。
 
-| 话题 | 类型 | 内容 | 时机 |
-|------|------|------|------|
-| `/sfc/polyhedra` | `PointCloud2 (RGB)` | 全部多面体（灰）| 加载后一次（latched）|
-| `/sfc/corridor` | `PointCloud2 (RGB)` | 当前走廊多面体（绿）| 每次 `findCorridor` |
-| `/sfc/corridor_path` | `Marker (LINE_STRIP)` | 走廊中心连线（绿）| 每次 `findCorridor` |
+`SfcMap::buildPolytopeMarkers`（移植自 GCOPTER `visualizer.hpp:visualizePolytope`）将半空间矩阵三角化，填入 `Marker`：
 
-多面体内部点用 `samplePolyhedron` 半空间测试采样。SFC 是静态数据，每次重规划重复发布同一份无影响。
+| 话题 | Marker 类型 | 颜色 | 内容 | 时机 |
+|------|------------|------|------|------|
+| `/sfc/mesh` | `TRIANGLE_LIST` | 绿色 α=0.15 | 当前走廊半透明面片 | 每次重规划 |
+| `/sfc/edge` | `LINE_LIST` | 绿色 α=0.90, width=0.04 | 当前走廊棱边 | 每次重规划 |
 
-### 14.5 最终目标点发布（新增）
+生成流程：`hPoly → enumerateVs 顶点枚举 → quickhull 三角化 → 累积三角形到 mesh → 从三角形取边到 edge`。无 `lifetime`（persistent），每次 publish 自动替换上一条走廊，持续显示直到下次规划覆盖。
+
+> §14.4 原始版本基于 `PointCloud2` 采样点云可视化（已废弃），替换为 GCOPTER 风格 mesh+edge。
+
+### 14.5 最终目标点发布
 
 FSM 在 `planNextWaypoint`（所有目标设定的统一入口）发布最终目标点：
 
@@ -851,8 +854,8 @@ FSM 在 `planNextWaypoint`（所有目标设定的统一入口）发布最终目
 ### 14.8 RViz 配置（default.rviz）
 
 新增显示项：
-- Mapping 组：`sfc_polyhedra`、`sfc_corridor`、`sfc_corridor_path`
-- Planning 组：`final_goal`（Pose 箭头，话题 `/planning/goal`）
+- Mapping 组：`sfc_mesh`（`/sfc/mesh`，在线走廊面片）、`sfc_edge`（`/sfc/edge`，在线走廊棱边）
+- Planning 组：`goal_point`（Marker，话题 `/ego_planner_node/goal_point`）
 
 ### 14.9 构建系统
 
