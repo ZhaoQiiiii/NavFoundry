@@ -163,7 +163,7 @@ Visualization Manager:
           Marker Topic: /ego_planner_node/optimal_list
           Name: local_traj
           Namespaces:
-            "": true
+            {}
           Queue Size: 100
           Value: true
         - Alpha: 1
@@ -249,6 +249,38 @@ Visualization Manager:
           Unreliable: false
           Use Fixed Frame: true
           Use rainbow: true
+          Value: true
+        - Class: rviz/Marker
+          Enabled: true
+          Marker Topic: /sfc/polyhedra_mesh
+          Name: sfc_polyhedra_mesh
+          Namespaces:
+            {}
+          Queue Size: 1
+          Value: true
+        - Class: rviz/Marker
+          Enabled: true
+          Marker Topic: /sfc/polyhedra_edge
+          Name: sfc_polyhedra_edge
+          Namespaces:
+            {}
+          Queue Size: 1
+          Value: true
+        - Class: rviz/Marker
+          Enabled: true
+          Marker Topic: /sfc/corridor_mesh
+          Name: sfc_corridor_mesh
+          Namespaces:
+            {}
+          Queue Size: 10
+          Value: true
+        - Class: rviz/Marker
+          Enabled: true
+          Marker Topic: /sfc/corridor_edge
+          Name: sfc_corridor_edge
+          Namespaces:
+            {}
+          Queue Size: 10
           Value: true
       Enabled: true
       Name: Mapping

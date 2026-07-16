@@ -28,11 +28,12 @@ catkin_package(
 #  DEPENDS system_lib
 )
 
-include_directories( 
-    SYSTEM 
-    include 
+include_directories(
+    SYSTEM
+    include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../traj_opt/include
     ${catkin_INCLUDE_DIRS}
-    ${Eigen3_INCLUDE_DIRS} 
+    ${Eigen3_INCLUDE_DIRS}
     ${PCL_INCLUDE_DIRS}
     ${OpenCV_INCLUDE_DIRS}
 )

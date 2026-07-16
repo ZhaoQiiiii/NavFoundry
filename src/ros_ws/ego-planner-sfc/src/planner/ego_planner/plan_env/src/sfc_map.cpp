@@ -6,6 +6,9 @@
 #include <cmath>
 #include <cstring>
 
+#include "optimizer/gcopter_geo/geo_utils.hpp"
+#include "optimizer/gcopter_geo/quickhull.hpp"
+
 namespace ego_planner
 {
 
@@ -419,6 +422,148 @@ std::vector<Eigen::MatrixX4d> SfcMap::getCorridorConstraints(
   }
 
   return result;
+}
+
+// ============================================================
+// 可视化 (移植自 GCOPTER misc/visualizer.hpp: visualizePolytope)
+// 半空间 -> 顶点枚举 -> quickhull 三角化 -> TRIANGLE_LIST(mesh) + LINE_LIST(edge)
+// ============================================================
+
+void SfcMap::buildPolytopeMarkers(const std::vector<Eigen::MatrixX4d> &hPolys,
+                                   const std::string &ns,
+                                   const Eigen::Vector4d &mesh_rgba,
+                                   const Eigen::Vector4d &edge_rgba,
+                                   double edge_width,
+                                   visualization_msgs::Marker &mesh_marker,
+                                   visualization_msgs::Marker &edge_marker)
+{
+  // 逐多面体三角化, 累积所有三角面顶点到 mesh (每 3 列一个三角形)
+  Eigen::Matrix3Xd mesh(3, 0), curTris(3, 0), oldTris(3, 0);
+  for (size_t id = 0; id < hPolys.size(); ++id)
+  {
+    oldTris = mesh;
+    Eigen::Matrix3Xd vPoly;
+    if (!geo_utils::enumerateVs(hPolys[id], vPoly)) // 无内点 -> 跳过
+      continue;
+    if (vPoly.cols() < 4)
+      continue;
+
+    quickhull::QuickHull<double> tinyQH;
+    const auto polyHull = tinyQH.getConvexHull(vPoly.data(), vPoly.cols(), false, true);
+    const auto &idxBuffer = polyHull.getIndexBuffer();
+    const int hNum = idxBuffer.size() / 3;
+
+    curTris.resize(3, hNum * 3);
+    for (int i = 0; i < hNum * 3; ++i)
+      curTris.col(i) = vPoly.col(idxBuffer[i]);
+
+    mesh.resize(3, oldTris.cols() + curTris.cols());
+    mesh.leftCols(oldTris.cols()) = oldTris;
+    mesh.rightCols(curTris.cols()) = curTris;
+  }
+
+  // mesh marker (TRIANGLE_LIST)
+  mesh_marker.id = 0;
+  mesh_marker.header.stamp = ros::Time::now();
+  mesh_marker.header.frame_id = "world";
+  mesh_marker.pose.orientation.w = 1.0;
+  mesh_marker.action = visualization_msgs::Marker::ADD;
+  mesh_marker.type = visualization_msgs::Marker::TRIANGLE_LIST;
+  mesh_marker.ns = ns + "_mesh";
+  mesh_marker.color.r = mesh_rgba(0);
+  mesh_marker.color.g = mesh_rgba(1);
+  mesh_marker.color.b = mesh_rgba(2);
+  mesh_marker.color.a = mesh_rgba(3);
+  mesh_marker.scale.x = 1.0;
+  mesh_marker.scale.y = 1.0;
+  mesh_marker.scale.z = 1.0;
+
+  // edge marker (LINE_LIST)
+  edge_marker = mesh_marker;
+  edge_marker.type = visualization_msgs::Marker::LINE_LIST;
+  edge_marker.ns = ns + "_edge";
+  edge_marker.color.r = edge_rgba(0);
+  edge_marker.color.g = edge_rgba(1);
+  edge_marker.color.b = edge_rgba(2);
+  edge_marker.color.a = edge_rgba(3);
+  edge_marker.scale.x = edge_width;
+  edge_marker.scale.y = edge_width;
+  edge_marker.scale.z = edge_width;
+
+  const int ptnum = mesh.cols();
+  geometry_msgs::Point point;
+  for (int i = 0; i < ptnum; ++i)
+  {
+    point.x = mesh(0, i);
+    point.y = mesh(1, i);
+    point.z = mesh(2, i);
+    mesh_marker.points.push_back(point);
+  }
+  for (int i = 0; i < ptnum / 3; ++i)
+  {
+    for (int j = 0; j < 3; ++j)
+    {
+      point.x = mesh(0, 3 * i + j);
+      point.y = mesh(1, 3 * i + j);
+      point.z = mesh(2, 3 * i + j);
+      edge_marker.points.push_back(point);
+      point.x = mesh(0, 3 * i + (j + 1) % 3);
+      point.y = mesh(1, 3 * i + (j + 1) % 3);
+      point.z = mesh(2, 3 * i + (j + 1) % 3);
+      edge_marker.points.push_back(point);
+    }
+  }
+}
+
+void SfcMap::publishAllPolyhedra(const ros::Publisher &mesh_pub,
+                                 const ros::Publisher &edge_pub) const
+{
+  if (!loaded_ || polyhedra_.empty())
+    return;
+
+  std::vector<Eigen::MatrixX4d> hPolys;
+  hPolys.reserve(polyhedra_.size());
+  for (const auto &p : polyhedra_)
+    hPolys.push_back(p.hPoly);
+
+  visualization_msgs::Marker mesh_marker, edge_marker;
+  buildPolytopeMarkers(hPolys, "sfc_polyhedra",
+                       Eigen::Vector4d(0.0, 0.0, 1.0, 0.10),  // 蓝色半透明面片
+                       Eigen::Vector4d(0.0, 1.0, 1.0, 0.60),  // 青色棱边
+                       0.02, mesh_marker, edge_marker);
+
+  mesh_pub.publish(mesh_marker);
+  edge_pub.publish(edge_marker);
+  ROS_INFO("[SfcMap] Published %lu polyhedra (%lu mesh tris)",
+           polyhedra_.size(), mesh_marker.points.size() / 3);
+}
+
+void SfcMap::publishCorridor(const ros::Publisher &mesh_pub,
+                             const ros::Publisher &edge_pub,
+                             const std::vector<int> &corridor_ids) const
+{
+  if (!loaded_ || corridor_ids.empty())
+    return;
+
+  std::vector<Eigen::MatrixX4d> hPolys;
+  hPolys.reserve(corridor_ids.size());
+  for (int id : corridor_ids)
+  {
+    if (id < 0 || id >= static_cast<int>(polyhedra_.size()))
+      continue;
+    hPolys.push_back(polyhedra_[id].hPoly);
+  }
+
+  visualization_msgs::Marker mesh_marker, edge_marker;
+  buildPolytopeMarkers(hPolys, "sfc_corridor",
+                       Eigen::Vector4d(0.0, 1.0, 0.0, 0.15),  // 绿色半透明面片
+                       Eigen::Vector4d(0.0, 1.0, 0.0, 0.90),  // 绿色棱边
+                       0.04, mesh_marker, edge_marker);
+  mesh_marker.lifetime = ros::Duration(0.5);
+  edge_marker.lifetime = ros::Duration(0.5);
+
+  mesh_pub.publish(mesh_marker);
+  edge_pub.publish(edge_marker);
 }
 
 } // namespace ego_planner

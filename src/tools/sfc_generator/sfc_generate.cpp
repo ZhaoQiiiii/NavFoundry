@@ -238,31 +238,29 @@ Eigen::MatrixX4d buildBoundingBox(const Eigen::Vector3d &min, const Eigen::Vecto
 // ============================================================
 // 多面体 AABB 计算
 // ============================================================
-void computePolyAABB(const Eigen::MatrixX4d &hPoly, Eigen::Vector3d &bb_min, Eigen::Vector3d &bb_max) {
-  // 用顶点枚举近似 AABB
-  // 多面体顶点由 geo_utils::enumerateVertices 计算，这里用各半空间 AABB 的交集
-  bb_min = Eigen::Vector3d(-1e10, -1e10, -1e10);
-  bb_max = Eigen::Vector3d(1e10, 1e10, 1e10);
+bool computePolyAABB(const Eigen::MatrixX4d &hPoly, const Eigen::Vector3d &interior,
+                     const Eigen::Vector3d &scene_min, const Eigen::Vector3d &scene_max,
+                     Eigen::Vector3d &bb_min, Eigen::Vector3d &bb_max) {
+  // 枚举多面体顶点 → 取顶点 min/max 得到正确 AABB
+  // 注意: 单个半平面约束无法给出轴向边界 (斜平面会耦合多个轴)，必须枚举顶点。
+  Eigen::Matrix3Xd vPoly;
+  geo_utils::enumerateVs(hPoly, interior, vPoly);
 
-  for (int i = 0; i < hPoly.rows(); ++i) {
-    Eigen::Vector3d n = hPoly.row(i).head<3>();
-    double d = hPoly(i, 3);
-    double n_len = n.norm();
-    if (n_len < 1e-12) continue;
-    n /= n_len;
-    d /= n_len;
+  if (vPoly.cols() == 0) return false;
 
-    // 半空间 n·x + d <= 0 → n·x <= -d
-    // AABB 约束: 对每个轴求最紧约束
-    for (int axis = 0; axis < 3; ++axis) {
-      if (std::abs(n(axis)) < 1e-9) continue;
-      double bound = -d / n(axis);
-      if (n(axis) > 0)
-        bb_max(axis) = std::min(bb_max(axis), bound);
-      else
-        bb_min(axis) = std::max(bb_min(axis), bound);
+  bb_min = vPoly.rowwise().minCoeff();
+  bb_max = vPoly.rowwise().maxCoeff();
+
+  // 退化/无界多面体检测: 顶点枚举偶尔返回天文数字坐标 (FIRI 未闭合)，
+  // 会导致后续可视化采样死循环。用场景边界 (留 1m 余量) 校验，超界即丢弃。
+  const double margin = 1.0;
+  for (int axis = 0; axis < 3; ++axis) {
+    if (!std::isfinite(bb_min(axis)) || !std::isfinite(bb_max(axis)) ||
+        bb_min(axis) < scene_min(axis) - margin || bb_max(axis) > scene_max(axis) + margin) {
+      return false;
     }
   }
+  return true;
 }
 
 // ============================================================
@@ -542,11 +540,12 @@ int main(int argc, char **argv) {
     if (firi::firi(bd, pc, a, b, hPoly, kFiriIterations, kFiriEpsilon)) {
       if (hPoly.rows() < 4) continue;  // 无效多面体（至少需要 4 个面构成四面体）
 
+      Eigen::Vector3d bb_min, bb_max;
+      if (!computePolyAABB(hPoly, seed, scene_bb_min, scene_bb_max, bb_min, bb_max))
+        continue;  // 顶点枚举失败或退化无界，丢弃
+
       hPolys.push_back(hPoly);
       centers.push_back(seed);
-
-      Eigen::Vector3d bb_min, bb_max;
-      computePolyAABB(hPoly, bb_min, bb_max);
       bb_mins.push_back(bb_min);
       bb_maxs.push_back(bb_max);
     }
@@ -562,23 +561,11 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  // ========== Step 5: 冗余裁剪 ==========
-  // 先构建粗邻接图（AABB 预筛选）
+  // ========== Step 5: 冗余裁剪 (默认关闭) ==========
+  // SFC 走廊图需要保留重叠冗余：重叠让图连通、给规划器多条备选路径。
+  // articulation-point 裁剪会误删覆盖独有自由空间的多面体，导致覆盖率骤降。
+  // 室内场景多面体数量少 (~50)，无需裁剪。仅当多面体数极大时才考虑开启。
   int N = static_cast<int>(hPolys.size());
-  std::vector<std::vector<int>> adjacency(N);
-  for (int i = 0; i < N; ++i) {
-    for (int j = i + 1; j < N; ++j) {
-      if (aabbOverlap(bb_mins[i], bb_maxs[i], bb_mins[j], bb_maxs[j])) {
-        // narrow-phase (较耗时，这里仅用 AABB 即可满足裁剪需求)
-        adjacency[i].push_back(j);
-        adjacency[j].push_back(i);
-      }
-    }
-  }
-
-  int before_prune = static_cast<int>(hPolys.size());
-  pruneRedundant(hPolys, centers, bb_mins, bb_maxs, adjacency);
-  LOG("Pruned: " + std::to_string(before_prune) + " → " + std::to_string(hPolys.size()) + " polyhedra");
 
   // ========== Step 6: 覆盖率验证 ==========
   {
@@ -614,7 +601,7 @@ int main(int argc, char **argv) {
 
   // ========== Step 7: 精确邻接图 (AABB 预筛选 + geo_utils::overlap) ==========
   N = static_cast<int>(hPolys.size());
-  adjacency.assign(N, std::vector<int>());
+  std::vector<std::vector<int>> adjacency(N);
   int aabb_hits = 0;
 
   for (int i = 0; i < N; ++i) {

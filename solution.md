@@ -739,7 +739,7 @@ SFC 生成读取 `3dgs_inflated.occ`，输出 `sfc.bin` 到场景目录。后续
 |------|------|
 | `traj_opt/src/poly_traj_optimizer.cpp` | 新增 `sfcGradCostP` + `w_sfc` 权重 |
 | `traj_opt/include/optimizer/poly_traj_optimizer.h` | 新增 SFC 代价方法声明 + 权重成员 |
-| `plan_manage/src/planner_manager.cpp` | SFC 走廊搜索 + grid_map 碰撞检测 (膨胀系数=0) |
+| `plan_manage/src/planner_manager.cpp` | SFC 走廊搜索 + grid_map 碰撞检测 (膨胀系数=INFLATE_RADIUS) |
 | `plan_manage/include/plan_manage/planner_manager.h` | 新增 SfcMap 成员、`use_sfc_` 标志 |
 | `plan_manage/src/ego_replan_fsm.cpp` | 新增 SFC 参数读取 |
 | `plan_manage/include/plan_manage/ego_replan_fsm.h` | 新增参数标志 |
@@ -753,11 +753,107 @@ SFC 生成读取 `3dgs_inflated.occ`，输出 `sfc.bin` 到场景目录。后续
 ### 不需要修改的文件
 
 - `traj_server.cpp/h` — 不感知
-- `grid_map.cpp/h` — 完整保留
 - `raycast.cpp/h` — 完整保留
 - `path_searching/` (A*) — 保留作回退
 - `uav_simulator/` — 全部不变
 - `traj_utils/plan_container.hpp` — 兼容
-- `ros_utils/` (pub_goal.py 等) — 不感知
-- `collect_group.sh` / `collect_scene.sh` / `collect_dataset.sh` — 无需改动
-- `targets_generator/` — 无需改动
+- `collect_scene.sh` / `collect_dataset.sh` — 无需改动
+- `targets_generator/` — 逻辑不变（仅路径改为 `output/`）
+
+---
+
+## 十四、实现补充与修正（相对初版方案）
+
+> 本节记录实际实现中相对初版方案的偏差、修正和新增功能。以本节为准。
+
+### 14.1 膨胀系数：统一而非归零（修正 §8）
+
+初版方案设 `obstacles_inflation=0`，实测会导致 SFC 走廊（+0.3m 裕度）与 grid_map（0m）边界不一致，两个代价项互斥。**修正为统一膨胀半径**：
+
+```
+config.sh: INFLATE_RADIUS=0.3, OCC_RESOLUTION=0.1
+  ├── 预处理端 → 3dgs_inflated.occ (体素膨胀 0.3m) → sfc.bin
+  └── 运行时端 → collect_group.sh → ego_planner.sh → collect_sim.launch
+                → grid_map: obstacles_inflation=0.3, resolution=0.1
+```
+
+三处边界对齐（真实障碍物表面 +0.3m）：SFC 多面体、grid_map ESDF、checkCollision。
+
+- `grid_map.cpp`：`resolution` 参数由注释改为激活，未显式设置时回退旧公式 `max(inflation/3, 0.1)`
+- 参数链：`config.sh` → `collect_group.sh` → `ego_planner.sh`(arg 4/5) → `collect_sim.launch`(arg) → grid_map param
+
+### 14.2 目录结构：`output/` 集中产物
+
+预处理与运行时产物统一放到 `{scene}/output/`，与 InteriorGS 原生文件（`3dgs_compressed.ply`、`labels.json` 等）隔离：
+
+```
+{scene}/
+  ├── 3dgs_compressed.ply, labels.json, ...   ← InteriorGS 原生（不动）
+  └── output/                                  ← 全部预处理产物
+      ├── 3dgs.ply, 3dgs_denoised.ply
+      ├── 3dgs.voxel.{json,bin}
+      ├── 3dgs.occ, 3dgs_inflated.occ
+      └── sfc.bin                              ← SFC 文件（原 scene_sfc.bin 更名）
+```
+
+`--clean` 直接删 `output/` 整个目录。相关路径更新：`preprocess.sh`、`ego_planner.sh`、`gspc_publisher.sh`、`gsplat_renderer.sh`、`targets_generator/utils.py`。
+
+### 14.3 SFC 生成 bug 修复（sfc_generate.cpp）
+
+初版实现有**两处** AABB 相关 bug，连锁导致 SFC 失效 / 初始化卡死。
+
+**Bug 1：反向 AABB（多面体被裁光）**
+
+1. `computePolyAABB` 用"单半平面投影"算 AABB → 斜平面产出 min>max 的反向盒子
+2. → `aabbOverlap` 恒 false → 邻接图零边 → `pruneRedundant` 误删至只剩 2 个多面体
+3. → 覆盖率 8%，可视化空点云
+
+修复：
+- `computePolyAABB` 改用 `geo_utils::enumerateVs` 枚举顶点算真实 AABB
+- 禁用 `pruneRedundant`（SFC 走廊需要冗余重叠，室内 ~50 个多面体无需裁剪）
+
+**Bug 2：退化无界 AABB（初始化卡死）**
+
+- `geo_utils::enumerateVs` 偶尔对未完全闭合的 FIRI 多面体返回天文数字顶点坐标（如 1.4×10³³ m）
+- → AABB 无界 → `publishAllPolyhedra` 采样循环 `for(x=bb_min; x<=bb_max; x+=0.3)` 要跑 ~10³³ 次 → ego-planner 初始化永久卡死
+
+修复：`computePolyAABB` 增加场景边界校验（留 1m 余量）+ `std::isfinite` 拦截 NaN/Inf，退化多面体直接丢弃。
+
+**结果**：48 个有效多面体（丢弃 3 个退化），覆盖率 92.2%，邻接图 498 条边，最大单轴尺寸 14.8m（场景内）。
+
+### 14.4 SFC 可视化（新增）
+
+`SfcMap` 新增可视化方法，`planner_manager` 调用，发布三个话题：
+
+| 话题 | 类型 | 内容 | 时机 |
+|------|------|------|------|
+| `/sfc/polyhedra` | `PointCloud2 (RGB)` | 全部多面体（灰）| 加载后一次（latched）|
+| `/sfc/corridor` | `PointCloud2 (RGB)` | 当前走廊多面体（绿）| 每次 `findCorridor` |
+| `/sfc/corridor_path` | `Marker (LINE_STRIP)` | 走廊中心连线（绿）| 每次 `findCorridor` |
+
+多面体内部点用 `samplePolyhedron` 半空间测试采样。SFC 是静态数据，每次重规划重复发布同一份无影响。
+
+### 14.5 最终目标点发布（新增）
+
+FSM 在 `planNextWaypoint`（所有目标设定的统一入口）发布最终目标点：
+
+- 话题：`/planning/goal`，类型 `geometry_msgs::PoseStamped`
+
+### 14.6 grid_map 可视化优化
+
+- `visual_inflat_map_height` 原仅作用于膨胀图 `publishMapInflate()`，现同时应用于非膨胀图 `publishMap()`，两图层高度过滤一致
+- 删除 `ros_utils/data_collection/pub_occ_map.py` 与 `occ_map_publisher.sh`：`3dgs.occ` 的 RViz 可视化改由 ego-planner 自身建图话题承担
+
+### 14.7 gspc_publisher 点云选择
+
+`gspc_publisher.sh` 由 `collect_group.sh` 传入 PLY 路径（默认 `output/3dgs_denoised.ply` 去噪版），C++ 节点保持单 PLY 输入不变，只发布一种全局点云 + LiDAR。
+
+### 14.8 RViz 配置（default.rviz）
+
+新增显示项：
+- Mapping 组：`sfc_polyhedra`、`sfc_corridor`、`sfc_corridor_path`
+- Planning 组：`final_goal`（Pose 箭头，话题 `/planning/goal`）
+
+### 14.9 构建系统
+
+`run_build.sh all` 编译三部分：`sfc_generate`（宿主机 cmake CLI）+ `ego-planner-sfc` + `ros_utils`（容器内 catkin）。`sfc_generate` 输出到 `src/tools/sfc_generator/bin/`，`--clean` 一并清理。
