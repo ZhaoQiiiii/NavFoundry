@@ -130,7 +130,7 @@ while read -r SCENE_DIR; do
         echo "跳过 (无 denoised PLY)"
     fi
 
-    # ---- 阶段 4: 占据栅格建图 ----
+    # ---- 阶段 4: 建图 ----
     OCC_FILE="$OUTPUT_DIR/3dgs.occ"
     OCC_INFLATED="$OUTPUT_DIR/3dgs_inflated.occ"
     echo -n "[$SCENE_NAME] 建图 ... "
@@ -146,13 +146,11 @@ while read -r SCENE_DIR; do
         echo "跳过 (无 voxel.json)"
     fi
 
-    # 计数: 场景预处理完成 = 3dgs_inflated.occ 存在
     if [ -f "$OCC_INFLATED" ]; then
         TOTAL=$((TOTAL + 1))
         OK=$((OK + 1))
     fi
     echo
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
-
 
 echo "  完成: $OK/$TOTAL 个场景预处理！"

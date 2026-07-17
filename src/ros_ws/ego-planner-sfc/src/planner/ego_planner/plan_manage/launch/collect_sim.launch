@@ -79,7 +79,7 @@
     <param name="grid_map/p_min" value="0.12"/>
     <param name="grid_map/p_max" value="0.90"/>
     <param name="grid_map/p_occ" value="0.80"/>
-    <param name="grid_map/fading_time" value="2.0"/>
+    <param name="grid_map/fading_time" value="5.0"/>
     <param name="grid_map/min_ray_length" value="0.1"/>
     <param name="grid_map/max_ray_length" value="4.0"/>
     <param name="grid_map/show_occ_time" value="false"/>
