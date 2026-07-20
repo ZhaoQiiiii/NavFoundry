@@ -600,7 +600,7 @@ bool EGOReplanFSM::planNextWaypoint(const Eigen::Vector3d next_wp, const double 
   cur_traj_to_cur_target_ = false;
 
   // 发布最终目标点 marker (flight_type=1 外部目标点模式)
-  visualization_->displayGoalPoint(final_goal_, Eigen::Vector4d(0, 0.5, 0.5, 1), 0.1, 0);
+  visualization_->displayGoalPoint(final_goal_, Eigen::Vector4d(0, 0.5, 0.5, 1), 0.5, 0);
 
   if (exec_state_ == WAIT_TARGET) {
     // turn the yaw
