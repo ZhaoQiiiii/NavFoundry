@@ -29,6 +29,7 @@
 #include "gcopter/sfc_gen.hpp"
 #include "gcopter/trajectory.hpp"
 #include "gcopter/voxel_map.hpp"
+#include <perception_utils/perception_utils.h>
 
 namespace {
 
@@ -135,7 +136,7 @@ class GcopterPlanner {
 
     // Visualization publishers
     traj_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/gcopter/trajectory", 10);
-    fov_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/gcopter/fov", 10);
+    fov_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/gcopter/planning/position_cmd_vis", 10);
     goal_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/gcopter/goal_point", 10);
 
     // Main loop timer (100 Hz)
@@ -150,6 +151,10 @@ class GcopterPlanner {
     pm(4) = config_.parasDrag;
     pm(5) = config_.speedEps;
     flatmap_.reset(pm(0), pm(1), pm(2), pm(3), pm(4), pm(5));
+
+    // FOV visualization (delegates to perception_utils, params set in launch)
+    ros::NodeHandle nh_priv("~");
+    percep_utils_.reset(new ego_planner::PerceptionUtils(nh_priv));
 
     ROS_INFO("GCOPTERPlanner initialized. Loading occupancy grid...");
   }
@@ -760,11 +765,7 @@ class GcopterPlanner {
   void publishFOVMarker() {
     if (!has_odom_) return;
 
-    // Depth camera FOV parameters (~79° HFOV × ~64° VFOV)
-    const double hfov = 0.69;  // left/right half-angle (rad)
-    const double vfov = 0.56;  // top half-angle (rad)
-    const double vis_dist = 1.0;
-
+    // FOV visualization — delegates geometry to perception_utils (params from launch)
     Eigen::Vector3d pos(latest_odom_.pose.pose.position.x, latest_odom_.pose.pose.position.y,
                         latest_odom_.pose.pose.position.z);
     tf::Quaternion q(latest_odom_.pose.pose.orientation.x, latest_odom_.pose.pose.orientation.y,
@@ -772,17 +773,9 @@ class GcopterPlanner {
     double roll, pitch, yaw;
     tf::Matrix3x3(q).getRPY(roll, pitch, yaw);
 
-    // Build FOV edges: 4 corners of the view frustum
-    auto ray = [&](double h, double v, double dist) -> geometry_msgs::Point {
-      double cx = dist * cos(v) * cos(yaw + h);
-      double cy = dist * cos(v) * sin(yaw + h);
-      double cz = dist * sin(v);
-      geometry_msgs::Point p;
-      p.x = pos(0) + cx;
-      p.y = pos(1) + cy;
-      p.z = pos(2) + cz;
-      return p;
-    };
+    percep_utils_->setPose(pos, yaw);
+    std::vector<Eigen::Vector3d> l1, l2;
+    percep_utils_->getFOV(l1, l2);
 
     visualization_msgs::Marker mk;
     mk.header.frame_id = "world";
@@ -798,36 +791,13 @@ class GcopterPlanner {
     mk.color.b = 0.0;
     mk.color.a = 0.5;
 
-    geometry_msgs::Point origin;
-    origin.x = pos(0);
-    origin.y = pos(1);
-    origin.z = pos(2);
-
-    // Short visual rays (1m)
-    geometry_msgs::Point tl = ray(-hfov, vfov, vis_dist);
-    geometry_msgs::Point tr = ray(hfov, vfov, vis_dist);
-    geometry_msgs::Point bl = ray(-hfov, -vfov, vis_dist);
-    geometry_msgs::Point br = ray(hfov, -vfov, vis_dist);
-
-    // near square
-    mk.points.push_back(tl);
-    mk.points.push_back(tr);
-    mk.points.push_back(tr);
-    mk.points.push_back(br);
-    mk.points.push_back(br);
-    mk.points.push_back(bl);
-    mk.points.push_back(bl);
-    mk.points.push_back(tl);
-
-    // rays from origin to corners
-    mk.points.push_back(origin);
-    mk.points.push_back(tl);
-    mk.points.push_back(origin);
-    mk.points.push_back(tr);
-    mk.points.push_back(origin);
-    mk.points.push_back(bl);
-    mk.points.push_back(origin);
-    mk.points.push_back(br);
+    for (size_t i = 0; i < l1.size(); ++i) {
+      geometry_msgs::Point p1, p2;
+      p1.x = l1[i](0); p1.y = l1[i](1); p1.z = l1[i](2);
+      p2.x = l2[i](0); p2.y = l2[i](1); p2.z = l2[i](2);
+      mk.points.push_back(p1);
+      mk.points.push_back(p2);
+    }
 
     fov_marker_pub_.publish(mk);
   }
@@ -872,6 +842,7 @@ class GcopterPlanner {
   Trajectory<5> traj_;
   Trajectory<5> yaw_traj_;
   flatness::FlatnessMap flatmap_;
+  std::unique_ptr<ego_planner::PerceptionUtils> percep_utils_;
   double exec_t_start_;
   int traj_id_{0};
 

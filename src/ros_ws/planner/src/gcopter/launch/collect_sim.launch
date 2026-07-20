@@ -8,13 +8,19 @@
   <arg name="init_z" default="1.5"/>
   <arg name="odom_topic" default="/drone_0_visual_slam/odom"/>
 
-  <!-- 规划器调参默认值全部内置于 gcopter_node.cpp, 此处仅传流程相关参数 -->
   <node pkg="gcopter" name="gcopter_node" type="gcopter_node" output="screen">
     <param name="occ_file" value="$(arg occ_file)"/>
     <param name="DilateRadius" value="$(arg dilate_radius)"/>
     <param name="InitX" value="$(arg init_x)"/>
     <param name="InitY" value="$(arg init_y)"/>
     <param name="InitZ" value="$(arg init_z)"/>
+
+    <!-- perception_utils: FOV visualization (matching ego-planner-v3) -->
+    <param name="perception_utils/top_angle" value="0.56" type="double"/>
+    <param name="perception_utils/left_angle" value="0.69" type="double"/>
+    <param name="perception_utils/right_angle" value="0.69" type="double"/>
+    <param name="perception_utils/max_dist" value="5.0" type="double"/>
+    <param name="perception_utils/vis_dist" value="0.75" type="double"/>
   </node>
 
   <include file="$(find gcopter)/launch/include/collect_simulator.xml">

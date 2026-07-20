@@ -18,6 +18,7 @@ find_package(catkin REQUIRED COMPONENTS
   nav_msgs
   tf
   quadrotor_msgs
+  perception_utils
 )
 
 include_directories(

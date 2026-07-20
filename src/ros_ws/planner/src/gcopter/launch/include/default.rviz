@@ -205,7 +205,7 @@ Visualization Manager:
           Value: true
         - Class: rviz/Marker
           Enabled: true
-          Marker Topic: /gcopter/fov
+          Marker Topic: /gcopter/planning/position_cmd_vis
           Name: poscmd
           Namespaces:
             gcopter_fov: true
