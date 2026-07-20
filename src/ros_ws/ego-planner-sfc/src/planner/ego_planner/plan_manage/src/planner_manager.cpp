@@ -133,6 +133,21 @@ PLAN_RET EGOPlannerManager::reboundReplan(const Eigen::Vector3d &start_pt, const
     std::vector<Eigen::MatrixX4d> hPolys;
     if (sfc_map_->frontendAStar(start_pt, final_goal, astar_path) &&
         sfc_map_->generateCorridor(astar_path, hPolys)) {
+      // Bug1: 走廊裁剪到 horizon 前缀, 消除 sfcGradCostP 映射错位
+      if (!hPolys.empty() && !touch_goal) {
+        double path_len = 0;
+        for (size_t pi = 1; pi < astar_path.size(); ++pi)
+          path_len += (astar_path[pi] - astar_path[pi - 1]).norm();
+        if (path_len > pp_.planning_horizen_) {
+          size_t n_orig = hPolys.size();
+          double ratio = pp_.planning_horizen_ / path_len;
+          size_t n_prefix = std::max(size_t(1), size_t(n_orig * ratio));
+          hPolys.resize(n_prefix);
+          ROS_INFO("[PlannerManager] SFC prefix clip: %lu -> %lu polyhedra (horizon=%.1fm / path=%.1fm)",
+                   n_orig, n_prefix, pp_.planning_horizen_, path_len);
+        }
+      }
+
       poly_traj_opt_->setSfcCorridor(hPolys);
       poly_traj_opt_->setUseSfc(true);
       ROS_INFO("[PlannerManager] Online SFC: A* %lu pts -> %lu polyhedra",

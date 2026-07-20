@@ -135,6 +135,10 @@ bool GlobalSfcMap::frontendAStar(const Eigen::Vector3d &start,
   Eigen::Vector3i s_id = voxel_map_.posD2I(start);
   Eigen::Vector3i g_id = voxel_map_.posD2I(goal);
 
+  // Bug7: nudge 前后比对, 记录是否移动
+  const Eigen::Vector3i s_id_raw = s_id;
+  const Eigen::Vector3i g_id_raw = g_id;
+
   // start/goal 容错：落障碍内则外扩到最近自由体素
   const int nudge_radius = std::max(2, static_cast<int>(std::ceil(astar_search_margin_ / scale)));
   if (!nudgeToFree(s_id, nudge_radius))
@@ -147,13 +151,15 @@ bool GlobalSfcMap::frontendAStar(const Eigen::Vector3d &start,
     ROS_WARN("[GlobalSfcMap] A* goal stuck in obstacle, no free voxel nearby");
     return false;
   }
+  // Bug7: nudge 后的世界坐标, 用于端点回写
+  const bool start_nudged = (s_id != s_id_raw);
+  const bool goal_nudged  = (g_id != g_id_raw);
+  const Eigen::Vector3d start_pt = start_nudged ? voxel_map_.posI2D(s_id) : start;
+  const Eigen::Vector3d goal_pt  = goal_nudged  ? voxel_map_.posI2D(g_id) : goal;
 
-  // 搜索窗口 = start/goal 包围盒 ± margin (体素单位), 再夹到地图范围
-  const int margin_vox = static_cast<int>(std::ceil(astar_search_margin_ / scale));
-  Eigen::Vector3i lo = s_id.cwiseMin(g_id).array() - margin_vox;
-  Eigen::Vector3i hi = s_id.cwiseMax(g_id).array() + margin_vox;
-  lo = lo.cwiseMax(Eigen::Vector3i::Zero());
-  hi = hi.cwiseMin(map_size - Eigen::Vector3i::Ones());
+  // Bug6: 全图搜索 — 室内场景不大 (148×138×46), 40万节点上限兜底
+  Eigen::Vector3i lo = Eigen::Vector3i::Zero();
+  Eigen::Vector3i hi = map_size - Eigen::Vector3i::Ones();
 
   auto inWindow = [&](const Eigen::Vector3i &id) {
     return id(0) >= lo(0) && id(0) <= hi(0) &&
@@ -263,9 +269,9 @@ bool GlobalSfcMap::frontendAStar(const Eigen::Vector3d &start,
   }
   std::reverse(rev.begin(), rev.end());
 
-  // 用真实 start/goal 替换端点体素中心, 保证轨迹起终点精确
-  rev.front() = start;
-  rev.back() = goal;
+  // Bug7: 用 start_pt/goal_pt 回写 (nudge 过则为 nudge 后坐标, 否则用原始)
+  rev.front() = start_pt;
+  rev.back() = goal_pt;
   path = std::move(rev);
   return true;
 }
@@ -391,8 +397,11 @@ bool GlobalSfcMap::generateCorridor(const std::vector<Eigen::Vector3d> &path_in,
     for (size_t j = 0; j < valid_pc.size(); ++j)
       pc.col(j) = valid_pc[j];
 
-    if (!firi::firi(bd, pc, a, b, hp))
-      continue; // 该段膨胀失败, 跳过 (a/b 应在框内, 极少发生)
+    if (!firi::firi(bd, pc, a, b, hp)) {
+      // Bug2: FIRI 失败不跳过, 用 1 次迭代退化收窄再试, 保持索引连续
+      if (!firi::firi(bd, pc, a, b, hp, 1))
+        continue; // 退化也失败才真跳过 (极罕见)
+    }
 
     // 与上一段衔接检测：若首点 a 同时"贴"两块的多个面, 插入过渡多面体
     if (!hpolys.empty())
@@ -412,8 +421,10 @@ bool GlobalSfcMap::generateCorridor(const std::vector<Eigen::Vector3d> &path_in,
   if (hpolys.empty())
     return false;
 
+  // Bug3: shortCut 暂禁用 — 删多面体会破坏 sfcGradCostP 顺序索引映射。
+  // 恢复条件: 移植 gcopter processCorridor 后 (piece↔poly 物理绑定, 删除安全)。
   // shortCut：删冗余多面体 (移植自 sfc_gen.hpp)
-  {
+  /* {
     std::vector<Eigen::MatrixX4d> htemp = hpolys;
     if (htemp.size() == 1)
       htemp.insert(htemp.begin(), htemp.front());
@@ -439,6 +450,7 @@ bool GlobalSfcMap::generateCorridor(const std::vector<Eigen::Vector3d> &path_in,
     for (int ele : idices)
       hpolys.push_back(htemp[ele]);
   }
+  */ // Bug3: shortCut disabled
 
   return true;
 }
