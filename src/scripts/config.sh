@@ -15,7 +15,7 @@ export TARGET_SCENE_NAME="0001_839920"
 
 # run_preprocess.sh
 export OCC_RESOLUTION=0.1             # 体素分辨率 (m)
-export INFLATE_RADIUS=0.1             # 膨胀半径 (m)
+export INFLATE_RADIUS=0.3             # 膨胀半径 (m)
 export DENOISE_MAX_SIZE=3.0           # 高斯最大尺寸上限 (m)
 export DENOISE_MIN_OPACITY=0.1        # 高斯最小透明度阈值
 export DENOISE_SOR_NEIGHBORS=20       # SOR 去噪邻域点数

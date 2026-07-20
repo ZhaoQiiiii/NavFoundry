@@ -134,13 +134,13 @@ launch_tmux_window "ROS-Core" \
      echo '=== ROS Core 结束 (\$(date)) ===';"
 
 if [ "$COLLECT_MODE" = "discrete" ]; then
-    echo "[$(date)] 启动 GCOPTER (离散任务: 全局最优)..."
+    echo "[$(date)] 启动 GCOPTER..."
     launch_tmux_window "GCOPTER" \
         "echo '=== GCOPTER 启动 (\$(date)) ===';
          bash $SRC_DIR/scripts/utils/gcopter.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/gcopter.log;
          echo '=== GCOPTER 结束 (\$(date)) ===';"
 else
-    echo "[$(date)] 启动 EGO-Planner (连续任务: 高频重规划)..."
+    echo "[$(date)] 启动 EGO-Planner..."
     launch_tmux_window "EGO-Planner" \
         "echo '=== EGO-Planner 启动 (\$(date)) ===';
          bash $SRC_DIR/scripts/utils/ego_planner.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/ego_planner.log;
@@ -170,7 +170,7 @@ launch_tmux_window "GSPC-Publiser" \
 echo "[$(date)] 启动 Rviz..."
 launch_tmux_window "Rviz" \
     "echo '=== Rviz 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/utils/rviz.sh;
+     bash $SRC_DIR/scripts/utils/rviz.sh $COLLECT_MODE;
      echo '=== Rviz 结束 (\$(date)) ===';"
 
 
@@ -314,10 +314,17 @@ elif [ $TASK_COUNT -gt 1 ]; then
         fi
         echo -e "第 $cycle 轮状态: $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
-        # 检查 EGO-Planner 节点是否正常运行
-        if ! rosnode list 2>/dev/null | grep -q "ego_planner_node"; then
-            echo "[$(date)] EGO-Planner 节点已崩溃或未注册，提前终止当前轮次"
-            exit 3
+        # 检查规划器节点是否正常运行
+        if [ "$COLLECT_MODE" = "discrete" ]; then
+            if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
+                echo "[$(date)] GCOPTER 节点已崩溃或未注册，提前终止当前轮次"
+                exit 3
+            fi
+        else
+            if ! rosnode list 2>/dev/null | grep -q "ego_planner_node"; then
+                echo "[$(date)] EGO-Planner 节点已崩溃或未注册，提前终止当前轮次"
+                exit 3
+            fi
         fi
 
         if [ $timeout_counter -ge $max_timeout ]; then

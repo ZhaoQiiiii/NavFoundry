@@ -4,6 +4,7 @@ set -euo pipefail
 # 路径配置
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 EGO_PLANNER_WS="$ROOT/ros_ws/ego-planner-v3"
+GCOPTER_WS="$ROOT/ros_ws/gcopter"
 ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
 
 # 创建运行日志目录
@@ -12,11 +13,11 @@ LOG_DIR="$PROJECT_ROOT/logs/building/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
 exec > >(tee -a "$LOG_DIR/main.log") 2>&1
 
-DEFAULT_TARGET="all"  # all | ego-planner | ros-utils
+DEFAULT_TARGET="all"  # all | ego-planner | gcopter | ros-utils
 TARGET="${1:-$DEFAULT_TARGET}"
 
 usage() {
-    echo "Usage: bash scripts/utils/build.sh [all|ego-planner|ros-utils]" >&2
+    echo "Usage: bash scripts/utils/build.sh [all|ego-planner|gcopter|ros-utils]" >&2
 }
 
 require_dir() {
@@ -70,6 +71,17 @@ build_ego_planner() {
     )
 }
 
+build_gcopter() {
+    require_dir "$GCOPTER_WS"
+    echo "[build] gcopter workspace: $GCOPTER_WS"
+    (
+        cd "$GCOPTER_WS"
+        [ ! -d .catkin_tools ] && catkin init
+        enable_env_cache "$GCOPTER_WS"
+        catkin build --force-color $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
+    )
+}
+
 build_ros_utils() {
     require_dir "$ROS_UTILS_WS"
     echo "[build] ros_utils workspace: $ROS_UTILS_WS"
@@ -84,10 +96,14 @@ build_ros_utils() {
 case "$TARGET" in
     all)
         build_ego_planner
+        build_gcopter
         build_ros_utils
         ;;
     ego-planner|ego_planner|ego)
         build_ego_planner
+        ;;
+    gcopter)
+        build_gcopter
         ;;
     ros-utils|ros_utils)
         build_ros_utils
