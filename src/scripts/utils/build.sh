@@ -3,7 +3,7 @@ set -euo pipefail
 
 # 路径配置
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-EGO_PLANNER_WS="$ROOT/ros_ws/ego-planner-sfc"
+EGO_PLANNER_WS="$ROOT/ros_ws/ego-planner-v3"
 ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
 
 # 创建运行日志目录

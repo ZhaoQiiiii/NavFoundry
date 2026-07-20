@@ -133,11 +133,19 @@ launch_tmux_window "ROS-Core" \
      roscore -p ${ROS_MASTER_PORT};
      echo '=== ROS Core 结束 (\$(date)) ===';"
 
-echo "[$(date)] 启动 EGO-Planner..."
-launch_tmux_window "EGO-Planner" \
-    "echo '=== EGO-Planner 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/utils/ego_planner.sh $INIT_PARAMS \${OCC_RESOLUTION:-0.1} \${INFLATE_RADIUS:-0.3} 2>&1 | tee -a $LOG_DIR/ego_planner.log;
-     echo '=== EGO-Planner 结束 (\$(date)) ===';"
+if [ "$COLLECT_MODE" = "discrete" ]; then
+    echo "[$(date)] 启动 GCOPTER (离散任务: 全局最优)..."
+    launch_tmux_window "GCOPTER" \
+        "echo '=== GCOPTER 启动 (\$(date)) ===';
+         bash $SRC_DIR/scripts/utils/gcopter.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/gcopter.log;
+         echo '=== GCOPTER 结束 (\$(date)) ===';"
+else
+    echo "[$(date)] 启动 EGO-Planner (连续任务: 高频重规划)..."
+    launch_tmux_window "EGO-Planner" \
+        "echo '=== EGO-Planner 启动 (\$(date)) ===';
+         bash $SRC_DIR/scripts/utils/ego_planner.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/ego_planner.log;
+         echo '=== EGO-Planner 结束 (\$(date)) ===';"
+fi
 
 if [ "${UNITY_ENABLED:-false}" = "true" ]; then
 echo "[$(date)] 启动 TCP..."
