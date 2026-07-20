@@ -3,9 +3,7 @@ Panels:
     Help Height: 0
     Name: Displays
     Property Tree Widget:
-      Expanded:
-        - /Planning1/poscmd1
-        - /Mapping1/simulation_map1/Autocompute Value Bounds1
+      Expanded: ~
       Splitter Ratio: 0.5
     Tree Height: 429
   - Class: rviz/Selection
@@ -127,7 +125,7 @@ Visualization Manager:
           Invert Rainbow: false
           Max Color: 255; 255; 255
           Min Color: 0; 0; 0
-          Name: LocalPC
+          Name: lidar_points
           Position Transformer: XYZ
           Queue Size: 10
           Selectable: true
@@ -135,34 +133,6 @@ Visualization Manager:
           Size (m): 0.009999999776482582
           Style: Flat Squares
           Topic: /mid360/points
-          Unreliable: false
-          Use Fixed Frame: true
-          Use rainbow: true
-          Value: false
-        - Alpha: 1
-          Autocompute Intensity Bounds: true
-          Autocompute Value Bounds:
-            Max Value: 10
-            Min Value: -10
-            Value: true
-          Axis: Z
-          Channel Name: intensity
-          Class: rviz/PointCloud2
-          Color: 255; 255; 255
-          Color Transformer: Intensity
-          Decay Time: 0
-          Enabled: false
-          Invert Rainbow: false
-          Max Color: 255; 255; 255
-          Min Color: 0; 0; 0
-          Name: GlobalPC
-          Position Transformer: XYZ
-          Queue Size: 10
-          Selectable: true
-          Size (Pixels): 3
-          Size (m): 0.009999999776482582
-          Style: Flat Squares
-          Topic: /global_points
           Unreliable: false
           Use Fixed Frame: true
           Use rainbow: true
@@ -176,7 +146,7 @@ Visualization Manager:
           Marker Topic: /ego_planner_node/goal_point
           Name: goal_point
           Namespaces:
-            {}
+            "": true
           Queue Size: 100
           Value: true
         - Class: rviz/Marker
@@ -185,6 +155,14 @@ Visualization Manager:
           Name: poscmd
           Namespaces:
             current_pose: true
+          Queue Size: 100
+          Value: true
+        - Class: rviz/Marker
+          Enabled: true
+          Marker Topic: /ego_planner_node/optimal_list
+          Name: trajectory
+          Namespaces:
+            "": true
           Queue Size: 100
           Value: true
         - Alpha: 1
@@ -215,34 +193,6 @@ Visualization Manager:
       Name: Planning
     - Class: rviz/Group
       Displays:
-        - Alpha: 0.20000000298023224
-          Autocompute Intensity Bounds: true
-          Autocompute Value Bounds:
-            Max Value: 2
-            Min Value: -1
-            Value: false
-          Axis: Z
-          Channel Name: intensity
-          Class: rviz/PointCloud2
-          Color: 85; 170; 255
-          Color Transformer: FlatColor
-          Decay Time: 0
-          Enabled: false
-          Invert Rainbow: false
-          Max Color: 255; 255; 255
-          Min Color: 0; 0; 0
-          Name: simulation_map
-          Position Transformer: XYZ
-          Queue Size: 10
-          Selectable: true
-          Size (Pixels): 3
-          Size (m): 0.10000000149011612
-          Style: Boxes
-          Topic: /map_generator/global_cloud
-          Unreliable: false
-          Use Fixed Frame: true
-          Use rainbow: true
-          Value: false
         - Alpha: 1
           Autocompute Intensity Bounds: true
           Autocompute Value Bounds:
@@ -271,34 +221,6 @@ Visualization Manager:
           Use Fixed Frame: true
           Use rainbow: true
           Value: true
-        - Alpha: 1
-          Autocompute Intensity Bounds: true
-          Autocompute Value Bounds:
-            Max Value: 2.7592508792877197
-            Min Value: -0.9228500127792358
-            Value: false
-          Axis: Z
-          Channel Name: intensity
-          Class: rviz/PointCloud2
-          Color: 187; 187; 187
-          Color Transformer: AxisColor
-          Decay Time: 0
-          Enabled: false
-          Invert Rainbow: false
-          Max Color: 255; 255; 255
-          Min Color: 0; 0; 0
-          Name: real_map
-          Position Transformer: XYZ
-          Queue Size: 10
-          Selectable: true
-          Size (Pixels): 3
-          Size (m): 0.10000000149011612
-          Style: Boxes
-          Topic: /grid_map/occupancy
-          Unreliable: false
-          Use Fixed Frame: true
-          Use rainbow: true
-          Value: false
       Enabled: true
       Name: Mapping
     - Class: rviz/Group
@@ -311,6 +233,34 @@ Visualization Manager:
             mesh: true
           Queue Size: 100
           Value: true
+        - Alpha: 1
+          Autocompute Intensity Bounds: true
+          Autocompute Value Bounds:
+            Max Value: 10
+            Min Value: -10
+            Value: true
+          Axis: Z
+          Channel Name: intensity
+          Class: rviz/PointCloud2
+          Color: 255; 255; 255
+          Color Transformer: Intensity
+          Decay Time: 0
+          Enabled: false
+          Invert Rainbow: false
+          Max Color: 255; 255; 255
+          Min Color: 0; 0; 0
+          Name: global_points
+          Position Transformer: XYZ
+          Queue Size: 10
+          Selectable: true
+          Size (Pixels): 3
+          Size (m): 0.009999999776482582
+          Style: Flat Squares
+          Topic: /global_points
+          Unreliable: false
+          Use Fixed Frame: true
+          Use rainbow: true
+          Value: false
       Enabled: true
       Name: Simulation
   Enabled: true
@@ -340,7 +290,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz/ThirdPersonFollower
-      Distance: 28.968175888061523
+      Distance: 17.23147964477539
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -348,17 +298,17 @@ Visualization Manager:
         Value: false
       Field of View: 0.7853981852531433
       Focal Point:
-        X: 4.546716213226318
-        Y: -0.29502367973327637
-        Z: 0.47689560055732727
+        X: 4.964947700500488
+        Y: 0.22028672695159912
+        Z: 0.4768965542316437
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 1.124796748161316
+      Pitch: 1.1897966861724854
       Target Frame: world
-      Yaw: 1.7385796308517456
+      Yaw: 1.7635796070098877
     Saved:
       - Class: rviz/ThirdPersonFollower
         Distance: 17.48538589477539

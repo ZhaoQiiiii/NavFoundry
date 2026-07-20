@@ -21,9 +21,11 @@ DEFAULT_COVER_THR = 0.75  # bbox 重叠去重阈值
 DEFAULT_BANNED_LABELS = ("house",)  # 禁用标签
 
 # 起点采样
-DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
 DEFAULT_START_STRIDE = 3  # 起点候选池采样步长 (1=全采样)
 DEFAULT_START_POOL_ROUNDS = 3  # 起点池循环复用轮数
+
+# 航点约束
+DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
 
 
 #

@@ -396,6 +396,9 @@ void EGOReplanFSM::waypointCallback(const geometry_msgs::PoseStampedPtr &msg) {
     std::cout << "========================================================<<<<<<<<<<<<<<<<<<<<" << std::endl;
     ROS_INFO("Received goal: %f, %f, %f, yaw: %f", end_wp.x(), end_wp.y(), end_wp.z(), yaw);
 
+    // Visualize goal point (matching gcopter style: gray sphere, 0.2m)
+    visualization_->displayGoalPoint(end_wp, Eigen::Vector4d(0.49, 0.49, 0.49, 1.0), 0.2, 0);
+
     if (planNextWaypoint(end_wp, yaw, true /* look_forward */)) {
         have_trigger_ = true;
     }

@@ -686,7 +686,6 @@ class GcopterPlanner {
   // ================================================================
 
   void publishGoalMarker() {
-    // 用同一个 ns+id 的球体标记表示当前目标点，新目标自动覆盖上一个（不保留历史）
     visualization_msgs::Marker mk;
     mk.header.frame_id = "world";
     mk.header.stamp = ros::Time::now();
@@ -709,7 +708,6 @@ class GcopterPlanner {
   }
 
   void clearGoalMarker() {
-    // 发同 ns+id 的 DELETE 标记, 清除 RViz 中的目标点球体 (到达或放弃目标后不再显示)
     visualization_msgs::Marker mk;
     mk.header.frame_id = "world";
     mk.header.stamp = ros::Time::now();
