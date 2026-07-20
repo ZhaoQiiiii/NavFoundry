@@ -23,12 +23,12 @@ if [ ! -f "$OCC_FILE" ]; then
 fi
 echo "膨胀占据图: $OCC_FILE"
 
-# 加载 GCOPTER workspace
-GCOPTER_DEVEL="$SRC_DIR/ros_ws/gcopter/devel/setup.bash"
-if [ -f "$GCOPTER_DEVEL" ]; then
-    source "$GCOPTER_DEVEL"
+# 加载 planner workspace
+PLANNER_DEVEL="$SRC_DIR/ros_ws/planner/devel/setup.bash"
+if [ -f "$PLANNER_DEVEL" ]; then
+    source "$PLANNER_DEVEL"
 else
-    echo "错误: gcopter workspace 未编译 ($GCOPTER_DEVEL 不存在)"
+    echo "错误: planner workspace 未编译 ($PLANNER_DEVEL 不存在)"
     echo "请先运行: bash scripts/utils/build.sh gcopter"
     exit 1
 fi

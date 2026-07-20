@@ -10,12 +10,12 @@ INIT_Z=${3:-1.5}
 echo "初始位置: x=$INIT_X, y=$INIT_Y, z=$INIT_Z"
 sleep 1
 
-# 加载 ego-planner-v3 workspace
-V3_DEVEL="$SRC_DIR/ros_ws/ego-planner-v3/devel/setup.bash"
-if [ -f "$V3_DEVEL" ]; then
-    source "$V3_DEVEL"
+# 加载 planner workspace
+PLANNER_DEVEL="$SRC_DIR/ros_ws/planner/devel/setup.bash"
+if [ -f "$PLANNER_DEVEL" ]; then
+    source "$PLANNER_DEVEL"
 else
-    echo "错误: ego-planner-v3 workspace 未编译 ($V3_DEVEL 不存在)"
+    echo "错误: planner workspace 未编译 ($PLANNER_DEVEL 不存在)"
     echo "请先运行: bash scripts/utils/build.sh ego-planner"
     exit 1
 fi

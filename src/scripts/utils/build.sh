@@ -3,8 +3,7 @@ set -euo pipefail
 
 # 路径配置
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-EGO_PLANNER_WS="$ROOT/ros_ws/ego-planner-v3"
-GCOPTER_WS="$ROOT/ros_ws/gcopter"
+PLANNER_WS="$ROOT/ros_ws/planner"
 ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
 
 # 创建运行日志目录
@@ -60,25 +59,14 @@ enable_env_cache() {
     )
 }
 
-build_ego_planner() {
-    require_dir "$EGO_PLANNER_WS"
-    echo "[build] ego-planner workspace: $EGO_PLANNER_WS"
+build_planner() {
+    require_dir "$PLANNER_WS"
+    echo "[build] planner workspace: $PLANNER_WS"
     (
-        cd "$EGO_PLANNER_WS"
+        cd "$PLANNER_WS"
         [ ! -d .catkin_tools ] && catkin init
-        enable_env_cache "$EGO_PLANNER_WS"
-        catkin build --force-color $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
-    )
-}
-
-build_gcopter() {
-    require_dir "$GCOPTER_WS"
-    echo "[build] gcopter workspace: $GCOPTER_WS"
-    (
-        cd "$GCOPTER_WS"
-        [ ! -d .catkin_tools ] && catkin init
-        enable_env_cache "$GCOPTER_WS"
-        catkin build --force-color $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
+        enable_env_cache "$PLANNER_WS"
+        catkin build --force-color $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}" "$@"
     )
 }
 
@@ -95,15 +83,14 @@ build_ros_utils() {
 
 case "$TARGET" in
     all)
-        build_ego_planner
-        build_gcopter
+        build_planner
         build_ros_utils
         ;;
     ego-planner|ego_planner|ego)
-        build_ego_planner
+        build_planner ego_planner
         ;;
     gcopter)
-        build_gcopter
+        build_planner gcopter
         ;;
     ros-utils|ros_utils)
         build_ros_utils
