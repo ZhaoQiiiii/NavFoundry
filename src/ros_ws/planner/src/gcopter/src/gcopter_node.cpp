@@ -1,6 +1,7 @@
 #include <geometry_msgs/Point.h>
 #include <geometry_msgs/PoseStamped.h>
 #include <nav_msgs/Odometry.h>
+#include <perception_utils/perception_utils.h>
 #include <quadrotor_msgs/PositionCommand.h>
 #include <ros/console.h>
 #include <ros/ros.h>
@@ -22,14 +23,13 @@
 #include <string>
 #include <vector>
 
-#include "gcopter/firi.hpp"
-#include "gcopter/flatness.hpp"
-#include "gcopter/gcopter.hpp"
-#include "gcopter/geo_utils.hpp"
-#include "gcopter/sfc_gen.hpp"
-#include "gcopter/trajectory.hpp"
-#include "gcopter/voxel_map.hpp"
-#include <perception_utils/perception_utils.h>
+#include "firi.hpp"
+#include "flatness.hpp"
+#include "gcopter.hpp"
+#include "geo_utils.hpp"
+#include "sfc_gen.hpp"
+#include "trajectory.hpp"
+#include "voxel_map.hpp"
 
 namespace {
 
@@ -793,8 +793,12 @@ class GcopterPlanner {
 
     for (size_t i = 0; i < l1.size(); ++i) {
       geometry_msgs::Point p1, p2;
-      p1.x = l1[i](0); p1.y = l1[i](1); p1.z = l1[i](2);
-      p2.x = l2[i](0); p2.y = l2[i](1); p2.z = l2[i](2);
+      p1.x = l1[i](0);
+      p1.y = l1[i](1);
+      p1.z = l1[i](2);
+      p2.x = l2[i](0);
+      p2.y = l2[i](1);
+      p2.z = l2[i](2);
       mk.points.push_back(p1);
       mk.points.push_back(p2);
     }
