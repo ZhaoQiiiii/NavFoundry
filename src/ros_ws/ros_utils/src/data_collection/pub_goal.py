@@ -6,7 +6,7 @@ import sys
 
 import rospy
 import tf.transformations
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PointStamped, PoseStamped
 from nav_msgs.msg import Odometry
 from std_msgs.msg import Bool
 
@@ -17,13 +17,14 @@ class GoalSender:
     状态（target_pt / reached / fsm_signals）均为实例属性，替代旧版的闭包共享模式。
     """
 
-    def __init__(self, tx, ty, tz, yaw, odom_topic, dist_threshold, vel_threshold, hold_time):
+    def __init__(self, tx, ty, tz, yaw, odom_topic, dist_threshold, vel_threshold, hold_time, face_center=None):
         self.target_pt = {"x": tx, "y": ty, "z": tz}
         self.yaw = yaw
         self.odom_topic = odom_topic
         self.dist_threshold = dist_threshold
         self.vel_threshold = vel_threshold
         self.hold_time = hold_time
+        self.face_center = face_center  # (cx, cy, cz) or None
 
         self.reached = {
             "flag": False,
@@ -43,6 +44,23 @@ class GoalSender:
         self.reached["stable_start"] = None
         self.fsm_signals["traj_done"] = False
         self.fsm_signals["goal_abandoned"] = False
+
+    def _publish_face_center(self, active):
+        """active=True → publish center; active=False → clear with z=NaN"""
+        if self.face_center is None:
+            return
+        pub = rospy.Publisher("/planning/face_target_center", PointStamped, queue_size=1, latch=True)
+        msg = PointStamped()
+        msg.header.stamp = rospy.Time.now()
+        msg.header.frame_id = "world"
+        if active:
+            msg.point.x, msg.point.y, msg.point.z = self.face_center
+            rospy.loginfo("face_center 已激活: (%.3f, %.3f, %.3f)", *self.face_center)
+        else:
+            msg.point.x, msg.point.y = 0.0, 0.0
+            msg.point.z = float("nan")
+            rospy.loginfo("face_center 已清除")
+        pub.publish(msg)
 
     # ---- ROS callbacks ----
 
@@ -131,6 +149,8 @@ class GoalSender:
         goal.pose.orientation.w = q[3]
         pub.publish(goal)
 
+        self._publish_face_center(True)
+
         rospy.loginfo(
             "目标点已发送: (%.3f, %.3f, %.3f) yaw=%.3f  |  "
             "等待减速停稳 (dist<%.2fm, speed<%.2fm/s, hold=%.1fs)..."
@@ -154,10 +174,12 @@ class GoalSender:
 
         while not rospy.is_shutdown():
             if self.fsm_signals["goal_abandoned"]:
+                self._publish_face_center(False)
                 rospy.logerr("FSM 已放弃当前目标，goal_sender 提前退出!")
                 sys.exit(1)
 
             if self.reached["flag"]:
+                self._publish_face_center(False)
                 reached_pub.publish(Bool(data=True))
                 rospy.loginfo(
                     "已减速停稳并到达目标点! 距离=%.3fm < %.2fm, 速度=%.3fm/s < %.2fm/s"
@@ -198,6 +220,7 @@ class GoalSender:
         reached_pub = rospy.Publisher("/target_reached", Bool, queue_size=1)
 
         total = len(targets)
+        self._publish_face_center(True)
         for idx, (tx, ty, tz, yr, yaw_val) in enumerate(targets):
             self.set_target(tx, ty, tz, yaw_val)
 
@@ -248,6 +271,7 @@ class GoalSender:
 
                 rate.sleep()
 
+        self._publish_face_center(False)
         rospy.loginfo("全部 %d 个目标点已完成!" % total)
         sys.exit(0)
 
@@ -273,6 +297,8 @@ def random_target_mode():
     parser.add_argument("--dist_threshold", type=float, default=0.3)
     parser.add_argument("--vel_threshold", type=float, default=0.1)
     parser.add_argument("--hold_time", type=float, default=0.5)
+    parser.add_argument("--face-center", type=float, nargs=3, default=None,
+                        metavar=("CX", "CY", "CZ"), help="物体中心坐标 (orbit 模式)")
     args = parser.parse_args()
 
     cx, cy, cz = args.center
@@ -290,7 +316,9 @@ def random_target_mode():
     print(f"随机偏移量: Offset_X={ox:.3f}, Offset_Y={oy:.3f}, Offset_Z={oz:.3f}")
     print(f"最终目标点: Final_X={tx}, Final_Y={ty}, Final_Z={tz}, Yaw={args.yaw}\n")
 
-    gs = GoalSender(tx, ty, tz, args.yaw, args.odom_topic, args.dist_threshold, args.vel_threshold, args.hold_time)
+    fc = tuple(args.face_center) if args.face_center else None
+    gs = GoalSender(tx, ty, tz, args.yaw, args.odom_topic, args.dist_threshold, args.vel_threshold, args.hold_time,
+                    face_center=fc)
     gs.run()
 
 
@@ -312,9 +340,19 @@ def exact_target_mode():
     dist_threshold = float(sys.argv[6]) if len(sys.argv) > 6 else 0.3
     vel_threshold = float(sys.argv[7]) if len(sys.argv) > 7 else 0.1
     hold_time = float(sys.argv[8]) if len(sys.argv) > 8 else 0.5
+    fc = _parse_face_center_from_argv()
 
-    gs = GoalSender(tx, ty, tz, yaw, odom_topic, dist_threshold, vel_threshold, hold_time)
+    gs = GoalSender(tx, ty, tz, yaw, odom_topic, dist_threshold, vel_threshold, hold_time, face_center=fc)
     gs.run()
+
+
+def _parse_face_center_from_argv():
+    """从 sys.argv 中提取 --face-center cx cy cz，返回 (cx,cy,cz) 或 None"""
+    try:
+        idx = sys.argv.index("--face-center")
+        return (float(sys.argv[idx + 1]), float(sys.argv[idx + 2]), float(sys.argv[idx + 3]))
+    except (ValueError, IndexError):
+        return None
 
 
 def continuous_mode():
@@ -341,8 +379,9 @@ def continuous_mode():
         sys.exit(1)
 
     print("从 stdin 读取到 %d 个目标点" % len(targets))
+    fc = _parse_face_center_from_argv()
     gs = GoalSender(targets[0][0], targets[0][1], targets[0][2], targets[0][4],
-                    "/drone_0_visual_slam/odom", 0.3, 0.1, 0.5)
+                    "/drone_0_visual_slam/odom", 0.3, 0.1, 0.5, face_center=fc)
     gs.run_continuous(targets)
 
 

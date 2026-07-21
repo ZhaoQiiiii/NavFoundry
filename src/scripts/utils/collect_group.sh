@@ -101,13 +101,28 @@ echo "[$(date)] 已记录程序启动前的文件夹状态！"
 
 # 读取 scene.txt 和 task.txt 文件配置
 SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt")
-TASK_COUNT=$(wc -l < "$SRC_DIR/temp/task.txt") # 总行数
-INIT_PARAMS=$(sed -n "1p" "$SRC_DIR/temp/task.txt") # 第一行 = 初始位置
 
+# 检测 task.txt 是否有 #C 头行 (orbit 模式的物体中心坐标)
+HAS_FACE_CENTER=false
+FACE_CENTER_ARGS=""
+DATA_OFFSET=1
+FIRST_LINE=$(head -n 1 "$SRC_DIR/temp/task.txt")
+if [[ "$FIRST_LINE" == "#C"* ]]; then
+    HAS_FACE_CENTER=true
+    CX=$(echo "$FIRST_LINE" | awk '{print $2}')
+    CY=$(echo "$FIRST_LINE" | awk '{print $3}')
+    CZ=$(echo "$FIRST_LINE" | awk '{print $4}')
+    FACE_CENTER_ARGS="--face-center $CX $CY $CZ"
+    DATA_OFFSET=2
+    echo "[$(date)] 检测到 orbit 模式 face_center: ($CX, $CY, $CZ)"
+fi
+
+TASK_COUNT=$(wc -l < "$SRC_DIR/temp/task.txt") # 总行数 (含 #C)
+INIT_PARAMS=$(sed -n "${DATA_OFFSET}p" "$SRC_DIR/temp/task.txt") # 初始位置
 
 declare -a TASK_CONFIGS
-line_num=2
-for ((i=1; i<=TASK_COUNT-1; i++)); do # 第二行到最后一行 = 目标点
+line_num=$((DATA_OFFSET + 1))
+for ((i=1; i<=TASK_COUNT-DATA_OFFSET; i++)); do # 从 DATA_OFFSET+1 行开始 = 目标点
     TASK_CONFIGS[$i]=$(sed -n "${line_num}p" "$SRC_DIR/temp/task.txt")
     ((line_num++))
 done
@@ -195,7 +210,7 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
     echo "[$(date)] 启动 Goal Sender..."
     launch_tmux_window "$GOAL_SENDER_TITLE" \
         "echo '=== $GOAL_SENDER_TITLE 启动 (\$(date)) ===';
-         tail -n +2 $TASK_FILE | $SRC_DIR/scripts/utils/goal_sender.sh --continuous && touch $PUB_GOAL_DONE_FILE;
+         tail -n +$((DATA_OFFSET + 1)) $TASK_FILE | $SRC_DIR/scripts/utils/goal_sender.sh --continuous $FACE_CENTER_ARGS && touch $PUB_GOAL_DONE_FILE;
          echo '=== $GOAL_SENDER_TITLE 完成 (\$(date)) ===';
          sleep 2;"
     sleep 0.5
@@ -272,7 +287,7 @@ elif [ $TASK_COUNT -gt 1 ]; then
     echo -e "[$(date)] 启动 $GOAL_SENDER_TITLE (第 $cycle 轮)..."
     CYCLE_WIN1="Pub-${cycle}"
 
-    PUB_COMMAND="$SRC_DIR/scripts/utils/goal_sender.sh ${TASK_CONFIG[@]} && \
+    PUB_COMMAND="$SRC_DIR/scripts/utils/goal_sender.sh ${TASK_CONFIG[@]} $FACE_CENTER_ARGS && \
     echo '[$(date)] 已到达目标点' && \
     touch $PUB_GOAL_DONE_FILE"
 

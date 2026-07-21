@@ -7,6 +7,7 @@
 
 SKIP_YAW=false
 CONTINUOUS=false
+FACE_CENTER_ARGS=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -18,6 +19,10 @@ while [[ $# -gt 0 ]]; do
             CONTINUOUS=true
             SKIP_YAW=true   # continuous 隐含 skip-yaw
             shift
+            ;;
+        --face-center)
+            FACE_CENTER_ARGS="--face-center $2 $3 $4"
+            shift 4
             ;;
         *)
             break
@@ -42,7 +47,7 @@ if [ "$CONTINUOUS" = true ]; then
 
     echo "正在从 stdin 读取目标点，顺序发送..."
     python3 "$(dirname "$0")/../../ros_ws/ros_utils/src/data_collection/pub_goal.py" \
-        --continuous --stdin
+        --continuous --stdin $FACE_CENTER_ARGS
 
     EXIT_CODE=$?
     if [ $EXIT_CODE -eq 0 ]; then
@@ -81,7 +86,7 @@ elif [ "$SKIP_YAW" = true ]; then
     if ! python3 "$(dirname "$0")/../../ros_ws/ros_utils/src/data_collection/pub_goal.py" \
         --center $X $Y $Z \
         --range $X_RANGE $Y_RANGE $Z_RANGE \
-        --yaw $YAW; then
+        --yaw $YAW $FACE_CENTER_ARGS; then
         echo "错误: 目标点发送失败！"
         exit 1
     fi
@@ -140,7 +145,7 @@ else
     if ! python3 "$(dirname "$0")/../../ros_ws/ros_utils/src/data_collection/pub_goal.py" \
         --center $X $Y $Z \
         --range $X_RANGE $Y_RANGE $Z_RANGE \
-        --yaw $YAW; then
+        --yaw $YAW $FACE_CENTER_ARGS; then
         echo "错误: 目标点发送失败！"
         exit 1
     fi

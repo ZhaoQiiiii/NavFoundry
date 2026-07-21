@@ -1,6 +1,7 @@
 #ifndef _REBO_REPLAN_FSM_H_
 #define _REBO_REPLAN_FSM_H_
 
+#include <geometry_msgs/PointStamped.h>
 #include <geometry_msgs/PoseStamped.h>
 #include <geometry_msgs/Twist.h>
 #include <nav_msgs/Path.h>
@@ -107,7 +108,8 @@ class EGOReplanFSM {
   // ROS utils
   ros::NodeHandle node_;
   ros::Timer exec_timer_, safety_timer_;
-  ros::Subscriber waypoint_sub_, odom_sub_, trigger_sub_, broadcast_ploytraj_sub_, mandatory_stop_sub_, yaw_cmd_sub_;
+  ros::Subscriber waypoint_sub_, odom_sub_, trigger_sub_, broadcast_ploytraj_sub_, mandatory_stop_sub_, yaw_cmd_sub_,
+      face_center_sub_;
   ros::Publisher data_disp_pub_, broadcast_ploytraj_pub_, ground_height_pub_, state_pub_, ego_state_trigger_pub_,
       goal_adjusted_pub_;
   ros::Publisher ego_plan_state_pub_;
@@ -145,6 +147,7 @@ class EGOReplanFSM {
   void RecvBroadcastMINCOTrajCallback(const traj_utils::MINCOTrajConstPtr &msg);
   void polyTraj2ROSMsg(traj_utils::PolyTraj *poly_msg, traj_utils::MINCOTraj *MINCO_msg);
   void yawCmdCallback(const std_msgs::Float64ConstPtr &msg);
+  void faceTargetCenterCallback(const geometry_msgs::PointStampedConstPtr &msg);
 
   // utils
   void initEgoPlanResult();

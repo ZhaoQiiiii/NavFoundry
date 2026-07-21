@@ -165,9 +165,9 @@ class OrbitTarget:
 
             seen_orders.add(item_order)
             used_ids.add(item_id)
-            return targets_path
+            return targets_path, (center_x, center_y, center_z)
 
-        return []
+        return [], None
 
     def render_floor_plan(self, targets_path, base_pickle_path, final_pickle_path, image_path, scene_name):
         with open(base_pickle_path, "rb") as file:
@@ -460,7 +460,7 @@ def main():
             )
             break
 
-        targets_path = generator.generate_targets_path()
+        targets_path, center = generator.generate_targets_path()
 
         if pbar is None:
             pool_size = len(grid_ctx.get("start_pool", []))
@@ -493,7 +493,7 @@ def main():
             }
         )
 
-        task_contents.append(utils.targets_path_to_txt(targets_path, start_id))
+        task_contents.append(utils.targets_path_to_txt(targets_path, start_id, center=center))
 
         image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
         pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")

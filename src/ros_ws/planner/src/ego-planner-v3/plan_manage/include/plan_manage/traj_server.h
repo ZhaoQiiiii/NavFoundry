@@ -29,6 +29,14 @@ class TrajServer {
   double last_yaw_, last_yawdot_, slowly_flip_yaw_target_, slowly_turn_to_center_target_;
   double time_forward_;
 
+  // yaw speed limits (rad/s, rad/s^2), loaded from ROS params
+  double yaw_vel_limit_, yaw_acc_limit_;
+
+  // face center mode: yaw locks onto a target point during flight
+  bool has_face_center_{false};
+  bool pending_clear_face_center_{false};
+  Eigen::Vector3d face_center_{Eigen::Vector3d::Zero()};
+
   struct LAST_POS {
     Eigen::Vector3d p;
     bool init{false};
@@ -58,6 +66,9 @@ class TrajServer {
   void setTrajectory(poly_traj::Trajectory &traj, double start_time);
   void setYaw(double des_yaw, double cur_yaw, Eigen::Vector3d pos, bool look_forward = true);
   void resetYawLookforward(Eigen::Vector3d pos);
+  void syncYawFromOdom(const double yaw, const std::string& source = "");
+  void setFaceCenter(const Eigen::Vector3d &center, bool valid);
+  void resetLastPos(const Eigen::Vector3d pos);
   void feedDog();
 
  private:

@@ -65,6 +65,7 @@ void EGOReplanFSM::init(ros::NodeHandle &nh) {
   odom_sub_ = nh.subscribe("odom_world", 50, &EGOReplanFSM::odometryCallback, this);
   mandatory_stop_sub_ = nh.subscribe("mandatory_stop", 10, &EGOReplanFSM::mandatoryStopCallback, this);
   yaw_cmd_sub_ = nh.subscribe("/planning/yaw_cmd", 1, &EGOReplanFSM::yawCmdCallback, this);
+  face_center_sub_ = nh.subscribe("/planning/face_target_center", 10, &EGOReplanFSM::faceTargetCenterCallback, this);
 
   broadcast_ploytraj_pub_ = nh.advertise<traj_utils::MINCOTraj>("planning/broadcast_traj_send", 10);
   broadcast_ploytraj_sub_ = nh.subscribe<traj_utils::MINCOTraj>("planning/broadcast_traj_recv", 100,
@@ -401,6 +402,16 @@ void EGOReplanFSM::yawCmdCallback(const std_msgs::Float64ConstPtr &msg) {
   yaw_cmd_.yaw_reach = false;
   yaw_cmd_.des_yaw = des_yaw;
   yaw_cmd_.cmd_time = ros::Time::now();
+}
+
+void EGOReplanFSM::faceTargetCenterCallback(const geometry_msgs::PointStampedConstPtr &msg) {
+  // z = NaN means clear face-center mode (deferred until hover)
+  if (std::isnan(msg->point.z)) {
+    traj_server_.setFaceCenter(Eigen::Vector3d::Zero(), false);
+    return;
+  }
+  Eigen::Vector3d center(msg->point.x, msg->point.y, msg->point.z);
+  traj_server_.setFaceCenter(center, true);
 }
 
 void EGOReplanFSM::aimCallback(const quadrotor_msgs::EgoGoalSetPtr &msg) {

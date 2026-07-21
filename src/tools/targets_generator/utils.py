@@ -655,16 +655,13 @@ def plot_floor_plan(labels_data, highlighted_ids=None):
     return tmp.name
 
 
-def targets_path_to_txt(path, group_id):
-    # Targets Paht → Tasks Text
-
-    # 示例:
-    # Group 1
-    # 0.00 0.00 1.50                              # 初始位置
-    # 2.687 1.359 1.500 0.20 0.20 0.20 0.471      # 目标点1
-    # 4.526 -2.434 1.500 0.20 0.20 0.20 -1.115    # 目标点2
+def targets_path_to_txt(path, group_id, center=None):
+    # Targets Path → Tasks Text
 
     txt_content = [f"Group {group_id}"]
+
+    if center is not None:
+        txt_content.append(f"#C {center[0]:.3f} {center[1]:.3f} {center[2]:.3f}")
 
     # 初始位置
     start_node = path[0]

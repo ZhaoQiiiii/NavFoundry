@@ -13,6 +13,12 @@ void TrajServer::initTrajServer(ros::NodeHandle &node) {
   cmd_vis_pub_ = node_.advertise<visualization_msgs::Marker>("planning/position_cmd_vis", 10);
 
   node_.param("traj_server/time_forward", time_forward_, -1.0);
+  node_.param("traj_server/max_yaw_vel", yaw_vel_limit_, 100.0);   // deg/s
+  node_.param("traj_server/max_yaw_acc", yaw_acc_limit_, 100.0);   // deg/s^2
+
+  yaw_vel_limit_ = abs(yaw_vel_limit_ * M_PI / 180.0);
+  yaw_acc_limit_ = abs(yaw_acc_limit_ * M_PI / 180.0);
+
   last_yaw_ = 0.0;
   last_yawdot_ = 0.0;
 
@@ -44,8 +50,32 @@ void TrajServer::setYaw(double des_yaw, double cur_yaw, Eigen::Vector3d pos, boo
   yaw_given_.pos = pos;
   yaw_given_.reach_given_yaw_ = false;
   yaw_given_.look_forward = look_forward;
+}
 
-  // last_yaw_ = cur_yaw;
+void TrajServer::syncYawFromOdom(const double yaw, const std::string& source) {
+  double normalized_yaw = yaw;
+  while (normalized_yaw > M_PI) normalized_yaw -= 2 * M_PI;
+  while (normalized_yaw < -M_PI) normalized_yaw += 2 * M_PI;
+
+  last_yaw_ = normalized_yaw;
+  last_yawdot_ = 0.0;
+  time_rec_.has_init = false;
+}
+
+void TrajServer::setFaceCenter(const Eigen::Vector3d &center, bool valid) {
+  if (!valid) {
+    // Defer clear until hover to avoid yaw jump mid-flight
+    pending_clear_face_center_ = true;
+    ROS_INFO("[TrajServer] face_target_center clear deferred until hover.");
+    return;
+  }
+  face_center_ = center;
+  has_face_center_ = true;
+  pending_clear_face_center_ = false;
+}
+
+void TrajServer::resetLastPos(const Eigen::Vector3d pos) {
+  last_pos_ = pos;
 }
 
 void TrajServer::setTrajectory(poly_traj::Trajectory &traj, double start_time) {
@@ -102,6 +132,12 @@ void TrajServer::cmdFun() {
   std::pair<double, double> yaw_yawdot(0, 0);
 
   if (!receive_traj_) {
+    // Deferred clear of face_center on hover (avoid yaw jump mid-flight)
+    if (pending_clear_face_center_) {
+      has_face_center_ = false;
+      pending_clear_face_center_ = false;
+      ROS_INFO("[TrajServer] face_target_center cleared on hover.");
+    }
     if (!yaw_given_.reach_given_yaw_) {
       pos = yaw_given_.pos;
       if (!time_rec_.has_init) {
@@ -175,17 +211,16 @@ void TrajServer::cmdFun() {
 //
 
 std::pair<double, double> TrajServer::calculate_yaw(double t_cur, Eigen::Vector3d &pos, double dt) {
-  // constexpr double YAW_DOT_MAX_PER_SEC = 1.5 * M_PI;
-  constexpr double YAW_DOT_MAX_PER_SEC = 0.8 * M_PI;
-  constexpr double YAW_DOT_DOT_MAX_PER_SEC = 2.0 * M_PI;
   std::pair<double, double> yaw_yawdot(0, 0);
 
   double yaw_temp;
-  // ROS_INFO_STREAM("[traj_server] yaw: " << yaw_given_.yaw << ", auto yaw: " << yaw_given_.auto_yaw_);
-  // ROS_INFO_STREAM("dt: " << dt);
-  if (yaw_given_.look_forward && yaw_given_.reach_given_yaw_)
-  // if (yaw_given_.reach_given_yaw_)
-  {
+  if (has_face_center_) {
+    // Face center mode: yaw always points at the target center
+    Eigen::Vector3d to_center = face_center_ - pos;
+    yaw_temp = to_center.head<2>().norm() > 0.05
+                   ? atan2(to_center(1), to_center(0))
+                   : last_yaw_;
+  } else if (yaw_given_.look_forward && yaw_given_.reach_given_yaw_) {
     Eigen::Vector3d dir = t_cur + time_forward_ <= traj_duration_ ? traj_.getPos(t_cur + time_forward_) - pos
                                                                   : traj_.getPos(traj_duration_) - pos;
     yaw_temp = dir.norm() > 0.1 ? atan2(dir(1), dir(0)) : last_yaw_;
@@ -207,8 +242,8 @@ std::pair<double, double> TrajServer::calculate_yaw(double t_cur, Eigen::Vector3
     d_yaw += 2 * M_PI;
   }
 
-  const double YDM = d_yaw >= 0 ? YAW_DOT_MAX_PER_SEC : -YAW_DOT_MAX_PER_SEC;
-  const double YDDM = d_yaw >= 0 ? YAW_DOT_DOT_MAX_PER_SEC : -YAW_DOT_DOT_MAX_PER_SEC;
+  const double YDM = d_yaw >= 0 ? yaw_vel_limit_ : -yaw_vel_limit_;
+  const double YDDM = d_yaw >= 0 ? yaw_acc_limit_ : -yaw_acc_limit_;
   double d_yaw_max;
   if (fabs(last_yawdot_ + dt * YDDM) <= fabs(YDM)) {
     // yawdot = last_yawdot_ + dt * YDDM;
