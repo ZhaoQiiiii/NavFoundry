@@ -20,13 +20,11 @@
     <arg name="fx" default="387.229248046875"/>
     <arg name="fy" default="387.229248046875"/>
 
-    <include file="$(find ego_planner)/launch/include/run_in_collect.xml">
+    <!-- main node -->
+    <include file="$(find ego_planner)/launch/include/advanced_param_collect.xml">
         <arg name="map_size_x" value="$(arg map_size_x)"/>
         <arg name="map_size_y" value="$(arg map_size_y)"/>
         <arg name="map_size_z" value="$(arg map_size_z)"/>
-        <arg name="init_x" value="$(arg init_x)"/>
-        <arg name="init_y" value="$(arg init_y)"/>
-        <arg name="init_z" value="$(arg init_z)"/>
         <arg name="odom_topic" value="$(arg odom_topic)"/>
         <arg name="cloud_topic" value="$(arg cloud_topic)"/>
         <arg name="max_vel" value="$(arg max_vel)"/>
@@ -37,5 +35,16 @@
         <arg name="cy" value="$(arg cy)"/>
         <arg name="fx" value="$(arg fx)"/>
         <arg name="fy" value="$(arg fy)"/>
+    </include>
+
+    <!-- simulator -->
+    <include file="$(find ego_planner)/launch/include/simulator.xml">
+        <arg name="map_size_x_" value="$(arg map_size_x)"/>
+        <arg name="map_size_y_" value="$(arg map_size_y)"/>
+        <arg name="map_size_z_" value="$(arg map_size_z)"/>
+        <arg name="init_x_" value="$(arg init_x)"/>
+        <arg name="init_y_" value="$(arg init_y)"/>
+        <arg name="init_z_" value="$(arg init_z)"/>
+        <arg name="odometry_topic" value="$(arg odom_topic)"/>
     </include>
 </launch>

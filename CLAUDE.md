@@ -158,7 +158,7 @@ fi
 - **搜索**: `path_searching` — A* 拓扑路径搜索
 - **优化**: `traj_opt` — MINCO 轨迹优化（L-BFGS），{p,v} anchor point 避障罚函数
 - **FSM**: `plan_manage` — `INIT → WAIT_TARGET → GEN_NEW_TRAJ → EXEC_TRAJ → REPLAN_TRAJ → ...`
-- **Launch**: `run_in_collect.launch` → `run_in_collect.xml` → `advanced_param_collect.xml` + `simulator.xml`
+- **Launch**: `run_in_collect.launch` → `advanced_param_collect.xml` + `simulator.xml`
 - **关键参数**: `max_vel=1.0`, `max_acc=1.0`, `max_ray_length=4.0`, `flight_type=1` (MANUAL_TARGET)
 
 ### GCOPTER
@@ -173,7 +173,7 @@ fi
   - `gcopter_planner.cpp` — RRT* → SFC → MINCO 规划流水线
   - `gcopter_traj_server.cpp` — 轨迹执行 + 可视化（FOV / goal / traj marker）
   - `gcopter_planner.h` — 类声明 + Config 结构体
-- **Launch**: `run_in_collect.launch` → `run_in_collect.xml` → `advanced_param_collect.xml` + `simulator.xml`（与 v3 同名对齐）
+- **Launch**: `run_in_collect.launch` → `advanced_param_collect.xml` + `simulator.xml`（与 v3 同名对齐）
 - **关键参数**: `DilateRadius=0`（预膨胀图）、`TimeoutRRT=0.02`
 
 ### 共享仿真闭环

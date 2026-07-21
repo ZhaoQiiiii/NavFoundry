@@ -11,7 +11,7 @@ planner/
 │   │   ├── path_searching/        A* 前端路径搜索
 │   │   ├── plan_env/              grid_map 局部占据栅格（LiDAR raycast）
 │   │   ├── plan_manage/           主节点 + FSM 状态机 + traj_server（包名: ego_planner）
-│   │   │   └── launch/            run_in_collect.launch → run_in_collect.xml → advanced_param_collect.xml + simulator.xml
+│   │   │   └── launch/            run_in_collect.launch → advanced_param_collect.xml + simulator.xml
 │   │   ├── traj_opt/              MINCO 轨迹优化（L-BFGS）
 │   │   └── traj_utils/            轨迹数据结构 + 可视化（goal_point 等）
 │   ├── gcopter/                   ← GCOPTER 规划器（离散任务）
