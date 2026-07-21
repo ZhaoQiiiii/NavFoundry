@@ -11,6 +11,7 @@ planner/
 │   │   ├── path_searching/        A* 前端路径搜索
 │   │   ├── plan_env/              grid_map 局部占据栅格（LiDAR raycast）
 │   │   ├── plan_manage/           主节点 + FSM 状态机 + traj_server（包名: ego_planner）
+│   │   │   └── launch/            run_in_collect.launch → run_in_collect.xml → advanced_param_collect.xml + simulator.xml
 │   │   ├── traj_opt/              MINCO 轨迹优化（L-BFGS）
 │   │   └── traj_utils/            轨迹数据结构 + 可视化（goal_point 等）
 │   ├── gcopter/                   ← GCOPTER 规划器（离散任务）
@@ -19,9 +20,9 @@ planner/
 │   │   │   ├── gcopter_fsm.cpp          init() + 回调 + 100Hz 状态机
 │   │   │   ├── gcopter_planner.cpp      RRT* → SFC → MINCO 规划
 │   │   │   └── gcopter_traj_server.cpp  轨迹执行 + 可视化
-│   │   ├── include/                   gcopter.hpp, voxel_map.hpp, ... (13 个 .hpp)
-│   │   ├── include/gcopter_planner.h  GcopterPlanner 类声明 + Config
-│   │   └── launch/                   collect_sim.launch + rviz.launch
+│   │   ├── include/                   13 个 .hpp + gcopter_planner.h (类声明 + Config)
+│   │   └── launch/                    run_in_collect.launch + rviz.launch (与 v3 同名对齐)
+│   │       └── include/               advanced_param_collect.xml, simulator.xml, run_in_collect.xml, default.rviz
 │   └── utils/                     ← 共享仿真 & 工具包
 │       ├── so3_control/           SO(3) 轨迹跟踪控制器
 │       ├── so3_quadrotor_simulator/  四旋翼动力学仿真

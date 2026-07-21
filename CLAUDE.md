@@ -81,7 +81,7 @@
 - `setup_venv.sh` — 用 `uv` 创建项目 `.venv`(Python 3.10),安装 numpy/scipy/openai/Pillow。支持 `--force` 重建。
 - `container_create.sh` — 创建/启动 `gs-collection:latest` 容器(采集主环境)。
 - `container_bash.sh` — 进入运行中的容器。
-- `utils/build.sh` — 在容器内编译 ROS 工作空间（支持 `all` / `ego-planner` / `gcopter` / `ros-utils`）。
+- `utils/build.sh` — 在容器内编译 ROS 工作空间（支持 `all` / `ego-planner` / `gcopter` / `ros-utils`），日志落盘到 `logs/building/`。
 
 #### 预处理(`run_preprocess.sh` 用)
 - `utils/preprocess.sh` — 四阶段预处理主流程:解压→去噪→体素化→建图。去噪走宿主机 `.venv`,解压/体素化走 splat-transform 容器。支持 `TARGET_SCENE_NAME` 指定单场景,`run_preprocess.sh --clean` 清理中间产物。
@@ -100,7 +100,6 @@
 - `utils/goal_sender.sh` — 发送目标点/朝向(调 `pub_goal.py` / `pub_yaw.py`)。
 - `utils/tcp.sh` — 启动 ROS-TCP-Endpoint(与 Unity 桥接)。
 - `utils/rviz.sh` — 启动 RViz 可视化。
-- `utils/occ_map_publisher.sh` — 发布**未膨胀**占据栅格到 `/voxel_map_raw_vis`(读 `3dgs.occ`,latched 1Hz,供 RViz 对比膨胀前后差异)。
 
 #### 数据落盘与管理
 - `utils/data_saver.sh` — 保存采集图像/数据(调 `data_collection/data_saver.py`)。
@@ -159,6 +158,7 @@ fi
 - **搜索**: `path_searching` — A* 拓扑路径搜索
 - **优化**: `traj_opt` — MINCO 轨迹优化（L-BFGS），{p,v} anchor point 避障罚函数
 - **FSM**: `plan_manage` — `INIT → WAIT_TARGET → GEN_NEW_TRAJ → EXEC_TRAJ → REPLAN_TRAJ → ...`
+- **Launch**: `run_in_collect.launch` → `run_in_collect.xml` → `advanced_param_collect.xml` + `simulator.xml`
 - **关键参数**: `max_vel=1.0`, `max_acc=1.0`, `max_ray_length=4.0`, `flight_type=1` (MANUAL_TARGET)
 
 ### GCOPTER
@@ -167,12 +167,13 @@ fi
 - **搜索**: `sfc_gen::planPath` — Informed-RRT* 全局路径
 - **走廊**: `sfc_gen::convexCover` + `shortCut` — FIRI 凸膨胀，生成 SFC 多面体序列
 - **优化**: `GCOPTER_PolytopeSFC` — MINCO + forwardP 变量消除硬约束
-- **文件组织**: 仿 v3 拆分为 4 个 `.cpp` + 1 个 `.h`:
+- **文件组织**: 仿 v3 拆分为 4 个 `.cpp` + 1 个 `.h`，命名空间 `namespace gcopter`:
   - `gcopter_node.cpp` — main() 入口
   - `gcopter_fsm.cpp` — init() + 回调 + 100Hz 状态机
   - `gcopter_planner.cpp` — RRT* → SFC → MINCO 规划流水线
   - `gcopter_traj_server.cpp` — 轨迹执行 + 可视化（FOV / goal / traj marker）
   - `gcopter_planner.h` — 类声明 + Config 结构体
+- **Launch**: `run_in_collect.launch` → `run_in_collect.xml` → `advanced_param_collect.xml` + `simulator.xml`（与 v3 同名对齐）
 - **关键参数**: `DilateRadius=0`（预膨胀图）、`TimeoutRRT=0.02`
 
 ### 共享仿真闭环
