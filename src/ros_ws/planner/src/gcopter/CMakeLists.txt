@@ -32,7 +32,12 @@ catkin_package(
   CATKIN_DEPENDS quadrotor_msgs tf
 )
 
-add_executable(gcopter_node src/gcopter_node.cpp)
+add_executable(gcopter_node
+  src/gcopter_node.cpp
+  src/gcopter_fsm.cpp
+  src/gcopter_planner.cpp
+  src/gcopter_traj_server.cpp
+)
 
 target_link_libraries(gcopter_node
   ${OMPL_LIBRARIES}
@@ -44,7 +49,7 @@ install(TARGETS gcopter_node
   RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
-install(DIRECTORY launch/ config/
+install(DIRECTORY launch/
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}
 )
 
