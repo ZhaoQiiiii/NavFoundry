@@ -68,13 +68,3 @@ gspc_publisher     →  发布点云（供规划器避障）
 data_collection    →  发送目标 + 落盘数据（IO）
 ROS-TCP-Endpoint   →  桥接 Unity（可视化）
 ```
-
-**ros_utils 不管"怎么飞"，只管"飞的时候看见什么、存下什么、跟谁通信"。** 规划由 `planner/` workspace 负责。
-
-## 编译
-
-```bash
-bash run_build.sh ros-utils
-```
-
-> 注：`gsplat_renderer` 和 `data_collection` 不是 catkin 包，不需要编译。`gspc_publisher` 和 `ROS-TCP-Endpoint` 是 catkin 包。

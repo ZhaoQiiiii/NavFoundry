@@ -14,9 +14,14 @@ planner/
 │   │   ├── traj_opt/              MINCO 轨迹优化（L-BFGS）
 │   │   └── traj_utils/            轨迹数据结构 + 可视化（goal_point 等）
 │   ├── gcopter/                   ← GCOPTER 规划器（离散任务）
-│   │   ├── src/gcopter_node.cpp   主节点（RRT* → SFC → MINCO + 微分平坦）
-│   │   ├── include/gcopter/       voxel_map, sfc_gen, gcopter.hpp, lbfgs.hpp, ...
-│   │   └── launch/                collect_sim.launch + rviz.launch
+│   │   ├── src/                    仿 v3 拆分为 4 个 .cpp:
+│   │   │   ├── gcopter_node.cpp         main() + 入口
+│   │   │   ├── gcopter_fsm.cpp          init() + 回调 + 100Hz 状态机
+│   │   │   ├── gcopter_planner.cpp      RRT* → SFC → MINCO 规划
+│   │   │   └── gcopter_traj_server.cpp  轨迹执行 + 可视化
+│   │   ├── include/                   gcopter.hpp, voxel_map.hpp, ... (13 个 .hpp)
+│   │   ├── include/gcopter_planner.h  GcopterPlanner 类声明 + Config
+│   │   └── launch/                   collect_sim.launch + rviz.launch
 │   └── utils/                     ← 共享仿真 & 工具包
 │       ├── so3_control/           SO(3) 轨迹跟踪控制器
 │       ├── so3_quadrotor_simulator/  四旋翼动力学仿真
@@ -61,21 +66,3 @@ planner (规划)          →  /planning/pos_cmd  →  so3_control (控制器)
                                                       ↓ /drone_0_visual_slam/odom
 odom_visualization (RViz) ←──────────────── odom 反馈
 ```
-
-## 编译
-
-```bash
-# 全量编译
-bash run_build.sh
-
-# 仅 ego-planner-v3
-bash run_build.sh ego-planner
-
-# 仅 GCOPTER
-bash run_build.sh gcopter
-
-# 清理重建
-bash run_build.sh --clean
-```
-
-> 注：`build/` `devel/` `logs/` `.catkin_tools/` 为编译产物（gitignore），真正源码在 `src/` 下。**改了 cpp 需 `run_build.sh` 重编。**

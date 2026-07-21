@@ -167,6 +167,12 @@ fi
 - **搜索**: `sfc_gen::planPath` — Informed-RRT* 全局路径
 - **走廊**: `sfc_gen::convexCover` + `shortCut` — FIRI 凸膨胀，生成 SFC 多面体序列
 - **优化**: `GCOPTER_PolytopeSFC` — MINCO + forwardP 变量消除硬约束
+- **文件组织**: 仿 v3 拆分为 4 个 `.cpp` + 1 个 `.h`:
+  - `gcopter_node.cpp` — main() 入口
+  - `gcopter_fsm.cpp` — init() + 回调 + 100Hz 状态机
+  - `gcopter_planner.cpp` — RRT* → SFC → MINCO 规划流水线
+  - `gcopter_traj_server.cpp` — 轨迹执行 + 可视化（FOV / goal / traj marker）
+  - `gcopter_planner.h` — 类声明 + Config 结构体
 - **关键参数**: `DilateRadius=0`（预膨胀图）、`TimeoutRRT=0.02`
 
 ### 共享仿真闭环
