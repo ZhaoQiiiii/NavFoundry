@@ -18,7 +18,7 @@
   </node>
 
   <!-- Simulator -->
-  <include file="$(find gcopter)/launch/include/collect_simulator.xml">
+  <include file="$(find gcopter)/launch/include/simulator.xml">
     <arg name="init_x_" value="$(arg init_x)"/>
     <arg name="init_y_" value="$(arg init_y)"/>
     <arg name="init_z_" value="$(arg init_z)"/>

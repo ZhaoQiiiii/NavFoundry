@@ -1,0 +1,41 @@
+<launch>
+    <arg name="map_size_x" default="40.0"/>
+    <arg name="map_size_y" default="40.0"/>
+    <arg name="map_size_z" default="3.0"/>
+
+    <arg name="init_x" default="0.0"/>
+    <arg name="init_y" default="0.0"/>
+    <arg name="init_z" default="1.5"/>
+    
+    <arg name="odom_topic" default="/drone_0_visual_slam/odom"/>
+    <arg name="cloud_topic" default="/mid360/points"/>
+
+    <arg name="max_vel" default="1.0"/>
+    <arg name="max_acc" default="1.0"/>
+    <arg name="max_jer" default="4.0"/>
+    <arg name="max_sna" default="5.0"/>
+
+    <arg name="cx" default="321.04638671875"/>
+    <arg name="cy" default="243.44969177246094"/>
+    <arg name="fx" default="387.229248046875"/>
+    <arg name="fy" default="387.229248046875"/>
+
+    <include file="$(find ego_planner)/launch/include/run_in_collect.xml">
+        <arg name="map_size_x" value="$(arg map_size_x)"/>
+        <arg name="map_size_y" value="$(arg map_size_y)"/>
+        <arg name="map_size_z" value="$(arg map_size_z)"/>
+        <arg name="init_x" value="$(arg init_x)"/>
+        <arg name="init_y" value="$(arg init_y)"/>
+        <arg name="init_z" value="$(arg init_z)"/>
+        <arg name="odom_topic" value="$(arg odom_topic)"/>
+        <arg name="cloud_topic" value="$(arg cloud_topic)"/>
+        <arg name="max_vel" value="$(arg max_vel)"/>
+        <arg name="max_acc" value="$(arg max_acc)"/>
+        <arg name="max_jer" value="$(arg max_jer)"/>
+        <arg name="max_sna" value="$(arg max_sna)"/>
+        <arg name="cx" value="$(arg cx)"/>
+        <arg name="cy" value="$(arg cy)"/>
+        <arg name="fx" value="$(arg fx)"/>
+        <arg name="fy" value="$(arg fy)"/>
+    </include>
+</launch>

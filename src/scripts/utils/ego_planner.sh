@@ -21,7 +21,7 @@ else
 fi
 
 echo "正在启动 EGO-Planner v3..."
-roslaunch ego_planner collect_sim.launch \
+roslaunch ego_planner run_in_collect.launch \
     init_x:=$INIT_X \
     init_y:=$INIT_Y \
     init_z:=$INIT_Z
