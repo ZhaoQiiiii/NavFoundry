@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 路径配置
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PLANNER_WS="$ROOT/ros_ws/planner"
-ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
-
-# 创建运行日志目录
-PROJECT_ROOT="$(cd "$ROOT/.." && pwd)"
-LOG_DIR="$PROJECT_ROOT/logs/building/$(date +%Y%m%d_%H%M%S)"
-mkdir -p "$LOG_DIR"
-exec > >(tee -a "$LOG_DIR/main.log") 2>&1
-
+# 读取编译模式
 DEFAULT_TARGET="all"  # all | ego-planner | gcopter | ros-utils
 TARGET="${1:-$DEFAULT_TARGET}"
 
 usage() {
     echo "Usage: bash scripts/utils/build.sh [all|ego-planner|gcopter|ros-utils]" >&2
 }
+
+# 读取路径配置
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+PLANNER_WS="$ROOT/ros_ws/planner"
+ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
+PROJECT_ROOT="$(cd "$ROOT/.." && pwd)"
+
+LOG_ROOT="$PROJECT_ROOT/logs/building"
+LOG_DIR="$LOG_ROOT/$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$LOG_DIR"
+echo "[info] Build logs → $LOG_DIR"
 
 require_dir() {
     local dir="$1"
@@ -41,6 +42,7 @@ CMAKE_ARGS=(
     -DCMAKE_EXPORT_COMPILE_COMMANDS=1
     -DPYTHON_EXECUTABLE=/usr/bin/python3
     -DCMAKE_CXX_FLAGS="-Wl,--as-needed"
+    -Wno-dev
     $CCACHE_FLAGS
 )
 
@@ -53,7 +55,7 @@ enable_env_cache() {
     (
         cd "$ws"
         if ! grep -q 'use_env_cache: true' .catkin_tools/profiles/default/build.yaml 2>/dev/null; then
-            catkin config --env-cache
+            catkin --force-color config --env-cache
             echo "[info] env-cache enabled for $(basename "$ws")"
         fi
     )
@@ -64,9 +66,10 @@ build_planner() {
     echo "[build] planner workspace: $PLANNER_WS"
     (
         cd "$PLANNER_WS"
-        [ ! -d .catkin_tools ] && catkin init
+        [ ! -d .catkin_tools ] && catkin --force-color init
+        catkin config --log-space "$LOG_DIR/planner"
         enable_env_cache "$PLANNER_WS"
-        catkin build --force-color $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}" "$@"
+        catkin --force-color build $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}" "${@}"
     )
 }
 
@@ -75,9 +78,10 @@ build_ros_utils() {
     echo "[build] ros_utils workspace: $ROS_UTILS_WS"
     (
         cd "$ROS_UTILS_WS"
-        [ ! -d .catkin_tools ] && catkin init
+        [ ! -d .catkin_tools ] && catkin --force-color init
+        catkin config --log-space "$LOG_DIR/ros_utils"
         enable_env_cache "$ROS_UTILS_WS"
-        catkin build --force-color $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
+        catkin --force-color build $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
     )
 }
 
