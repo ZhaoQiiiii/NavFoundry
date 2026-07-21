@@ -33,7 +33,7 @@ else
     exit 1
 fi
 
-echo "正在启动 GCOPTER..."
+echo "正在启动 Gcopter..."
 roslaunch gcopter run_in_collect.launch \
     init_x:=$INIT_X \
     init_y:=$INIT_Y \

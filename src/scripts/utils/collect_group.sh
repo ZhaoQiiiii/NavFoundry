@@ -134,11 +134,11 @@ launch_tmux_window "ROS-Core" \
      echo '=== ROS Core 结束 (\$(date)) ===';"
 
 if [ "$COLLECT_MODE" = "discrete" ]; then
-    echo "[$(date)] 启动 GCOPTER..."
+    echo "[$(date)] 启动 Gcopter..."
     launch_tmux_window "GCOPTER" \
-        "echo '=== GCOPTER 启动 (\$(date)) ===';
+        "echo '=== Gcopter 启动 (\$(date)) ===';
          bash $SRC_DIR/scripts/utils/gcopter.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/gcopter.log;
-         echo '=== GCOPTER 结束 (\$(date)) ===';"
+         echo '=== Gcopter 结束 (\$(date)) ===';"
 else
     echo "[$(date)] 启动 EGO-Planner..."
     launch_tmux_window "EGO-Planner" \

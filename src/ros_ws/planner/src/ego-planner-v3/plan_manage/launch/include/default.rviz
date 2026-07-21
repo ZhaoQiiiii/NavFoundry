@@ -290,7 +290,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz/ThirdPersonFollower
-      Distance: 17.23147964477539
+      Distance: 20.103057861328125
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -298,8 +298,8 @@ Visualization Manager:
         Value: false
       Field of View: 0.7853981852531433
       Focal Point:
-        X: 4.964947700500488
-        Y: 0.22028672695159912
+        X: 1.928858757019043
+        Y: -0.17502939701080322
         Z: 0.4768965542316437
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
