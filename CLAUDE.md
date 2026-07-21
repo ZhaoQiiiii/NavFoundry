@@ -11,7 +11,7 @@
 
 `src/scripts/run_*.sh` 是四个主流程入口,对应工作流四阶段,顶部是"配置项",逻辑委托给 `src/scripts/` 下的对应脚本:
 
-- **`run_build.sh`** — 构建容器与 ROS 工作空间(ego-planner-sfc、ros_utils 等)。
+- **`run_build.sh`** — 构建容器与 ROS 工作空间（planner、ros_utils 等）。
 - **`run_preprocess.sh`** — 预处理:把原始 3DGS 场景加工成可采集/建图的形式(解压→去噪→体素化→建图)。
 - **`run_generate.sh`** — 生成阶段(当前近乎占位,后续扩展,可能引入 torch)。
 - **`run_collect.sh`** — 采集:在场景中按 任务组 × 执行 × 目标点 批量飞行采集。
@@ -19,8 +19,8 @@
 ## 分模块笔记索引(按需查阅：改哪个模块 → 读哪里)
 
 - `src/scripts/` 各调度脚本 → 见本文件 [§ src/scripts 调度脚本详解](#srcscripts-调度脚本详解)。
-- `src/ros_ws/ego-planner-sfc` 轨迹规划与四旋翼仿真栈 → 见本文件 [§ src/ros_ws/ego-planner-sfc 详解](#srcros_wsego-planner-sfc-详解)。
-- `src/ros_ws/ros_utils` 渲染/点云/桥接/采集节点 → 见本文件 [§ src/ros_ws/ros_utils 详解](#srcros_wsros_utils-详解)。
+- `src/ros_ws/planner` 统一规划器 workspace (ego-planner-v3 + GCOPTER + 共享仿真栈) → 见该目录 `README.md` 及本文件 [§ planner 详解](#planner-详解)。
+- `src/ros_ws/ros_utils` 渲染/点云/桥接/采集节点 → 见该目录 `README.md` 及本文件 [§ ros_utils 详解](#ros_utils-详解)。
 - `src/tools/splat-transform_tools/` 点云加工(预处理核心) → 见该目录 `README.md`。
 - `src/tools/targets_generator/` 飞行目标点生成 (含 `utils/` 共享模块) → 见该目录 `README.md`。
 - `src/tools/data_manager/` 采集数据管理 → 见该目录 `README.md`。
@@ -30,7 +30,7 @@
 
 - `src/scripts/` — 各阶段入口(`run_*.sh`/`config.sh`)与实现(`utils/`)。
 - `src/tools/` — 独立工具(点云处理、目标点生成、数据管理、元数据生成)。
-- `src/ros_ws/` — ROS 工作空间:`ego-planner-sfc`(规划)、`ros_utils`(渲染/桥接/采集)。
+- `src/ros_ws/` — ROS 工作空间：`planner`（统一规划）、`ros_utils`（渲染/桥接/采集）。
 - `Dockerfiles/` — 主 `Dockerfile`(ROS+采集)、`Dockerfile.splat-transform`(点云处理)。
 - `datasets/` — 数据集(不入库),按 `InteriorGS_xxxx_yyyy/场景/` 组织。
 
@@ -81,7 +81,7 @@
 - `setup_venv.sh` — 用 `uv` 创建项目 `.venv`(Python 3.10),安装 numpy/scipy/openai/Pillow。支持 `--force` 重建。
 - `container_create.sh` — 创建/启动 `gs-collection:latest` 容器(采集主环境)。
 - `container_bash.sh` — 进入运行中的容器。
-- `utils/build.sh` — 在容器内编译 ROS 工作空间(支持 `all` / `ego-planner` / `ros-utils`)。
+- `utils/build.sh` — 在容器内编译 ROS 工作空间（支持 `all` / `ego-planner` / `gcopter` / `ros-utils`）。
 
 #### 预处理(`run_preprocess.sh` 用)
 - `utils/preprocess.sh` — 四阶段预处理主流程:解压→去噪→体素化→建图。去噪走宿主机 `.venv`,解压/体素化走 splat-transform 容器。支持 `TARGET_SCENE_NAME` 指定单场景,`run_preprocess.sh --clean` 清理中间产物。
@@ -93,7 +93,8 @@
 - `utils/collect_scene.sh` — 单场景采集,负责临时目录清理。
 
 #### ROS 节点启动(采集时并行拉起)
-- `utils/ego_planner.sh` — 启动 Ego-Planner 轨迹规划节点(可传初始位姿)。
+- `utils/ego_planner.sh` — 启动 Ego-Planner v3 轨迹规划节点（连续任务，可传初始位姿）。
+- `utils/gcopter.sh` — 启动 GCOPTER 轨迹规划节点（离散任务，加载预建体素地图）。
 - `utils/gspc_publisher.sh` — 从 3DGS PLY 发布点云(带局部 LiDAR 模拟)。
 - `utils/gsplat_renderer.sh` — 启动高斯渲染节点(第一/第三人称图像)。
 - `utils/goal_sender.sh` — 发送目标点/朝向(调 `pub_goal.py` / `pub_yaw.py`)。
@@ -114,93 +115,101 @@
 
 ---
 
-## src/ros_ws/ego-planner-sfc 详解
+## planner 详解
 
-> 一个独立的 catkin 工作空间(`src/` 下多个 ROS 包 + `build/` `devel/`)。
-> 负责无人机的**轨迹规划/优化**与**仿真闭环**,采集时提供飞行控制。
+> 单一 catkin workspace (`src/` 下 13 个包 + `build/` `devel/`)。
+> 包含 **ego-planner-v3**（连续任务）和 **GCOPTER**（离散任务）两个规划器，以及共享的四旋翼仿真与工具链。
 
-### 定位
+### 架构：双规划器 + 共享层
 
-基于 EGO-Planner (EGO-Swarm) 的轨迹规划框架,加上一套四旋翼仿真/控制/可视化包组成完整闭环:给目标点 → 前端路径搜索(A*) → 后端轨迹优化(polynomial) → 仿真飞行 → 输出位姿。
+```
+planner/src/
+├── ego-planner-v3/       ← 连续任务：高频重规划，grid_map 实时建图
+├── gcopter/              ← 离散任务：全局最优，预建 .occ 体素地图
+└── utils/                ← 两个规划器共用的仿真 & 工具包
+    ├── so3_control, so3_quadrotor_simulator  ← 仿真闭环
+    ├── odom_visualization, perception_utils  ← RViz 可视化
+    └── pose_utils, quadrotor_msgs, uav_utils ← 基础库
+```
 
-### 包组成
+### 两个规划器对比
 
-- `ego_planner` — 核心规划包,含:
-  - `plan_manage/` — FSM 状态机(`ego_replan_fsm`)、规划器管理(`planner_manager`)、轨迹服务器(`traj_server`)
-  - `plan_env/` — 局部占据栅格地图 `grid_map`(基于 LiDAR 点云实时建图,raycast 更新)、ESDF
-  - `path_searching/` — 前端 A* 拓扑路径搜索
-  - `traj_opt/` — 后端多项式轨迹优化(`poly_traj_optimizer`,基于 NLopt)
-  - `traj_utils/` — 轨迹数据结构(`plan_container.hpp`)
-- `uav_simulator/` — 四旋翼仿真套件:
-  - `so3_quadrotor_simulator` — SO3 动力学仿真
-  - `so3_control` — SO3 姿态/位置控制器
-  - `odom_visualization` — 里程计/轨迹可视化(含 mesh)
-  - `local_sensing` — 深度相机点云渲染(仿真用)
+| | ego-planner-v3 | GCOPTER |
+|---|---------------|---------|
+| **适用场景** | 连续任务（目标点序列耦合） | 离散任务（目标点相互独立） |
+| **建图方式** | `grid_map` LiDAR raycast 实时建图 | 预建 `.occ` 体素地图（全局） |
+| **前端路径** | A* 拓扑路径搜索 | Informed-RRT* (OMPL) |
+| **安全走廊** | 无 — 软约束避障罚函数 | SFC 硬约束（FIRI 凸膨胀 + shortCut） |
+| **后端优化** | MINCO + {p,v} anchor point 罚函数 | MINCO + SFC 多面体硬约束 |
+| **轨迹跟踪** | SO(3) 控制器 | SO(3) 控制器 + 微分平坦前馈 |
 
-### 在整体流程中的角色
+### 调度逻辑 (`collect_group.sh`)
 
-采集时由 `src/scripts/utils/ego_planner.sh` 启动(`roslaunch ego_planner collect_sim.launch`)。目标点由 `targets_generator` 生成、经 `goal_sender` 发布到 `/uav_actions`,ego-planner 规划出轨迹 `/planning/pos_cmd`,仿真+控制驱动无人机飞行,`odom_visualization` / RViz 呈现。到达目标后 FSM 发布 `/traj_done`。
+```bash
+if [ "$COLLECT_MODE" = "discrete" ]; then
+    gcopter.sh     # 离散 → GCOPTER
+else
+    ego_planner.sh # 连续 → ego-planner-v3
+fi
+```
 
-### FSM 状态流转
+### ego-planner-v3 (plan_manage → 包名 `ego_planner`)
 
-`INIT → WAIT_TARGET → GEN_NEW_TRAJ → EXEC_TRAJ → REPLAN_TRAJ → EXEC_TRAJ → ... → WAIT_TARGET`
+- **建图**: `plan_env/grid_map` — 从 LiDAR 点云(`/mid360/points`)实时构建 50×50×8m 局部占据栅格，raycast 更新，分辨率 0.1m
+- **搜索**: `path_searching` — A* 拓扑路径搜索
+- **优化**: `traj_opt` — MINCO 轨迹优化（L-BFGS），{p,v} anchor point 避障罚函数
+- **FSM**: `plan_manage` — `INIT → WAIT_TARGET → GEN_NEW_TRAJ → EXEC_TRAJ → REPLAN_TRAJ → ...`
+- **关键参数**: `max_vel=1.0`, `max_acc=1.0`, `max_ray_length=4.0`, `flight_type=1` (MANUAL_TARGET)
 
-- 收到目标后从 `WAIT_TARGET` → `GEN_NEW_TRAJ`;规划成功 → `EXEC_TRAJ`
-- 执行中接近当前轨迹段尾部但未达目标 → `REPLAN_TRAJ` 重规划
-- 轨迹时间耗尽且 `touch_goal_=true` → 发布 `/traj_done` → `WAIT_TARGET`
-- `fail_safe=true` 且速度<0.1m/s 时检测卡住 → 自动重规划
+### GCOPTER
 
-### grid_map 建图 (关键子系统)
+- **建图**: `voxel_map` — 从 `3dgs_inflated.occ` 加载全局占据栅格（预处理生成）
+- **搜索**: `sfc_gen::planPath` — Informed-RRT* 全局路径
+- **走廊**: `sfc_gen::convexCover` + `shortCut` — FIRI 凸膨胀，生成 SFC 多面体序列
+- **优化**: `GCOPTER_PolytopeSFC` — MINCO + forwardP 变量消除硬约束
+- **关键参数**: `DilateRadius=0`（预膨胀图）、`TimeoutRRT=0.02`
 
-从 gspc_publisher 的 LiDAR 点云(`/mid360/points`,15Hz)实时构建局部占据栅格:
+### 共享仿真闭环
 
-- **局部地图**:50×50×8m 滚动缓冲区,分辨率 ~0.033m,随无人机移动
-- **raycast 更新**:每帧点云触发 `projectPC` + `raycastProcess`,从无人机位置向每个 LiDAR 点做 raycast,沿途标记 free、终点标记 occupied
-- ⚠️ **性能敏感**:每帧点云创建 detached 线程处理,raycast 为 CPU 密集型。在 CPU 性能不足时(如笔记本),线程堆积会阻塞 ROS 主循环 → FSM 定时器延迟 → `traj_server` 心跳丢失 → 轨迹中断
+```
+规划器 → /planning/pos_cmd → so3_control → so3_cmd → so3_quadrotor_simulator → odom 反馈
+```
 
-### 关键参数 (collect_sim.launch 内)
-
-- `grid_map/resolution=0.1` / `obstacles_inflation=0.1` / `local_update_range=8×8×4m`
-- `grid_map/max_ray_length=4.0` — raycast 最大距离(LiDAR 有效感知半径)
-- `manager/max_vel=1.0` / `max_acc=1.0` — 室内保守速度限制
-- `fsm/flight_type=1` — MANUAL_TARGET 模式,接收外部目标点
-- `fsm/emergency_time=1.0` — 紧急制动时间窗口
-
-### 关键 Topic 映射
+### 关键 Topic 映射（两个规划器统一接口）
 
 | Topic | 方向 | 用途 |
 |-------|------|------|
-| `/uav_actions` | sub | 接收目标点(从 `/goal` remap) |
-| `/mid360/points` | sub | LiDAR 点云(从 gspc_publisher) |
+| `/uav_actions` | sub | 接收目标点（从 pub_goal.py） |
+| `/mid360/points` | sub | LiDAR 点云（从 gspc_publisher） |
 | `/drone_0_visual_slam/odom` | sub | 无人机里程计 |
-| `/planning/pos_cmd` | pub | 位置指令(→ so3_control) |
-| `/planning/yaw_cmd` | sub | 外部 yaw 指令(原地旋转) |
+| `/planning/pos_cmd` | pub | 位置指令（→ so3_control） |
+| `/planning/yaw_cmd` | sub | 外部 yaw 指令（原地旋转） |
 | `/traj_done` | pub | 目标到达信号 |
 | `/goal_abandoned` | pub | 目标放弃信号 |
-| `/traj_server/heartbeat` | internal | FSM ↔ traj_server 心跳(>0.5s 丢失→强制悬停) |
 
-> 注:`build/` `devel/` `logs/` `.catkin_tools/` 是编译产物(gitignore),真正源码在 `src/<包名>/`。**改了 cpp 需 `run_build.sh` 重编。**
+> 注：`build/` `devel/` `logs/` `.catkin_tools/` 是编译产物（gitignore），源码在 `src/`。**改 cpp 需 `run_build.sh` 重编。**
+>
+> 详细说明见 `src/ros_ws/planner/README.md`。
 
 ---
 
-## src/ros_ws/ros_utils 详解
+## ros_utils 详解
 
-> 一个独立 catkin 工作空间。承载采集所需的"感知与 IO"节点:高斯渲染出图、点云发布、Unity 桥接、数据落盘。
+> 独立 catkin workspace。承载采集所需的"感知与 IO"：高斯渲染出图、点云发布、Unity 桥接、数据落盘。
 
 ### 定位
 
-ego-planner-sfc 负责"怎么飞",ros_utils 负责"飞的时候看到什么、存下什么、跟谁通信"。是采集阶段的传感/IO 层。
+planner 负责"怎么飞"，ros_utils 负责"飞的时候看到什么、存下什么、跟谁通信"。是采集阶段的传感/IO 层。
 
 ### 包组成
 
-- `gsplat_renderer` — 3DGS 高斯渲染节点,按无人机位姿渲染图像(第一/第三人称)。
-  - `gsplat_renderer_ros.py`(在线 ROS 节点)、`gsplat_renderer_offline.py`(离线)、`renderer_params.yaml`(参数)。
-- `gspc_publisher` — 从 3DGS PLY 发布点云,带**局部 LiDAR 模拟**(供规划/避障感知)。
-- `data_collection` — 采集 IO 与若干独立 python 节点(均 `python3 直接跑`):`data_saver.py`(存图像/数据)、`pub_goal.py`(发目标点)、`pub_yaw.py`(发朝向)、`pub_occ_map.py`(读 `3dgs.occ` 实时发布**未膨胀**占据栅格到 `/voxel_map_raw_vis` 供 RViz;由 `scripts/utils/occ_map_publisher.sh` 拉起)。
-- `ROS-TCP-Endpoint` — ROS ↔ Unity 的 WebSocket 桥接(第三方,Unity 侧可视化/交互用)。
+- `gsplat_renderer` — 3DGS 高斯渲染节点，按无人机位姿渲染图像（非 catkin 包，Python 直接跑）。
+- `gspc_publisher` — 从 3DGS PLY 发布点云，带局部 LiDAR 模拟（catkin 包）。
+- `data_collection` — 采集 IO 脚本（Python 直接跑）：`pub_goal.py`、`pub_yaw.py`、`data_saver.py`。
+- `ROS-TCP-Endpoint` — ROS ↔ Unity WebSocket 桥接（第三方 catkin 包）。
 
 ### 在整体流程中的角色
 
-采集时并行拉起:`gsplat_renderer`(出图)、`gspc_publisher`(出点云)、`tcp`(接 Unity)。无人机飞行中,renderer 渲染视角图像,`data_collection` 把图像与轨迹数据落盘,`data_manager` 工具随后整理。
+采集时并行拉起：`gsplat_renderer`(出图)、`gspc_publisher`(出点云)、`tcp`(接 Unity)。无人机飞行中，renderer 渲染视角图像，`data_collection` 把图像与轨迹数据落盘。
 
-> 注:`build/` `devel/` `logs/` `.catkin_tools/` 为编译产物,源码在 `src/<包名>/`。
+> 详细说明见 `src/ros_ws/ros_utils/README.md`。
