@@ -34,7 +34,7 @@ else
 fi
 
 echo "正在启动 GCOPTER..."
-roslaunch gcopter collect_sim.launch \
+roslaunch gcopter run_in_collect.launch \
     init_x:=$INIT_X \
     init_y:=$INIT_Y \
     init_z:=$INIT_Z \
