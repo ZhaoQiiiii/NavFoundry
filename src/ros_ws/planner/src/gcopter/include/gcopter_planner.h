@@ -34,6 +34,8 @@
 #include "trajectory.hpp"
 #include "voxel_map.hpp"
 
+namespace gcopter {
+
 struct Config {
   std::string goalTopic;
   std::string odomTopic;
@@ -59,6 +61,8 @@ struct Config {
   double initX;
   double initY;
   double initZ;
+  double kx0, kx1, kx2;
+  double kv0, kv1, kv2;
 
   explicit Config(const ros::NodeHandle &nh_priv) {
     nh_priv.param<std::string>("GoalTopic", goalTopic, "/uav_actions");
@@ -84,6 +88,12 @@ struct Config {
     nh_priv.param("InitX", initX, 0.0);
     nh_priv.param("InitY", initY, 0.0);
     nh_priv.param("InitZ", initZ, 1.5);
+    nh_priv.param("Kx0", kx0, 5.0);
+    nh_priv.param("Kx1", kx1, 5.0);
+    nh_priv.param("Kx2", kx2, 5.0);
+    nh_priv.param("Kv0", kv0, 3.0);
+    nh_priv.param("Kv1", kv1, 3.0);
+    nh_priv.param("Kv2", kv2, 3.0);
     nh_priv.getParam("ChiVec", chiVec);
     if (chiVec.size() < 5) {
       chiVec = {1.0e+4, 1.0e+4, 1.0e+4, 1.0e+4, 1.0e+5};
@@ -167,7 +177,7 @@ class GcopterPlanner {
   Trajectory<5> traj_;
   Trajectory<5> yaw_traj_;
   flatness::FlatnessMap flatmap_;
-  std::unique_ptr<ego_planner::PerceptionUtils> percep_utils_;
+  std::unique_ptr<PerceptionUtils> percep_utils_;
   double exec_t_start_;
   int traj_id_{0};
 
@@ -181,5 +191,7 @@ class GcopterPlanner {
   ros::Time yaw_cmd_stamp_{0.0};
   Eigen::Vector3d last_pos_{Eigen::Vector3d::Zero()};
 };
+
+}  // namespace gcopter
 
 #endif  // GCOPTER_PLANNER_H

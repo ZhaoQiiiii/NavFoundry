@@ -1,20 +1,21 @@
 #ifndef _TRAJ_SERVER_H_
 #define _TRAJ_SERVER_H_
 
-#include <iostream>
-#include <optimizer/poly_traj_utils.hpp>
 #include <perception_utils/perception_utils.h>
 #include <quadrotor_msgs/PositionCommand.h>
 #include <ros/ros.h>
+
+#include <iostream>
+#include <optimizer/poly_traj_utils.hpp>
 #include <thread>
 
 namespace ego_planner {
 class TrajServer {
-private:
+ private:
   ros::NodeHandle node_;
   ros::Publisher pos_cmd_pub_, cmd_vis_pub_;
 
-  shared_ptr<PerceptionUtils> percep_utils_;
+  shared_ptr<::PerceptionUtils> percep_utils_;
 
   bool receive_traj_{false};
   poly_traj::Trajectory traj_;
@@ -36,7 +37,7 @@ private:
       init = true;
     }
   } last_pos_;
-  
+
   struct YAW_GIVEN {
     double yaw;
     bool reach_given_yaw_{true};
@@ -49,7 +50,7 @@ private:
     bool has_init{false};
   } time_rec_;
 
-public:
+ public:
   TrajServer() {};
   ~TrajServer() {};
 
@@ -59,7 +60,7 @@ public:
   void resetYawLookforward(Eigen::Vector3d pos);
   void feedDog();
 
-private:
+ private:
   // void heartbeatCallback(std_msgs::EmptyPtr msg);
   std::pair<double, double> calculate_yaw(double t_cur, Eigen::Vector3d &pos, double dt);
   void publish_cmd(Eigen::Vector3d p, Eigen::Vector3d v, Eigen::Vector3d a, Eigen::Vector3d j, double y, double yd);
@@ -68,5 +69,5 @@ private:
   void drawFOV(const std::vector<Eigen::Vector3d> &list1, const std::vector<Eigen::Vector3d> &list2,
                ros::Publisher &pub, double r = 1.0, double g = 0.0, double b = 0.0);
 };
-} // namespace ego_planner
+}  // namespace ego_planner
 #endif

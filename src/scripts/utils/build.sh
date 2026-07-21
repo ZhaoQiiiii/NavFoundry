@@ -86,7 +86,7 @@ case "$TARGET" in
         build_planner
         build_ros_utils
         ;;
-    ego-planner|ego_planner|ego)
+    ego-planner|ego_planner)
         build_planner ego_planner
         ;;
     gcopter)

@@ -14,7 +14,6 @@ using std::shared_ptr;
 using std::unique_ptr;
 using std::vector;
 
-namespace ego_planner {
 class PerceptionUtils {
 public:
   PerceptionUtils(ros::NodeHandle& nh);
@@ -54,5 +53,4 @@ inline double PerceptionUtils::getSensorMaxDist(){
   return max_dist_;
 }
 
-}  // namespace ego_planner
 #endif

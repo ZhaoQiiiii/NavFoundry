@@ -1,5 +1,7 @@
 #include "gcopter_planner.h"
 
+namespace gcopter {
+
 void GcopterPlanner::publishTrajectoryCommand(double t) {
   Eigen::Vector3d pos = traj_.getPos(t);
   Eigen::Vector3d vel = traj_.getVel(t);
@@ -36,12 +38,12 @@ void GcopterPlanner::publishTrajectoryCommand(double t) {
   cmd.yaw = yaw;
   cmd.yaw_dot = yaw_dot;
 
-  cmd.kx[0] = 5.0;
-  cmd.kx[1] = 5.0;
-  cmd.kx[2] = 5.0;
-  cmd.kv[0] = 3.0;
-  cmd.kv[1] = 3.0;
-  cmd.kv[2] = 3.0;
+  cmd.kx[0] = config_.kx0;
+  cmd.kx[1] = config_.kx1;
+  cmd.kx[2] = config_.kx2;
+  cmd.kv[0] = config_.kv0;
+  cmd.kv[1] = config_.kv1;
+  cmd.kv[2] = config_.kv2;
 
   pos_cmd_pub_.publish(cmd);
 
@@ -111,12 +113,12 @@ void GcopterPlanner::publishHoverAt(const Eigen::Vector3d &pos) {
   cmd.yaw = cmd_yaw;
   cmd.yaw_dot = cmd_yaw_dot;
 
-  cmd.kx[0] = 5.0;
-  cmd.kx[1] = 5.0;
-  cmd.kx[2] = 5.0;
-  cmd.kv[0] = 3.0;
-  cmd.kv[1] = 3.0;
-  cmd.kv[2] = 3.0;
+  cmd.kx[0] = config_.kx0;
+  cmd.kx[1] = config_.kx1;
+  cmd.kx[2] = config_.kx2;
+  cmd.kv[0] = config_.kv0;
+  cmd.kv[1] = config_.kv1;
+  cmd.kv[2] = config_.kv2;
 
   pos_cmd_pub_.publish(cmd);
   last_yaw_ = cmd_yaw;
@@ -243,3 +245,5 @@ void GcopterPlanner::publishFOVMarker() {
 
   fov_marker_pub_.publish(mk);
 }
+
+}  // namespace gcopter

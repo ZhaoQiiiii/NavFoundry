@@ -1,14 +1,14 @@
 #include "gcopter_planner.h"
 
+namespace gcopter {
+
 GcopterPlanner::GcopterPlanner(const Config &cfg)
     : config_(cfg), state_(INIT), map_initialized_(false), has_odom_(false), exec_t_start_(0.0) {}
 
 void GcopterPlanner::init(ros::NodeHandle &nh) {
   nh_ = nh;
 
-  grid_vis_pub_ = nh_.advertise<sensor_msgs::PointCloud2>("/gcopter/voxel_map_vis", 1, true);
-  grid_inflate_vis_pub_ = nh_.advertise<sensor_msgs::PointCloud2>("/gcopter/voxel_map_inflated_vis", 1, true);
-
+  // Inflated Map
   std::string occ_file;
   nh_.param<std::string>("occ_file", occ_file, "");
   if (!occ_file.empty()) {
@@ -21,12 +21,13 @@ void GcopterPlanner::init(ros::NodeHandle &nh) {
     ROS_WARN("occ_file not set. Occupancy grid will not be loaded.");
   }
 
+  // ROS utils
   goal_sub_ =
       nh_.subscribe(config_.goalTopic, 1, &GcopterPlanner::goalCallback, this, ros::TransportHints().tcpNoDelay());
   odom_sub_ =
       nh_.subscribe(config_.odomTopic, 1, &GcopterPlanner::odomCallback, this, ros::TransportHints().tcpNoDelay());
-  yaw_cmd_sub_ = nh_.subscribe("/planning/yaw_cmd", 1, &GcopterPlanner::yawCmdCallback, this,
-                               ros::TransportHints().tcpNoDelay());
+  yaw_cmd_sub_ =
+      nh_.subscribe("/planning/yaw_cmd", 1, &GcopterPlanner::yawCmdCallback, this, ros::TransportHints().tcpNoDelay());
 
   pos_cmd_pub_ = nh_.advertise<quadrotor_msgs::PositionCommand>("/planning/pos_cmd", 50);
   traj_done_pub_ = nh_.advertise<std_msgs::Bool>("/traj_done", 10);
@@ -36,8 +37,12 @@ void GcopterPlanner::init(ros::NodeHandle &nh) {
   fov_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/gcopter/planning/position_cmd_vis", 10);
   goal_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/gcopter/goal_point", 10);
 
+  grid_vis_pub_ = nh_.advertise<sensor_msgs::PointCloud2>("/gcopter/voxel_map_vis", 1, true);
+  grid_inflate_vis_pub_ = nh_.advertise<sensor_msgs::PointCloud2>("/gcopter/voxel_map_inflated_vis", 1, true);
+
   exec_timer_ = nh_.createTimer(ros::Duration(0.01), &GcopterPlanner::execTimerCallback, this);
 
+  // Flatness
   Eigen::VectorXd pm(6);
   pm(0) = config_.vehicleMass;
   pm(1) = config_.gravAcc;
@@ -48,9 +53,85 @@ void GcopterPlanner::init(ros::NodeHandle &nh) {
   flatmap_.reset(pm(0), pm(1), pm(2), pm(3), pm(4), pm(5));
 
   ros::NodeHandle nh_priv("~");
-  percep_utils_.reset(new ego_planner::PerceptionUtils(nh_priv));
+  percep_utils_.reset(new PerceptionUtils(nh_priv));
 
-  ROS_INFO("GCOPTERPlanner initialized. Loading occupancy grid...");
+  ROS_INFO("GCOPTER initialized. Loading occupancy grid...");
+}
+
+//
+// Callbacks
+//
+
+void GcopterPlanner::execTimerCallback(const ros::TimerEvent & /*event*/) {
+  switch (state_) {
+    case INIT:
+      if (map_initialized_ && has_odom_) {
+        ROS_INFO("Map and odom ready. Switching to WAIT_GOAL.");
+        state_ = WAIT_GOAL;
+      }
+      break;
+
+    case WAIT_GOAL:
+      if (!has_executed_traj_) {
+        publishInitialHoverCommand();
+      } else {
+        publishHoverCommand();
+      }
+      publishFOVMarker();
+      break;
+
+    case PLAN: {
+      Eigen::Vector3d start(latest_odom_.pose.pose.position.x, latest_odom_.pose.pose.position.y,
+                            latest_odom_.pose.pose.position.z);
+
+      if (voxel_map_.query(start) != voxel_map::Unoccupied) {
+        ROS_ERROR("Start position (%.2f,%.2f,%.2f) is occupied!", start(0), start(1), start(2));
+        publishGoalAbandoned();
+        clearGoalMarker();
+        state_ = WAIT_GOAL;
+        break;
+      }
+
+      ROS_INFO("Planning: start=(%.2f,%.2f,%.2f) -> goal=(%.2f,%.2f,%.2f)", start(0), start(1), start(2),
+               latest_goal_(0), latest_goal_(1), latest_goal_(2));
+
+      if (planOnce(start, latest_goal_)) {
+        exec_t_start_ = latest_odom_.header.stamp.toSec();
+        state_ = EXECUTE;
+        has_executed_traj_ = true;
+        publishTrajectoryMarker();
+        ROS_INFO("Plan SUCCESS. Trajectory duration=%.2fs, %d pieces.", traj_.getTotalDuration(), traj_.getPieceNum());
+      } else {
+        ROS_ERROR("Planning FAILED.");
+        publishGoalAbandoned();
+        clearGoalMarker();
+        state_ = WAIT_GOAL;
+      }
+      break;
+    }
+
+    case EXECUTE: {
+      double elapsed = latest_odom_.header.stamp.toSec() - exec_t_start_;
+      if (elapsed < 0.0) elapsed = 0.0;
+
+      if (elapsed >= traj_.getTotalDuration()) {
+        publishHoverCommand();
+        clearTrajectoryMarker();
+        clearGoalMarker();
+
+        std_msgs::Bool done;
+        done.data = true;
+        traj_done_pub_.publish(done);
+        ROS_INFO("Trajectory done (%.2fs). Back to WAIT_GOAL.", elapsed);
+
+        state_ = WAIT_GOAL;
+      } else {
+        publishTrajectoryCommand(elapsed);
+        publishFOVMarker();
+      }
+      break;
+    }
+  }
 }
 
 void GcopterPlanner::goalCallback(const geometry_msgs::PoseStamped::ConstPtr &msg) {
@@ -114,75 +195,4 @@ double GcopterPlanner::normalizeAngle(double angle) {
   return angle;
 }
 
-void GcopterPlanner::execTimerCallback(const ros::TimerEvent & /*event*/) {
-  switch (state_) {
-    case INIT:
-      if (map_initialized_ && has_odom_) {
-        ROS_INFO("Map and odom ready. Switching to WAIT_GOAL.");
-        state_ = WAIT_GOAL;
-      }
-      break;
-
-    case WAIT_GOAL:
-      if (!has_executed_traj_) {
-        publishInitialHoverCommand();
-      } else {
-        publishHoverCommand();
-      }
-      publishFOVMarker();
-      break;
-
-    case PLAN: {
-      Eigen::Vector3d start(latest_odom_.pose.pose.position.x, latest_odom_.pose.pose.position.y,
-                            latest_odom_.pose.pose.position.z);
-
-      if (voxel_map_.query(start) != voxel_map::Unoccupied) {
-        ROS_ERROR("Start position (%.2f,%.2f,%.2f) is occupied!", start(0), start(1), start(2));
-        publishGoalAbandoned();
-        clearGoalMarker();
-        state_ = WAIT_GOAL;
-        break;
-      }
-
-      ROS_INFO("Planning: start=(%.2f,%.2f,%.2f) -> goal=(%.2f,%.2f,%.2f)", start(0), start(1), start(2),
-               latest_goal_(0), latest_goal_(1), latest_goal_(2));
-
-      if (planOnce(start, latest_goal_)) {
-        exec_t_start_ = latest_odom_.header.stamp.toSec();
-        state_ = EXECUTE;
-        has_executed_traj_ = true;
-        publishTrajectoryMarker();
-        ROS_INFO("Plan SUCCESS. Trajectory duration=%.2fs, %d pieces.", traj_.getTotalDuration(),
-                 traj_.getPieceNum());
-      } else {
-        ROS_ERROR("Planning FAILED.");
-        publishGoalAbandoned();
-        clearGoalMarker();
-        state_ = WAIT_GOAL;
-      }
-      break;
-    }
-
-    case EXECUTE: {
-      double elapsed = latest_odom_.header.stamp.toSec() - exec_t_start_;
-      if (elapsed < 0.0) elapsed = 0.0;
-
-      if (elapsed >= traj_.getTotalDuration()) {
-        publishHoverCommand();
-        clearTrajectoryMarker();
-        clearGoalMarker();
-
-        std_msgs::Bool done;
-        done.data = true;
-        traj_done_pub_.publish(done);
-        ROS_INFO("Trajectory done (%.2fs). Back to WAIT_GOAL.", elapsed);
-
-        state_ = WAIT_GOAL;
-      } else {
-        publishTrajectoryCommand(elapsed);
-        publishFOVMarker();
-      }
-      break;
-    }
-  }
-}
+}  // namespace gcopter

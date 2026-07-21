@@ -1,28 +1,23 @@
 <launch>
-  <!-- occ_file: 采集流程传入预膨胀图 3dgs_inflated.occ (规划用); 见 gcopter.sh -->
-  <arg name="occ_file" default=""/>
-  <!-- 采集流程加载的已是预膨胀图, 故膨胀半径设 0 (gcopter 不再增长, 只提取障碍表面) -->
-  <arg name="dilate_radius" default="0.0"/>
   <arg name="init_x" default="0.0"/>
   <arg name="init_y" default="0.0"/>
   <arg name="init_z" default="1.5"/>
+
+  <arg name="occ_file" default=""/>
+  <arg name="dilate_radius" default="0.0"/>
   <arg name="odom_topic" default="/drone_0_visual_slam/odom"/>
 
+  <!-- Main -->
   <node pkg="gcopter" name="gcopter_node" type="gcopter_node" output="screen">
+    <include file="$(find gcopter)/launch/include/advanced_param.xml"/>
     <param name="occ_file" value="$(arg occ_file)"/>
     <param name="DilateRadius" value="$(arg dilate_radius)"/>
     <param name="InitX" value="$(arg init_x)"/>
     <param name="InitY" value="$(arg init_y)"/>
     <param name="InitZ" value="$(arg init_z)"/>
-
-    <!-- perception_utils: FOV visualization (matching ego-planner-v3) -->
-    <param name="perception_utils/top_angle" value="0.56" type="double"/>
-    <param name="perception_utils/left_angle" value="0.69" type="double"/>
-    <param name="perception_utils/right_angle" value="0.69" type="double"/>
-    <param name="perception_utils/max_dist" value="5.0" type="double"/>
-    <param name="perception_utils/vis_dist" value="0.75" type="double"/>
   </node>
 
+  <!-- Simulator -->
   <include file="$(find gcopter)/launch/include/collect_simulator.xml">
     <arg name="init_x_" value="$(arg init_x)"/>
     <arg name="init_y_" value="$(arg init_y)"/>

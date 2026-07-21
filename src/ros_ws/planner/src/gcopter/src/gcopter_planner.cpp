@@ -1,5 +1,7 @@
 #include "gcopter_planner.h"
 
+namespace gcopter {
+
 bool GcopterPlanner::loadOccupancyGrid(const std::string &occ_file) {
   std::ifstream f(occ_file, std::ios::binary);
   if (!f.is_open()) {
@@ -202,3 +204,5 @@ bool GcopterPlanner::planOnce(const Eigen::Vector3d &start, const Eigen::Vector3
 
   return traj_.getPieceNum() > 0;
 }
+
+}  // namespace gcopter

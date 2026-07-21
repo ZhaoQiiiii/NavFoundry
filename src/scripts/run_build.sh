@@ -2,7 +2,7 @@
 set -euo pipefail
 
 CLEAN_FIRST=false
-BUILD_TARGET="all"  # all | ego-planner | ros-utils
+BUILD_TARGET="all"  # all | ego-planner | gcopter | ros-utils
 
 if [[ "${1:-}" == "--clean" ]]; then
     CLEAN_FIRST=true
