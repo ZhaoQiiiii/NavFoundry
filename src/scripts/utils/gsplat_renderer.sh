@@ -3,11 +3,11 @@
 cd ./ros_ws/ros_utils/src/gsplat_renderer/
 
 SCENE_DIR="$1"
-PLY_DIR="$SCENE_DIR/output/3dgs_denoised.ply"
+PLY_DIR="$SCENE_DIR/output/3dgs.ply"
 REDNERER_PARAMS_FILE="$PWD/renderer_params.yaml"
 
 if [ ! -f "$PLY_DIR" ]; then
-    echo -e "错误: 3dgs_denoised.ply 文件不存在: $PLY_DIR"
+    echo -e "错误: 3dgs.ply 文件不存在: $PLY_DIR"
     echo -e "请检查场景目录: $SCENE_DIR \n"
     exit 1
 

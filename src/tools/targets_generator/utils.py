@@ -104,10 +104,10 @@ def world_to_grid(point, grid_ctx, dimension="3D"):
     return None, None, None
 
 
-def trace_ray_3d(start, direction, max_dist, grid_ctx):
+def trace_ray_3d(start, direction, max_dist, grid_ctx, neighbor_check=0):
     # 3D DDA (Amanatides & Woo) 体素遍历
 
-    occ = grid_ctx["occ_inflated"]
+    occ = grid_ctx["occ"]
     origin = grid_ctx["origin"]
     res = grid_ctx["resolution"]
     dims = grid_ctx["dims"]
@@ -155,9 +155,13 @@ def trace_ray_3d(start, direction, max_dist, grid_ctx):
         t_delta_z = float("inf")
 
     dist = 0.0
+    r = neighbor_check
     while dist < max_dist:
         if 0 <= ix < nx and 0 <= iy < ny and 0 <= iz < nz:
-            if occ[ix, iy, iz]:
+            x0, x1 = max(0, ix - r), min(nx - 1, ix + r)
+            y0, y1 = max(0, iy - r), min(ny - 1, iy + r)
+            z0, z1 = max(0, iz - r), min(nz - 1, iz + r)
+            if np.any(occ[x0 : x1 + 1, y0 : y1 + 1, z0 : z1 + 1]):
                 return start + direction * dist, dist
         if t_max_x < t_max_y:
             if t_max_x < t_max_z:
@@ -291,7 +295,7 @@ def sample_start_position(grid_ctx, labels_data):
     return pos
 
 
-def check_visibility(cur_pos, next_item, grid_ctx):
+def check_visibility(cur_pos, next_item, grid_ctx, neighbor_check=1):
     # 多射线可视性判断:
     # - 从 cur_pos 射向目标 bbox 的 9 个采样点 (1 个中心 + 8 个顶点)
     # - 只要有一条射线无遮挡 (含命中目标自身), 即判可见
@@ -328,7 +332,7 @@ def check_visibility(cur_pos, next_item, grid_ctx):
             return True
         ray_dir = ray_vec / ray_len
 
-        hit_xyz, hit_dist = trace_ray_3d(origin, ray_dir, ray_len, grid_ctx)
+        hit_xyz, hit_dist = trace_ray_3d(origin, ray_dir, ray_len, grid_ctx, neighbor_check)
 
         if hit_xyz is None:
             return True
