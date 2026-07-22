@@ -39,7 +39,7 @@ namespace gcopter {
 struct Config {
   std::string goalTopic;
   std::string odomTopic;
-  double dilateRadius;
+  double inflateRadius;
   double timeoutRRT;
   double maxVelMag;
   double maxBdrMag;
@@ -67,7 +67,7 @@ struct Config {
   explicit Config(const ros::NodeHandle &nh_priv) {
     nh_priv.param<std::string>("GoalTopic", goalTopic, "/uav_actions");
     nh_priv.param<std::string>("OdomTopic", odomTopic, "/drone_0_visual_slam/odom");
-    nh_priv.param("DilateRadius", dilateRadius, 0.3);
+    nh_priv.param("InflateRadius", inflateRadius, 0.3);
     nh_priv.param("TimeoutRRT", timeoutRRT, 0.02);
     nh_priv.param("MaxVelMag", maxVelMag, 1.0);
     nh_priv.param("MaxBdrMag", maxBdrMag, 2.1);

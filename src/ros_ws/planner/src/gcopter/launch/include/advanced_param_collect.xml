@@ -1,13 +1,13 @@
 <launch>
     <arg name="occ_file"/>
-    <arg name="dilate_radius"/>
+    <arg name="inflate_radius"/>
     <arg name="init_x"/>
     <arg name="init_y"/>
     <arg name="init_z"/>
 
     <node pkg="gcopter" name="gcopter_node" type="gcopter_node" output="screen">
         <param name="occ_file" value="$(arg occ_file)"/>
-        <param name="DilateRadius" value="$(arg dilate_radius)"/>
+        <param name="InflateRadius" value="$(arg inflate_radius)"/>
         <param name="InitX" value="$(arg init_x)"/>
         <param name="InitY" value="$(arg init_y)"/>
         <param name="InitZ" value="$(arg init_z)"/>

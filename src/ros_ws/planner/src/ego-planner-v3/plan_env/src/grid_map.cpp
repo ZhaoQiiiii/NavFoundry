@@ -12,7 +12,7 @@ void GridMap::initMap(ros::NodeHandle &nh) {
     node_.param("grid_map/local_update_range_x", mp_.local_update_range3d_(0), -1.0);
     node_.param("grid_map/local_update_range_y", mp_.local_update_range3d_(1), -1.0);
     node_.param("grid_map/local_update_range_z", mp_.local_update_range3d_(2), -1.0);
-    node_.param("grid_map/obstacles_inflation", mp_.obstacles_inflation_, -1.0);
+    node_.param("grid_map/inflate_radius", mp_.inflate_radius_, -1.0);
     node_.param("grid_map/enable_virtual_wall", mp_.enable_virtual_walll_, false);
     node_.param("grid_map/virtual_ceil", mp_.virtual_ceil_, -1.0);
     node_.param("grid_map/virtual_ground", mp_.virtual_ground_, -1.0);
@@ -47,17 +47,17 @@ void GridMap::initMap(ros::NodeHandle &nh) {
 
     visPtr_ = std::make_shared<visualization::Visualization>(node_);
 
-    // mp_.inf_grid_ = ceil((mp_.obstacles_inflation_ - 1e-5) / mp_.resolution_);
+    // mp_.inf_grid_ = ceil((mp_.inflate_radius_ - 1e-5) / mp_.resolution_);
     // if (mp_.inf_grid_ > 4)
     // {
     //   mp_.inf_grid_ = 4;
-    //   mp_.resolution_ = mp_.obstacles_inflation_ / mp_.inf_grid_;
+    //   mp_.resolution_ = mp_.inflate_radius_ / mp_.inf_grid_;
     //   ROS_WARN("Inflation is too big, which will cause siginificant computation! Resolution enalrged to %f
     //   automatically.", mp_.resolution_);
     // }
     const int DefaultInfGrid = 3;
-    mp_.resolution_ = max(mp_.obstacles_inflation_ / DefaultInfGrid, 0.1);
-    mp_.inf_grid_ = ceil((mp_.obstacles_inflation_ - 1e-5) / mp_.resolution_);
+    mp_.resolution_ = max(mp_.inflate_radius_ / DefaultInfGrid, 0.1);
+    mp_.inf_grid_ = ceil((mp_.inflate_radius_ - 1e-5) / mp_.resolution_);
 
     mp_.resolution_inv_ = 1 / mp_.resolution_;
     mp_.local_update_range3i_ = (mp_.local_update_range3d_ * mp_.resolution_inv_).array().ceil().cast<int>();
@@ -193,10 +193,10 @@ void GridMap::paramAdjust(double reso, double rangex, double rangey, double rang
     mp_.local_update_range3d_(2) = rangez;
     mp_.esdf_enable_ = esdf_en;
 
-    mp_.inf_grid_ = ceil((mp_.obstacles_inflation_ - 1e-5) / mp_.resolution_);
+    mp_.inf_grid_ = ceil((mp_.inflate_radius_ - 1e-5) / mp_.resolution_);
     if (mp_.inf_grid_ > 4) {
         mp_.inf_grid_ = 4;
-        mp_.resolution_ = mp_.obstacles_inflation_ / mp_.inf_grid_;
+        mp_.resolution_ = mp_.inflate_radius_ / mp_.inf_grid_;
         ROS_WARN(
             "Inflation is too big, which will cause siginificant computation! Resolution enalrged to %f automatically.",
             mp_.resolution_);

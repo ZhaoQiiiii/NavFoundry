@@ -13,6 +13,8 @@
     <arg name="fx"/>
     <arg name="fy"/>
 
+    <arg name="inflate_radius"/>
+
     <!-- main planner node (MANUAL_TARGET mode, flight_type=1) -->
     <node pkg="ego_planner" name="ego_planner_node" type="ego_planner_node" output="screen">
         <remap from="~odom_world" to="$(arg odom_topic)"/>
@@ -49,7 +51,7 @@
         <param name="grid_map/local_update_range_x" value="8.0"/>
         <param name="grid_map/local_update_range_y" value="8.0"/>
         <param name="grid_map/local_update_range_z" value="4.0"/>
-        <param name="grid_map/obstacles_inflation" value="0.1"/>
+        <param name="grid_map/inflate_radius" value="$(arg inflate_radius)"/>
         <param name="grid_map/local_map_margin" value="10"/>
         <param name="grid_map/enable_virtual_wall" value="false"/>
         <param name="grid_map/virtual_ceil" value="3.0"/>

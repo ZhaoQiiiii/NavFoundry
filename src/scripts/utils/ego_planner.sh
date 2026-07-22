@@ -20,8 +20,11 @@ else
     exit 1
 fi
 
+INFLATE_RADIUS="${INFLATE_RADIUS:-0.3}"
+echo "膨胀半径: $INFLATE_RADIUS m"
 echo "正在启动 EGO-Planner v3..."
 roslaunch ego_planner run_in_collect.launch \
     init_x:=$INIT_X \
     init_y:=$INIT_Y \
-    init_z:=$INIT_Z
+    init_z:=$INIT_Z \
+    inflate_radius:=$INFLATE_RADIUS

@@ -81,7 +81,7 @@ struct MappingParameters {
     Eigen::Vector3d local_update_range3d_;
     Eigen::Vector3i local_update_range3i_;
     double resolution_, resolution_inv_;
-    double obstacles_inflation_;
+    double inflate_radius_;
     int inf_grid_;
     string frame_id_;
     int pose_type_;
@@ -679,9 +679,9 @@ inline double GridMap::getDistance(const Eigen::Vector3d &pos) const {
         return (double)GRID_MAP_OUTOFREGION_FLAG;
 
 #if COMPUTE_NEGTIVE_EDT
-    return md_.dist_buf_all_[globalIdx2BufIdx(pos2GlobalIdx(pos))] - mp_.obstacles_inflation_;
+    return md_.dist_buf_all_[globalIdx2BufIdx(pos2GlobalIdx(pos))] - mp_.inflate_radius_;
 #else
-    return md_.dist_buf_[globalIdx2BufIdx(pos2GlobalIdx(pos))] - mp_.obstacles_inflation_;
+    return md_.dist_buf_[globalIdx2BufIdx(pos2GlobalIdx(pos))] - mp_.inflate_radius_;
 #endif
 }
 
@@ -710,7 +710,7 @@ inline double GridMap::getDistancePessi(const Eigen::Vector3d &pos) const {
 
     if (dist > GRID_MAP_UNKNOWN_ESDF_FLAG_COMP)
         return 0.0f;
-    return dist - mp_.obstacles_inflation_;
+    return dist - mp_.inflate_radius_;
 }
 
 bool GridMap::evaluateESDFWithGrad(const Eigen::Vector3d &pos, double &dist, double *grad) const {

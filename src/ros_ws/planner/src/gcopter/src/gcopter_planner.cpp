@@ -66,7 +66,7 @@ bool GcopterPlanner::loadOccupancyGrid(const std::string &occ_file) {
     }
   }
 
-  voxel_map_.dilate(std::ceil(config_.dilateRadius / grid_resolution));
+  voxel_map_.dilate(std::ceil(config_.inflateRadius / grid_resolution));
 
   map_initialized_ = true;
   ROS_INFO("VoxelMap ready: %dx%dx%d, origin=(%.2f,%.2f,%.2f), %d occupied voxels", map_size(0), map_size(1),
