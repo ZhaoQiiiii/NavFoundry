@@ -38,6 +38,8 @@ class PointTarget:
 
         all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
 
+        min_dist, max_dist = utils.calc_distance_constraints(self.grid_ctx)
+
         #
         # 2. 回溯生成随机目标点序列
         #
@@ -55,7 +57,7 @@ class PointTarget:
 
                 # Check 2: 距离检查
                 distance = float(np.linalg.norm(np.array(cur_pos) - np.array(last_pos)))
-                if distance < 1.0 or distance > 10.0:
+                if distance < min_dist or distance > max_dist:
                     continue
 
                 # Check 3: 地面支撑检查

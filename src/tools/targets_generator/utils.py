@@ -629,6 +629,22 @@ def is_inside_any_bbox(pos, bboxes):
 #
 
 
+def calc_distance_constraints(grid_ctx):
+    # 根据场景占据率动态计算目标点之间的距离区间
+
+    occ_inf = grid_ctx["occ_inflated"]
+    total = occ_inf.size
+    occ_vox = int(np.sum(occ_inf))
+    free_ratio = 1.0 - occ_vox / total
+
+    min_dist = 2.0 * (free_ratio / 0.50) ** 0.5
+    max_dist = 8.0 * (free_ratio / 0.50) ** (1.0 / 3.0)
+
+    min_dist = float(np.clip(min_dist, 1.0, 3.0))
+    max_dist = float(np.clip(max_dist, 5.0, 10.0))
+    return min_dist, max_dist
+
+
 def plot_floor_plan(labels_data, highlighted_ids=None):
     # 绘制 2D 语义平面图, 保存为临时 pickle 供后续叠图使用
 
