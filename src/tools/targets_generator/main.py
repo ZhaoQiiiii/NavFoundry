@@ -9,6 +9,8 @@ import utils
 from modes import object_target, orbit_target, point_target
 from tqdm import tqdm
 
+MAX_CONSECUTIVE_FAILURES = 200  # 连续失败阈值
+
 FACTORY = {
     "point": point_target.PointTarget,
     "object": object_target.ObjectTarget,
@@ -82,7 +84,6 @@ def main():
         if hasattr(generator, "neighbor_check"):
             generator.neighbor_check = nc
         grid_ctx["start_pool_idx"] = 0
-        grid_ctx["start_pool_round"] = 1
 
         consecutive_failures = 0
 
@@ -98,11 +99,11 @@ def main():
                 failed_count += 1
                 consecutive_failures += 1
                 pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
-                if consecutive_failures >= 200:
-                    print(
-                        f"\n[{mode.capitalize()} Target] "
-                        f"连续 {consecutive_failures} 次失败, 切换至轮次 {round_num + 1}"
-                    )
+
+                pool_exhausted = grid_ctx.get("start_pool_idx", 0) >= len(grid_ctx.get("start_pool", []))
+                if consecutive_failures >= MAX_CONSECUTIVE_FAILURES or pool_exhausted:
+                    reason = "起点池耗尽" if pool_exhausted else f"连续 {consecutive_failures} 次失败"
+                    print(f"\n[{mode.capitalize()} Target] " f"{reason}, 切换至轮次 {round_num + 1}")
                     break
                 continue
 

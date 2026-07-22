@@ -13,20 +13,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Polygon
 
-# 标签过滤
-DEFAULT_VOLUME_THR = (0.1, 20)  # 物体体积过滤阈值 (m³)
-DEFAULT_FLAT_THR = 0.1  # 扁平物体过滤阈值 (m)
-DEFAULT_HEIGHT_THR = (0.2, 2.0)  # 物体中心高度过滤阈值 (m)
-DEFAULT_COVER_THR = 0.75  # bbox 重叠去重阈值
-DEFAULT_BANNED_LABELS = ("house",)  # 禁用标签
-
-# 起点采样
+# 目标点生成参数
 DEFAULT_START_STRIDE = 3  # 起点候选池采样步长 (1=全采样)
-DEFAULT_START_POOL_ROUNDS = 3  # 起点池循环复用轮数
-
-# 航点约束
 DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
 
+# 可视化参数
+DEFAULT_VOLUME_THR = (0.1, 20)  # 物体体积过滤阈值 (m³)
+DEFAULT_FLAT_THR = 0.1  # 扁平物体过滤阈值
+DEFAULT_HEIGHT_THR = (0.2, 2.0)  # 物体中心高度过滤阈值 (m)
+DEFAULT_COVER_THR = 0.75  # bbox 重叠去重阈值
 
 #
 # Occ GridMap
@@ -104,7 +99,7 @@ def world_to_grid(point, grid_ctx, dimension="3D"):
     return None, None, None
 
 
-def trace_ray_3d(start, direction, max_dist, grid_ctx, neighbor_check=0):
+def trace_ray_3d(start, direction, max_dist, grid_ctx, neighbor_check=1):
     # 3D DDA (Amanatides & Woo) 体素遍历
 
     occ = grid_ctx["occ"]
@@ -193,11 +188,10 @@ def trace_ray_3d(start, direction, max_dist, grid_ctx, neighbor_check=0):
 
 
 def sample_start_position(grid_ctx, labels_data):
-    # 两阶段初始位置生成, 支持多轮循环复用起点池
+    # 两阶段初始位置生成: 首次构建候选池, 后续顺序取用直至耗尽
 
     height_range = DEFAULT_HEIGHT_RANGE
     stride = DEFAULT_START_STRIDE
-    max_rounds = DEFAULT_START_POOL_ROUNDS
 
     pool_key = "start_pool"
 
@@ -275,20 +269,12 @@ def sample_start_position(grid_ctx, labels_data):
         random.shuffle(pool)
         grid_ctx[pool_key] = pool
         grid_ctx["start_pool_idx"] = 0
-        grid_ctx["start_pool_round"] = 1
 
-    # 阶段 B：从候选池中顺序取用, 支持多轮循环复用
+    # 阶段 B：从候选池中顺序取用, 耗尽返回 None
     pool = grid_ctx[pool_key]
     idx = grid_ctx["start_pool_idx"]
     if idx >= len(pool):
-        current_round = grid_ctx.get("start_pool_round", 1)
-        if current_round < max_rounds:
-            random.shuffle(pool)
-            grid_ctx["start_pool_round"] = current_round + 1
-            grid_ctx["start_pool_idx"] = 0
-            idx = 0
-        else:
-            return None
+        return None
 
     pos = list(pool[idx])
     grid_ctx["start_pool_idx"] = idx + 1
@@ -419,26 +405,6 @@ def check_ground_below(pos, grid_ctx, max_gap=3.0):
 #
 
 
-def extract_bbox_ranges(labels_data):
-    # 预提取所有 bbox 范围
-    result = []
-    for items in labels_data.values():
-        for it in items:
-            xc, yc, zc = get_bbox_coords(it["bbox"])
-            result.append(
-                {
-                    "xmin": min(xc),
-                    "xmax": max(xc),
-                    "ymin": min(yc),
-                    "ymax": max(yc),
-                    "zmin": min(zc),
-                    "zmax": max(zc),
-                    "ins_id": it["ins_id"],
-                }
-            )
-    return result
-
-
 def read_labels_data(labels_json):
     # 读取 labels.json, 返回 {label: [{ins_id, bbox}, ...]}
 
@@ -462,12 +428,47 @@ def read_labels_data(labels_json):
     return label_data
 
 
+def load_banned_labels():
+    # 从 banned_labels.txt 读取禁用标签列表
+    cfg_path = os.path.join(os.path.dirname(__file__), "banned_labels.txt")
+    labels = []
+    if os.path.isfile(cfg_path):
+        with open(cfg_path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    labels.append(line.lower())
+    return tuple(labels)
+
+
+def extract_bbox_ranges(labels_data):
+    # 预提取所有 bbox 范围
+    result = []
+    for items in labels_data.values():
+        for it in items:
+            xc, yc, zc = get_bbox_coords(it["bbox"])
+            result.append(
+                {
+                    "xmin": min(xc),
+                    "xmax": max(xc),
+                    "ymin": min(yc),
+                    "ymax": max(yc),
+                    "zmin": min(zc),
+                    "zmax": max(zc),
+                    "ins_id": it["ins_id"],
+                }
+            )
+    return result
+
+
 def clean_labels_data(labels_data):
     # raw labels: 仅移除禁用标签, 供生成端使用
     # viz labels: 完整过滤，供可视化使用
 
+    banned = load_banned_labels()
+
     raw = copy.deepcopy(labels_data)
-    for label in DEFAULT_BANNED_LABELS:
+    for label in banned:
         raw.pop(label, None)
 
     volume_thr = DEFAULT_VOLUME_THR
@@ -493,7 +494,7 @@ def clean_labels_data(labels_data):
                 continue
             if mean_z < height_thr[0] or mean_z > height_thr[1]:
                 continue
-            if label in DEFAULT_BANNED_LABELS:
+            if label in banned:
                 continue
             valid_items.append(item)
 
