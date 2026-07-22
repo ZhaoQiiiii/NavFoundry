@@ -29,7 +29,7 @@ DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
 
 
 #
-# Occupancy GridMap
+# Occ GridMap
 #
 
 
@@ -393,6 +393,28 @@ def is_disturb_zone_safe(pos, disturb, other_bboxes, grid_ctx):
     return True
 
 
+def check_ground_below(pos, grid_ctx, max_gap=3.0):
+    # 检查目标点下方是否存在支撑面 (不悬空超过 max_gap 米)
+
+    ix, iy, iz = world_to_grid(pos, grid_ctx)
+    if ix is None:
+        return False
+
+    occ_inf = grid_ctx["occ_inflated"]
+    origin = grid_ctx["origin"]
+    res = grid_ctx["resolution"]
+
+    # 向下扫描找最近的障碍体素
+    for iz2 in range(iz - 1, -1, -1):
+        if occ_inf[ix, iy, iz2]:
+            floor_z = origin[2] + (iz2 + 0.5) * res
+            if abs(pos[2] - floor_z) > max_gap:
+                return False
+            return True
+
+    return False
+
+
 #
 # Labels
 #
@@ -400,7 +422,6 @@ def is_disturb_zone_safe(pos, disturb, other_bboxes, grid_ctx):
 
 def extract_bbox_ranges(labels_data):
     # 预提取所有 bbox 范围
-
     result = []
     for items in labels_data.values():
         for it in items:
@@ -443,18 +464,20 @@ def read_labels_data(labels_json):
 
 
 def clean_labels_data(labels_data):
-    # 清洗原始标签数据
+    # raw labels: 仅移除禁用标签, 供生成端使用
+    # viz labels: 完整过滤，供可视化使用
+
+    raw = copy.deepcopy(labels_data)
+    for label in DEFAULT_BANNED_LABELS:
+        raw.pop(label, None)
 
     volume_thr = DEFAULT_VOLUME_THR
     flat_thr = DEFAULT_FLAT_THR
     height_thr = DEFAULT_HEIGHT_THR
     cover_thr = DEFAULT_COVER_THR
-    banned_labels = DEFAULT_BANNED_LABELS
+    cleaned = copy.deepcopy(labels_data)
 
-    # 基于标签规则过滤与去重
-    cleaned_labels_data = copy.deepcopy(labels_data)
-
-    for label, items in list(cleaned_labels_data.items()):
+    for label, items in list(cleaned.items()):
         valid_items = []
         for item in items:
             bbox = item["bbox"]
@@ -471,17 +494,17 @@ def clean_labels_data(labels_data):
                 continue
             if mean_z < height_thr[0] or mean_z > height_thr[1]:
                 continue
-            if label in banned_labels:
+            if label in DEFAULT_BANNED_LABELS:
                 continue
             valid_items.append(item)
 
         if valid_items:
-            cleaned_labels_data[label] = valid_items
+            cleaned[label] = valid_items
         else:
-            del cleaned_labels_data[label]
+            del cleaned[label]
 
     sorted_items = []
-    for label, items in cleaned_labels_data.items():
+    for label, items in cleaned.items():
         for item in items:
             bbox = item["bbox"]
             x_coords, y_coords, _ = get_bbox_coords(bbox)
@@ -519,11 +542,23 @@ def clean_labels_data(labels_data):
             kept.append(cur)
 
     kept.sort(key=lambda x: x["area"], reverse=True)
-    result = {}
+    viz = {}
     for item in kept:
         label = item["label"]
-        result.setdefault(label, []).append(item["item"])
-    return result
+        viz.setdefault(label, []).append(item["item"])
+    return raw, viz
+
+
+def merge_labels(viz_labels, raw_labels, selected_ids):
+    # 将 raw_labels 中被选中的物体合并到 viz_labels, 供可视化使用
+    merged = copy.deepcopy(viz_labels)
+    for label, items in raw_labels.items():
+        for item in items:
+            if item["ins_id"] in selected_ids:
+                exists = any(k["ins_id"] == item["ins_id"] for k in merged.get(label, []))
+                if not exists:
+                    merged.setdefault(label, []).append(item)
+    return merged
 
 
 def get_bbox_coords(bbox):
@@ -563,6 +598,25 @@ def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
     return inside_x and inside_y and inside_z if dimension == "3D" else False
 
 
+def is_inside_any_bbox(pos, bboxes, margin=0.0):
+    # 检查点是否落在任意预提取 bbox 范围内
+    px, py, pz = pos
+    eps = 1e-6 + margin
+    for b in bboxes:
+        if (
+            b["xmin"] - eps <= px <= b["xmax"] + eps
+            and b["ymin"] - eps <= py <= b["ymax"] + eps
+            and b["zmin"] - eps <= pz <= b["zmax"] + eps
+        ):
+            return True
+    return False
+
+
+#
+# Misc
+#
+
+
 def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.20):
     # 按物体 2D bbox 对角线动态计算扰动范围
     xs, ys, _ = get_bbox_coords(item["bbox"])
@@ -570,33 +624,6 @@ def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.20):
     h = max(ys) - min(ys)
     d = float(np.clip(math.sqrt(w**2 + h**2) * base_ratio, min_d, max_d))
     return [round(d, 3), round(d, 3), 0.0]
-
-
-def check_ground_below(pos, grid_ctx, max_gap=3.0):
-    # 检查目标点下方是否存在支撑面 (不悬空超过 max_gap 米)
-
-    ix, iy, iz = world_to_grid(pos, grid_ctx)
-    if ix is None:
-        return False
-
-    occ_inf = grid_ctx["occ_inflated"]
-    origin = grid_ctx["origin"]
-    res = grid_ctx["resolution"]
-
-    # 向下扫描找最近的障碍体素
-    for iz2 in range(iz - 1, -1, -1):
-        if occ_inf[ix, iy, iz2]:
-            floor_z = origin[2] + (iz2 + 0.5) * res
-            if abs(pos[2] - floor_z) > max_gap:
-                return False
-            return True
-
-    return False
-
-
-#
-# Misc
-#
 
 
 def plot_floor_plan(labels_data, highlighted_ids=None):

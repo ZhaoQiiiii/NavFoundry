@@ -260,13 +260,13 @@ def main():
 
     grid_ctx = utils.load_occ_grid(scene_path)
     labels_data = utils.read_labels_data(labels_file)
-    cleaned_labels_data = utils.clean_labels_data(labels_data)
+    raw_labels, viz_labels = utils.clean_labels_data(labels_data)
 
     #
     # 2. 生成任务组数据
     #
 
-    generator = PointTarget(cleaned_labels_data, targets_num, grid_ctx)
+    generator = PointTarget(raw_labels, targets_num, grid_ctx)
 
     valid_groups_num = 0
     failed_count = 0
@@ -324,7 +324,7 @@ def main():
         image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
         pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
 
-        temp_pickle_path = utils.plot_floor_plan(cleaned_labels_data)
+        temp_pickle_path = utils.plot_floor_plan(viz_labels)
         generator.render_floor_plan(targets_path, temp_pickle_path, pickle_path, image_path, scene_name)
         os.unlink(temp_pickle_path)
 

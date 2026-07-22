@@ -11,7 +11,7 @@ REAL_UID=$(id -u "$REAL_USER")
 REAL_GID=$(id -g "$REAL_USER")
 
 echo "准备启动容器: $CONTAINER_NAME ..."
-echo "   -> 运行身份: ${REAL_USER} (uid=${REAL_UID} gid=${REAL_GID})"
+echo "  -> 运行身份: ${REAL_USER} (uid=${REAL_UID} gid=${REAL_GID})"
 
 # 1. 检查项目目录是否存在
 PROJECT_DIR="${REAL_HOME}/workspace/${PROJECT_NAME}"
@@ -27,11 +27,11 @@ DATASETS_VOLUME_OPT=""
 if [ -n "${DATASETS_DIR}" ] && [ -d "${DATASETS_DIR}" ]; then
     DATASETS_VOLUME_OPT="-v ${DATASETS_DIR}:${DATASETS_DIR}:rw"
 elif [ -n "${DATASETS_DIR}" ]; then
-    echo "   -> 警告: 数据集目录不存在: ${DATASETS_DIR}"
+    echo "  -> 警告: 数据集目录不存在: ${DATASETS_DIR}"
 fi
 
 # 3. 允许 X11 转发，解决 Rviz / GUI 权限问题
-echo "   -> 配置显示权限 (xhost)..."
+echo "  -> 配置显示权限 (xhost)..."
 if command -v xhost >/dev/null 2>&1; then
     xhost +local: > /dev/null
 else
@@ -40,15 +40,15 @@ fi
 
 # 4. 清理旧容器
 if [ "$(docker ps -aq -f name=^/${CONTAINER_NAME}$)" ]; then
-    echo "   -> 发现同名旧容器，正在清理..."
+    echo "  -> 发现同名旧容器，正在清理..."
     docker rm -f "${CONTAINER_NAME}" > /dev/null
 fi
 
 
 # 5. 后台启动新容器
-echo "   -> 正在创建新容器..."
+echo "  -> 正在创建新容器..."
 DOCKER_GID=$(getent group docker | cut -d: -f3)
-echo "   -> Docker 组 GID: ${DOCKER_GID}"
+echo "  -> Docker 组 GID: ${DOCKER_GID}"
 
 docker run -it -d \
     --gpus all \
@@ -79,7 +79,7 @@ docker run -it -d \
 
 
 # 6. 为用户创建 home 目录并初始化 .bashrc
-echo "   -> 初始化用户环境..."
+echo "  -> 初始化用户环境..."
 docker exec -u 0 "${CONTAINER_NAME}" bash -c "
     USER_NAME='${REAL_USER}'
     USER_UID=${REAL_UID}
@@ -95,6 +95,6 @@ BASHRC
     chmod 755 /root
 "
 
-echo "   -> 新容器已在后台运行！"
-echo "   -> 使用 ./container_bash.sh 进入容器"
+echo "  -> 新容器已在后台运行！"
+echo "  -> 使用 ./container_bash.sh 进入容器"
 echo

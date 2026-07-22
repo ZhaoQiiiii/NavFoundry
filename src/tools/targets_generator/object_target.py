@@ -394,13 +394,13 @@ def main():
 
     grid_ctx = utils.load_occ_grid(scene_path)
     labels_data = utils.read_labels_data(labels_file)
-    cleaned_labels_data = utils.clean_labels_data(labels_data)
+    raw_labels, viz_labels = utils.clean_labels_data(labels_data)
 
     #
     # 2. 生成任务组数据
     #
 
-    generator = ObjectTarget(cleaned_labels_data, targets_num, grid_ctx)
+    generator = ObjectTarget(raw_labels, targets_num, grid_ctx)
 
     valid_groups_num = 0
     failed_count = 0
@@ -439,27 +439,33 @@ def main():
 
         if len(targets_path) < targets_num + 1:
             failed_count += 1
-            pbar.set_postfix({
-                "失败次数": f"{failed_count}/{total_attempts}",
-                "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
-            })
+            pbar.set_postfix(
+                {
+                    "失败次数": f"{failed_count}/{total_attempts}",
+                    "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
+                }
+            )
             continue
 
         valid_groups_num += 1
         pbar.update(1)
-        pbar.set_postfix({
+        pbar.set_postfix(
+            {
                 "失败次数": f"{failed_count}/{total_attempts}",
                 "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
-            })
+            }
+        )
 
         task_contents.append(utils.targets_path_to_txt(targets_path, start_id))
 
         # Floor Plan
-        image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
-        pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
         items_id = {node["item"]["ins_id"] for node in targets_path if node["id"] != 0}
 
-        temp_pickle_path = utils.plot_floor_plan(cleaned_labels_data, highlighted_ids=items_id)
+        image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
+        pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
+
+        merged_viz = utils.merge_labels(viz_labels, raw_labels, items_id)
+        temp_pickle_path = utils.plot_floor_plan(merged_viz, highlighted_ids=items_id)
         generator.render_floor_plan(targets_path, temp_pickle_path, pickle_path, image_path, scene_name)
         os.unlink(temp_pickle_path)
 
