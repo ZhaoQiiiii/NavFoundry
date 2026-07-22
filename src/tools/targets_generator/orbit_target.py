@@ -43,7 +43,15 @@ class OrbitTarget:
         unused_items = [x for x in all_items if x[1]["ins_id"] not in used_ids]
         candidates_pool = unused_items if unused_items else all_items
         candidates = candidates_pool.copy()
-        random.shuffle(candidates)
+
+        # 低频优先排序: item 被成功选入路径的次数越少, 排在越前面
+        usage_count = self.grid_ctx.setdefault("item_usage_count", {})
+
+        def usage_key(x):
+            cnt = usage_count.get(x[1]["ins_id"], 0)
+            return cnt + random.random() * 0.5
+
+        candidates.sort(key=usage_key)
 
         # 3. 预提取 bbox
         all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
@@ -113,6 +121,16 @@ class OrbitTarget:
 
             seen_orders.add(item_order)
             used_ids.add(item_id)
+
+            # 累加使用频率
+            usage_count = self.grid_ctx.setdefault("item_usage_count", {})
+            usage_count[item_id] = usage_count.get(item_id, 0) + 1
+            # 同 label 下的其他 items 也降频
+            for other in self.labels_data.get(label, []):
+                oid = other["ins_id"]
+                if oid != item_id:
+                    usage_count[oid] = usage_count.get(oid, 0) + 1
+
             return targets_path, (center_x, center_y, center_z)
 
         return [], None

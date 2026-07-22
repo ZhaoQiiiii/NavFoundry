@@ -51,11 +51,11 @@ class ObjectTarget:
             # 低频优先排序: item 被成功选入路径的次数越少, 排在越前面
             usage_count = self.grid_ctx.setdefault("item_usage_count", {})
 
-            def _usage_key(x):
+            def usage_key(x):
                 cnt = usage_count.get(x[1]["ins_id"], 0)
                 return cnt + random.random() * 0.5
 
-            candidates.sort(key=_usage_key)
+            candidates.sort(key=usage_key)
 
             for label, item in candidates:
                 item_id = item["ins_id"]
@@ -155,9 +155,14 @@ class ObjectTarget:
 
         # 累加使用频率 (所有去重检查通过后才计数)
         usage_count = self.grid_ctx.setdefault("item_usage_count", {})
-        for _, item, _ in path:
+        for label, item, _ in path:
             ins_id = item["ins_id"]
             usage_count[ins_id] = usage_count.get(ins_id, 0) + 1
+            # 同 label 下的其他 items 也降频, 促进标签多样性
+            for other in self.labels_data.get(label, []):
+                oid = other["ins_id"]
+                if oid != ins_id:
+                    usage_count[oid] = usage_count.get(oid, 0) + 1
 
         return targets_path
 

@@ -512,7 +512,7 @@ def clean_labels_data(labels_data):
             sorted_items.append({"label": label, "item": item, "area": area})
     sorted_items.sort(key=lambda x: x["area"], reverse=True)
 
-    def _max_cover_ratio(bbox1, bbox2):
+    def max_cover_ratio(bbox1, bbox2):
         xs1, ys1, _ = get_bbox_coords(bbox1)
         xs2, ys2, _ = get_bbox_coords(bbox2)
         inter_x1, inter_x2 = max(min(xs1), min(xs2)), min(max(xs1), max(xs2))
@@ -530,7 +530,7 @@ def clean_labels_data(labels_data):
         cur_area = cur["area"]
         should_add, to_remove = True, []
         for i, k in enumerate(kept):
-            if _max_cover_ratio(k["item"]["bbox"], cur_bbox) > cover_thr:
+            if max_cover_ratio(k["item"]["bbox"], cur_bbox) > cover_thr:
                 if cur_area > k["area"]:
                     to_remove.append(i)
                 else:
@@ -582,6 +582,15 @@ def get_bbox_center(bbox):
     return sum(xs) / len(xs), sum(ys) / len(ys), 1.0
 
 
+def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.20):
+    # 按物体 2D bbox 对角线动态计算扰动范围
+    xs, ys, _ = get_bbox_coords(item["bbox"])
+    w = max(xs) - min(xs)
+    h = max(ys) - min(ys)
+    d = float(np.clip(math.sqrt(w**2 + h**2) * base_ratio, min_d, max_d))
+    return [round(d, 3), round(d, 3), 0.0]
+
+
 def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
     # 检查点是否位于 bbox 内
     x_coords, y_coords, z_coords = get_bbox_coords(bbox)
@@ -615,15 +624,6 @@ def is_inside_any_bbox(pos, bboxes, margin=0.0):
 #
 # Misc
 #
-
-
-def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.20):
-    # 按物体 2D bbox 对角线动态计算扰动范围
-    xs, ys, _ = get_bbox_coords(item["bbox"])
-    w = max(xs) - min(xs)
-    h = max(ys) - min(ys)
-    d = float(np.clip(math.sqrt(w**2 + h**2) * base_ratio, min_d, max_d))
-    return [round(d, 3), round(d, 3), 0.0]
 
 
 def plot_floor_plan(labels_data, highlighted_ids=None):
