@@ -14,7 +14,6 @@
     <arg name="max_acc" default="1.0"/>
     <arg name="max_jer" default="4.0"/>
     <arg name="max_sna" default="5.0"/>
-    <arg name="inflate_radius" default="0.1"/>
 
     <arg name="cx" default="321.04638671875"/>
     <arg name="cy" default="243.44969177246094"/>
@@ -32,7 +31,6 @@
         <arg name="max_acc" value="$(arg max_acc)"/>
         <arg name="max_jer" value="$(arg max_jer)"/>
         <arg name="max_sna" value="$(arg max_sna)"/>
-        <arg name="inflate_radius" value="$(arg inflate_radius)"/>
         <arg name="cx" value="$(arg cx)"/>
         <arg name="cy" value="$(arg cy)"/>
         <arg name="fx" value="$(arg fx)"/>

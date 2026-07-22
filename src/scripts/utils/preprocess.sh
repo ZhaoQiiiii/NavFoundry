@@ -4,8 +4,6 @@ set -uo pipefail
 # 基本参数
 DATASET_NAME="${DATASET_NAME:-InteriorGS_0001_0200}"
 PLY_NAME="${PLY_NAME:-3dgs.ply}"
-OCC_RESOLUTION="${OCC_RESOLUTION:-0.1}"
-INFLATE_RADIUS="${INFLATE_RADIUS:-0.3}"
 DENOISE_MAX_SIZE="${DENOISE_MAX_SIZE:-3.0}"
 DENOISE_MIN_OPACITY="${DENOISE_MIN_OPACITY:-0.1}"
 DENOISE_SOR_NEIGHBORS="${DENOISE_SOR_NEIGHBORS:-20}"
@@ -137,7 +135,7 @@ while read -r SCENE_DIR; do
     if [ -f "$OCC_FILE" ] && [ -f "$OCC_INFLATED" ]; then
         echo "跳过 (已存在)"
     elif [ -f "$VOXEL_JSON" ]; then
-        if python3 "$VOXEL_OCTREE" --scene-path "$OUTPUT_DIR" --resolution "$OCC_RESOLUTION" --inflate-radius "$INFLATE_RADIUS" &>/dev/null; then
+        if python3 "$VOXEL_OCTREE" --scene-path "$OUTPUT_DIR" --resolution 0.1 --inflate-radius 0.3 &>/dev/null; then
             echo "完成"
         else
             echo "失败"
