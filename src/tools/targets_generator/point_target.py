@@ -275,50 +275,29 @@ def main():
     task_contents = []
     prompts_content = []
 
-    pbar = None
-    total_attempts = None
-    error_msg = ""
+    pbar = tqdm(
+        total=groups_num,
+        desc="[Point Target]",
+        bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}{postfix}]",
+    )
+    consecutive_failures = 0
 
     while valid_groups_num < groups_num:
-        if "start_pool" in grid_ctx and len(grid_ctx["start_pool"]) == 0:
-            error_msg = "× 错误: 起点候选池为空, 无法生成任务！\n"
-            break
-
-        if total_attempts is not None and failed_count >= total_attempts:
-            error_msg = (
-                f"× 错误: 起点候选池 {len(grid_ctx['start_pool'])} 个起点经 "
-                f"{utils.DEFAULT_START_POOL_ROUNDS} 轮循环均已尝试, 无法生成更多任务组！\n"
-            )
-            break
-
         targets_path = generator.generate_targets_path()
-
-        if pbar is None:
-            pool_size = len(grid_ctx.get("start_pool", []))
-            if pool_size == 0:
-                error_msg = "× 错误: 起点候选池为空, 无法生成任务！\n"
-                break
-            total_attempts = pool_size * utils.DEFAULT_START_POOL_ROUNDS
-            pbar = tqdm(
-                total=groups_num,
-                desc="[Point Target]",
-                bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}{postfix}]",
-            )
 
         if len(targets_path) < targets_num + 1:
             failed_count += 1
-            pbar.set_postfix({
-                "失败次数": f"{failed_count}/{total_attempts}",
-                "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
-            })
+            consecutive_failures += 1
+            pbar.set_postfix({"失败次数": failed_count})
+            if consecutive_failures >= 200:
+                print(f"\n[Point Target] 连续 {consecutive_failures} 次失败, 停止生成")
+                break
             continue
 
+        consecutive_failures = 0
         valid_groups_num += 1
         pbar.update(1)
-        pbar.set_postfix({
-                "失败次数": f"{failed_count}/{total_attempts}",
-                "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
-            })
+        pbar.set_postfix({"失败次数": failed_count})
 
         task_contents.append(utils.targets_path_to_txt(targets_path, start_id))
 
@@ -334,10 +313,7 @@ def main():
         prompts_content.append(generator.generate_raw_prompts(start_id, targets_path))
         start_id += 1
 
-    if pbar is not None:
-        pbar.close()
-    if error_msg:
-        print(error_msg)
+    pbar.close()
 
     #
     # 3. 写入数据

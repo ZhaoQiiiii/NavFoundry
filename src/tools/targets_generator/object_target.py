@@ -16,10 +16,11 @@ from tqdm import tqdm
 
 
 class ObjectTarget:
-    def __init__(self, labels_data, targets_num, grid_ctx):
+    def __init__(self, labels_data, targets_num, grid_ctx, neighbor_check=1):
         self.labels_data = labels_data
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx
+        self.neighbor_check = neighbor_check
 
     def generate_targets_path(self):
 
@@ -41,7 +42,6 @@ class ObjectTarget:
                 all_items.append((label, item))
 
         all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
-
         min_dist, max_dist = utils.calc_distance_constraints(self.grid_ctx)
 
         def backtrack(candidates_pool, last_pos, selected_set, depth):
@@ -93,7 +93,7 @@ class ObjectTarget:
                     continue
 
                 # Check 6: 可视性检查 (最昂贵, 放最后剪枝)
-                if not utils.check_visibility(cur_pos, item, self.grid_ctx):
+                if not utils.check_visibility(cur_pos, item, self.grid_ctx, neighbor_check=self.neighbor_check):
                     continue
 
                 result = backtrack(candidates_pool, cur_pos, selected_set | {item_id}, depth + 1)
@@ -414,56 +414,48 @@ def main():
     task_contents = []
     prompts_content = []
 
-    pbar = None
-    total_attempts = None
-    error_msg = ""
+    init_nc = generator.neighbor_check
 
-    while valid_groups_num < groups_num:
-        if "start_pool" in grid_ctx and len(grid_ctx["start_pool"]) == 0:
-            error_msg = "× 错误: 起点候选池为空, 无法生成任务！\n"
+    pbar = tqdm(
+        total=groups_num,
+        desc="[Object Target]",
+        bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}{postfix}]",
+    )
+
+    round_num = 0
+
+    for nc in range(init_nc, -1, -1):
+        if valid_groups_num >= groups_num:
             break
 
-        if total_attempts is not None and failed_count >= total_attempts:
-            error_msg = (
-                f"× 错误: 起点候选池 {len(grid_ctx['start_pool'])} 个起点经 "
-                f"{utils.DEFAULT_START_POOL_ROUNDS} 轮循环均已尝试, 无法生成更多任务组！\n"
-            )
-            break
+        round_num += 1
+        generator.neighbor_check = nc
 
-        targets_path = generator.generate_targets_path()
+        # 重置起点池游标
+        grid_ctx["start_pool_idx"] = 0
+        grid_ctx["start_pool_round"] = 1
 
-        if pbar is None:
-            pool_size = len(grid_ctx.get("start_pool", []))
-            if pool_size == 0:
-                error_msg = "× 错误: 起点候选池为空, 无法生成任务！\n"
-                break
-            total_attempts = pool_size * utils.DEFAULT_START_POOL_ROUNDS
-            pbar = tqdm(
-                total=groups_num,
-                desc="[Object Target]",
-                bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}{postfix}]",
-            )
+        consecutive_failures = 0
 
-        if len(targets_path) < targets_num + 1:
-            failed_count += 1
-            pbar.set_postfix(
-                {
-                    "失败次数": f"{failed_count}/{total_attempts}",
-                    "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
-                }
-            )
-            continue
+        while valid_groups_num < groups_num:
+            targets_path = generator.generate_targets_path()
 
-        valid_groups_num += 1
-        pbar.update(1)
-        pbar.set_postfix(
-            {
-                "失败次数": f"{failed_count}/{total_attempts}",
-                "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
-            }
-        )
+            if len(targets_path) < targets_num + 1:
+                failed_count += 1
+                consecutive_failures += 1
+                pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
+                if consecutive_failures >= 200:
+                    # 宽松射线检查条件 (降低 neighbor check)
+                    print(f"\n[Object Target] 连续 {consecutive_failures} 次失败, 切换至轮次 {round_num + 1}！")
+                    break
+                continue
 
-        task_contents.append(utils.targets_path_to_txt(targets_path, start_id))
+            consecutive_failures = 0
+            valid_groups_num += 1
+            pbar.update(1)
+            pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
+
+            task_contents.append(utils.targets_path_to_txt(targets_path, start_id))
 
         # Floor Plan
         items_id = {node["item"]["ins_id"] for node in targets_path if node["id"] != 0}
@@ -471,8 +463,8 @@ def main():
         image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
         pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
 
-        merged_viz = utils.merge_labels(viz_labels, raw_labels, items_id)
-        temp_pickle_path = utils.plot_floor_plan(merged_viz, highlighted_ids=items_id)
+        merged_labels = utils.merge_labels(viz_labels, raw_labels, items_id)
+        temp_pickle_path = utils.plot_floor_plan(merged_labels, highlighted_ids=items_id)
         generator.render_floor_plan(targets_path, temp_pickle_path, pickle_path, image_path, scene_name)
         os.unlink(temp_pickle_path)
 
@@ -480,10 +472,7 @@ def main():
         prompts_content.append(generator.generate_raw_prompts(start_id, targets_path))
         start_id += 1
 
-    if pbar is not None:
-        pbar.close()
-    if error_msg:
-        print(error_msg)
+    pbar.close()
 
     #
     # 3. 写入数据

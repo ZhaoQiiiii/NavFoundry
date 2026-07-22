@@ -23,9 +23,10 @@ ORBIT_MIN_WAYPOINTS = 4  # 最少航点数 (4 × 30° = 90° 覆盖)
 
 
 class OrbitTarget:
-    def __init__(self, labels_data, grid_ctx):
+    def __init__(self, labels_data, grid_ctx, neighbor_check=1):
         self.labels_data = labels_data
         self.grid_ctx = grid_ctx
+        self.neighbor_check = neighbor_check
 
     def generate_targets_path(self):
         # 1. 采样起始位置
@@ -221,7 +222,7 @@ class OrbitTarget:
                 safe = [
                     not utils.is_inside_any_bbox(wp[1], other_bboxes)
                     and utils.check_ground_below(wp[1], self.grid_ctx)
-                    and utils.check_visibility(wp[1], item, self.grid_ctx)
+                    and utils.check_visibility(wp[1], item, self.grid_ctx, neighbor_check=self.neighbor_check)
                     for wp in all_wps
                 ]
 
@@ -297,70 +298,60 @@ def main():
     failed_count = 0
     task_contents = []
     prompts_content = []
-    pbar = None
-    total_attempts = None
-    error_msg = ""
 
-    while valid_groups_num < groups_num:
-        if total_attempts is not None and failed_count >= total_attempts:
-            error_msg = (
-                f"错误: 起点候选池 {len(grid_ctx['start_pool'])} 个起点经 "
-                f"{utils.DEFAULT_START_POOL_ROUNDS} 轮循环均已尝试, 无法生成更多任务组！\n"
-            )
+    init_nc = generator.neighbor_check
+    round_num = 0
+
+    pbar = tqdm(
+        total=groups_num,
+        desc="[Orbit Target]",
+        bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}{postfix}]",
+    )
+
+    for nc in range(init_nc, -1, -1):
+        if valid_groups_num >= groups_num:
             break
 
-        targets_path, center = generator.generate_targets_path()
+        round_num += 1
+        generator.neighbor_check = nc
+        grid_ctx["start_pool_idx"] = 0
+        grid_ctx["start_pool_round"] = 1
 
-        if pbar is None:
-            pool_size = len(grid_ctx.get("start_pool", []))
-            if pool_size == 0:
-                error_msg = "错误: 起点候选池为空, 无法生成任务！\n"
-                break
-            total_attempts = pool_size * utils.DEFAULT_START_POOL_ROUNDS
-            pbar = tqdm(
-                total=groups_num,
-                desc="[Orbit Target]",
-                bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}{postfix}]",
-            )
+        consecutive_failures = 0
 
-        if not targets_path:
-            failed_count += 1
-            pbar.set_postfix(
-                {
-                    "失败次数": f"{failed_count}/{total_attempts}",
-                    "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
-                }
-            )
-            continue
+        while valid_groups_num < groups_num:
+            targets_path, center = generator.generate_targets_path()
 
-        valid_groups_num += 1
-        pbar.update(1)
-        pbar.set_postfix(
-            {
-                "失败次数": f"{failed_count}/{total_attempts}",
-                "起点轮次": f"{grid_ctx.get('start_pool_round', 1)}/{utils.DEFAULT_START_POOL_ROUNDS}",
-            }
-        )
+            if not targets_path:
+                failed_count += 1
+                consecutive_failures += 1
+                pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
+                if consecutive_failures >= 200:
+                    print(f"\n[Orbit Target] 连续 {consecutive_failures} 次失败, 切换至轮次 {round_num + 1} ...")
+                    break
+                continue
 
-        task_contents.append(utils.targets_path_to_txt(targets_path, start_id, center=center))
+            consecutive_failures = 0
+            valid_groups_num += 1
+            pbar.update(1)
+            pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
 
-        items_id = {node["item"]["ins_id"] for node in targets_path if node["id"] != 0}
+            task_contents.append(utils.targets_path_to_txt(targets_path, start_id, center=center))
 
-        image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
-        pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
+            items_id = {node["item"]["ins_id"] for node in targets_path if node["id"] != 0}
 
-        merged_viz = utils.merge_labels(viz_labels, raw_labels, items_id)
-        temp_pickle_path = utils.plot_floor_plan(merged_viz, highlighted_ids=items_id)
-        generator.render_floor_plan(targets_path, temp_pickle_path, pickle_path, image_path, scene_name)
-        os.unlink(temp_pickle_path)
+            image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
+            pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
 
-        prompts_content.append(generator.generate_raw_prompts(start_id, targets_path))
-        start_id += 1
+            merged_viz = utils.merge_labels(viz_labels, raw_labels, items_id)
+            temp_pickle_path = utils.plot_floor_plan(merged_viz, highlighted_ids=items_id)
+            generator.render_floor_plan(targets_path, temp_pickle_path, pickle_path, image_path, scene_name)
+            os.unlink(temp_pickle_path)
 
-    if pbar is not None:
-        pbar.close()
-    if error_msg:
-        print(error_msg)
+            prompts_content.append(generator.generate_raw_prompts(start_id, targets_path))
+            start_id += 1
+
+    pbar.close()
 
     with open(os.path.join(tasks_path, "all_tasks.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(task_contents) + "\n")

@@ -296,13 +296,9 @@ def sample_start_position(grid_ctx, labels_data):
 
 
 def check_visibility(cur_pos, next_item, grid_ctx, neighbor_check=1):
-    # 多射线可视性判断:
+    # 可视性判断:
     # - 从 cur_pos 射向目标 bbox 的 9 个采样点 (1 个中心 + 8 个顶点)
     # - 只要有一条射线无遮挡 (含命中目标自身), 即判可见
-
-    # 单条射线判断依据:
-    # - 无命中 -> 视线通畅
-    # - 命中点落在 bbox 内 -> 命中目标自身 (非遮挡)
 
     bbox = next_item["bbox"]
     x_coords, y_coords, z_coords = get_bbox_coords(bbox)
@@ -630,7 +626,7 @@ def is_inside_any_bbox(pos, bboxes):
 
 
 def calc_distance_constraints(grid_ctx):
-    # 根据场景占据率动态计算目标点之间的距离区间
+    # 根据场景占据率动态计算目标点之间的合理距离区间
 
     occ_inf = grid_ctx["occ_inflated"]
     total = occ_inf.size
