@@ -46,10 +46,8 @@ echo "====================================================="
 
 VENV_PY="$PROJECT_ROOT/.venv/bin/python"
 if [ ! -x "$VENV_PY" ]; then
-    echo "错误: 未找到虚拟环境: $VENV_PY"
-    echo "请先创建:"
-    echo "   uv venv $PROJECT_ROOT/.venv"
-    echo "   uv pip install --python $VENV_PY numpy scipy"
+    echo "错误：未找到虚拟环境！"
+    echo "创建方式：bash $PROJECT_ROOT/src/scripts/setup_venv.sh"
     exit 1
 fi
 
@@ -151,4 +149,4 @@ while read -r SCENE_DIR; do
     echo
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
 
-echo "  完成: $OK/$TOTAL 个场景预处理！"
+echo "完成：$OK/$TOTAL 个场景预处理！"
