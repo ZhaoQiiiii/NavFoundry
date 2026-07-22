@@ -107,7 +107,7 @@ def world_to_grid(point, grid_ctx, dimension="3D"):
 def trace_ray_3d(start, direction, max_dist, grid_ctx):
     # 3D DDA (Amanatides & Woo) 体素遍历
 
-    occ = grid_ctx["occ"]
+    occ = grid_ctx["occ_inflated"]
     origin = grid_ctx["origin"]
     res = grid_ctx["resolution"]
     dims = grid_ctx["dims"]
@@ -298,7 +298,6 @@ def check_visibility(cur_pos, next_item, grid_ctx):
 
     # 单条射线判断依据:
     # - 无命中 -> 视线通畅
-    # - 命中点距采样点 < margin -> 采样点前无遮挡
     # - 命中点落在 bbox 内 -> 命中目标自身 (非遮挡)
 
     bbox = next_item["bbox"]
@@ -591,13 +590,13 @@ def calc_disturb(item, base_ratio=0.10, min_d=0.10, max_d=0.20):
     return [round(d, 3), round(d, 3), 0.0]
 
 
-def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
+def check_bbox_inside(point, bbox, dimension="3D"):
     # 检查点是否位于 bbox 内
     x_coords, y_coords, z_coords = get_bbox_coords(bbox)
     min_x, max_x = min(x_coords), max(x_coords)
     min_y, max_y = min(y_coords), max(y_coords)
     min_z, max_z = min(z_coords), max(z_coords)
-    epsilon = 1e-6 + margin
+    epsilon = 1e-6
     px, py, pz = point
     inside_x = min_x - epsilon <= px <= max_x + epsilon
     inside_y = min_y - epsilon <= py <= max_y + epsilon
@@ -607,10 +606,10 @@ def check_bbox_inside(point, bbox, dimension="3D", margin=0.0):
     return inside_x and inside_y and inside_z if dimension == "3D" else False
 
 
-def is_inside_any_bbox(pos, bboxes, margin=0.0):
+def is_inside_any_bbox(pos, bboxes):
     # 检查点是否落在任意预提取 bbox 范围内
     px, py, pz = pos
-    eps = 1e-6 + margin
+    eps = 1e-6
     for b in bboxes:
         if (
             b["xmin"] - eps <= px <= b["xmax"] + eps
