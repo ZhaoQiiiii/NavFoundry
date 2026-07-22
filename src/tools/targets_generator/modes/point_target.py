@@ -1,25 +1,22 @@
 #!/usr/bin/env python3
 
-import argparse
+
 import math
-import os
 import pickle
 import random
-import shutil
-import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
 import utils
 from matplotlib.patches import FancyArrowPatch
-from tqdm import tqdm
 
 
 class PointTarget:
-    def __init__(self, labels_data, targets_num, grid_ctx):
+    def __init__(self, labels_data, targets_num, grid_ctx, neighbor_check=1):
         self.labels_data = labels_data
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx
+        self.neighbor_check = neighbor_check
 
     def generate_targets_path(self):
 
@@ -226,110 +223,3 @@ class PointTarget:
         dx = p2[0] - p1[0]
         dy = p2[1] - p1[1]
         return math.atan2(dy, dx)
-
-
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--groups-num", type=int, required=True, help="任务组数量")
-    parser.add_argument("--targets-num", type=int, required=True, help="每组目标点数量")
-    parser.add_argument("--scene-path", required=True, help="场景目录")
-    parser.add_argument("--tasks-path", required=True, help="任务输出目录")
-    parser.add_argument("--start-id", type=int, required=True, help="起始任务组编号")
-    args = parser.parse_args()
-
-    groups_num = args.groups_num
-    targets_num = args.targets_num
-    scene_path = args.scene_path
-    tasks_path = args.tasks_path
-    start_id = args.start_id
-
-    #
-    # 1. 读取数据
-    #
-
-    scene_name = os.path.basename(os.path.normpath(scene_path))
-    labels_file = os.path.join(scene_path, "labels.json")
-    tasks_file = os.path.join(tasks_path, "all_tasks.txt")
-    prompts_file = os.path.join(tasks_path, "prompts.txt")
-
-    if os.path.exists(tasks_path):
-        shutil.rmtree(tasks_path)
-    os.makedirs(tasks_path)
-
-    if not os.path.exists(labels_file):
-        print(f"错误: labels.json 不存在: {labels_file}")
-        sys.exit(1)
-
-    grid_ctx = utils.load_occ_grid(scene_path)
-    labels_data = utils.read_labels_data(labels_file)
-    raw_labels, viz_labels = utils.clean_labels_data(labels_data)
-
-    #
-    # 2. 生成任务组数据
-    #
-
-    generator = PointTarget(raw_labels, targets_num, grid_ctx)
-
-    valid_groups_num = 0
-    failed_count = 0
-    task_contents = []
-    prompts_content = []
-
-    pbar = tqdm(
-        total=groups_num,
-        desc="[Point Target]",
-        bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}{postfix}]",
-    )
-    consecutive_failures = 0
-
-    while valid_groups_num < groups_num:
-        targets_path = generator.generate_targets_path()
-
-        if len(targets_path) < targets_num + 1:
-            failed_count += 1
-            consecutive_failures += 1
-            pbar.set_postfix({"失败次数": failed_count})
-            if consecutive_failures >= 200:
-                print(f"\n[Point Target] 连续 {consecutive_failures} 次失败, 停止生成")
-                break
-            continue
-
-        consecutive_failures = 0
-        valid_groups_num += 1
-        pbar.update(1)
-        pbar.set_postfix({"失败次数": failed_count})
-
-        task_contents.append(utils.targets_path_to_txt(targets_path, start_id))
-
-        # Floor Plan
-        image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
-        pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
-
-        temp_pickle_path = utils.plot_floor_plan(viz_labels)
-        generator.render_floor_plan(targets_path, temp_pickle_path, pickle_path, image_path, scene_name)
-        os.unlink(temp_pickle_path)
-
-        # Prompts
-        prompts_content.append(generator.generate_raw_prompts(start_id, targets_path))
-        start_id += 1
-
-    pbar.close()
-
-    #
-    # 3. 写入数据
-    #
-
-    tasks_contents = "\n".join(task_contents) + "\n"
-    with open(tasks_file, "w", encoding="utf-8") as f:
-        f.write(tasks_contents)
-
-    prompts_content = "\n".join(prompts_content) + "\n"
-    with open(prompts_file, "w", encoding="utf-8") as f:
-        f.write(prompts_content)
-
-
-if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        sys.exit(130)

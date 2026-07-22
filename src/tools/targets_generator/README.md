@@ -1,6 +1,6 @@
 # src/tools/targets_generator — 飞行目标点生成
 
-> 为不同飞行模式生成目标点序列,供采集时驱动无人机。由 `src/scripts/targets_generator.sh` 调度(如 `nav` 模式)。
+> 为不同飞行模式生成目标点序列,供采集时驱动无人机。由 `src/scripts/utils/targets_generator.sh` 调度。
 
 ## 定位
 
@@ -8,35 +8,55 @@
 
 ## 文件组成
 
-### utils.py — 共享工具模块 (各模式复用)
+```
+targets_generator/
+├── main.py                 ← 统一入口, 调度所有飞行模式
+├── utils.py                ← 共享工具模块 (occ / labels / bbox / floor_plan)
+├── modes/                  ← 飞行模式实现
+│   ├── object_target.py    — 导航模式 (主力), 基于语义标签的物体目标
+│   ├── point_target.py     — 随机航点模式
+│   ├── orbit_target.py     — 环绕模式, 绕物体做圆周观测
+│   └── *_target.py         — 占位 (tracking / traverse / aerobatic / pattern / roaming / bypass)
+└── README.md
+```
 
-所有函数集中在单个 `utils.py`, 分四大区块:
+### 统一入口: `main.py`
+
+```bash
+python3 main.py --mode object --groups-num 10 --targets-num 5 --scene-path ... --tasks-path ... --start-id 0
+```
+
+支持 `--mode object | point | orbit`。各模式文件仅保留类定义, 循环 / 进度条 / 文件写入由 `main.py` 统一管理。
+
+循环逻辑: `neighbor_check` 逐轮递减 (默认 1→0), 每轮连续失败 200 次自动切换下一轮。point 模式不含可视性检查, 单轮运行。
+
+### utils.py — 共享工具模块 (各模式复用)
 
 | 区块 | 职责 | 主要函数 |
 |------|------|----------|
-| occ_map | 体素栅格 IO/查询 + 安全检查 | `load_occ_grid`, `world_to_grid`, `trace_ray_3d`, `is_point_safe` |
+| occ_map | 体素栅格 IO/查询 + 安全检查 + 可视性射线 | `load_occ_grid`, `world_to_grid`, `trace_ray_3d`, `is_point_safe`, `check_visibility` |
 | labels | 标签数据 IO 与清洗 | `read_labels_data`, `clean_labels_data` |
-| bbox | 包围盒几何计算 | `get_bbox_coords`, `get_bbox_center`, `check_bbox_inside`, `calc_disturb` |
+| bbox | 包围盒几何计算 | `get_bbox_coords`, `get_bbox_center`, `check_bbox_inside`, `extract_bbox_ranges`, `calc_disturb` |
 | floor_plan | 2D 语义平面图 | `plot_floor_plan` |
+| distance | 动态距离约束 | `calc_distance_constraints` |
+
+### mode/*.py — 飞行模式 (仅类定义, 无 main)
+
+| 模式 | 任务类型 | 目标点 | 关键特性 | neighbor_check |
+|------|----------|--------|----------|:---:|
+| **object** | 离散 | 5 (默认) | 起点采样 + 低频回溯 + 6 重检查 (含可视性) | ✅ |
+| **point** | 离散 | 5 (默认) | 在 label 并集 2D 范围内随机采样 | ✅ |
+| **orbit** | 离散 | 4~12 (自适应) | 饶物体同心圆 + 高度层扫描 | ✅ |
+
+三个模式统一构造签名: `__init__(self, labels_data, targets_num, grid_ctx, neighbor_check=1)`。
 
 导入方式:
 
 ```python
-import utils
+from modes import object_target, point_target, orbit_target
 
-grid_ctx = utils.load_occ_grid(scene_path)
-labels = utils.read_labels_data(labels_json)
-cleaned = utils.clean_labels_data(labels)
+generator = object_target.ObjectTarget(raw_labels, targets_num, grid_ctx)
 ```
-
-### 飞行模式脚本
-
-- `object_target.py` — **导航**模式,当前唯一成熟的实现。
-  核心算法: 起点随机采样 + 全量池按使用频率软排序的单趟回溯 + 6 重检查(bbox/距离/地面/安全/扰动/可视性) → 生成目标点序列。
-  关键阈值内置在代码: 相邻距离 `[1.0, 10.0]m`(`object_target.py` 硬编码)、飞行高度与起点步长见 `utils.py` 顶部 `DEFAULT_*`、扰动由 `calc_disturb` 按 bbox 对角线动态计算。物体选择由 `item_usage_count`(低频优先)驱动,跨组用 `seen_orders`(顺序去重, 硬)+ `used_item_sets`(集合去重, 渐进)防同质化。
-- `tracking_target.py` — 跟踪; `traverse_target.py` — 穿越; `orbit_target.py` — 环绕。
-  (三者体量相近,ROS 节点模式,当前未使用 utils 模块。)
-- `aerobatic_target.py` / `pattern_target.py` / `roaming_target.py` — **空文件占位**,尚未实现 (特技 / 图案 / 漫游)。
 
 ## 障碍地图 (与 gcopter 严格一致)
 
@@ -55,20 +75,16 @@ cleaned = utils.clean_labels_data(labels)
 |------|--------|------|------|
 | `DEFAULT_HEIGHT_RANGE` | `[1.0, 2.0]` | `utils.py` | 起点随机采样 & 目标点 Z 截断共用 |
 | `DEFAULT_START_STRIDE` | `3` | `utils.py` | 起点候选池采样步长 |
-| `DEFAULT_START_POOL_ROUNDS` | `3` | `utils.py` | 起点池循环复用轮数 (失败尝试上限 = 池大小 × 轮数) |
-| 相邻距离阈值 | `[1.0, 10.0]` | `object_target.py` 硬编码 | 相邻目标点距离约束 (m) |
-| 扰动 | 动态 `[0.10, 0.20]` | `calc_disturb` | 按物体 2D bbox 对角线动态计算,非固定值 |
+| `DEFAULT_START_POOL_ROUNDS` | `3` | `utils.py` | 起点池循环复用轮数 |
+| 距离区间 | 动态 `[1.0~3.0, 5.0~10.0]` | `calc_distance_constraints` | 按场景占据率动态调整 |
+| 扰动 | 动态 `[0.10, 0.20]` | `calc_disturb` | 按物体 2D bbox 对角线动态计算 |
 
 ## 可视性检查
 
-`check_visibility`: 从观测点射向目标 bbox 的 **9 条射线** (中心 + 8 个顶点), **任意一条通过即判可见**。接受部分遮挡的物体,适配密集室内场景。
+`check_visibility`: 从观测点射向目标 bbox 的 **9 条射线** (中心 + 8 个顶点), DDA 步进时按 `neighbor_check` 检查 (2r+1)³ 邻域占据, **任意一条通过即判可见**。接受部分遮挡的物体,适配密集室内场景。
 
 ## 平面图生成 (两阶段)
 
 1. `plot_floor_plan(labels_data, highlighted_ids)` → 临时 pickle (utils.py,纯场景 bbox 多边形)
-2. `render_floor_plan(targets_path, base_pickle, final_pickle, png, scene_name)` → png + 最终 pickle (object_target.py,叠 path 图层)
+2. `render_floor_plan(targets_path, base_pickle, final_pickle, png, scene_name)` → png + 最终 pickle (各 mode 类方法,叠 path 图层)
 3. 临时 pickle 用完即删 (`os.unlink`)
-
-## 现状提醒
-
-多数模式是占位或模板派生,**navigation 是实际主力**。若要理解目标点如何生成,直接看 `object_target.py`。共享工具的使用方式见 `utils.py` 各函数的 docstring。

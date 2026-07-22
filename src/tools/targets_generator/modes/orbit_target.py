@@ -1,18 +1,13 @@
 #!/usr/bin/env python3
 
-import argparse
 import math
-import os
 import pickle
 import random
-import shutil
-import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
 import utils
 from matplotlib.patches import FancyArrowPatch
-from tqdm import tqdm
 
 # 环绕参数
 N_WAYPOINTS = 12  # 圆周上均匀航点数 (30° 间隔)
@@ -23,7 +18,7 @@ ORBIT_MIN_WAYPOINTS = 4  # 最少航点数 (4 × 30° = 90° 覆盖)
 
 
 class OrbitTarget:
-    def __init__(self, labels_data, grid_ctx, neighbor_check=1):
+    def __init__(self, labels_data, _, grid_ctx, neighbor_check=1):
         self.labels_data = labels_data
         self.grid_ctx = grid_ctx
         self.neighbor_check = neighbor_check
@@ -266,101 +261,3 @@ class OrbitTarget:
             yaw = math.atan2(cy - wy, cx - wx)
             waypoints.append((theta, [wx, wy, cz], yaw))
         return waypoints
-
-
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--groups-num", type=int, required=True)
-    parser.add_argument("--scene-path", required=True)
-    parser.add_argument("--tasks-path", required=True)
-    parser.add_argument("--start-id", type=int, required=True)
-    args = parser.parse_args()
-
-    groups_num, scene_path, tasks_path, start_id = args.groups_num, args.scene_path, args.tasks_path, args.start_id
-    scene_name = os.path.basename(os.path.normpath(scene_path))
-    labels_file = os.path.join(scene_path, "labels.json")
-
-    if os.path.exists(tasks_path):
-        shutil.rmtree(tasks_path)
-    os.makedirs(tasks_path)
-
-    if not os.path.exists(labels_file):
-        print(f"错误: labels.json 不存在: {labels_file}")
-        sys.exit(1)
-
-    grid_ctx = utils.load_occ_grid(scene_path)
-    labels_data = utils.read_labels_data(labels_file)
-    raw_labels, viz_labels = utils.clean_labels_data(labels_data)
-
-    generator = OrbitTarget(raw_labels, grid_ctx)
-
-    valid_groups_num = 0
-    failed_count = 0
-    task_contents = []
-    prompts_content = []
-
-    init_nc = generator.neighbor_check
-    round_num = 0
-
-    pbar = tqdm(
-        total=groups_num,
-        desc="[Orbit Target]",
-        bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}{postfix}]",
-    )
-
-    for nc in range(init_nc, -1, -1):
-        if valid_groups_num >= groups_num:
-            break
-
-        round_num += 1
-        generator.neighbor_check = nc
-        grid_ctx["start_pool_idx"] = 0
-        grid_ctx["start_pool_round"] = 1
-
-        consecutive_failures = 0
-
-        while valid_groups_num < groups_num:
-            targets_path, center = generator.generate_targets_path()
-
-            if not targets_path:
-                failed_count += 1
-                consecutive_failures += 1
-                pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
-                if consecutive_failures >= 200:
-                    print(f"\n[Orbit Target] 连续 {consecutive_failures} 次失败, 切换至轮次 {round_num + 1} ...")
-                    break
-                continue
-
-            consecutive_failures = 0
-            valid_groups_num += 1
-            pbar.update(1)
-            pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
-
-            task_contents.append(utils.targets_path_to_txt(targets_path, start_id, center=center))
-
-            items_id = {node["item"]["ins_id"] for node in targets_path if node["id"] != 0}
-
-            image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
-            pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
-
-            merged_viz = utils.merge_labels(viz_labels, raw_labels, items_id)
-            temp_pickle_path = utils.plot_floor_plan(merged_viz, highlighted_ids=items_id)
-            generator.render_floor_plan(targets_path, temp_pickle_path, pickle_path, image_path, scene_name)
-            os.unlink(temp_pickle_path)
-
-            prompts_content.append(generator.generate_raw_prompts(start_id, targets_path))
-            start_id += 1
-
-    pbar.close()
-
-    with open(os.path.join(tasks_path, "all_tasks.txt"), "w", encoding="utf-8") as f:
-        f.write("\n".join(task_contents) + "\n")
-    with open(os.path.join(tasks_path, "prompts.txt"), "w", encoding="utf-8") as f:
-        f.write("\n".join(prompts_content) + "\n")
-
-
-if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        sys.exit(130)
