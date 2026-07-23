@@ -118,11 +118,8 @@ def main():
             image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
             pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
 
-            if items_id:
-                merged_viz = utils.merge_labels(viz_labels, raw_labels, items_id)
-                temp_pickle_path = utils.plot_floor_plan(merged_viz, highlighted_ids=items_id)
-            else:
-                temp_pickle_path = utils.plot_floor_plan(viz_labels)
+            merged_viz = utils.merge_labels(viz_labels, raw_labels, items_id) if items_id else viz_labels
+            temp_pickle_path = utils.plot_floor_plan(merged_viz, highlighted_ids=items_id)
             generator.render_floor_plan(targets_path, temp_pickle_path, pickle_path, image_path, scene_name)
             os.unlink(temp_pickle_path)
 

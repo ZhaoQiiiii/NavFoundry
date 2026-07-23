@@ -6,6 +6,7 @@ import math
 import os
 import pickle
 import random
+import re
 import sys
 import tempfile
 
@@ -413,7 +414,7 @@ def read_labels_data(labels_json):
         if "label" in item and "bounding_box" in item:
             label = item["label"]
             label = str(label).strip().lower()
-            label = label.replace("_", " ").replace("  ", " ")
+            label = re.sub(r"[_\s]+", " ", label)
 
             ins_id = item.get("ins_id", "N/A")
             bbox = item["bounding_box"]
@@ -555,12 +556,12 @@ def clean_labels_data(labels_data):
 def merge_labels(viz_labels, raw_labels, selected_ids):
     # 将 raw_labels 中被选中的物体合并到 viz_labels, 供可视化使用
     merged = copy.deepcopy(viz_labels)
+    all_ids = {k["ins_id"] for items in merged.values() for k in items}
     for label, items in raw_labels.items():
         for item in items:
-            if item["ins_id"] in selected_ids:
-                exists = any(k["ins_id"] == item["ins_id"] for k in merged.get(label, []))
-                if not exists:
-                    merged.setdefault(label, []).append(item)
+            if item["ins_id"] in selected_ids and item["ins_id"] not in all_ids:
+                merged.setdefault(label, []).append(item)
+                all_ids.add(item["ins_id"])
     return merged
 
 
@@ -664,6 +665,7 @@ def plot_floor_plan(labels_data, highlighted_ids=None):
                 indices = np.argsort(angles)
                 sorted_x = [bottom_x[i] for i in indices]
                 sorted_y = [bottom_y[i] for i in indices]
+                is_hl = ins_id in highlighted_ids
                 ax.add_patch(
                     Polygon(
                         list(zip(sorted_x, sorted_y)),
@@ -675,17 +677,16 @@ def plot_floor_plan(labels_data, highlighted_ids=None):
                         zorder=300,
                     )
                 )
-                color = "red" if ins_id in highlighted_ids else "black"
                 ax.text(
                     center_x,
                     center_y,
                     f"{label}",
-                    color=color,
-                    fontsize=6,
+                    color="red" if is_hl else "black",
+                    fontsize=7 if is_hl else 6,
                     fontweight="bold",
                     ha="center",
                     va="center",
-                    zorder=300,
+                    zorder=301,
                 )
 
     ax.set_xlabel("X axis")

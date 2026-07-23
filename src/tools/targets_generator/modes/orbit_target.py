@@ -194,14 +194,19 @@ class OrbitTarget:
             )
             ax.add_patch(arrow)
 
-        # Items
+        seen_ids = set()
         for node in targets_path:
             if node["id"] == 0:
                 continue
+            item_id = node["item"]["ins_id"]
+            if item_id in seen_ids:
+                continue
+            seen_ids.add(item_id)
             cx_i, cy_i, _ = utils.get_bbox_center(node["item"]["bbox"])
             t = np.linspace(0, 2 * np.pi, 100)
             ax.plot(
-                cx_i + 0.8 * np.cos(t), cy_i + 0.5 * np.sin(t), color="red", linestyle="--", alpha=0.7, linewidth=1.5
+                cx_i + 0.8 * np.cos(t), cy_i + 0.5 * np.sin(t),
+                color="red", linestyle="--", alpha=0.7, linewidth=1.5, zorder=500,
             )
 
         # Plot Configuration
