@@ -224,23 +224,23 @@ class OrbitTarget:
         item_id = targets_path[1]["item"]["ins_id"]
         return "\n".join(["Group " + str(group_id), f"Orbit around {item_label} #{item_id}"])
 
-    def scan_orbit_layers(self, cx, cy, cz, r_min, r_max, item, other_bboxes, start_pos):
-        # 生成环视目标点
+    def is_waypoint_safe(self, wp, item, other_bboxes):
+        pos = wp[1]
+        if utils.is_inside_any_bbox(pos, other_bboxes):
+            return False
+        if not utils.check_ground_below(pos, self.grid_ctx):
+            return False
+        if not utils.check_visibility(pos, item, self.grid_ctx, neighbor_check=utils.DEFAULT_NEIGHBOR_CHECK):
+            return False
+        return True
 
+    def scan_orbit_layers(self, cx, cy, cz, r_min, r_max, item, other_bboxes, start_pos):
         r = r_max
         while r >= r_min - 1e-9:
             for dh in self.height_deltas:
                 h = cz + dh
                 all_wps = self.generate_circle_waypoints(cx, cy, h, r, self.n_waypoints)
                 n = len(all_wps)
-
-                # 检查目标点可行性 (弱检查)
-                safe = [
-                    not utils.is_inside_any_bbox(wp[1], other_bboxes)
-                    and utils.check_ground_below(wp[1], self.grid_ctx)
-                    and utils.check_visibility(wp[1], item, self.grid_ctx, neighbor_check=utils.DEFAULT_NEIGHBOR_CHECK)
-                    for wp in all_wps
-                ]
 
                 best_i = min(
                     range(n),
@@ -249,14 +249,14 @@ class OrbitTarget:
 
                 ccw_count = 0
                 for offset in range(n):
-                    if safe[(best_i + offset) % n]:
+                    if self.is_waypoint_safe(all_wps[(best_i + offset) % n], item, other_bboxes):
                         ccw_count += 1
                     else:
                         break
 
                 cw_count = 0
                 for offset in range(n):
-                    if safe[(best_i - offset + n) % n]:
+                    if self.is_waypoint_safe(all_wps[(best_i - offset + n) % n], item, other_bboxes):
                         cw_count += 1
                     else:
                         break
