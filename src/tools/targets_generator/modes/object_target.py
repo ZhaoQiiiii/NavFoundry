@@ -11,11 +11,10 @@ from matplotlib.patches import FancyArrowPatch
 
 
 class ObjectTarget:
-    def __init__(self, labels_data, targets_num, grid_ctx, neighbor_check=1):
+    def __init__(self, labels_data, targets_num, grid_ctx):
         self.labels_data = labels_data
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx
-        self.neighbor_check = neighbor_check
 
     def generate_targets_path(self):
 
@@ -88,7 +87,7 @@ class ObjectTarget:
                     continue
 
                 # Check 6: 可视性检查 (最昂贵, 放最后剪枝)
-                if not utils.check_visibility(cur_pos, item, self.grid_ctx, neighbor_check=self.neighbor_check):
+                if not utils.check_visibility(cur_pos, item, self.grid_ctx, neighbor_check=utils.DEFAULT_NEIGHBOR_CHECK):
                     continue
 
                 result = backtrack(candidates_pool, cur_pos, selected_set | {item_id}, depth + 1)

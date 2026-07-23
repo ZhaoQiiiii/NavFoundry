@@ -9,27 +9,32 @@ import numpy as np
 import utils
 from matplotlib.patches import FancyArrowPatch
 
-# 环绕参数
-N_WAYPOINTS = 12  # 圆周上均匀航点数 (30° 间隔)
-RADIUS_STEP = 0.3  # 同心圆半径递减步长 (m)
-HEIGHT_DELTAS = [0.0, 0.05, -0.05, 0.1, -0.1]  # 高度偏移量, 中心优先交替上下
-MAX_ORBIT_RADIUS = 3.0  # 最大环绕半径 (m)
-ORBIT_MIN_WAYPOINTS = 4  # 最少航点数 (4 × 30° = 90° 覆盖)
-
 
 class OrbitTarget:
-    def __init__(self, labels_data, _, grid_ctx, neighbor_check=1):
+    def __init__(self, labels_data, targets_num, grid_ctx):
         self.labels_data = labels_data
         self.grid_ctx = grid_ctx
-        self.neighbor_check = neighbor_check
+
+        # 环绕参数
+        self.n_waypoints = 12  # 圆周上均匀航点数 (30° 间隔)
+        self.radius_step = 0.3  # 同心圆半径递减步长 (m)
+        self.height_deltas = [0.0, 0.05, -0.05, 0.1, -0.1]  # 高度偏移量, 中心优先交替上下
+        self.max_orbit_radius = 3.0  # 最大环绕半径 (m)
+        self.orbit_min_waypoints = 4  # 最少航点数 (4 × 30° = 90° 覆盖)
 
     def generate_targets_path(self):
+
+        #
         # 1. 采样起始位置
+        #
+
         start_pos = utils.sample_start_position(self.grid_ctx, self.labels_data)
         if start_pos is None:
             return [], None
 
-        # 2. 展平 items + 过滤已使用
+        #
+        # 2. 展平 items + 低频回溯
+        #
         all_items = []
         for label, items in self.labels_data.items():
             for item in items:
@@ -63,12 +68,12 @@ class OrbitTarget:
             disturb = utils.calc_disturb(item)
 
             r_start = math.hypot(start_pos[0] - center_x, start_pos[1] - center_y)
-            if r_start > MAX_ORBIT_RADIUS + 0.5:
+            if r_start > self.max_orbit_radius + 0.5:
                 continue
 
             bbox_diag = math.hypot(size_x, size_y)
             r_min = bbox_diag / 2.0 + 0.5
-            r_max = min(r_start, MAX_ORBIT_RADIUS)
+            r_max = min(r_start, self.max_orbit_radius)
 
             if r_max <= r_min:
                 continue
@@ -82,7 +87,10 @@ class OrbitTarget:
             if winner is None:
                 continue
 
-            # 去重检查
+            #
+            # 4. 路径去重
+            #
+
             item_order = tuple(item_id for _ in winner)
             item_set = frozenset([item_id])
 
@@ -102,7 +110,9 @@ class OrbitTarget:
                 used_item_sets.add(item_set)
                 self.grid_ctx["strict_failures"] = 0
 
-            # 构造输出
+            #
+            # 5. 构造路径节点
+            #
             start_node = {"id": 0, "pos": start_pos, "item": None}
             targets_path = [start_node]
             for i, (_, wp_pos, wp_yaw) in enumerate(winner):
@@ -137,49 +147,54 @@ class OrbitTarget:
 
         ax = fig.axes[0]
 
+        # Nodes
         for i, node in enumerate(targets_path):
             color = "red" if node["id"] == 0 else "green"
-            lbl = "start" if node["id"] == 0 else "target"
-            ms = 8 if node["id"] == 0 else 6
+            label = "start" if node["id"] == 0 else "target"
+            markersize = 8 if node["id"] == 0 else 6
             ax.plot(
                 node["pos"][0],
                 node["pos"][1],
                 marker="o",
                 color=color,
-                markersize=ms,
+                markersize=markersize,
                 linestyle="none",
                 zorder=500,
-                label=lbl,
+                label=label,
             )
-            if i > 0:
-                cur = np.array([node["pos"][0], node["pos"][1]])
-                d = np.array([np.cos(node["yaw"]), np.sin(node["yaw"])])
-                ax.add_patch(
-                    FancyArrowPatch(
-                        cur,
-                        cur + d * 0.5,
-                        arrowstyle="->",
-                        color="green",
-                        linewidth=1.5,
-                        linestyle="--",
-                        mutation_scale=12,
-                        zorder=500,
-                    )
-                )
 
-        for i in range(len(targets_path) - 1):
-            ax.add_patch(
-                FancyArrowPatch(
-                    targets_path[i]["pos"],
-                    targets_path[i + 1]["pos"],
+            # yaw
+            if i > 0:
+                cur_pos = np.array([node["pos"][0], node["pos"][1]])
+                yaw_rad = node["yaw"]
+                dir_vec = np.array([np.cos(yaw_rad), np.sin(yaw_rad)])
+
+                arrow = FancyArrowPatch(
+                    cur_pos,
+                    cur_pos + dir_vec * 0.5,
                     arrowstyle="->",
-                    color="orange",
+                    color="green",
                     linewidth=1.5,
+                    linestyle="--",
                     mutation_scale=12,
                     zorder=500,
                 )
-            )
+                ax.add_patch(arrow)
 
+        # Lines
+        for i in range(len(targets_path) - 1):
+            arrow = FancyArrowPatch(
+                targets_path[i]["pos"],
+                targets_path[i + 1]["pos"],
+                arrowstyle="->",
+                color="orange",
+                linewidth=1.5,
+                mutation_scale=12,
+                zorder=500,
+            )
+            ax.add_patch(arrow)
+
+        # Items
         for node in targets_path:
             if node["id"] == 0:
                 continue
@@ -189,6 +204,7 @@ class OrbitTarget:
                 cx_i + 0.8 * np.cos(t), cy_i + 0.5 * np.sin(t), color="red", linestyle="--", alpha=0.7, linewidth=1.5
             )
 
+        # Plot Configuration
         ax.set_title(scene_name)
         handles, labels = ax.get_legend_handles_labels()
         by_label = dict(zip(labels, handles))
@@ -208,16 +224,16 @@ class OrbitTarget:
 
         r = r_max
         while r >= r_min - 1e-9:
-            for dh in HEIGHT_DELTAS:
+            for dh in self.height_deltas:
                 h = cz + dh
-                all_wps = self.generate_circle_waypoints(cx, cy, h, r, N_WAYPOINTS)
+                all_wps = self.generate_circle_waypoints(cx, cy, h, r, self.n_waypoints)
                 n = len(all_wps)
 
                 # 检查目标点可行性 (弱检查)
                 safe = [
                     not utils.is_inside_any_bbox(wp[1], other_bboxes)
                     and utils.check_ground_below(wp[1], self.grid_ctx)
-                    and utils.check_visibility(wp[1], item, self.grid_ctx, neighbor_check=self.neighbor_check)
+                    and utils.check_visibility(wp[1], item, self.grid_ctx, neighbor_check=utils.DEFAULT_NEIGHBOR_CHECK)
                     for wp in all_wps
                 ]
 
@@ -241,14 +257,14 @@ class OrbitTarget:
                         break
 
                 max_count = max(ccw_count, cw_count)
-                if max_count >= ORBIT_MIN_WAYPOINTS:
+                if max_count >= self.orbit_min_waypoints:
                     if ccw_count >= cw_count:
                         winner = [all_wps[(best_i + i) % n] for i in range(ccw_count)]
                     else:
                         winner = [all_wps[(best_i - i + n) % n] for i in range(cw_count)]
                     return winner, r, h
 
-            r = round(r - RADIUS_STEP, 10)
+            r = round(r - self.radius_step, 10)
         return None, None, None
 
     @staticmethod

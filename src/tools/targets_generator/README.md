@@ -42,13 +42,13 @@ python3 main.py --mode object --groups-num 10 --targets-num 5 --scene-path ... -
 
 ### mode/*.py — 飞行模式 (仅类定义, 无 main)
 
-| 模式 | 任务类型 | 目标点 | 关键特性 | neighbor_check |
-|------|----------|--------|----------|:---:|
-| **object** | 离散 | 5 (默认) | 起点采样 + 低频回溯 + 6 重检查 (含可视性) | ✅ |
-| **point** | 离散 | 5 (默认) | 在 label 并集 2D 范围内随机采样 | ✅ |
-| **orbit** | 离散 | 4~12 (自适应) | 饶物体同心圆 + 高度层扫描 | ✅ |
+| 模式 | 任务类型 | 目标点 | 关键特性 |
+|------|----------|--------|----------|
+| **object** | 离散 | 5 (默认) | 起点采样 + 低频回溯 + 6 重检查 (含可视性) |
+| **point** | 离散 | 5 (默认) | 在 label 并集 2D 范围内随机采样 |
+| **orbit** | 离散 | 4~12 (自适应) | 饶物体同心圆 + 高度层扫描 |
 
-三个模式统一构造签名: `__init__(self, labels_data, targets_num, grid_ctx, neighbor_check=1)`。
+三个模式统一构造签名: `__init__(self, labels_data, targets_num, grid_ctx)`。
 
 导入方式:
 
@@ -81,7 +81,7 @@ generator = object_target.ObjectTarget(raw_labels, targets_num, grid_ctx)
 
 ## 可视性检查
 
-`check_visibility`: 从观测点射向目标 bbox 的 **9 条射线** (中心 + 8 个顶点), DDA 步进时按 `neighbor_check` 检查 (2r+1)³ 邻域占据, **任意一条通过即判可见**。接受部分遮挡的物体,适配密集室内场景。
+`check_visibility`: 从观测点射向目标 bbox 的 **9 条射线** (中心 + 8 个顶点), DDA 步进时按 `neighbor_check` 检查 (2r+1)³ 邻域占据, **任意一条通过即判可见**。`neighbor_check` 值取自 `utils.DEFAULT_NEIGHBOR_CHECK` (默认 1), 由 `main.py` 动态调控 (1→0 逐轮递减)。
 
 ## 平面图生成 (两阶段)
 

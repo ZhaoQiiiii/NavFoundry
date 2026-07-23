@@ -12,11 +12,10 @@ from matplotlib.patches import FancyArrowPatch
 
 
 class PointTarget:
-    def __init__(self, labels_data, targets_num, grid_ctx, neighbor_check=1):
+    def __init__(self, labels_data, targets_num, grid_ctx):
         self.labels_data = labels_data
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx
-        self.neighbor_check = neighbor_check
 
     def generate_targets_path(self):
 
@@ -26,11 +25,6 @@ class PointTarget:
 
         start_pos = utils.sample_start_position(self.grid_ctx, self.labels_data)
         if start_pos is None:
-            return []
-
-        used_starts = self.grid_ctx.setdefault("used_starts", set())
-        start_key = (round(start_pos[0], 2), round(start_pos[1], 2), round(start_pos[2], 2))
-        if start_key in used_starts:
             return []
 
         all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
@@ -106,7 +100,6 @@ class PointTarget:
         if pos_key in seen_orders:
             return []
         seen_orders.add(pos_key)
-        used_starts.add(start_key)
 
         return targets_path
 

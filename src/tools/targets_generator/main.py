@@ -9,7 +9,7 @@ import utils
 from modes import object_target, orbit_target, point_target
 from tqdm import tqdm
 
-MAX_CONSECUTIVE_FAILURES = 200  # 连续失败阈值
+MAX_CONSECUTIVE_FAILURES = 100  # 连续失败阈值
 
 FACTORY = {
     "point": point_target.PointTarget,
@@ -67,7 +67,7 @@ def main():
     task_contents = []
     prompts_content = []
 
-    init_nc = getattr(generator, "neighbor_check", 1)
+    init_nc = utils.DEFAULT_NEIGHBOR_CHECK
     round_num = 0
 
     pbar = tqdm(
@@ -81,8 +81,7 @@ def main():
             break
 
         round_num += 1
-        if hasattr(generator, "neighbor_check"):
-            generator.neighbor_check = nc
+        utils.DEFAULT_NEIGHBOR_CHECK = nc
         grid_ctx["start_pool_idx"] = 0
 
         consecutive_failures = 0
