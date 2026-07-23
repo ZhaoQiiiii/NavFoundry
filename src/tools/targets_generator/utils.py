@@ -13,15 +13,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Polygon
 
-# 目标点生成参数
 DEFAULT_START_STRIDE = 3  # 起点候选池采样步长 (1=全采样)
 DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
 
-# 可视化参数
-DEFAULT_VOLUME_THR = (0.1, 20)  # 物体体积过滤阈值 (m³)
-DEFAULT_FLAT_THR = 0.1  # 扁平物体过滤阈值
-DEFAULT_HEIGHT_THR = (0.2, 2.0)  # 物体中心高度过滤阈值 (m)
-DEFAULT_COVER_THR = 0.75  # bbox 重叠去重阈值
+DEFAULT_COVER_3D_THR = 0.5  # 3D 重叠去重阈值
+DEFAULT_COVER_2D_THR = 0.8  # 2D 重叠去重阈值
 
 #
 # Occ GridMap
@@ -462,6 +458,7 @@ def extract_bbox_ranges(labels_data):
 
 
 def clean_labels_data(labels_data):
+    # 清洗标签数据
     # raw labels: 仅移除禁用标签, 供生成端使用
     # viz labels: 完整过滤，供可视化使用
 
@@ -471,77 +468,82 @@ def clean_labels_data(labels_data):
     for label in banned:
         raw.pop(label, None)
 
-    volume_thr = DEFAULT_VOLUME_THR
-    flat_thr = DEFAULT_FLAT_THR
-    height_thr = DEFAULT_HEIGHT_THR
-    cover_thr = DEFAULT_COVER_THR
     cleaned = copy.deepcopy(labels_data)
 
-    for label, items in list(cleaned.items()):
-        valid_items = []
-        for item in items:
-            bbox = item["bbox"]
-            x_coords, y_coords, z_coords = get_bbox_coords(bbox)
-            size_x = max(x_coords) - min(x_coords)
-            size_y = max(y_coords) - min(y_coords)
-            size_z = max(z_coords) - min(z_coords)
-            volume = size_x * size_y * size_z
-            mean_z = np.mean(z_coords)
+    # 禁用标签
+    for label in banned:
+        cleaned.pop(label, None)
 
-            if volume < volume_thr[0] or volume > volume_thr[1]:
-                continue
-            if size_x < flat_thr or size_y < flat_thr or size_z < flat_thr:
-                continue
-            if mean_z < height_thr[0] or mean_z > height_thr[1]:
-                continue
-            if label in banned:
-                continue
-            valid_items.append(item)
+    # 3D 重叠计算函数
+    def cover_ratio_3d(bbox1, bbox2):
+        xs1, ys1, zs1 = get_bbox_coords(bbox1)
+        xs2, ys2, zs2 = get_bbox_coords(bbox2)
 
-        if valid_items:
-            cleaned[label] = valid_items
-        else:
-            del cleaned[label]
-
-    sorted_items = []
-    for label, items in cleaned.items():
-        for item in items:
-            bbox = item["bbox"]
-            x_coords, y_coords, _ = get_bbox_coords(bbox)
-            area = (max(x_coords) - min(x_coords)) * (max(y_coords) - min(y_coords))
-            sorted_items.append({"label": label, "item": item, "area": area})
-    sorted_items.sort(key=lambda x: x["area"], reverse=True)
-
-    def max_cover_ratio(bbox1, bbox2):
-        xs1, ys1, _ = get_bbox_coords(bbox1)
-        xs2, ys2, _ = get_bbox_coords(bbox2)
         inter_x1, inter_x2 = max(min(xs1), min(xs2)), min(max(xs1), max(xs2))
         inter_y1, inter_y2 = max(min(ys1), min(ys2)), min(max(ys1), max(ys2))
+        inter_z1, inter_z2 = max(min(zs1), min(zs2)), min(max(zs1), max(zs2))
+
+        if inter_x1 >= inter_x2 or inter_y1 >= inter_y2 or inter_z1 >= inter_z2:
+            return 0.0
+
+        inter_vol = (inter_x2 - inter_x1) * (inter_y2 - inter_y1) * (inter_z2 - inter_z1)
+        vol1 = (max(xs1) - min(xs1)) * (max(ys1) - min(ys1)) * (max(zs1) - min(zs1))
+        vol2 = (max(xs2) - min(xs2)) * (max(ys2) - min(ys2)) * (max(zs2) - min(zs2))
+
+        if vol1 <= 0 or vol2 <= 0:
+            return 0.0
+        return max(inter_vol / vol1, inter_vol / vol2)
+
+    # 2D 重叠计算函数
+    def cover_ratio_2d(bbox1, bbox2):
+        xs1, ys1, _ = get_bbox_coords(bbox1)
+        xs2, ys2, _ = get_bbox_coords(bbox2)
+
+        inter_x1, inter_x2 = max(min(xs1), min(xs2)), min(max(xs1), max(xs2))
+        inter_y1, inter_y2 = max(min(ys1), min(ys2)), min(max(ys1), max(ys2))
+
         if inter_x1 >= inter_x2 or inter_y1 >= inter_y2:
             return 0.0
+
         inter_area = (inter_x2 - inter_x1) * (inter_y2 - inter_y1)
         area1 = (max(xs1) - min(xs1)) * (max(ys1) - min(ys1))
         area2 = (max(xs2) - min(xs2)) * (max(ys2) - min(ys2))
-        return max(inter_area / area1 if area1 > 0 else 0.0, inter_area / area2 if area2 > 0 else 0.0)
 
-    kept = []
-    for cur in sorted_items:
-        cur_bbox = cur["item"]["bbox"]
-        cur_area = cur["area"]
-        should_add, to_remove = True, []
-        for i, k in enumerate(kept):
-            if max_cover_ratio(k["item"]["bbox"], cur_bbox) > cover_thr:
-                if cur_area > k["area"]:
-                    to_remove.append(i)
-                else:
-                    should_add = False
-                    break
-        if should_add:
-            for i in sorted(to_remove, reverse=True):
-                kept.pop(i)
-            kept.append(cur)
+        if area1 <= 0 or area2 <= 0:
+            return 0.0
+        return max(inter_area / area1, inter_area / area2)
 
-    kept.sort(key=lambda x: x["area"], reverse=True)
+    # 贪心去重: 按 vol 降序, 重叠超阈值时保留大的
+    def dedup_by_cover(items, cover_fn, thr):
+        sorted_items = sorted(items, key=lambda x: x["vol"], reverse=True)
+        kept = []
+        for cur in sorted_items:
+            cur_vol = cur["vol"]
+            should_add, to_remove = True, []
+            for i, k in enumerate(kept):
+                if cover_fn(k["item"]["bbox"], cur["item"]["bbox"]) > thr:
+                    if cur_vol > k["vol"]:
+                        to_remove.append(i)
+                    else:
+                        should_add = False
+                        break
+            if should_add:
+                for i in sorted(to_remove, reverse=True):
+                    kept.pop(i)
+                kept.append(cur)
+        return kept
+
+    # 构建初始 item 列表 (含 vol)
+    all_items = []
+    for label, items in cleaned.items():
+        for item in items:
+            xs, ys, zs = get_bbox_coords(item["bbox"])
+            vol = (max(xs) - min(xs)) * (max(ys) - min(ys)) * (max(zs) - min(zs))
+            all_items.append({"label": label, "item": item, "vol": vol})
+
+    # 3D & 2D 去重
+    kept = dedup_by_cover(all_items, cover_ratio_3d, DEFAULT_COVER_3D_THR)
+    kept = dedup_by_cover(kept, cover_ratio_2d, DEFAULT_COVER_2D_THR)
     viz = {}
     for item in kept:
         label = item["label"]
