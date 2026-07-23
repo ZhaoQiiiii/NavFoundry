@@ -5,8 +5,8 @@ export DATASETS_DIR="/media/wzq/diffrobot1321/Datasets"
 export DATASET_NAME="InteriorGS"
 # export DATASET_NAME="Marble"
 
-# export TARGET_SCENE_NAME="0001_839920"
-export TARGET_SCENE_NAME="0002_839955"
+export TARGET_SCENE_NAME="0001_839920"
+# export TARGET_SCENE_NAME="0002_839955"
 
 
 # run_generate.sh
@@ -22,8 +22,8 @@ export DENOISE_SOR_STD_RATIO=2.0      # SOR 去噪标准差倍数
 
 # run_collect.sh
 # export TARGET_TYPE="point"
-export TARGET_TYPE="object"
-# export TARGET_TYPE="orbit"
+# export TARGET_TYPE="object"
+export TARGET_TYPE="orbit"
 # export TARGET_TYPE="pattern"
 # export TARGET_TYPE="roaming"
 # export TARGET_TYPE="tracking"

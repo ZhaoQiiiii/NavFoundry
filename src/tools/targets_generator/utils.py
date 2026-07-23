@@ -18,7 +18,7 @@ DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
 
 DEFAULT_NEIGHBOR_CHECK = 1  # 可视性射线邻域检查半径, main.py 动态调控
 DEFAULT_COVER_3D_THR = 0.5  # 3D 重叠去重阈值
-DEFAULT_COVER_2D_THR = 0.8  # 2D 重叠去重阈值
+DEFAULT_COVER_2D_THR = 0.75  # 2D 重叠去重阈值
 
 #
 # Occ GridMap
