@@ -36,7 +36,7 @@ COPY --from=node /usr/local/lib/node_modules/ /usr/local/lib/node_modules/
 # =======================================================
 # 4. 安装 splat-transform
 # =======================================================
-RUN npm install -g @playcanvas/splat-transform --registry=https://registry.npmmirror.com
+RUN npm install -g @playcanvas/splat-transform@3.1.6 --registry=https://registry.npmmirror.com
 
 
 # =======================================================

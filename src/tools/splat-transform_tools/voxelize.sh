@@ -160,7 +160,8 @@ build_args() {
     local ply_name="$1"
 
     local args=()
-    args+=("--voxel-params" "$VOXEL_SIZE,$OPACITY_THRESH")
+    args+=("--voxel-size" "$VOXEL_SIZE")
+    args+=("--voxel-opacity" "$OPACITY_THRESH")
     [[ "$FILTER_FLOATERS" == true ]] && args+=("--filter-floaters")
     [[ "$FILTER_CLUSTER" == true ]] && args+=("--filter-cluster")
     args+=("--seed-pos" "$SEED_POS")
