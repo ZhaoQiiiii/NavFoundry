@@ -54,7 +54,6 @@ fi
 TOTAL=0
 OK=0
 
-
 while read -r SCENE_DIR; do
     SCENE_NAME=$(basename "$SCENE_DIR")
 
@@ -69,8 +68,9 @@ while read -r SCENE_DIR; do
     COMPRESSED_FILE="$SCENE_DIR/3dgs_compressed.ply"
     PLY_FILE="$OUTPUT_DIR/$PLY_NAME"
     echo -n "[$SCENE_NAME] 解压 ... "
+    echo "===== $SCENE_NAME =====" >> "$LOG_DIR/decompress.log"
     if [ -f "$PLY_FILE" ]; then
-        echo "跳过 (已存在)"
+        echo "跳过 (已存在)" | tee -a "$LOG_DIR/decompress.log"
     elif [ -f "$COMPRESSED_FILE" ]; then
         if docker run --rm \
             --gpus all \
@@ -79,71 +79,74 @@ while read -r SCENE_DIR; do
             -v "$(realpath "$SCENE_DIR"):/workspace" \
             splat-transform \
             /workspace/3dgs_compressed.ply \
-            /workspace/output/3dgs.ply &>/dev/null; then
+            /workspace/output/3dgs.ply >> "$LOG_DIR/decompress.log" 2>&1; then
             echo "完成"
         else
             echo "失败"
             rm -f "$PLY_FILE"
         fi
     else
-        echo "跳过 (无 compressed.ply)"
+        echo "跳过 (无 compressed.ply)" | tee -a "$LOG_DIR/decompress.log"
     fi
 
     # ---- 阶段 2: 去噪 ----
     DENOISED_PLY="$OUTPUT_DIR/${PLY_BASE}_denoised.ply"
     echo -n "[$SCENE_NAME] 去噪 ... "
+    echo "===== $SCENE_NAME =====" >> "$LOG_DIR/denoise.log"
     if [ -f "$DENOISED_PLY" ]; then
-        echo "跳过 (已存在)"
+        echo "跳过 (已存在)" | tee -a "$LOG_DIR/denoise.log"
     elif [ -f "$PLY_FILE" ]; then
         if "$VENV_PY" "$GS_DENOISE" \
             --scene-path "$OUTPUT_DIR" --ply-name "$PLY_NAME" \
             --max-size "$DENOISE_MAX_SIZE" --min-opacity "$DENOISE_MIN_OPACITY" \
-            --sor-neighbors "$DENOISE_SOR_NEIGHBORS" --sor-std-ratio "$DENOISE_SOR_STD_RATIO" &>/dev/null; then
+            --sor-neighbors "$DENOISE_SOR_NEIGHBORS" --sor-std-ratio "$DENOISE_SOR_STD_RATIO" >> "$LOG_DIR/denoise.log" 2>&1; then
             echo "完成"
         else
             echo "失败"
         fi
     else
-        echo "跳过 (无 $PLY_NAME)"
+        echo "跳过 (无 $PLY_NAME)" | tee -a "$LOG_DIR/denoise.log"
     fi
 
     # ---- 阶段 3: 体素化 ----
     VOXEL_JSON="$OUTPUT_DIR/${PLY_BASE}.voxel.json"
     echo -n "[$SCENE_NAME] 体素化 ... "
+    echo "===== $SCENE_NAME =====" >> "$LOG_DIR/voxelize.log"
     if [ -f "$VOXEL_JSON" ]; then
-        echo "跳过 (已存在)"
+        echo "跳过 (已存在)" | tee -a "$LOG_DIR/voxelize.log"
     elif [ -f "$DENOISED_PLY" ]; then
         bash "$VOXELIZE_TOOL" voxelize \
             "$DENOISED_PLY" \
             "--surface" \
-            --out-name "$PLY_BASE" &>/dev/null
+            --out-name "$PLY_BASE" >> "$LOG_DIR/voxelize.log" 2>&1
         if [ -f "$VOXEL_JSON" ]; then
             echo "完成"
         else
             echo "失败"
         fi
     else
-        echo "跳过 (无 denoised PLY)"
+        echo "跳过 (无 denoised PLY)" | tee -a "$LOG_DIR/voxelize.log"
     fi
 
     # ---- 阶段 4: 建图 ----
     OCC_FILE="$OUTPUT_DIR/3dgs.occ"
     OCC_INFLATED="$OUTPUT_DIR/3dgs_inflated.occ"
     echo -n "[$SCENE_NAME] 建图 ... "
+    echo "===== $SCENE_NAME =====" >> "$LOG_DIR/mapping.log"
     if [ -f "$OCC_FILE" ] && [ -f "$OCC_INFLATED" ]; then
-        echo "跳过 (已存在)"
+        echo "跳过 (已存在)" | tee -a "$LOG_DIR/mapping.log"
     elif [ -f "$VOXEL_JSON" ]; then
-        if python3 "$VOXEL_OCTREE" --scene-path "$OUTPUT_DIR" --resolution 0.1 --inflate-radius 0.3 &>/dev/null; then
+        if python3 "$VOXEL_OCTREE" --scene-path "$OUTPUT_DIR" --resolution 0.1 --inflate-radius 0.3 >> "$LOG_DIR/mapping.log" 2>&1; then
             echo "完成"
         else
             echo "失败"
         fi
     else
-        echo "跳过 (无 voxel.json)"
+        echo "跳过 (无 voxel.json)" | tee -a "$LOG_DIR/mapping.log"
     fi
 
+    TOTAL=$((TOTAL + 1))
     if [ -f "$OCC_INFLATED" ]; then
-        TOTAL=$((TOTAL + 1))
         OK=$((OK + 1))
     fi
     echo

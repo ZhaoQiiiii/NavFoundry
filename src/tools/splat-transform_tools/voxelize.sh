@@ -105,10 +105,7 @@ EOF
 }
 
 
-# ===========================================================================
-#  参数解析
-# ===========================================================================
-
+# 参数解析
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --batch)
@@ -126,7 +123,7 @@ while [[ $# -gt 0 ]]; do
         --fill-size)      FILL_SIZE="${2:-1.6}"; shift 2 ;;
         --carve)
             CARVE_ENABLED=true
-            # 可选紧跟 "h,r" (需以数字开头, 否则视为无参)
+
             if [[ "${2:-}" =~ ^[0-9] ]]; then
                 CARVE_HEIGHT="${2%%,*}"
                 CARVE_RADIUS="${2##*,}"
@@ -158,13 +155,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 
-# ===========================================================================
-#  构建 splat-transform CLI 参数
-# ===========================================================================
-#
-# 输出路径统一走容器内 /output 挂载点。
-# 输出以 .voxel.json 结尾时, splat-transform 自动启用体素化。
-
+# 构建 splat-transform CLI 参数
 build_args() {
     local ply_name="$1"
 
@@ -175,7 +166,7 @@ build_args() {
     args+=("--seed-pos" "$SEED_POS")
 
     case "$SCENE_TYPE" in
-        surface) ;;                                         # 仅表面, 不做 fill (无人机 3D 规划)
+        surface) ;;
         indoor)  args+=("--voxel-external-fill" "$FILL_SIZE") ;;
         outdoor) args+=("--voxel-floor-fill" "$FILL_SIZE") ;;
     esac
@@ -195,15 +186,13 @@ build_args() {
 }
 
 
-# 在容器内对单个 PLY 运行 splat-transform。
-# 返回 splat-transform 的退出码; 日志写入 $log_file。
+# 在容器内运行 splat-transform
 run_docker() {
-    local scene_dir="$1" ply_name="$2" out_dir="$3" log_file="$4"
+    local scene_dir="$1" ply_name="$2" out_dir="$3"
 
     local args
     args="$(build_args "$ply_name")"
 
-    # shellcheck disable=SC2086
     docker run --rm \
         --gpus all \
         -e NVIDIA_DRIVER_CAPABILITIES=compute,graphics,utility \
@@ -212,15 +201,11 @@ run_docker() {
         -v "$out_dir:/output" \
         splat-transform \
         "/workspace/$ply_name" \
-        $args \
-        &>"$log_file"
+        $args
 }
 
 
-# ===========================================================================
-#  单场景处理
-# ===========================================================================
-
+# 单场景处理
 process_single() {
     local input="$1"
     if [[ ! -f "$input" ]]; then
@@ -238,11 +223,11 @@ process_single() {
     echo "  场景类型: $SCENE_TYPE   体素尺寸: $VOXEL_SIZE   不透明度阈值: $OPACITY_THRESH"
     [[ "$CARVE_ENABLED" == true ]] && echo "  ⚠️ carve 已启用 (h=$CARVE_HEIGHT r=$CARVE_RADIUS) — 无人机规划勿用"
 
-    if run_docker "$scene_dir" "$ply_name" "$out_dir" /tmp/splat-voxelize.log; then
+    if run_docker "$scene_dir" "$ply_name" "$out_dir"; then
         echo "  ✓ 体素地图: ${out_dir}/${scene_name}.voxel.json + .voxel.bin"
         [[ "$COLLISION_MESH" == true ]] && echo "  ✓ 碰撞 mesh: ${out_dir}/${scene_name}.collision.glb"
     else
-        echo "  ✗ 失败! 日志: /tmp/splat-voxelize.log" >&2
+        echo "  ✗ 失败!" >&2
         return 1
     fi
 }
@@ -270,7 +255,7 @@ process_batch() {
             continue
         fi
 
-        # 幂等: 已体素化则跳过 (重跑需先删除 .voxel.json)
+        # 幂等: 已体素化则跳过
         if [[ -f "$scene_dir/${OUT_NAME:-${PLY_NAME%.ply}}.voxel.json" ]]; then
             echo "[$scene_name] 体素化: 跳过 (已处理)"
             continue
@@ -284,10 +269,10 @@ process_batch() {
 
         (
             out_dir="${OUTPUT_DIR:-$scene_dir}"
-            if run_docker "$scene_dir" "$PLY_NAME" "$out_dir" /dev/null; then
+            if run_docker "$scene_dir" "$PLY_NAME" "$out_dir" &>/dev/null; then
                 echo "[$scene_name] 体素化: 完成"
             else
-                echo "[$scene_name] 体素化: 失败 (日志: 容器 stderr)"
+                echo "[$scene_name] 体素化: 失败"
             fi
         ) &
         running=$((running + 1))
@@ -297,7 +282,7 @@ process_batch() {
 }
 
 
-#  主入口
+# 主入口
 [[ -z "$INPUT_PLY" ]] && usage
 
 if [[ "$BATCH_MODE" == true ]]; then
