@@ -118,7 +118,11 @@ if [[ "$FIRST_LINE" == "#C"* ]]; then
 fi
 
 TASK_COUNT=$(wc -l < "$SRC_DIR/temp/task.txt") # 总行数 (含 #C)
-INIT_PARAMS=$(sed -n "${DATA_OFFSET}p" "$SRC_DIR/temp/task.txt") # 初始位置
+INIT_LINE=$(sed -n "${DATA_OFFSET}p" "$SRC_DIR/temp/task.txt") # 初始位置 + 姿态
+INIT_X=$(echo "$INIT_LINE" | awk '{print $1}')
+INIT_Y=$(echo "$INIT_LINE" | awk '{print $2}')
+INIT_Z=$(echo "$INIT_LINE" | awk '{print $3}')
+INIT_YAW=$(echo "$INIT_LINE" | awk '{print $6}')
 
 declare -a TASK_CONFIGS
 line_num=$((DATA_OFFSET + 1))
@@ -152,13 +156,13 @@ if [ "$COLLECT_MODE" = "discrete" ]; then
     echo "[$(date)] 启动 Gcopter..."
     launch_tmux_window "GCOPTER" \
         "echo '=== Gcopter 启动 (\$(date)) ===';
-         bash $SRC_DIR/scripts/utils/gcopter.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/gcopter.log;
+         bash $SRC_DIR/scripts/utils/gcopter.sh $INIT_X $INIT_Y $INIT_Z $INIT_YAW 2>&1 | tee -a $LOG_DIR/gcopter.log;
          echo '=== Gcopter 结束 (\$(date)) ===';"
 else
     echo "[$(date)] 启动 EGO-Planner..."
     launch_tmux_window "EGO-Planner" \
         "echo '=== EGO-Planner 启动 (\$(date)) ===';
-         bash $SRC_DIR/scripts/utils/ego_planner.sh $INIT_PARAMS 2>&1 | tee -a $LOG_DIR/ego_planner.log;
+         bash $SRC_DIR/scripts/utils/ego_planner.sh $INIT_X $INIT_Y $INIT_Z $INIT_YAW 2>&1 | tee -a $LOG_DIR/ego_planner.log;
          echo '=== EGO-Planner 结束 (\$(date)) ===';"
 fi
 

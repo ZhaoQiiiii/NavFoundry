@@ -31,7 +31,8 @@ class SO3ControlNodelet : public nodelet::Nodelet {
         corrections_{},
         init_x_(0),
         init_y_(0),
-        init_z_(-10000.0) {}
+        init_z_(-10000.0),
+        init_yaw_(0) {}
 
   void onInit(void);
 
@@ -63,7 +64,7 @@ class SO3ControlNodelet : public nodelet::Nodelet {
   bool enable_motors_;
   bool use_external_yaw_;
   double kR_[3], kOm_[3], corrections_[3];
-  double init_x_, init_y_, init_z_;
+  double init_x_, init_y_, init_z_, init_yaw_;
 };
 
 void SO3ControlNodelet::publishSO3Command(void) {
@@ -142,6 +143,7 @@ void SO3ControlNodelet::odom_callback(const nav_msgs::Odometry::ConstPtr& odom) 
     position_cmd_updated_ = false;
   } else if (init_z_ > -9999.0) {
     des_pos_ = Eigen::Vector3d(init_x_, init_y_, init_z_);
+    des_yaw_ = init_yaw_;
     des_vel_ = Eigen::Vector3d(0, 0, 0);
     des_acc_ = Eigen::Vector3d(0, 0, 0);
     publishSO3Command();
@@ -201,6 +203,7 @@ void SO3ControlNodelet::onInit(void) {
   n.param("so3_control/init_state_x", init_x_, 0.0);
   n.param("so3_control/init_state_y", init_y_, 0.0);
   n.param("so3_control/init_state_z", init_z_, -10000.0);
+  n.param("so3_control/init_state_yaw", init_yaw_, 0.0);
 
   so3_command_pub_ = n.advertise<quadrotor_msgs::SO3Command>("so3_cmd", 10);
 

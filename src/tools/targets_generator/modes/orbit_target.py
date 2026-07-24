@@ -25,16 +25,9 @@ class OrbitTarget:
     def generate_targets_path(self):
 
         #
-        # 1. 采样起始位置
+        # 1. 展平 items + 低频回溯
         #
 
-        start_pos = utils.sample_start_position(self.grid_ctx, self.labels_data)
-        if start_pos is None:
-            return [], None
-
-        #
-        # 2. 展平 items + 低频回溯
-        #
         all_items = []
         for label, items in self.labels_data.items():
             for item in items:
@@ -54,10 +47,12 @@ class OrbitTarget:
 
         candidates.sort(key=usage_key)
 
-        # 3. 预提取 bbox
+        #
+        # 2. 预提取 bbox + 遍历候选物体
+        #
+
         all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
 
-        # 4. 遍历候选物体
         for label, item in candidates:
             item_id = item["ins_id"]
             bbox = item["bbox"]
@@ -67,24 +62,34 @@ class OrbitTarget:
             size_y = max(y_coords) - min(y_coords)
             disturb = utils.calc_disturb(item)
 
-            r_start = math.hypot(start_pos[0] - center_x, start_pos[1] - center_y)
-            if r_start > self.max_orbit_radius + 0.5:
-                continue
-
             bbox_diag = math.hypot(size_x, size_y)
             r_min = bbox_diag / 2.0 + 0.5
-            r_max = min(r_start, self.max_orbit_radius)
+            r_max = self.max_orbit_radius
 
             if r_max <= r_min:
                 continue
 
             other_bboxes = [b for b in all_bbox_ranges if b["ins_id"] != item_id]
 
+            # 虚拟参考点: 用于 scan_orbit_layers 确定最近航点
+            ref_pos = [center_x + r_max, center_y, center_z]
+
             # 生成环视目标点序列
             winner, _, _ = self.scan_orbit_layers(
-                center_x, center_y, center_z, r_min, r_max, item, other_bboxes, start_pos
+                center_x, center_y, center_z, r_min, r_max, item, other_bboxes, ref_pos
             )
             if winner is None:
+                continue
+
+            #
+            # 3. 起始位置 = 第一个环视航点
+            #
+
+            start_pos = winner[0][1]
+            start_yaw = winner[0][2]
+            waypoints = winner[1:]
+
+            if len(waypoints) < self.orbit_min_waypoints - 1:
                 continue
 
             #
@@ -113,9 +118,9 @@ class OrbitTarget:
             #
             # 5. 构造路径节点
             #
-            start_node = {"id": 0, "pos": start_pos, "item": None}
+            start_node = {"id": 0, "pos": start_pos, "yaw": start_yaw, "item": None}
             targets_path = [start_node]
-            for i, (_, wp_pos, wp_yaw) in enumerate(winner):
+            for i, (_, wp_pos, wp_yaw) in enumerate(waypoints):
                 node = {
                     "id": i + 1,
                     "pos": wp_pos,

@@ -7,7 +7,8 @@ SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 INIT_X=${1:-0.0}
 INIT_Y=${2:-0.0}
 INIT_Z=${3:-1.5}
-echo "初始位置: x=$INIT_X, y=$INIT_Y, z=$INIT_Z"
+INIT_YAW=${4:-0.0}
+echo "初始位置: x=$INIT_X, y=$INIT_Y, z=$INIT_Z, yaw=$INIT_YAW"
 
 # 读取场景目录
 SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt" 2>/dev/null || echo "")
@@ -38,4 +39,5 @@ roslaunch gcopter run_in_collect.launch \
     init_x:=$INIT_X \
     init_y:=$INIT_Y \
     init_z:=$INIT_Z \
+    init_yaw:=$INIT_YAW \
     occ_file:=$OCC_FILE

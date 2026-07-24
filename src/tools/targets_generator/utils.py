@@ -714,10 +714,16 @@ def targets_path_to_txt(path, group_id, center=None):
     if center is not None:
         txt_content.append(f"#C {center[0]:.3f} {center[1]:.3f} {center[2]:.3f}")
 
-    # 初始位置
+    # 初始位置: x y z roll pitch yaw
     start_node = path[0]
     start_pos = start_node["pos"]
-    txt_content.append(f"{start_pos[0]:.2f} {start_pos[1]:.2f} {start_pos[2]:.2f}")
+    start_roll = start_node.get("roll", 0.0)
+    start_pitch = start_node.get("pitch", 0.0)
+    start_yaw = start_node.get("yaw", 0.0)
+    txt_content.append(
+        f"{start_pos[0]:.3f} {start_pos[1]:.3f} {start_pos[2]:.3f} "
+        f"{start_roll:.3f} {start_pitch:.3f} {start_yaw:.3f}"
+    )
 
     # 目标点: x y z x_range y_range z_range yaw
     for i in range(1, len(path)):

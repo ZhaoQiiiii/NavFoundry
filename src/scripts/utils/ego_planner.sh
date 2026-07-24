@@ -7,7 +7,8 @@ SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 INIT_X=${1:-0.0}
 INIT_Y=${2:-0.0}
 INIT_Z=${3:-1.5}
-echo "初始位置: x=$INIT_X, y=$INIT_Y, z=$INIT_Z"
+INIT_YAW=${4:-0.0}
+echo "初始位置: x=$INIT_X, y=$INIT_Y, z=$INIT_Z, yaw=$INIT_YAW"
 sleep 1
 
 # 加载 planner workspace
@@ -24,4 +25,5 @@ echo "正在启动 EGO-Planner v3..."
 roslaunch ego_planner run_in_collect.launch \
     init_x:=$INIT_X \
     init_y:=$INIT_Y \
-    init_z:=$INIT_Z
+    init_z:=$INIT_Z \
+    init_yaw:=$INIT_YAW

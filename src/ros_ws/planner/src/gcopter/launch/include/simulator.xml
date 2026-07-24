@@ -2,6 +2,7 @@
   <arg name="init_x_" default="0.0"/>
   <arg name="init_y_" default="0.0"/>
   <arg name="init_z_" default="1.5"/>
+  <arg name="init_yaw_" default="0.0"/>
   <arg name="odometry_topic" default="/drone_0_visual_slam/odom"/>
 
   <!-- Drone dynamics simulator (SO3 quadrotor) -->
@@ -10,6 +11,7 @@
     <param name="simulator/init_state_x" value="$(arg init_x_)"/>
     <param name="simulator/init_state_y" value="$(arg init_y_)"/>
     <param name="simulator/init_state_z" value="$(arg init_z_)"/>
+    <param name="simulator/init_state_yaw" value="$(arg init_yaw_)"/>
 
     <remap from="~odom" to="$(arg odometry_topic)"/>
     <remap from="~cmd" to="so3_cmd"/>
@@ -22,6 +24,7 @@
     <param name="so3_control/init_state_x" value="$(arg init_x_)"/>
     <param name="so3_control/init_state_y" value="$(arg init_y_)"/>
     <param name="so3_control/init_state_z" value="$(arg init_z_)"/>
+    <param name="so3_control/init_state_yaw" value="$(arg init_yaw_)"/>
     <remap from="~odom" to="$(arg odometry_topic)"/>
     <remap from="~position_cmd" to="/planning/pos_cmd"/>
     <remap from="~motors" to="motors"/>
