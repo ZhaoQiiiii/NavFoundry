@@ -146,6 +146,8 @@ void SO3ControlNodelet::odom_callback(const nav_msgs::Odometry::ConstPtr& odom) 
     des_yaw_ = init_yaw_;
     des_vel_ = Eigen::Vector3d(0, 0, 0);
     des_acc_ = Eigen::Vector3d(0, 0, 0);
+    NODELET_INFO("[controller] initial takeover: des_pos=(%.3f,%.3f,%.3f) des_yaw=%.4f rad (%.1f deg) current_yaw=%.4f",
+                 des_pos_(0), des_pos_(1), des_pos_(2), des_yaw_, des_yaw_ * 180.0 / M_PI, current_yaw_);
     publishSO3Command();
   }
 }
@@ -204,6 +206,9 @@ void SO3ControlNodelet::onInit(void) {
   n.param("so3_control/init_state_y", init_y_, 0.0);
   n.param("so3_control/init_state_z", init_z_, -10000.0);
   n.param("so3_control/init_state_yaw", init_yaw_, 0.0);
+
+  NODELET_INFO("[controller] init params: x=%.3f y=%.3f z=%.3f yaw=%.4f rad (%.1f deg)",
+               init_x_, init_y_, init_z_, init_yaw_, init_yaw_ * 180.0 / M_PI);
 
   so3_command_pub_ = n.advertise<quadrotor_msgs::SO3Command>("so3_cmd", 10);
 

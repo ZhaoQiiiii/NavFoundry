@@ -1,8 +1,11 @@
 #!/bin/bash
 
-# base
-# export DATASETS_DIR="/media/wzq/diffrobot1321/Datasets"
-export DATASETS_DIR="/home/wzq/workspace/GS-Collection/datasets"
+# ==================
+# Base Params
+# ==================
+
+export DATASETS_DIR="/media/wzq/diffrobot1321/Datasets"
+# export DATASETS_DIR="/home/wzq/workspace/GS-Collection/datasets"
 
 export DATASET_NAME="InteriorGS"
 # export DATASET_NAME="Marble"
@@ -11,21 +14,33 @@ export TARGET_SCENE_NAME="0001_839920"
 # export TARGET_SCENE_NAME="0002_839955"
 
 
-# run_generate.sh
+
+# ==================
+# Scene Generation
+# ==================
+
 # export xxxxx
 
 
-# run_preprocess.sh
+
+# ==================
+# Scene Preprocess
+# ==================
+
 export DENOISE_MAX_SIZE=3.0           # 高斯最大尺寸上限 (m)
 export DENOISE_MIN_OPACITY=0.1        # 高斯最小透明度阈值
 export DENOISE_SOR_NEIGHBORS=20       # SOR 去噪邻域点数
 export DENOISE_SOR_STD_RATIO=2.0      # SOR 去噪标准差倍数
 
 
-# run_collect.sh
+
+# ==================
+# Scene Collection
+# ==================
+
 # export TARGET_TYPE="point"
-# export TARGET_TYPE="object"
-export TARGET_TYPE="orbit"
+export TARGET_TYPE="object"
+# export TARGET_TYPE="orbit"
 # export TARGET_TYPE="pattern"
 # export TARGET_TYPE="roaming"
 # export TARGET_TYPE="tracking"

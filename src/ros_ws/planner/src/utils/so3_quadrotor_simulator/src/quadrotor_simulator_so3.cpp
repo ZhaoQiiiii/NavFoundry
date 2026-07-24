@@ -56,33 +56,24 @@ static Control getControl(const QuadrotorSimulator::Quadrotor &quad, const Comma
   const float I[3][3] = {{J(0, 0), J(0, 1), J(0, 2)}, {J(1, 0), J(1, 1), J(1, 2)}, {J(2, 0), J(2, 1), J(2, 2)}};
   const QuadrotorSimulator::Quadrotor::State state = quad.getState();
 
-  // Rotation, may use external yaw
-  Eigen::Vector3d _ypr = uav_utils::R_to_ypr(state.R);
-  Eigen::Vector3d ypr = _ypr;
-  if (cmd.use_external_yaw) ypr[0] = cmd.current_yaw;
-  Eigen::Matrix3d R;
-  R = Eigen::AngleAxisd(ypr[0], Eigen::Vector3d::UnitZ()) * Eigen::AngleAxisd(ypr[1], Eigen::Vector3d::UnitY()) *
-      Eigen::AngleAxisd(ypr[2], Eigen::Vector3d::UnitX());
-  float R11 = R(0, 0);
-  float R12 = R(0, 1);
-  float R13 = R(0, 2);
-  float R21 = R(1, 0);
-  float R22 = R(1, 1);
-  float R23 = R(1, 2);
-  float R31 = R(2, 0);
-  float R32 = R(2, 1);
-  float R33 = R(2, 2);
-  /*
-  float R11 = state.R(0,0);
-  float R12 = state.R(0,1);
-  float R13 = state.R(0,2);
-  float R21 = state.R(1,0);
-  float R22 = state.R(1,1);
-  float R23 = state.R(1,2);
-  float R31 = state.R(2,0);
-  float R32 = state.R(2,1);
-  float R33 = state.R(2,2);
-*/
+  // Rotation: use state.R directly when external yaw is disabled to avoid
+  // numerical instability from decompose→reconstruct (e.g. at ±π boundary).
+  float R11, R12, R13, R21, R22, R23, R31, R32, R33;
+  if (cmd.use_external_yaw) {
+    Eigen::Vector3d _ypr = uav_utils::R_to_ypr(state.R);
+    Eigen::Vector3d ypr = _ypr;
+    ypr[0] = cmd.current_yaw;
+    Eigen::Matrix3d R;
+    R = Eigen::AngleAxisd(ypr[0], Eigen::Vector3d::UnitZ()) * Eigen::AngleAxisd(ypr[1], Eigen::Vector3d::UnitY()) *
+        Eigen::AngleAxisd(ypr[2], Eigen::Vector3d::UnitX());
+    R11 = R(0, 0); R12 = R(0, 1); R13 = R(0, 2);
+    R21 = R(1, 0); R22 = R(1, 1); R23 = R(1, 2);
+    R31 = R(2, 0); R32 = R(2, 1); R33 = R(2, 2);
+  } else {
+    R11 = state.R(0, 0); R12 = state.R(0, 1); R13 = state.R(0, 2);
+    R21 = state.R(1, 0); R22 = state.R(1, 1); R23 = state.R(1, 2);
+    R31 = state.R(2, 0); R32 = state.R(2, 1); R33 = state.R(2, 2);
+  }
   float Om1 = state.omega(0);
   float Om2 = state.omega(1);
   float Om3 = state.omega(2);
@@ -206,14 +197,23 @@ int main(int argc, char **argv) {
   n.param("simulator/init_state_z", _init_z, 1.0);
   n.param("simulator/init_state_yaw", _init_yaw, 0.0);
 
+  ROS_INFO("[simulator] init params: x=%.3f y=%.3f z=%.3f yaw=%.4f rad (%.1f deg)",
+           _init_x, _init_y, _init_z, _init_yaw, _init_yaw * 180.0 / M_PI);
+
   Eigen::Vector3d position = Eigen::Vector3d(_init_x, _init_y, _init_z);
   quad.setStatePos(position);
 
   // Set initial yaw
   {
     QuadrotorSimulator::Quadrotor::State init_state = quad.getState();
+    Eigen::Vector3d rpy_before = init_state.R.eulerAngles(2, 1, 0);  // ZYX
     init_state.R = Eigen::AngleAxisd(_init_yaw, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+    Eigen::Vector3d rpy_after = init_state.R.eulerAngles(2, 1, 0);
     quad.setState(init_state);
+    ROS_INFO("[simulator] initial yaw: before=%.4f rad -> after=%.4f rad (R[0]=%.4f, R[1]=%.4f, R[3]=%.4f, R[4]=%.4f)",
+             rpy_before(0), rpy_after(0),
+             init_state.R(0, 0), init_state.R(0, 1),
+             init_state.R(1, 0), init_state.R(1, 1));
   }
 
   double simulation_rate;
@@ -256,7 +256,15 @@ int main(int argc, char **argv) {
   command.kOm[0] = 0.15f;
   command.kOm[1] = 0.15f;
   command.kOm[2] = 0.15f;
-  // quaternion (qx,qy,qz,qw) already set to (0,0,0,1) in static init above
+  // Align default command quaternion with initial yaw so that getControl()
+  // does not fight the initial orientation before the first SO3Command arrives.
+  {
+    Eigen::Quaterniond cmd_quat(Eigen::AngleAxisd(_init_yaw, Eigen::Vector3d::UnitZ()));
+    command.qx = (float)cmd_quat.x();
+    command.qy = (float)cmd_quat.y();
+    command.qz = (float)cmd_quat.z();
+    command.qw = (float)cmd_quat.w();
+  }
 
   // Pre-spin motors to hover RPM so the drone doesn't fall during the
   // motor spin-up transient (motor_time_constant = 1/30 s).  Without this,
@@ -271,6 +279,7 @@ int main(int argc, char **argv) {
   }
 
   ros::Time next_odom_pub_time = ros::Time::now();
+  int odom_count = 0;  // debug: count odom messages
   while (n.ok()) {
     ros::spinOnce();
 
@@ -295,6 +304,16 @@ int main(int argc, char **argv) {
       quadToImuMsg(quad, imu);
       odom_pub.publish(odom_msg);
       imu_pub.publish(imu);
+
+      // debug: log yaw in first 3 odom messages
+      if (++odom_count <= 3) {
+        Eigen::Quaterniond q_odom(state.R);
+        double yaw_odom = std::atan2(2.0 * (q_odom.w() * q_odom.z() + q_odom.x() * q_odom.y()),
+                                     1.0 - 2.0 * (q_odom.y() * q_odom.y() + q_odom.z() * q_odom.z()));
+        ROS_INFO("[simulator] odom #%d yaw=%.4f rad (%.1f deg)  q=(%.4f,%.4f,%.4f,%.4f)",
+                 odom_count, yaw_odom, yaw_odom * 180.0 / M_PI,
+                 q_odom.x(), q_odom.y(), q_odom.z(), q_odom.w());
+      }
     }
 
     r.sleep();

@@ -127,7 +127,7 @@ class PointTarget:
             )
 
             # yaw
-            if i > 0:
+            if "yaw" in node:
                 cur_pos = np.array([node["pos"][0], node["pos"][1]])
                 yaw_rad = node["yaw"]
                 dir_vec = np.array([np.cos(yaw_rad), np.sin(yaw_rad)])

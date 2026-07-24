@@ -87,7 +87,9 @@ class ObjectTarget:
                     continue
 
                 # Check 6: 可视性检查 (最昂贵, 放最后剪枝)
-                if not utils.check_visibility(cur_pos, item, self.grid_ctx, neighbor_check=utils.DEFAULT_NEIGHBOR_CHECK):
+                if not utils.check_visibility(
+                    cur_pos, item, self.grid_ctx, neighbor_check=utils.DEFAULT_NEIGHBOR_CHECK
+                ):
                     continue
 
                 result = backtrack(candidates_pool, cur_pos, selected_set | {item_id}, depth + 1)
@@ -106,7 +108,7 @@ class ObjectTarget:
         # 3. 构造路径节点
         #
 
-        start_node = {"id": 0, "pos": start_pos, "item": None}
+        start_node = {"id": 0, "pos": start_pos, "yaw": math.radians(180), "item": None}
         targets_path = [start_node]
 
         for i, (label, item, cur_pos) in enumerate(path):
@@ -186,7 +188,7 @@ class ObjectTarget:
             )
 
             # yaw
-            if i > 0:
+            if "yaw" in node:
                 cur_pos = np.array([node["pos"][0], node["pos"][1]])
                 yaw_rad = node["yaw"]
                 dir_vec = np.array([np.cos(yaw_rad), np.sin(yaw_rad)])
