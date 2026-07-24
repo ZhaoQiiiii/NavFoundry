@@ -17,9 +17,9 @@ from matplotlib.patches import Polygon
 DEFAULT_START_STRIDE = 3  # 起点候选池采样步长 (1=全采样)
 DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
 
-DEFAULT_NEIGHBOR_CHECK = 1  # 可视性射线邻域检查半径, main.py 动态调控
-DEFAULT_COVER_3D_THR = 0.5  # 3D 重叠去重阈值
-DEFAULT_COVER_2D_THR = 0.75  # 2D 重叠去重阈值
+DEFAULT_NEIGHBOR_CHECK = 1  # 可视性射线邻域检查半径
+DEFAULT_COVER_3D_THR = 0.6  # 3D 重叠去重阈值
+DEFAULT_COVER_2D_THR = 0.9  # 2D 重叠去重阈值
 
 #
 # Occ GridMap
@@ -27,7 +27,7 @@ DEFAULT_COVER_2D_THR = 0.75  # 2D 重叠去重阈值
 
 
 def read_occ_file(occ_path):
-    # 读取单个 .occ 文件 (44B header + uint8 体素数据)
+    # 读取 .occ 文件 (44B header + uint8 体素数据)
 
     with open(occ_path, "rb") as f:
         header = f.read(44)
@@ -657,8 +657,12 @@ def plot_floor_plan(labels_data, highlighted_ids=None):
             bbox = item["bbox"]
             ins_id = item["ins_id"]
             if len(bbox) >= 4:
-                bottom_x = [bbox[i]["x"] for i in range(4)]
-                bottom_y = [bbox[i]["y"] for i in range(4)]
+                # 取 z 最小的 4 个顶点作为底面 (不受标注顶点顺序影响)
+                pts = [(p["x"], p["y"], p["z"]) for p in bbox]
+                pts.sort(key=lambda p: p[2])
+                bottom_pts = pts[:4]
+                bottom_x = [p[0] for p in bottom_pts]
+                bottom_y = [p[1] for p in bottom_pts]
                 center_x = sum(bottom_x) / 4
                 center_y = sum(bottom_y) / 4
                 angles = [np.arctan2(bottom_y[i] - center_y, bottom_x[i] - center_x) for i in range(4)]
@@ -671,7 +675,7 @@ def plot_floor_plan(labels_data, highlighted_ids=None):
                         list(zip(sorted_x, sorted_y)),
                         closed=True,
                         facecolor="none",
-                        edgecolor="black",
+                        edgecolor="red" if is_hl else "black",
                         linewidth=1.5,
                         alpha=1,
                         zorder=300,
