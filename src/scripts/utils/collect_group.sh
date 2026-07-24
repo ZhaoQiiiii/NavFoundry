@@ -156,13 +156,13 @@ if [ "$COLLECT_MODE" = "discrete" ]; then
     echo "[$(date)] 启动 Gcopter..."
     launch_tmux_window "GCOPTER" \
         "echo '=== Gcopter 启动 (\$(date)) ===';
-         bash $SRC_DIR/scripts/utils/gcopter.sh $INIT_X $INIT_Y $INIT_Z $INIT_YAW 2>&1 | tee -a $LOG_DIR/gcopter.log;
+         script -q -c 'bash $SRC_DIR/scripts/utils/gcopter.sh $INIT_X $INIT_Y $INIT_Z $INIT_YAW 2>&1' /dev/null | tee -a $LOG_DIR/gcopter.log;
          echo '=== Gcopter 结束 (\$(date)) ===';"
 else
     echo "[$(date)] 启动 EGO-Planner..."
     launch_tmux_window "EGO-Planner" \
         "echo '=== EGO-Planner 启动 (\$(date)) ===';
-         bash $SRC_DIR/scripts/utils/ego_planner.sh $INIT_X $INIT_Y $INIT_Z $INIT_YAW 2>&1 | tee -a $LOG_DIR/ego_planner.log;
+         script -q -c 'bash $SRC_DIR/scripts/utils/ego_planner.sh $INIT_X $INIT_Y $INIT_Z $INIT_YAW 2>&1' /dev/null | tee -a $LOG_DIR/ego_planner.log;
          echo '=== EGO-Planner 结束 (\$(date)) ===';"
 fi
 
@@ -170,7 +170,7 @@ if [ "${UNITY_ENABLED:-false}" = "true" ]; then
 echo "[$(date)] 启动 TCP..."
 launch_tmux_window "TCP" \
     "echo '=== TCP 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/utils/tcp.sh 2>&1 | tee -a $LOG_DIR/tcp.log;
+     bash $SRC_DIR/scripts/utils/tcp.sh 2>&1;
      echo '=== TCP 结束 (\$(date)) ===';"
 fi
 
