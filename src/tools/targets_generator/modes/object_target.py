@@ -86,7 +86,7 @@ class ObjectTarget:
                 if not utils.is_disturb_zone_safe(cur_pos, cur_disturb, other_bboxes, self.grid_ctx):
                     continue
 
-                # Check 6: 可视性检查 (最昂贵, 放最后剪枝)
+                # Check 6: 可视性检查
                 if not utils.check_visibility(
                     cur_pos, item, self.grid_ctx, neighbor_check=utils.DEFAULT_NEIGHBOR_CHECK
                 ):
@@ -98,7 +98,7 @@ class ObjectTarget:
 
             return None
 
-        # 单趟回溯: 全量池按使用频率软排序, 低频物体优先, 逐位置优雅回退
+        # 单趟回溯: 全量池按使用频率软排序, 低频物体优先, 逐位置回退
         path = backtrack(all_items, start_pos, set(), 0)
 
         if path is None:
@@ -108,7 +108,7 @@ class ObjectTarget:
         # 3. 构造路径节点
         #
 
-        start_node = {"id": 0, "pos": start_pos, "yaw": math.radians(180), "item": None}
+        start_node = {"id": 0, "pos": start_pos, "yaw": math.radians(0), "item": None}
         targets_path = [start_node]
 
         for i, (label, item, cur_pos) in enumerate(path):
@@ -126,7 +126,7 @@ class ObjectTarget:
             targets_path.append(node)
 
         #
-        # 4. 路径去重 (渐进式: 优先物品集合互斥 → 降级仅要求顺序不同)
+        # 4. 路径去重
         #
 
         item_order = tuple(node["item"]["ins_id"] for node in targets_path if node["item"] is not None)
