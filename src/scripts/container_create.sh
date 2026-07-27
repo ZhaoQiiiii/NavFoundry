@@ -85,14 +85,8 @@ docker exec -u 0 "${CONTAINER_NAME}" bash -c "
     USER_UID=${REAL_UID}
     USER_GID=${REAL_GID}
     USER_HOME=/home/\${USER_NAME}
-
     mkdir -p \${USER_HOME}
-    cat > \${USER_HOME}/.bashrc << 'BASHRC'
-source /opt/ros/noetic/setup.bash
-source /opt/diffrobot/bin/activate
-BASHRC
     chown -R \${USER_UID}:\${USER_GID} \${USER_HOME}
-    chmod 755 /root
 "
 
 echo "  -> 新容器已在后台运行！"
