@@ -99,7 +99,8 @@ def main():
                 consecutive_failures += 1
                 pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
 
-                pool_exhausted = grid_ctx.get("start_pool_idx", 0) >= len(grid_ctx.get("start_pool", []))
+                start_pool = grid_ctx.get("start_pool", [])
+                pool_exhausted = bool(start_pool) and grid_ctx.get("start_pool_idx", 0) >= len(start_pool)
                 if consecutive_failures >= MAX_CONSECUTIVE_FAILURES or pool_exhausted:
                     reason = "起点池耗尽" if pool_exhausted else f"连续 {consecutive_failures} 次失败"
                     print(f"\n[{mode.capitalize()} Target] " f"{reason}, 切换至轮次 {round_num + 1}")
