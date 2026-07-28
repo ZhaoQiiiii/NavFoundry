@@ -87,6 +87,7 @@ docker exec -u 0 "${CONTAINER_NAME}" bash -c "
     USER_HOME=/home/\${USER_NAME}
     mkdir -p \${USER_HOME}
     chown -R \${USER_UID}:\${USER_GID} \${USER_HOME}
+    chmod 755 /root
 "
 
 echo "  -> 新容器已在后台运行！"
