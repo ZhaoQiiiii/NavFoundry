@@ -121,7 +121,10 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | sh
 ENV PATH="/root/.local/bin:$PATH"
 
 RUN uv python install 3.10 && \
-  uv venv --python=3.10 /opt/diffrobot
+  uv venv --python=3.10 /opt/diffrobot && \
+  chmod -R a+rwX /opt/diffrobot && \
+  chmod 755 /root && \
+  chmod -R a+rX /root/.local
 
 ENV PATH="/opt/diffrobot/bin:$PATH" \
   CUDA_HOME=/usr/local/cuda \
@@ -185,8 +188,10 @@ RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
 # =======================================================
 # 9. 设置容器启动环境
 # =======================================================
-RUN echo "source /opt/ros/noetic/setup.bash" >> /root/.bashrc && \
-  echo "source /opt/diffrobot/bin/activate" >> /root/.bashrc
+RUN echo "source /opt/ros/noetic/setup.bash" >> /etc/bash.bashrc && \
+  echo "source /opt/diffrobot/bin/activate" >> /etc/bash.bashrc && \
+  echo 'export PATH=$HOME/.local/bin:$PATH' >> /etc/bash.bashrc && \
+  sed -i 's/$(groups)/$(groups 2>\/dev\/null)/' /etc/bash.bashrc
 
 ENV NVIDIA_VISIBLE_DEVICES=all
 ENV NVIDIA_DRIVER_CAPABILITIES=graphics,display,compute,utility

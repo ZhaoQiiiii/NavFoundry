@@ -30,7 +30,7 @@ elif [ -n "${DATASETS_DIR}" ]; then
     echo "  -> 警告: 数据集目录不存在: ${DATASETS_DIR}"
 fi
 
-# 3. 允许 X11 转发，解决 Rviz / GUI 权限问题
+# 3. 允许 X11 转发
 echo "  -> 配置显示权限 (xhost)..."
 if command -v xhost >/dev/null 2>&1; then
     xhost +local: > /dev/null
@@ -44,11 +44,9 @@ if [ "$(docker ps -aq -f name=^/${CONTAINER_NAME}$)" ]; then
     docker rm -f "${CONTAINER_NAME}" > /dev/null
 fi
 
-
 # 5. 后台启动新容器
 echo "  -> 正在创建新容器..."
 DOCKER_GID=$(getent group docker | cut -d: -f3)
-echo "  -> Docker 组 GID: ${DOCKER_GID}"
 
 docker run -it -d \
     --gpus all \
@@ -59,8 +57,6 @@ docker run -it -d \
     --group-add ${DOCKER_GID} \
     -e "HOME=/home/${REAL_USER}" \
     -e "USER=${REAL_USER}" \
-    -e "HOST_PROJECT_DIR=${PROJECT_DIR}" \
-    -e "CONTAINER_PROJECT_DIR=/workspace/${PROJECT_NAME}" \
     -e "NVIDIA_DRIVER_CAPABILITIES=all" \
     -e "DISPLAY=${DISPLAY:-:0}" \
     -e "QT_X11_NO_MITSHM=1" \
@@ -77,19 +73,19 @@ docker run -it -d \
     "${IMAGE_NAME}" \
     /bin/bash
 
+echo "  -> 新容器已在后台运行！"
 
-# 6. 为用户创建 home 目录并初始化 .bashrc
+# 6. 为用户创建 home 目录并初始化环境
 echo "  -> 初始化用户环境..."
 docker exec -u 0 "${CONTAINER_NAME}" bash -c "
     USER_NAME='${REAL_USER}'
     USER_UID=${REAL_UID}
     USER_GID=${REAL_GID}
     USER_HOME=/home/\${USER_NAME}
-    mkdir -p \${USER_HOME}
+    mkdir -p \${USER_HOME}/.config
     chown -R \${USER_UID}:\${USER_GID} \${USER_HOME}
     chmod 755 /root
 "
 
-echo "  -> 新容器已在后台运行！"
 echo "  -> 使用 ./container_bash.sh 进入容器"
 echo
