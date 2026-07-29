@@ -6,33 +6,55 @@ import shutil
 from datetime import datetime
 
 
-def load_existing_scenes(scene_file):
-    """从现有文件读取所有场景（去重）"""
+def load_existing_scenes(scene_file, target_type=None):
+    """读取已完成场景记录，返回 {scene_name: {type1, type2, ...}}
+
+    支持两种格式：
+    - 新格式: scene_name|[type1, type2, ...]
+    - 旧格式: scene_name（无 |，value 存为 {"__legacy__"}）
+
+    若指定 target_type，则仅返回包含该类型的场景名集合（向后兼容旧调用方）。
+    """
     if not os.path.exists(scene_file):
-        return []
-    scenes = []
+        return {}
+    scenes = {}
     with open(scene_file, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
-            if line and not line.startswith("#") and not line.startswith("="):
-                scenes.append(line)
-    return sorted(list(set(scenes)))
+            if not line or line.startswith("#") or line.startswith("="):
+                continue
+            if "|" in line:
+                name, types_str = line.split("|", 1)
+                name = name.strip()
+                # 解析 [type1, type2, ...]
+                types_str = types_str.strip().strip("[]")
+                types_set = {t.strip() for t in types_str.split(",") if t.strip()} if types_str else set()
+                scenes[name] = types_set
+            else:
+                # 旧格式：纯场景名，无类型信息
+                scenes[line] = {"__legacy__"}
+
+    if target_type is not None:
+        return {name for name, types_set in scenes.items() if target_type in types_set}
+    return scenes
 
 
-def save_scenes_to_file(scenes, scene_file, task_groups_num=10):
-    """保存场景列表到文件"""
+def save_scenes_to_file(scenes_dict, scene_file, task_groups_num=10):
+    """保存场景字典到文件，格式：scene_name|[type1, type2, ...]"""
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    total_scenes = len(scenes_dict)
     with open(scene_file, "w", encoding="utf-8") as f:
         f.write("# 已完成采集的场景列表\n")
         f.write(f"# 更新时间: {timestamp}\n")
-        f.write(f"# 场景数量: {len(scenes)}\n")
+        f.write(f"# 场景数量: {total_scenes}\n")
         f.write(f"# 任务组阈值: {task_groups_num}\n")
-        f.write("# 注意: 此文件包含历史所有已采集场景记录\n")
+        f.write("# 格式: scene_name|[type1, type2, ...]\n")
         f.write("=" * 40 + "\n\n")
-        for scene in scenes:
-            f.write(f"{scene}\n")
+        for scene_name in sorted(scenes_dict.keys()):
+            types_list = ", ".join(sorted(scenes_dict[scene_name]))
+            f.write(f"{scene_name}|[{types_list}]\n")
     print(f"场景列表已更新: {scene_file}")
-    print(f"总计记录场景: {len(scenes)} 个")
+    print(f"总计记录场景: {total_scenes} 个")
 
 
 def count_task_groups(scene_path, target_type):
@@ -112,9 +134,12 @@ def move_scenes(args):
             print(f"移动 {scene_name}: ❌ 错误: {e}")
 
     print(f"移动完成: {moved_count} 个场景")
-    existing_scenes = load_existing_scenes(scene_file)
-    all_scenes = sorted(list(set(existing_scenes + new_scenes)))
-    save_scenes_to_file(all_scenes, scene_file, threshold)
+    existing = load_existing_scenes(scene_file)
+    for scene_name in new_scenes:
+        if scene_name not in existing:
+            existing[scene_name] = set()
+        existing[scene_name].add(target_type)
+    save_scenes_to_file(existing, scene_file, threshold)
 
 
 def update_only(args):
@@ -135,9 +160,12 @@ def update_only(args):
         if n >= threshold:
             new_scenes.append(scene_name)
 
-    existing_scenes = load_existing_scenes(scene_file)
-    all_scenes = sorted(list(set(existing_scenes + new_scenes)))
-    save_scenes_to_file(all_scenes, scene_file, threshold)
+    existing = load_existing_scenes(scene_file)
+    for scene_name in new_scenes:
+        if scene_name not in existing:
+            existing[scene_name] = set()
+        existing[scene_name].add(target_type)
+    save_scenes_to_file(existing, scene_file, threshold)
     print("记录文件更新完成。")
 
 
