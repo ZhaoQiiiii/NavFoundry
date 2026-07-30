@@ -6,7 +6,7 @@ import shutil
 import sys
 
 import utils
-from modes import object_target, orbit_target, point_target
+from modes import object_target, orbit_target, pattern_target, point_target
 from tqdm import tqdm
 
 MAX_CONSECUTIVE_FAILURES = 100  # 连续失败阈值
@@ -15,12 +15,13 @@ FACTORY = {
     "point": point_target.PointTarget,
     "object": object_target.ObjectTarget,
     "orbit": orbit_target.OrbitTarget,
+    "pattern": pattern_target.PatternTarget,
 }
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", required=True, choices=["point", "object", "orbit"])
+    parser.add_argument("--mode", required=True, choices=["point", "object", "orbit", "pattern"])
     parser.add_argument("--groups-num", type=int, required=True, help="任务组数量")
     parser.add_argument("--targets-num", type=int, default=None, help="每组目标点数量")
     parser.add_argument("--scene-path", required=True, help="场景目录")
