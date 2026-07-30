@@ -102,8 +102,8 @@ void EGOReplanFSM::init(ros::NodeHandle &nh) {
   }
 
   else if (target_type_ == TARGET_TYPE::PRESET_TARGET) {
+    waypoint_list_sub_ = nh.subscribe("/waypoint_list", 1, &EGOReplanFSM::waypointListCallback, this);
     trigger_sub_ = nh.subscribe("/traj_start_trigger", 1, &EGOReplanFSM::triggerCallback, this);
-    readGivenWpsAndPlan();
   }
 
   else
@@ -394,6 +394,46 @@ void EGOReplanFSM::waypointCallback(const geometry_msgs::PoseStampedPtr &msg) {
   if (planNextWaypoint(end_wp, yaw, true /* look_forward */)) {
     have_trigger_ = true;
   }
+}
+
+void EGOReplanFSM::waypointListCallback(const nav_msgs::Path::ConstPtr &msg) {
+  int N = msg->poses.size();
+  if (N <= 0) {
+    ROS_WARN("[Ego-FSM] waypointListCallback: empty path, ignoring");
+    return;
+  }
+
+  waypoint_num_ = N;
+  wps_.resize(N);
+  for (int i = 0; i < N; i++) {
+    wps_[i] =
+        Eigen::Vector3d(msg->poses[i].pose.position.x, msg->poses[i].pose.position.y, msg->poses[i].pose.position.z);
+    waypoints_[i][0] = msg->poses[i].pose.position.x;
+    waypoints_[i][1] = msg->poses[i].pose.position.y;
+    waypoints_[i][2] = msg->poses[i].pose.position.z;
+  }
+
+  // Extract yaw from the first waypoint for initial orientation
+  tf2::Quaternion q(msg->poses[0].pose.orientation.x, msg->poses[0].pose.orientation.y,
+                    msg->poses[0].pose.orientation.z, msg->poses[0].pose.orientation.w);
+  double roll, pitch, yaw;
+  tf2::Matrix3x3(q).getRPY(roll, pitch, yaw);
+
+  for (size_t i = 0; i < (size_t)waypoint_num_; i++) {
+    visualization_->displayGoalPoint(wps_[i], Eigen::Vector4d(0, 0.5, 0.5, 1), 0.3, i);
+    ros::Duration(0.001).sleep();
+  }
+
+  wpt_id_ = 0;
+  have_target_ = true;
+  yaw_cmd_.yaw_reach = true;  // PRESET_TARGET: yaw handled via /waypoint_list quaternion or init_yaw
+
+  // Set up planning state (planFromGlobalTraj needs final_goal_)
+  final_goal_ = wps_[0];
+  glb_start_pt_ = odom_pos_;
+  cur_traj_to_cur_target_ = false;
+
+  ROS_INFO("[Ego-FSM] Received %d waypoints via /waypoint_list, ready for trigger", N);
 }
 
 void EGOReplanFSM::yawCmdCallback(const std_msgs::Float64ConstPtr &msg) {

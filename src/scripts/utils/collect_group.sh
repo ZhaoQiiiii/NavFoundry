@@ -214,7 +214,7 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
     echo "[$(date)] 启动 Goal Sender..."
     launch_tmux_window "$GOAL_SENDER_TITLE" \
         "echo '=== $GOAL_SENDER_TITLE 启动 (\$(date)) ===';
-         tail -n +$((DATA_OFFSET + 1)) $TASK_FILE | $SRC_DIR/scripts/utils/goal_sender.sh --continuous $FACE_CENTER_ARGS && touch $PUB_GOAL_DONE_FILE;
+         tail -n +$((DATA_OFFSET + 1)) $TASK_FILE | $SRC_DIR/scripts/utils/goal_sender.sh --multi $FACE_CENTER_ARGS && touch $PUB_GOAL_DONE_FILE;
          echo '=== $GOAL_SENDER_TITLE 完成 (\$(date)) ===';
          sleep 2;"
     sleep 0.5
@@ -242,7 +242,7 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
     done
 
     if [ "$task_stuck" = true ]; then
-        echo "[$(date)] 因超时/crash终止！"
+        echo "[$(date)] 因 timeout/crash 终止！"
         DATA_SAVER_PID=$(pgrep -f "data_saver.py" 2>/dev/null || true)
         [ -n "$DATA_SAVER_PID" ] && kill -TERM $DATA_SAVER_PID 2>/dev/null || true
         exit 1

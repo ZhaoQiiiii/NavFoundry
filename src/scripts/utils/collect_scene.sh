@@ -187,7 +187,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 INTERRUPT_FLAG="true"
                 break 2
             elif [ $EXIT_CODE -eq 3 ]; then
-                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行: EGO-Planner 节点崩溃！\n"
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行: Planner 节点崩溃！\n"
                 PLANNER_CRASH="true"
                 break 2
             else
@@ -348,7 +348,7 @@ trim_uncollected_groups() {
 
 # 处理各类采集情况
 if [ "$PLANNER_CRASH" = "true" ]; then
-    echo -e "[$(date)] EGO-Planner 节点崩溃，放弃当前场景！"
+    echo -e "[$(date)] Planner 节点崩溃，放弃当前场景！"
     echo -e "[$(date)] 正在转移已采集数据..."
     trap '' SIGINT
     

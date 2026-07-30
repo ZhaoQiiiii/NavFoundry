@@ -108,8 +108,8 @@ class EGOReplanFSM {
   // ROS utils
   ros::NodeHandle node_;
   ros::Timer exec_timer_, safety_timer_;
-  ros::Subscriber waypoint_sub_, odom_sub_, trigger_sub_, broadcast_ploytraj_sub_, mandatory_stop_sub_, yaw_cmd_sub_,
-      face_center_sub_;
+  ros::Subscriber waypoint_sub_, waypoint_list_sub_, odom_sub_, trigger_sub_, broadcast_ploytraj_sub_,
+      mandatory_stop_sub_, yaw_cmd_sub_, face_center_sub_;
   ros::Publisher data_disp_pub_, broadcast_ploytraj_pub_, ground_height_pub_, state_pub_, ego_state_trigger_pub_,
       goal_adjusted_pub_;
   ros::Publisher ego_plan_state_pub_;
@@ -135,6 +135,7 @@ class EGOReplanFSM {
 
   // global trajectory
   void waypointCallback(const geometry_msgs::PoseStampedPtr &msg);
+  void waypointListCallback(const nav_msgs::Path::ConstPtr &msg);
   void aimCallback(const quadrotor_msgs::EgoGoalSetPtr &msg);
   void readGivenWpsAndPlan();
   bool planNextWaypoint(const Eigen::Vector3d next_wp, const double next_yaw = 0.0, const bool look_forward = true);

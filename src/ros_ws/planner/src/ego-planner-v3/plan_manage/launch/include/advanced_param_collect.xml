@@ -13,7 +13,7 @@
     <arg name="fx"/>
     <arg name="fy"/>
 
-    <!-- main planner node (MANUAL_TARGET mode, flight_type=1) -->
+    <!-- main planner node (PRESET_TARGET mode, flight_type=3) -->
     <node pkg="ego_planner" name="ego_planner_node" type="ego_planner_node" output="screen">
         <remap from="~odom_world" to="$(arg odom_topic)"/>
         <remap from="~mandatory_stop" to="/mandatory_stop_to_planner"/>
@@ -34,7 +34,7 @@
         <param name="traj_server/time_forward" value="1.0" type="double"/>
 
         <!-- fsm -->
-        <param name="fsm/flight_type" value="1" type="int"/>  <!-- MANUAL_TARGET -->
+        <param name="fsm/flight_type" value="3" type="int"/>  <!-- PRESET_TARGET -->
         <param name="fsm/drone_id" value="0"/>
         <param name="fsm/emergency_time" value="1.0" type="double"/>
         <param name="fsm/realworld_experiment" value="false"/>
