@@ -730,7 +730,7 @@ def render_floor_plan(labels_data, targets_path, scene_name, image_path, pickle_
                 linewidth=1.5,
                 linestyle="--",
                 mutation_scale=12,
-                zorder=500,
+                zorder=501,
             )
             ax.add_patch(arrow)
 
@@ -771,7 +771,7 @@ def render_floor_plan(labels_data, targets_path, scene_name, image_path, pickle_
             linestyle="--",
             alpha=0.7,
             linewidth=1.5,
-            zorder=500,
+            zorder=499,
         )
 
     #

@@ -4,15 +4,13 @@
 # Base Params
 # ==================
 
-# export DATASETS_DIR="/media/wzq/diffrobot1321/Datasets"
-export DATASETS_DIR="/home/wzq/workspace/GS-Collection/datasets"
-
+export DATASETS_DIR="/media/wzq/diffrobot1321/Datasets"
 export DATASET_NAME="InteriorGS"
-# export DATASET_NAME="Marble"
-
 export TARGET_SCENE_NAME="0001_839920"
-# export TARGET_SCENE_NAME="0002_839955"
 
+# export DATASETS_DIR="/home/wzq/workspace/GS-Collection/datasets"
+# export DATASET_NAME="InteriorGS"
+# exprot TARGET_SCENE_NAME=""  # 采集所有场景
 
 
 # ==================
@@ -40,8 +38,8 @@ export DENOISE_SOR_STD_RATIO=2.0      # SOR 去噪标准差倍数
 
 # export TARGET_TYPE="point"
 # export TARGET_TYPE="object"
-export TARGET_TYPE="orbit"
-# export TARGET_TYPE="pattern"
+# export TARGET_TYPE="orbit"
+export TARGET_TYPE="pattern"
 # export TARGET_TYPE="roaming"
 # export TARGET_TYPE="tracking"
 # export TARGET_TYPE="traverse"

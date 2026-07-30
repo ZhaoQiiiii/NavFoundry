@@ -1,22 +1,20 @@
 #!/usr/bin/env python3
 
 import math
-import random
 
-import numpy as np
 import utils
 
 
 class PatternTarget:
-    def __init__(self, labels_data, targets_num, grid_ctx):
+    def __init__(self, labels_data, targets_num, grid_ctx, pattern_type="rectangle"):
         self.labels_data = labels_data
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx
 
         # 轨迹图案参数
-        self.pattern_types = ["z", "c", "s", "rectangle", "triangle"]
-        self.pattern_scale = 3.0  # 图案边长 (m)
-        self.pattern_height = 1.5  # 飞行高度 (m)
+        self.pattern_type = pattern_type  # rectangle | triangle | z | c | s
+        self.pattern_scale = 2.0  # 图案边长 (m)
+        self.height_step = 0.05  # 高度层扫描步长 (m)
 
     def generate_targets_path(self):
 
@@ -31,18 +29,32 @@ class PatternTarget:
         all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
 
         #
-        # 2. 随机选图案 + 生成 2D 航点
+        # 2. 扫描高度层, 寻找安全的图案航点
         #
 
-        pattern_type = random.choice(self.pattern_types)
         scale = self.pattern_scale
-        wz = self.pattern_height
+        cx, cy = start_pos[0], start_pos[1]
+        waypoints_2d = self.generate_pattern_2d(cx, cy, scale, self.pattern_type)
 
-        waypoints_2d = self.generate_pattern_2d(start_pos[0], start_pos[1], scale, pattern_type)
+        z_min, z_max = utils.DEFAULT_HEIGHT_RANGE
+        z = z_max
+        while z >= z_min - 1e-9:
+            targets_path = self._try_build_path(start_pos, waypoints_2d, z, all_bbox_ranges)
+            if targets_path is not None:
+                # 路径去重
+                path_points = [n["pos"] for n in targets_path[1:]]
+                pos_key = tuple((round(p[0], 2), round(p[1], 2), round(p[2], 2)) for p in path_points)
 
-        #
-        # 3. 安全检查 + 构造路径节点
-        #
+                seen_orders = self.grid_ctx.setdefault("seen_orders", set())
+                if pos_key in seen_orders:
+                    return []
+                seen_orders.add(pos_key)
+                return targets_path
+            z = round(z - self.height_step, 10)
+
+        return []
+
+    def _try_build_path(self, start_pos, waypoints_2d, wz, all_bbox_ranges):
 
         first_wp = waypoints_2d[0]
         start_yaw = math.atan2(first_wp[1] - start_pos[1], first_wp[0] - start_pos[0])
@@ -53,15 +65,13 @@ class PatternTarget:
         for wx, wy in waypoints_2d:
             cur_pos = [wx, wy, wz]
 
-            # Check 1: 位置安全检查
-            if not utils.is_point_safe(cur_pos, all_bbox_ranges, self.grid_ctx):
-                continue
-
-            # Check 2: 地面支撑检查
+            # 安全检查 (pattern 只需确认地面支撑 + 不在 bbox 内)
             if not utils.check_ground_below(cur_pos, self.grid_ctx):
-                continue
+                return None
+            if utils.is_inside_any_bbox(cur_pos, all_bbox_ranges):
+                return None
 
-            cur_yaw = self.calculate_target_yaw(prev_pos, cur_pos)
+            cur_yaw = math.atan2(wy - prev_pos[1], wx - prev_pos[0])
 
             node = {
                 "id": len(targets_path),
@@ -73,40 +83,36 @@ class PatternTarget:
             prev_pos = cur_pos
 
         if len(targets_path) < 3:  # start + 至少 2 个航点
-            return []
-
-        #
-        # 4. 路径去重 (基于位置哈希)
-        #
-
-        path_points = [n["pos"] for n in targets_path[1:]]
-        pos_key = tuple((round(p[0], 2), round(p[1], 2), round(p[2], 2)) for p in path_points)
-
-        seen_orders = self.grid_ctx.setdefault("seen_orders", set())
-        if pos_key in seen_orders:
-            return []
-        seen_orders.add(pos_key)
+            return None
 
         return targets_path
 
     def generate_pattern_2d(self, cx, cy, scale, pattern_type):
-        # 生成 2D 图案航点序列
-
         if pattern_type == "z":
-            return self.pattern_z(cx, cy, scale)
+            return self._pattern_z(cx, cy, scale)
         elif pattern_type == "c":
-            return self.pattern_c(cx, cy, scale)
+            return self._pattern_c(cx, cy, scale)
         elif pattern_type == "s":
-            return self.pattern_s(cx, cy, scale)
-        elif pattern_type == "rectangle":
-            return self.pattern_rectangle(cx, cy, scale)
+            return self._pattern_s(cx, cy, scale)
         elif pattern_type == "triangle":
-            return self.pattern_triangle(cx, cy, scale)
-        return []
+            return self._pattern_triangle(cx, cy, scale)
+        else:  # rectangle (default)
+            return self._pattern_rectangle(cx, cy, scale)
+
+    # ---- 矩形 ----
+    @staticmethod
+    def _pattern_rectangle(cx, cy, scale):
+        s = scale / 2.0
+        return [
+            (cx, cy + s),  # 上
+            (cx + s, cy),  # 右
+            (cx, cy - s),  # 下
+            (cx - s, cy),  # 左
+        ]
 
     # ---- Z 形 ----
     @staticmethod
-    def pattern_z(cx, cy, scale):
+    def _pattern_z(cx, cy, scale):
         s = scale / 2.0
         return [
             (cx - s, cy + s),  # 左上
@@ -117,7 +123,7 @@ class PatternTarget:
 
     # ---- C 形 ----
     @staticmethod
-    def pattern_c(cx, cy, scale):
+    def _pattern_c(cx, cy, scale):
         r = scale / 2.0
         n = 8
         pts = []
@@ -128,7 +134,7 @@ class PatternTarget:
 
     # ---- S 形 ----
     @staticmethod
-    def pattern_s(cx, cy, scale):
+    def _pattern_s(cx, cy, scale):
         r = scale / 4.0
         n = 10
         pts = []
@@ -139,20 +145,9 @@ class PatternTarget:
             pts.append((cx + offset_x + r * math.cos(theta), cy + r * math.sin(theta)))
         return pts
 
-    # ---- 矩形 ----
-    @staticmethod
-    def pattern_rectangle(cx, cy, scale):
-        s = scale / 2.0
-        return [
-            (cx - s, cy + s),  # 左上
-            (cx + s, cy + s),  # 右上
-            (cx + s, cy - s),  # 右下
-            (cx - s, cy - s),  # 左下
-        ]
-
     # ---- 三角形 ----
     @staticmethod
-    def pattern_triangle(cx, cy, scale):
+    def _pattern_triangle(cx, cy, scale):
         s = scale / 2.0
         return [
             (cx, cy + s),  # 顶点
@@ -162,11 +157,5 @@ class PatternTarget:
 
     def generate_raw_prompts(self, group_id, targets_path):
         prompts = ["Group " + str(group_id)]
-        prompts.append(f"Pattern flight ({len(targets_path) - 1} waypoints)")
+        prompts.append(f"{self.pattern_type} flight ({len(targets_path) - 1} waypoints)")
         return "\n".join(prompts)
-
-    @staticmethod
-    def calculate_target_yaw(p1, p2):
-        dx = p2[0] - p1[0]
-        dy = p2[1] - p1[1]
-        return math.atan2(dy, dx)
