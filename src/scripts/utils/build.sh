@@ -42,6 +42,8 @@ CMAKE_ARGS=(
     -DCMAKE_EXPORT_COMPILE_COMMANDS=1
     -DPYTHON_EXECUTABLE=/usr/bin/python3
     -DCMAKE_CXX_FLAGS="-Wl,--as-needed"
+    -DPCAP_FOUND=TRUE
+    -DPNG_FOUND=TRUE
     -Wno-dev
     $CCACHE_FLAGS
 )

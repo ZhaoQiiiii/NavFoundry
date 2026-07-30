@@ -75,6 +75,7 @@ RUN apt-get update && \
   fontconfig \
   fonts-wqy-zenhei \
   ffmpeg \
+  libusb-1.0-0-dev \
   && rm -rf /var/lib/apt/lists/*
 
 
