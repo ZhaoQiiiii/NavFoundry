@@ -64,9 +64,9 @@ class EGOReplanFSM {
   } plan_ret_stat_;
 
   struct YAW_CMD {
-    double des_yaw;
-    bool yaw_reach;  // this will work only if the drone state is WAIT_TARGET
-    ros::Time cmd_time;
+    double des_yaw{0.0};
+    bool yaw_reach{false};  // this will work only if the drone state is WAIT_TARGET
+    ros::Time cmd_time{0.0};
   } yaw_cmd_;
 
   // planning utils

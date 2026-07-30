@@ -89,6 +89,10 @@ void EGOReplanFSM::init(ros::NodeHandle &nh) {
     if (have_odom_) break;  // following functions use odom_pos_
   }
 
+  // Sync TrajServer's internal yaw state with actual odom yaw so that
+  // subsequent yaw commands / trajectory yaw start from the correct value.
+  traj_server_.syncYawFromOdom(odom_yaw_, "init");
+
   if (target_type_ == TARGET_TYPE::MANUAL_TARGET) {
     waypoint_sub_ = nh.subscribe("/goal", 1, &EGOReplanFSM::waypointCallback, this);
   }

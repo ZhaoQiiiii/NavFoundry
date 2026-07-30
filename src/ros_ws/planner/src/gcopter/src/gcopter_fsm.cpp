@@ -3,7 +3,7 @@
 namespace gcopter {
 
 GcopterPlanner::GcopterPlanner(const Config &cfg)
-    : config_(cfg), state_(INIT), map_initialized_(false), has_odom_(false), exec_t_start_(0.0) {}
+    : config_(cfg), state_(INIT), map_initialized_(false), has_odom_(false), exec_t_start_(0.0), last_yaw_(cfg.initYaw) {}
 
 void GcopterPlanner::init(ros::NodeHandle &nh) {
   nh_ = nh;

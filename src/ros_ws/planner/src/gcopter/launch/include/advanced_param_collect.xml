@@ -4,6 +4,7 @@
     <arg name="init_x"/>
     <arg name="init_y"/>
     <arg name="init_z"/>
+    <arg name="init_yaw"/>
 
     <node pkg="gcopter" name="gcopter_node" type="gcopter_node" output="screen">
         <param name="occ_file" value="$(arg occ_file)"/>
@@ -11,6 +12,7 @@
         <param name="InitX" value="$(arg init_x)"/>
         <param name="InitY" value="$(arg init_y)"/>
         <param name="InitZ" value="$(arg init_z)"/>
+        <param name="InitYaw" value="$(arg init_yaw)"/>
 
         <param name="GoalTopic" value="/uav_actions" type="string"/>
         <param name="OdomTopic" value="/drone_0_visual_slam/odom" type="string"/>

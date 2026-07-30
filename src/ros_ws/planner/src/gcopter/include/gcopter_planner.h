@@ -61,6 +61,7 @@ struct Config {
   double initX;
   double initY;
   double initZ;
+  double initYaw;
   double kx0, kx1, kx2;
   double kv0, kv1, kv2;
 
@@ -88,6 +89,7 @@ struct Config {
     nh_priv.param("InitX", initX, 0.0);
     nh_priv.param("InitY", initY, 0.0);
     nh_priv.param("InitZ", initZ, 1.5);
+    nh_priv.param("InitYaw", initYaw, 0.0);
     nh_priv.param("Kx0", kx0, 5.0);
     nh_priv.param("Kx1", kx1, 5.0);
     nh_priv.param("Kx2", kx2, 5.0);
@@ -182,7 +184,7 @@ class GcopterPlanner {
   int traj_id_{0};
 
   // Yaw / position cache
-  double last_yaw_{0.0};
+  double last_yaw_;
   double last_yaw_dot_{0.0};
   double current_yaw_{0.0};
   double target_yaw_{0.0};

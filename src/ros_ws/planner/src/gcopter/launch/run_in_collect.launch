@@ -14,6 +14,7 @@
         <arg name="init_x" value="$(arg init_x)"/>
         <arg name="init_y" value="$(arg init_y)"/>
         <arg name="init_z" value="$(arg init_z)"/>
+        <arg name="init_yaw" value="$(arg init_yaw)"/>
     </include>
 
     <!-- simulator -->
