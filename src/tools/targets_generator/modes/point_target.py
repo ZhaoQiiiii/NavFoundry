@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
 
-
 import math
-import pickle
 import random
 
-import matplotlib.pyplot as plt
 import numpy as np
 import utils
-from matplotlib.patches import FancyArrowPatch
 
 
 class PointTarget:
@@ -102,80 +98,6 @@ class PointTarget:
         seen_orders.add(pos_key)
 
         return targets_path
-
-    def render_floor_plan(self, targets_path, base_pickle_path, final_pickle_path, image_path, scene_name):
-        with open(base_pickle_path, "rb") as file:
-            fig = pickle.load(file)
-
-        ax = fig.axes[0]
-
-        # Nodes
-        for i, node in enumerate(targets_path):
-            color = "red" if node["id"] == 0 else "green"
-            label = "start" if node["id"] == 0 else "target"
-            markersize = 8 if node["id"] == 0 else 6
-
-            ax.plot(
-                node["pos"][0],
-                node["pos"][1],
-                marker="o",
-                color=color,
-                markersize=markersize,
-                linestyle="none",
-                zorder=500,
-                label=label,
-            )
-
-            # yaw
-            if "yaw" in node:
-                cur_pos = np.array([node["pos"][0], node["pos"][1]])
-                yaw_rad = node["yaw"]
-                dir_vec = np.array([np.cos(yaw_rad), np.sin(yaw_rad)])
-
-                arrow = FancyArrowPatch(
-                    cur_pos,
-                    cur_pos + dir_vec * 0.5,
-                    arrowstyle="->",
-                    color="green",
-                    linewidth=1.5,
-                    linestyle="--",
-                    mutation_scale=12,
-                    zorder=500,
-                )
-                ax.add_patch(arrow)
-
-        # Lines
-        for i in range(len(targets_path) - 1):
-            arrow = FancyArrowPatch(
-                targets_path[i]["pos"],
-                targets_path[i + 1]["pos"],
-                arrowstyle="->",
-                color="orange",
-                linewidth=1.5,
-                mutation_scale=12,
-                zorder=500,
-            )
-            ax.add_patch(arrow)
-
-        # Plot Configuration
-        ax.set_title(scene_name)
-
-        handles, labels = ax.get_legend_handles_labels()
-        by_label = dict(zip(labels, handles))
-        ax.legend(
-            by_label.values(),
-            by_label.keys(),
-            loc="upper left",
-            bbox_to_anchor=(1.02, 1),
-            borderaxespad=0.0,
-        )
-
-        plt.savefig(image_path, dpi=300, bbox_inches="tight")
-
-        with open(final_pickle_path, "wb") as file:
-            pickle.dump(fig, file)
-
-        plt.close(fig)
 
     def generate_raw_prompts(self, group_id, targets_path):
         prompts = ["Group " + str(group_id)]

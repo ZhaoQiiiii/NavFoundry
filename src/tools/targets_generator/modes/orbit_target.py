@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
 
 import math
-import pickle
 
-import matplotlib.pyplot as plt
-import numpy as np
 import utils
-from matplotlib.patches import FancyArrowPatch
 
 
 class OrbitTarget:
@@ -22,7 +18,6 @@ class OrbitTarget:
         self.orbit_min_waypoints = 4  # 最少航点数 (4 × 30° = 90° 覆盖)
 
     def generate_targets_path(self):
-
         all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
         used_ids = self.grid_ctx.setdefault("used_item_ids", set())
         usage_count = self.grid_ctx.setdefault("item_usage_count", {})
@@ -87,84 +82,6 @@ class OrbitTarget:
 
         used_ids.clear()
         return [], None
-
-    def render_floor_plan(self, targets_path, base_pickle_path, final_pickle_path, image_path, scene_name):
-        with open(base_pickle_path, "rb") as file:
-            fig = pickle.load(file)
-
-        ax = fig.axes[0]
-
-        # Nodes
-        for i, node in enumerate(targets_path):
-            color = "red" if node["id"] == 0 else "green"
-            label = "start" if node["id"] == 0 else "target"
-            markersize = 8 if node["id"] == 0 else 6
-            ax.plot(
-                node["pos"][0],
-                node["pos"][1],
-                marker="o",
-                color=color,
-                markersize=markersize,
-                linestyle="none",
-                zorder=500,
-                label=label,
-            )
-
-            # yaw
-            if "yaw" in node:
-                cur_pos = np.array([node["pos"][0], node["pos"][1]])
-                yaw_rad = node["yaw"]
-                dir_vec = np.array([np.cos(yaw_rad), np.sin(yaw_rad)])
-
-                arrow = FancyArrowPatch(
-                    cur_pos,
-                    cur_pos + dir_vec * 0.5,
-                    arrowstyle="->",
-                    color="green",
-                    linewidth=1.5,
-                    linestyle="--",
-                    mutation_scale=12,
-                    zorder=500,
-                )
-                ax.add_patch(arrow)
-
-        # Lines
-        for i in range(len(targets_path) - 1):
-            arrow = FancyArrowPatch(
-                targets_path[i]["pos"],
-                targets_path[i + 1]["pos"],
-                arrowstyle="->",
-                color="orange",
-                linewidth=1.5,
-                mutation_scale=12,
-                zorder=500,
-            )
-            ax.add_patch(arrow)
-
-        seen_ids = set()
-        for node in targets_path:
-            if node["id"] == 0:
-                continue
-            item_id = node["item"]["ins_id"]
-            if item_id in seen_ids:
-                continue
-            seen_ids.add(item_id)
-            cx_i, cy_i, _ = utils.get_bbox_center(node["item"]["bbox"])
-            t = np.linspace(0, 2 * np.pi, 100)
-            ax.plot(
-                cx_i + 0.8 * np.cos(t), cy_i + 0.5 * np.sin(t),
-                color="red", linestyle="--", alpha=0.7, linewidth=1.5, zorder=500,
-            )
-
-        # Plot Configuration
-        ax.set_title(scene_name)
-        handles, labels = ax.get_legend_handles_labels()
-        by_label = dict(zip(labels, handles))
-        ax.legend(by_label.values(), by_label.keys(), loc="upper left", bbox_to_anchor=(1.02, 1), borderaxespad=0.0)
-        plt.savefig(image_path, dpi=300, bbox_inches="tight")
-        with open(final_pickle_path, "wb") as file:
-            pickle.dump(fig, file)
-        plt.close(fig)
 
     def generate_raw_prompts(self, group_id, targets_path):
         item_label = targets_path[1]["item"]["label"]

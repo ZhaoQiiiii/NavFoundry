@@ -8,11 +8,10 @@ import pickle
 import random
 import re
 import sys
-import tempfile
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import Polygon
+from matplotlib.patches import FancyArrowPatch, Polygon
 
 DEFAULT_START_STRIDE = 3  # 起点候选池采样步长 (1=全采样)
 DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
@@ -646,14 +645,18 @@ def calc_distance_constraints(grid_ctx):
     return min_dist, max_dist
 
 
-def plot_floor_plan(labels_data, highlighted_ids=None):
-    # 绘制 2D 语义平面图, 保存为临时 pickle 供后续叠图使用
+def render_floor_plan(labels_data, targets_path, scene_name, image_path, pickle_path):
+    # 绘制 floor plan 绘制
 
+    highlighted_ids = {n["item"]["ins_id"] for n in targets_path if n.get("item")}
     fig, ax = plt.subplots(figsize=(16, 10))
-    highlighted_ids = set(highlighted_ids) if highlighted_ids else set()
+
+    #
+    # Phase 1: 底图 (bbox 多边形 + label 文字)
+    #
 
     for label, items in labels_data.items():
-        for idx, item in enumerate(items):
+        for item in items:
             bbox = item["bbox"]
             ins_id = item["ins_id"]
             if len(bbox) >= 4:
@@ -693,17 +696,102 @@ def plot_floor_plan(labels_data, highlighted_ids=None):
                     zorder=301,
                 )
 
+    #
+    # Phase 2: 路径叠层 (节点 + yaw 箭头 + 连线)
+    #
+
+    # Nodes
+    for i, node in enumerate(targets_path):
+        color = "red" if node["id"] == 0 else "green"
+        label = "start" if node["id"] == 0 else "target"
+        markersize = 8 if node["id"] == 0 else 6
+        ax.plot(
+            node["pos"][0],
+            node["pos"][1],
+            marker="o",
+            color=color,
+            markersize=markersize,
+            linestyle="none",
+            zorder=500,
+            label=label,
+        )
+
+        # yaw
+        if "yaw" in node:
+            cur_pos = np.array([node["pos"][0], node["pos"][1]])
+            yaw_rad = node["yaw"]
+            dir_vec = np.array([np.cos(yaw_rad), np.sin(yaw_rad)])
+
+            arrow = FancyArrowPatch(
+                cur_pos,
+                cur_pos + dir_vec * 0.5,
+                arrowstyle="->",
+                color="green",
+                linewidth=1.5,
+                linestyle="--",
+                mutation_scale=12,
+                zorder=500,
+            )
+            ax.add_patch(arrow)
+
+    # Lines
+    for i in range(len(targets_path) - 1):
+        arrow = FancyArrowPatch(
+            targets_path[i]["pos"],
+            targets_path[i + 1]["pos"],
+            arrowstyle="->",
+            color="orange",
+            linewidth=1.5,
+            mutation_scale=12,
+            zorder=500,
+        )
+        ax.add_patch(arrow)
+
+    #
+    # Phase 3: 目标标记 (仅当 targets_path 中有 item 时绘制)
+    #
+
+    seen_ids = set()
+    for node in targets_path:
+        if node["id"] == 0:
+            continue
+        item = node.get("item")
+        if item is None:
+            continue
+        item_id = item["ins_id"]
+        if item_id in seen_ids:
+            continue
+        seen_ids.add(item_id)
+        cx_i, cy_i, _ = get_bbox_center(item["bbox"])
+        t = np.linspace(0, 2 * np.pi, 100)
+        ax.plot(
+            cx_i + 0.8 * np.cos(t),
+            cy_i + 0.5 * np.sin(t),
+            color="red",
+            linestyle="--",
+            alpha=0.7,
+            linewidth=1.5,
+            zorder=500,
+        )
+
+    #
+    # Phase 4: Plot Configuration
+    #
+
     ax.set_xlabel("X axis")
     ax.set_ylabel("Y axis")
     ax.grid(True, alpha=1)
     ax.set_aspect("equal", adjustable="box")
+    ax.set_title(scene_name)
 
-    tmp = tempfile.NamedTemporaryFile(suffix=".pickle", delete=False)
-    tmp.close()
-    with open(tmp.name, "wb") as f:
+    handles, labels = ax.get_legend_handles_labels()
+    by_label = dict(zip(labels, handles))
+    ax.legend(by_label.values(), by_label.keys(), loc="upper left", bbox_to_anchor=(1.02, 1), borderaxespad=0.0)
+
+    plt.savefig(image_path, dpi=300, bbox_inches="tight")
+    with open(pickle_path, "wb") as f:
         pickle.dump(fig, f)
     plt.close(fig)
-    return tmp.name
 
 
 def targets_path_to_txt(path, group_id, center=None):

@@ -121,9 +121,7 @@ def main():
             pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
 
             merged_viz = utils.merge_labels(viz_labels, raw_labels, items_id)
-            temp_pickle_path = utils.plot_floor_plan(merged_viz, highlighted_ids=items_id)
-            generator.render_floor_plan(targets_path, temp_pickle_path, pickle_path, image_path, scene_name)
-            os.unlink(temp_pickle_path)
+            utils.render_floor_plan(merged_viz, targets_path, scene_name, image_path, pickle_path)
 
             prompts_content.append(generator.generate_raw_prompts(start_id, targets_path))
             start_id += 1

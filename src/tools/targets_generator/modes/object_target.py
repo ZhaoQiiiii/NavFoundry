@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
 
 import math
-import pickle
 import random
 
-import matplotlib.pyplot as plt
 import numpy as np
 import utils
-from matplotlib.patches import FancyArrowPatch
 
 
 class ObjectTarget:
@@ -163,105 +160,6 @@ class ObjectTarget:
                     usage_count[oid] = usage_count.get(oid, 0) + 1
 
         return targets_path
-
-    def render_floor_plan(self, targets_path, base_pickle_path, final_pickle_path, image_path, scene_name):
-        with open(base_pickle_path, "rb") as file:
-            fig = pickle.load(file)
-
-        ax = fig.axes[0]
-
-        # Nodes
-        for i, node in enumerate(targets_path):
-            color = "red" if node["id"] == 0 else "green"
-            label = "start" if node["id"] == 0 else "target"
-            markersize = 8 if node["id"] == 0 else 6
-
-            ax.plot(
-                node["pos"][0],
-                node["pos"][1],
-                marker="o",
-                color=color,
-                markersize=markersize,
-                linestyle="none",
-                zorder=500,
-                label=label,
-            )
-
-            # yaw
-            if "yaw" in node:
-                cur_pos = np.array([node["pos"][0], node["pos"][1]])
-                yaw_rad = node["yaw"]
-                dir_vec = np.array([np.cos(yaw_rad), np.sin(yaw_rad)])
-
-                arrow = FancyArrowPatch(
-                    cur_pos,
-                    cur_pos + dir_vec * 0.5,
-                    arrowstyle="->",
-                    color="green",
-                    linewidth=1.5,
-                    linestyle="--",
-                    mutation_scale=12,
-                    zorder=500,
-                )
-                ax.add_patch(arrow)
-
-        # Lines
-        for i in range(len(targets_path) - 1):
-            arrow = FancyArrowPatch(
-                targets_path[i]["pos"],
-                targets_path[i + 1]["pos"],
-                arrowstyle="->",
-                color="orange",
-                linewidth=1.5,
-                mutation_scale=12,
-                zorder=500,
-            )
-            ax.add_patch(arrow)
-
-        # Items (ellipse markers + id labels)
-        for node in targets_path:
-            if node["id"] == 0:
-                continue
-
-            center_x, center_y, _ = utils.get_bbox_center(node["item"]["bbox"])
-
-            width, height, angle = 0.8, 0.5, 0
-            t = np.linspace(0, 2 * np.pi, 100)
-            ellipse_x = center_x + width * np.cos(t) * np.cos(angle) - height * np.sin(t) * np.sin(angle)
-            ellipse_y = center_y + width * np.cos(t) * np.sin(angle) + height * np.sin(t) * np.cos(angle)
-
-            ax.plot(ellipse_x, ellipse_y, color="red", linestyle="--", alpha=0.7, linewidth=1.5, zorder=500)
-            ax.text(
-                center_x,
-                center_y + 0.3,
-                f"{node['id']}",
-                color="red",
-                fontsize=10,
-                fontweight="bold",
-                ha="center",
-                va="center",
-                zorder=500,
-            )
-
-        # Plot Configuration
-        ax.set_title(scene_name)
-
-        handles, labels = ax.get_legend_handles_labels()
-        by_label = dict(zip(labels, handles))
-        ax.legend(
-            by_label.values(),
-            by_label.keys(),
-            loc="upper left",
-            bbox_to_anchor=(1.02, 1),
-            borderaxespad=0.0,
-        )
-
-        plt.savefig(image_path, dpi=300, bbox_inches="tight")
-
-        with open(final_pickle_path, "wb") as file:
-            pickle.dump(fig, file)
-
-        plt.close(fig)
 
     def generate_raw_prompts(self, group_id, targets_path):
         start_yaw = 0.0
