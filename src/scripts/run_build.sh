@@ -6,12 +6,12 @@ usage() {
     exit 1
 }
 
-MODE="build"  # build | clean-only | rebuild
+MODE="build"  # build | clean | rebuild
 TARGET="all"  # all | ego-planner | gcopter | ros-utils
 
 case "${1:-}" in
     --clean)
-        MODE="clean-only"
+        MODE="clean"
         TARGET="${2:-all}"
         ;;
     --rebuild)
@@ -42,7 +42,7 @@ DOCKER_CMD=(
     "source /opt/diffrobot/bin/activate;"
 )
 
-if [[ "$MODE" == "clean-only" || "$MODE" == "rebuild" ]]; then
+if [[ "$MODE" == "clean" || "$MODE" == "rebuild" ]]; then
     DOCKER_CMD+=(
         "echo '=== 清理编译产物 ===';"
         "for ws in ros_ws/planner ros_ws/ros_utils; do"
@@ -53,13 +53,13 @@ if [[ "$MODE" == "clean-only" || "$MODE" == "rebuild" ]]; then
     )
 fi
 
-if [[ "$MODE" != "clean-only" ]]; then
+if [[ "$MODE" != "clean" ]]; then
     DOCKER_CMD+=(
         "cd /workspace/GS-Collection/src;"
         "bash scripts/utils/build.sh $TARGET;"
     )
 else
-    echo "[info] --clean 模式：仅清理，跳过编译。"
+    echo "[info] --clean: 仅清理，跳过编译"
 fi
 
 docker exec -it gs-collection bash -c "${DOCKER_CMD[*]}"
