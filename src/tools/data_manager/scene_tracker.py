@@ -9,11 +9,8 @@ from datetime import datetime
 def load_existing_scenes(scene_file, target_type=None):
     """读取已完成场景记录，返回 {scene_name: {type1, type2, ...}}
 
-    支持两种格式：
-    - 新格式: scene_name|[type1, type2, ...]
-    - 旧格式: scene_name（无 |，value 存为 {"__legacy__"}）
-
-    若指定 target_type，则仅返回包含该类型的场景名集合（向后兼容旧调用方）。
+    格式: scene_name|[type1, type2, ...]
+    若指定 target_type，则仅返回包含该类型的场景名集合。
     """
     if not os.path.exists(scene_file):
         return {}
@@ -29,10 +26,8 @@ def load_existing_scenes(scene_file, target_type=None):
                 # 解析 [type1, type2, ...]
                 types_str = types_str.strip().strip("[]")
                 types_set = {t.strip() for t in types_str.split(",") if t.strip()} if types_str else set()
-                scenes[name] = types_set
-            else:
-                # 旧格式：纯场景名，无类型信息
-                scenes[line] = {"__legacy__"}
+                if types_set:
+                    scenes[name] = types_set
 
     if target_type is not None:
         return {name for name, types_set in scenes.items() if target_type in types_set}

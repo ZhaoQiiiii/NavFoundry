@@ -80,15 +80,12 @@ if [ -f "$FINISHED_SCENES_LOG" ]; then
         if [[ -z "$line" || "$line" =~ ^# || "$line" =~ ^= ]]; then
             continue
         fi
+        # 只解析新格式: scene_name|[type1, type2, ...]
         if [[ "$line" == *"|"* ]]; then
-            # 新格式: scene_name|[type1, type2, ...]
             scene_name="${line%%|*}"
             types_str="${line#*|}"
             types_str=$(echo "$types_str" | tr -d '[]' | xargs)
             finished_scenes_map["$scene_name"]="$types_str"
-        else
-            # 旧格式: 纯场景名，无类型信息
-            finished_scenes_map["$line"]="__legacy__"
         fi
     done < "$FINISHED_SCENES_LOG"
 fi
@@ -150,12 +147,8 @@ while read -r SCENE_DIR; do
 
     if [ -n "${finished_scenes_map["$SCENE_NAME"]}" ]; then
         completed_types="${finished_scenes_map["$SCENE_NAME"]}"
-        # 旧格式记录（无类型信息）→ 保守跳过
-        if [[ "$completed_types" == "__legacy__" ]]; then
-            echo -e "[$(date)] 跳过已采集完毕的场景：$SCENE_NAME（历史记录）\n"
-            continue
         # 当前 TARGET_TYPE 在已完成类型列表中 → 跳过
-        elif [[ ", $completed_types," == *", $TARGET_TYPE,"* ]]; then
+        if [[ ", $completed_types," == *", $TARGET_TYPE,"* ]]; then
             echo -e "[$(date)] 跳过已采集完毕的场景：$SCENE_NAME (类型: $TARGET_TYPE)\n"
             continue
         fi
