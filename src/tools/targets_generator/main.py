@@ -71,13 +71,15 @@ def main():
     init_nc = utils.DEFAULT_NEIGHBOR_CHECK
     round_num = 0
 
+    nc_rounds = range(init_nc, -1, -1)
+
     pbar = tqdm(
         total=groups_num,
         desc=f"[{mode.capitalize()} Target]",
         bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}{postfix}]",
     )
 
-    for nc in range(init_nc, -1, -1):
+    for nc in nc_rounds:
         if valid_groups_num >= groups_num:
             break
 
@@ -95,7 +97,7 @@ def main():
             else:
                 targets_path, center = result, None
 
-            if len(targets_path) < (targets_num or 1) + 1:
+            if len(targets_path) < 2:  # 至少 start + 1 个航点 (targets_num 仅占位, 不参与校验)
                 failed_count += 1
                 consecutive_failures += 1
                 pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})

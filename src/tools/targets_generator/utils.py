@@ -278,8 +278,8 @@ def sample_start_position(grid_ctx, labels_data):
     return pos
 
 
-def check_visibility(cur_pos, next_item, grid_ctx, neighbor_check=1):
-    # 可视性判断:
+def check_item_visibility(cur_pos, next_item, grid_ctx, neighbor_check=1):
+    # 物体可视性判断:
     # - 从 cur_pos 射向目标 bbox 的 9 个采样点 (1 个中心 + 8 个顶点)
     # - 只要有一条射线无遮挡 (含命中目标自身), 即判可见
 
@@ -319,6 +319,28 @@ def check_visibility(cur_pos, next_item, grid_ctx, neighbor_check=1):
             return True
         if check_bbox_inside(hit_xyz, bbox, dimension="3D"):
             return True
+
+    return False
+
+
+def check_point_visibility(cur_pos, target_pos, grid_ctx, neighbor_check=1):
+    # 点对点可视性判断:
+    # - 从 cur_pos 射向 target_pos 的单条连线射线
+    # - 射线中途无占用遮挡即判可见
+
+    origin = np.array(cur_pos, dtype=np.float64)
+    ray_vec = np.array(target_pos, dtype=np.float64) - origin
+    ray_len = float(np.linalg.norm(ray_vec))
+    if ray_len < 1e-6:
+        return True
+    ray_dir = ray_vec / ray_len
+
+    hit_xyz, hit_dist = trace_ray_3d(origin, ray_dir, ray_len, grid_ctx, neighbor_check)
+
+    if hit_xyz is None:
+        return True
+    if hit_dist >= ray_len:
+        return True
 
     return False
 

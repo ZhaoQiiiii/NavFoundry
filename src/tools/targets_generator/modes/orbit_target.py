@@ -94,7 +94,7 @@ class OrbitTarget:
             return False
         if not utils.check_ground_below(pos, self.grid_ctx):
             return False
-        if not utils.check_visibility(pos, item, self.grid_ctx, neighbor_check=utils.DEFAULT_NEIGHBOR_CHECK):
+        if not utils.check_item_visibility(pos, item, self.grid_ctx, neighbor_check=utils.DEFAULT_NEIGHBOR_CHECK):
             return False
         return True
 

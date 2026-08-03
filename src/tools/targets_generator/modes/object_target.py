@@ -84,7 +84,7 @@ class ObjectTarget:
                     continue
 
                 # Check 6: 可视性检查
-                if not utils.check_visibility(
+                if not utils.check_item_visibility(
                     cur_pos, item, self.grid_ctx, neighbor_check=utils.DEFAULT_NEIGHBOR_CHECK
                 ):
                     continue
