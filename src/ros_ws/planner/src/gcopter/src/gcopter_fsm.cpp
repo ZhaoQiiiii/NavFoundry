@@ -28,6 +28,8 @@ void GcopterPlanner::init(ros::NodeHandle &nh) {
   // ROS utils
   goal_sub_ =
       nh_.subscribe(config_.goalTopic, 1, &GcopterPlanner::goalCallback, this, ros::TransportHints().tcpNoDelay());
+  waypoint_list_sub_ =
+      nh_.subscribe("/waypoint_list", 1, &GcopterPlanner::waypointListCallback, this, ros::TransportHints().tcpNoDelay());
   odom_sub_ =
       nh_.subscribe(config_.odomTopic, 1, &GcopterPlanner::odomCallback, this, ros::TransportHints().tcpNoDelay());
   yaw_cmd_sub_ =
@@ -88,15 +90,24 @@ void GcopterPlanner::execTimerCallback(const ros::TimerEvent & /*event*/) {
       if (voxel_map_.query(start) != voxel_map::Unoccupied) {
         ROS_ERROR("Start position (%.2f,%.2f,%.2f) is occupied!", start(0), start(1), start(2));
         publishGoalAbandoned();
-        clearGoalMarker();
+        clearWaypointMarkers();
+        waypoints_.clear();
         state_ = WAIT_GOAL;
         break;
       }
 
-      ROS_INFO("Planning: start=(%.2f,%.2f,%.2f) -> goal=(%.2f,%.2f,%.2f)", start(0), start(1), start(2),
-               latest_goal_(0), latest_goal_(1), latest_goal_(2));
+      bool plan_ok = false;
+      if (!waypoints_.empty()) {
+        ROS_INFO("Planning waypt: start=(%.2f,%.2f,%.2f) with %zu waypoints", start(0), start(1), start(2),
+                 waypoints_.size());
+        plan_ok = planOnceWaypt(start, waypoints_);
+      } else {
+        ROS_INFO("Planning: start=(%.2f,%.2f,%.2f) -> goal=(%.2f,%.2f,%.2f)", start(0), start(1), start(2),
+                 latest_goal_(0), latest_goal_(1), latest_goal_(2));
+        plan_ok = planOnce(start, latest_goal_);
+      }
 
-      if (planOnce(start, latest_goal_)) {
+      if (plan_ok) {
         exec_t_start_ = latest_odom_.header.stamp.toSec();
         state_ = EXECUTE;
         has_executed_traj_ = true;
@@ -105,7 +116,8 @@ void GcopterPlanner::execTimerCallback(const ros::TimerEvent & /*event*/) {
       } else {
         ROS_ERROR("Planning FAILED.");
         publishGoalAbandoned();
-        clearGoalMarker();
+        clearWaypointMarkers();
+        waypoints_.clear();
         state_ = WAIT_GOAL;
       }
       break;
@@ -118,7 +130,7 @@ void GcopterPlanner::execTimerCallback(const ros::TimerEvent & /*event*/) {
       if (elapsed >= traj_.getTotalDuration()) {
         publishHoverCommand();
         clearTrajectoryMarker();
-        clearGoalMarker();
+        clearWaypointMarkers();
 
         std_msgs::Bool done;
         done.data = true;
@@ -170,6 +182,59 @@ void GcopterPlanner::goalCallback(const geometry_msgs::PoseStamped::ConstPtr &ms
 
   ROS_INFO("Goal received: (%.2f, %.2f, %.2f), triggering PLAN", latest_goal_(0), latest_goal_(1), latest_goal_(2));
   publishGoalMarker();
+  state_ = PLAN;
+}
+
+void GcopterPlanner::waypointListCallback(const nav_msgs::Path::ConstPtr &msg) {
+  if (!map_initialized_) {
+    ROS_WARN_THROTTLE(5.0, "Waypoint list received but voxel map not yet initialized");
+    return;
+  }
+  if (!has_odom_) {
+    ROS_WARN_THROTTLE(5.0, "Waypoint list received but odometry not yet available");
+    return;
+  }
+  if (state_ == EXECUTE || state_ == PLAN) {
+    ROS_WARN_THROTTLE(1.0, "Waypoint list received while busy (state=%d), ignoring", state_);
+    return;
+  }
+
+  const int N = msg->poses.size();
+  if (N < 1) {
+    ROS_WARN("Waypoint list is empty, ignoring");
+    return;
+  }
+
+  waypoints_.clear();
+  waypoints_.reserve(N);
+  for (int i = 0; i < N; i++) {
+    const auto &p = msg->poses[i].pose.position;
+    Eigen::Vector3d wp(p.x, p.y, p.z);
+
+    if (voxel_map_.query(wp) != voxel_map::Unoccupied) {
+      ROS_WARN("Waypoint %d (%.2f,%.2f,%.2f) is in occupied space, abandoning entire list", i, wp(0), wp(1), wp(2));
+      publishGoalAbandoned();
+      waypoints_.clear();
+      return;
+    }
+    waypoints_.push_back(wp);
+  }
+
+  // Extract yaw from the first waypoint's orientation
+  {
+    const auto &q = msg->poses[0].pose.orientation;
+    tf::Quaternion tf_q(q.x, q.y, q.z, q.w);
+    double roll, pitch;
+    tf::Matrix3x3(tf_q).getRPY(roll, pitch, target_yaw_);
+    has_target_yaw_ = true;
+  }
+
+  has_yaw_cmd_ = false;
+
+  publishWaypointMarkers();
+
+  ROS_INFO("Waypoint list received: %d waypoints, first=(%.2f,%.2f,%.2f), triggering PLAN", N, waypoints_[0](0),
+           waypoints_[0](1), waypoints_[0](2));
   state_ = PLAN;
 }
 

@@ -205,4 +205,81 @@ bool GcopterPlanner::planOnce(const Eigen::Vector3d &start, const Eigen::Vector3
   return traj_.getPieceNum() > 0;
 }
 
+bool GcopterPlanner::planOnceWaypt(const Eigen::Vector3d &start, const std::vector<Eigen::Vector3d> &waypoints) {
+  const int M = static_cast<int>(waypoints.size());
+  if (M < 1) {
+    ROS_WARN("planOnceWaypt: empty waypoints");
+    return false;
+  }
+
+  // Build waypoint matrix [3 x M]
+  Eigen::Matrix3Xd wptMat(3, M);
+  for (int i = 0; i < M; i++) {
+    wptMat.col(i) = waypoints[i];
+  }
+
+  // Boundary conditions: start and last waypoint with vel=acc=0
+  Eigen::Matrix3d iniState, finState;
+  iniState << start, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero();
+  finState << waypoints.back(), Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero();
+
+  // Kinematic bounds (same as GCOPTER config)
+  Eigen::VectorXd magnitudeBounds(3);
+  magnitudeBounds(0) = config_.maxVelMag;
+  magnitudeBounds(1) = config_.maxBdrMag;
+  magnitudeBounds(2) = 120.0;  // jerk bound
+
+  // Penalty weights (vel / acc / jerk)
+  Eigen::VectorXd penaltyWeights(3);
+  penaltyWeights(0) = config_.chiVec[1];      // vel
+  penaltyWeights(1) = config_.chiVec[2];      // acc (omg proxy)
+  penaltyWeights(2) = config_.chiVec[4] * 0.1;  // jerk (scaled down)
+
+  traj_.clear();
+  yaw_traj_.clear();
+
+  if (!waypt_optimizer_.setup(config_.weightT, iniState, finState, wptMat, config_.smoothingEps,
+                              config_.integralIntervs, magnitudeBounds, penaltyWeights)) {
+    ROS_WARN("planOnceWaypt: setup failed");
+    return false;
+  }
+
+  if (std::isinf(waypt_optimizer_.optimize(traj_, config_.relCostTol))) {
+    ROS_WARN("planOnceWaypt: optimization failed");
+    traj_.clear();
+    return false;
+  }
+
+  // Simple yaw: linear interpolation from current to target
+  {
+    double yaw_start = current_yaw_;
+    double yaw_end = has_target_yaw_ ? target_yaw_ : current_yaw_;
+    double dyaw = yaw_end - yaw_start;
+    while (dyaw > M_PI) dyaw -= 2.0 * M_PI;
+    while (dyaw < -M_PI) dyaw += 2.0 * M_PI;
+
+    double dur = traj_.getTotalDuration();
+    // Build a 2-piece MINCO yaw trajectory
+    minco::MINCO_S3NU yaw_minco;
+    Eigen::Matrix3d yawHead = Eigen::Matrix3d::Zero();
+    Eigen::Matrix3d yawTail = Eigen::Matrix3d::Zero();
+    yawHead(0, 0) = yaw_start;
+    yawTail(0, 0) = yaw_end;
+    yaw_minco.setConditions(yawHead, yawTail, 2);
+
+    Eigen::Matrix3Xd yaw_pts(3, 1);
+    yaw_pts.setZero();
+    yaw_pts(0, 0) = yaw_start + dyaw * 0.5;
+    Eigen::VectorXd yaw_times(2);
+    yaw_times(0) = dur * 0.5;
+    yaw_times(1) = dur * 0.5;
+    yaw_minco.setParameters(yaw_pts, yaw_times);
+    yaw_minco.getTrajectory(yaw_traj_);
+  }
+
+  ROS_INFO("planOnceWaypt: %d waypoints, %d pieces, %.2fs, %d iters", M, traj_.getPieceNum(),
+           traj_.getTotalDuration(), waypt_optimizer_.iter_num);
+  return traj_.getPieceNum() > 0;
+}
+
 }  // namespace gcopter

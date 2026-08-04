@@ -163,6 +163,47 @@ void GcopterPlanner::clearGoalMarker() {
   goal_marker_pub_.publish(mk);
 }
 
+void GcopterPlanner::publishWaypointMarkers() {
+  // Delete all existing goal markers
+  visualization_msgs::Marker del_all;
+  del_all.header.frame_id = "world";
+  del_all.header.stamp = ros::Time::now();
+  del_all.ns = "gcopter_goal";
+  del_all.action = visualization_msgs::Marker::DELETEALL;
+  goal_marker_pub_.publish(del_all);
+
+  for (size_t i = 0; i < waypoints_.size(); i++) {
+    visualization_msgs::Marker mk;
+    mk.header.frame_id = "world";
+    mk.header.stamp = ros::Time::now();
+    mk.ns = "gcopter_goal";
+    mk.id = static_cast<int>(i);
+    mk.type = visualization_msgs::Marker::SPHERE;
+    mk.action = visualization_msgs::Marker::ADD;
+    mk.pose.position.x = waypoints_[i](0);
+    mk.pose.position.y = waypoints_[i](1);
+    mk.pose.position.z = waypoints_[i](2);
+    mk.pose.orientation.w = 1.0;
+    mk.scale.x = 0.15;
+    mk.scale.y = 0.15;
+    mk.scale.z = 0.15;
+    mk.color.r = 0.0;
+    mk.color.g = 0.8;
+    mk.color.b = 0.0;
+    mk.color.a = 0.9;
+    goal_marker_pub_.publish(mk);
+  }
+}
+
+void GcopterPlanner::clearWaypointMarkers() {
+  visualization_msgs::Marker del_all;
+  del_all.header.frame_id = "world";
+  del_all.header.stamp = ros::Time::now();
+  del_all.ns = "gcopter_goal";
+  del_all.action = visualization_msgs::Marker::DELETEALL;
+  goal_marker_pub_.publish(del_all);
+}
+
 void GcopterPlanner::publishTrajectoryMarker() {
   if (traj_.getPieceNum() == 0) return;
 

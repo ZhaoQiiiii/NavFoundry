@@ -1,7 +1,6 @@
 #!/bin/bash
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-WS="${1:-ego-planner-v3}"
 
 PLANNER_WS="$SRC_DIR/ros_ws/planner"
 cd "$PLANNER_WS"
@@ -11,11 +10,4 @@ if [ ! -f devel/setup.bash ]; then
 fi
 source devel/setup.bash
 
-case "$WS" in
-    discrete|gcopter)
-        roslaunch gcopter rviz.launch
-        ;;
-    *)
-        roslaunch ego_planner rviz.launch
-        ;;
-esac
+roslaunch gcopter rviz.launch

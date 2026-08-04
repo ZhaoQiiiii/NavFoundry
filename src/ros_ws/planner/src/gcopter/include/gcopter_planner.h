@@ -4,6 +4,7 @@
 #include <geometry_msgs/Point.h>
 #include <geometry_msgs/PoseStamped.h>
 #include <nav_msgs/Odometry.h>
+#include <nav_msgs/Path.h>
 #include <perception_utils/perception_utils.h>
 #include <quadrotor_msgs/PositionCommand.h>
 #include <ros/console.h>
@@ -29,6 +30,7 @@
 #include "firi.hpp"
 #include "flatness.hpp"
 #include "gcopter.hpp"
+#include "gcopter_waypt.h"
 #include "geo_utils.hpp"
 #include "sfc_gen.hpp"
 #include "trajectory.hpp"
@@ -118,6 +120,7 @@ class GcopterPlanner {
 
   // ---- ROS Callbacks ----
   void goalCallback(const geometry_msgs::PoseStamped::ConstPtr &msg);
+  void waypointListCallback(const nav_msgs::Path::ConstPtr &msg);
   void odomCallback(const nav_msgs::Odometry::ConstPtr &msg);
   void yawCmdCallback(const std_msgs::Float64::ConstPtr &msg);
   static double normalizeAngle(double angle);
@@ -127,6 +130,7 @@ class GcopterPlanner {
 
   // ---- Planning ----
   bool planOnce(const Eigen::Vector3d &start, const Eigen::Vector3d &goal);
+  bool planOnceWaypt(const Eigen::Vector3d &start, const std::vector<Eigen::Vector3d> &waypoints);
 
   // ---- Command Publishing ----
   void publishTrajectoryCommand(double t);
@@ -137,7 +141,9 @@ class GcopterPlanner {
 
   // ---- Visualization ----
   void publishGoalMarker();
+  void publishWaypointMarkers();
   void clearGoalMarker();
+  void clearWaypointMarkers();
   void publishTrajectoryMarker();
   void clearTrajectoryMarker();
   void publishFOVMarker();
@@ -148,6 +154,7 @@ class GcopterPlanner {
 
   // Subscribers
   ros::Subscriber goal_sub_;
+  ros::Subscriber waypoint_list_sub_;
   ros::Subscriber odom_sub_;
   ros::Subscriber yaw_cmd_sub_;
 
@@ -174,6 +181,8 @@ class GcopterPlanner {
   voxel_map::VoxelMap voxel_map_;
   nav_msgs::Odometry latest_odom_;
   Eigen::Vector3d latest_goal_{Eigen::Vector3d::Zero()};
+  std::vector<Eigen::Vector3d> waypoints_;
+  GcopterWayptS3 waypt_optimizer_;
 
   // Trajectory
   Trajectory<5> traj_;
