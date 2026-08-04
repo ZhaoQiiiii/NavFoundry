@@ -72,7 +72,7 @@ cleanup() {
 
     rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE \
           /tmp/program_start_dirs.txt /tmp/current_all_dirs.txt
-    echo -e "[$(date)] 所有程序已终止！\n"
+    echo -e "[$(date)] 所有程序已终止！"
     sleep 1
 }
 

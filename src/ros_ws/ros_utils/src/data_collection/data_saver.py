@@ -14,7 +14,7 @@ import numpy as np
 import rospy
 from cv_bridge import CvBridge
 from geometry_msgs.msg import PoseStamped
-from nav_msgs.msg import Odometry
+from nav_msgs.msg import Odometry, Path
 from sensor_msgs.msg import CompressedImage, Image
 from std_msgs.msg import Bool
 
@@ -186,6 +186,7 @@ class DataSaver:
             f.write("目标点ID,时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W\n")
         rospy.Subscriber("/uav_actions", PoseStamped, self.goal_callback)
         rospy.Subscriber("/goal_adjusted", PoseStamped, self.goal_callback)
+        rospy.Subscriber("/waypoint_list", Path, self.waypoint_list_callback)
         rospy.Subscriber("/target_reached", Bool, self.reached_callback)
 
         # 打印信息
@@ -393,27 +394,56 @@ class DataSaver:
         )
 
     def goal_callback(self, target):
+        """单目标模式: /uav_actions 或 /goal_adjusted 触发"""
+        self.record_targets(
+            [
+                {
+                    "position": target.pose.position,
+                    "orientation": target.pose.orientation,
+                }
+            ],
+            target.header.stamp.to_sec(),
+        )
+
+    def waypoint_list_callback(self, msg):
+        """连续模式: 收到 /waypoint_list (nav_msgs/Path) → 记录全部航点并开始录制"""
+        targets = [
+            {
+                "position": pose.pose.position,
+                "orientation": pose.pose.orientation,
+            }
+            for pose in msg.poses
+        ]
+        if not targets:
+            rospy.logwarn("收到空 /waypoint_list, 忽略")
+            return
+        self.record_targets(targets, msg.header.stamp.to_sec())
+
+    def record_targets(self, targets, stamp):
+        """写入目标点列表到 target_points.csv, 首次触发时开始记录数据"""
         with self.lock:
             # 到达后不再接受新目标
             if self.reached_target:
                 return
 
             self.target = {
-                "position": target.pose.position,
-                "orientation": target.pose.orientation,
+                "position": targets[-1]["position"],
+                "orientation": targets[-1]["orientation"],
             }
 
             # target_points.csv
             with open(self.target_file, "a") as f:  # add
-                self.target_count += 1
-                pos = target.pose.position
-                ori = target.pose.orientation
-                f.write(f"{self.target_count},")
-                f.write(f"{target.header.stamp.to_sec():.3f},")
-                f.write(f"{pos.x:.3f},{pos.y:.3f},{pos.z:.3f},")
-                f.write(f"{ori.x:.6f},{ori.y:.6f},{ori.z:.6f},{ori.w:.6f}\n")
-            print(f"[OK] 已保存目标点 #{self.target_count} 到 {os.path.basename(self.target_file)}")
-            print(f"目标点位置: X={pos.x:.2f}, Y={pos.y:.2f}, Z={pos.z:.2f}")
+                for t in targets:
+                    self.target_count += 1
+                    pos = t["position"]
+                    ori = t["orientation"]
+                    f.write(f"{self.target_count},")
+                    f.write(f"{stamp:.3f},")
+                    f.write(f"{pos.x:.3f},{pos.y:.3f},{pos.z:.3f},")
+                    f.write(f"{ori.x:.6f},{ori.y:.6f},{ori.z:.6f},{ori.w:.6f}\n")
+            print(f"[OK] 已保存目标点 #{self.target_count} (共 {len(targets)} 个) 到 {os.path.basename(self.target_file)}")
+            last_pos = targets[-1]["position"]
+            print(f"目标点位置: X={last_pos.x:.2f}, Y={last_pos.y:.2f}, Z={last_pos.z:.2f}")
 
             # data.csv
             if not self.recording:

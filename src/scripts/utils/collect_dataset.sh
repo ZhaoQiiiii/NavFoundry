@@ -195,7 +195,6 @@ while read -r SCENE_DIR; do
         "$TARGETS_NUM" \
         "$START_ID"
     
-
     # 处理 collect_scene.sh 退出码
     EXIT_CODE=$? 
 

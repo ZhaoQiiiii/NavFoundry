@@ -9,6 +9,7 @@ TASK_GROUPS_NUM="$5"
 EXECUTIONS_NUM="$6"
 TARGETS_NUM="$7"
 START_ID="$8"
+TARGET_PATTERN="${9:-rectangle}"  # 图案类型 (仅 TARGET_TYPE=pattern 生效)
 
 trap '' PIPE
 SIG_RECEIVED=false
@@ -38,7 +39,7 @@ mkdir -p "$SCENE_PLANS_DIR"
 
 echo -e "[$(date)] 开始生成 $TARGET_TYPE 目标点 (目标组数: $TASK_GROUPS_NUM)"
 bash "$SRC_DIR/scripts/utils/targets_generator.sh" \
-  "$TARGET_TYPE" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
+  "$TARGET_TYPE" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID $TARGET_PATTERN
 GEN_EXIT_CODE=$?
 
 if [ $GEN_EXIT_CODE -eq 130 ]; then
