@@ -219,6 +219,14 @@ Visualization Manager:
             gcopter_goal: true
           Queue Size: 100
           Value: true
+        - Class: rviz/Marker
+          Enabled: true
+          Marker Topic: /gcopter/goal_point
+          Name: waypoints
+          Namespaces:
+            gcopter_wpts: true
+          Queue Size: 100
+          Value: true
       Enabled: true
       Name: Planning
     - Class: rviz/Group

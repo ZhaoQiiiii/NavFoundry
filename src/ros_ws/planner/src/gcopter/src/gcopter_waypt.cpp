@@ -1,5 +1,6 @@
 #include "gcopter_waypt.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -50,7 +51,6 @@ void GcopterWayptS3::backwardGradT(const Eigen::VectorXd &tau, const Eigen::Vect
   }
 }
 
-// Explicit template instantiations
 template void GcopterWayptS3::forwardT<Eigen::VectorXd>(const Eigen::VectorXd &, Eigen::VectorXd &);
 template void GcopterWayptS3::forwardT<Eigen::Map<Eigen::VectorXd>>(const Eigen::VectorXd &, Eigen::Map<Eigen::VectorXd> &);
 template void GcopterWayptS3::backwardT<Eigen::VectorXd>(const Eigen::VectorXd &, Eigen::VectorXd &);
@@ -59,7 +59,7 @@ template void GcopterWayptS3::backwardGradT<Eigen::VectorXd>(const Eigen::Vector
 template void GcopterWayptS3::backwardGradT<Eigen::Map<Eigen::VectorXd>>(const Eigen::VectorXd &, const Eigen::VectorXd &, Eigen::Map<Eigen::VectorXd> &);
 
 // ============================================================
-//  smoothed L1 (borrowed from gcopter.hpp)
+//  smoothed L1
 // ============================================================
 
 static inline bool smoothedL1(double x, double mu, double &f, double &df) {
@@ -86,7 +86,8 @@ static inline bool smoothedL1(double x, double mu, double &f, double &df) {
 bool GcopterWayptS3::setup(double timeWeight, const Eigen::Matrix3d &initialPVA,
                             const Eigen::Matrix3d &terminalPVA, const Eigen::Matrix3Xd &_waypoints,
                             double smoothingFactor, int integralResolution,
-                            const Eigen::VectorXd &magnitudeBounds, const Eigen::VectorXd &penaltyWeights) {
+                            const Eigen::VectorXd &magnitudeBounds, const Eigen::VectorXd &penaltyWeights,
+                            const std::vector<Eigen::MatrixX4d> &hPolys, double weightPos) {
   rho = timeWeight;
   headPVA = initialPVA;
   tailPVA = terminalPVA;
@@ -97,20 +98,52 @@ bool GcopterWayptS3::setup(double timeWeight, const Eigen::Matrix3d &initialPVA,
   magnitudeBd = magnitudeBounds;
   penaltyWt = penaltyWeights;
 
+  // --- SFC ---
+  hasSfc_ = !hPolys.empty() && weightPos > 0.0;
+  if (hasSfc_) {
+    hPolys_ = hPolys;
+    weightPos_ = weightPos;
+  }
+
   const int N = static_cast<int>(waypoints.cols());
-  pieceN = (N + 1) * 2;          // 2 pieces per segment
+  const bool hasWaypoints = (N > 0);
+
+  if (hasWaypoints) {
+    pieceN = (N + 1) * 2;
+  } else if (hasSfc_) {
+    pieceN = static_cast<int>(hPolys_.size());
+  } else {
+    pieceN = 2;  // degenerate: start → end directly
+  }
   temporalDim = pieceN;
-  spatialDim = (N + 1) * 3;      // free point (x,y,z) per gap
 
-  minco.setConditions(headPVA, tailPVA, pieceN);
-
-  points.resize(3, 2 * N + 1);
-  free_points.resize(3, N + 1);
+  if (hasWaypoints) {
+    spatialDim = (N + 1) * 3;
+    minco.setConditions(headPVA, tailPVA, pieceN);
+    points.resize(3, 2 * N + 1);
+    free_points.resize(3, N + 1);
+    gradByPoints.resize(3, N + 1);
+  } else {
+    // No waypoints: all interior junction points are free
+    spatialDim = 3 * (pieceN - 1);
+    minco.setConditions(headPVA, tailPVA, pieceN);
+    points.resize(3, pieceN - 1);
+    free_points.resize(3, pieceN - 1);
+    gradByPoints.resize(3, pieceN - 1);
+  }
   times.resize(pieceN);
-  gradByPoints.resize(3, N + 1);          // only free points need gradients
   gradByTimes.resize(pieceN);
   partialGradByCoeffs.resize(6 * pieceN, 3);
   partialGradByTimes.resize(pieceN);
+
+  // --- hIdx: piece → polytope mapping ---
+  if (hasSfc_) {
+    const int P = static_cast<int>(hPolys_.size());
+    hIdx_.resize(pieceN);
+    for (int i = 0; i < pieceN; i++) {
+      hIdx_[i] = std::min(i * P / pieceN, P - 1);
+    }
+  }
 
   return true;
 }
@@ -121,48 +154,52 @@ bool GcopterWayptS3::setup(double timeWeight, const Eigen::Matrix3d &initialPVA,
 
 void GcopterWayptS3::setInitial() {
   const double allocationSpeed = magnitudeBd(0);
-  const double allocationAcc = magnitudeBd(1);
+  const double minPieceTime = 0.05;
 
   if (waypoints.cols() == 0) {
-    // Only head/tail, no intermediate waypoints
-    free_points.resize(3, 1);
-    free_points = (tailPVA.col(0) + headPVA.col(0)) / 2.0;
-    points.col(0) = free_points.col(0);
-    times(0) = std::max((tailPVA.col(0) - headPVA.col(0)).norm() / allocationSpeed,
-                        (headPVA.col(1) - tailPVA.col(1)).norm() / allocationAcc) / 2.0;
-    times(1) = times(0);
+    const int NP = static_cast<int>(points.cols());  // pieceN - 1
+    const double totalDist = (tailPVA.col(0) - headPVA.col(0)).norm();
+
+    // Distribute free points along straight line from head to tail
+    // (points already resized in setup; free_points was resized too)
+    for (int i = 0; i < NP; i++) {
+      double alpha = static_cast<double>(i + 1) / (NP + 1);
+      free_points.col(i) = headPVA.col(0) + alpha * (tailPVA.col(0) - headPVA.col(0));
+      for (int j = 0; j < 3; j++) {
+        free_points(j, i) += 0.001 * (static_cast<double>(rand()) / RAND_MAX - 0.5);
+      }
+      points.col(i) = free_points.col(i);
+    }
+    // Equal time allocation
+    for (int i = 0; i < pieceN; i++) {
+      times(i) = std::max(totalDist / (NP + 1) / allocationSpeed, minPieceTime);
+    }
   } else {
     const int N = static_cast<int>(waypoints.cols());
     free_points.resize(3, N + 1);
 
-    // First free point: midpoint between head and first waypoint
     free_points.col(0) = (waypoints.col(0) + headPVA.col(0)) / 2.0;
 
-    // Middle free points: midpoints between consecutive waypoints
     for (int i = 0; i < N - 1; i++) {
       free_points.col(i + 1) = (waypoints.col(i) + waypoints.col(i + 1)) / 2.0;
     }
 
-    // Last free point: midpoint between last waypoint and tail
     free_points.rightCols(1) = (waypoints.rightCols(1) + tailPVA.col(0)) / 2.0;
 
-    // Tiny random perturbation to avoid degenerate initial gradient
     for (int i = 0; i < free_points.cols(); i++) {
       for (int j = 0; j < 3; j++) {
         free_points(j, i) += 0.001 * (static_cast<double>(rand()) / RAND_MAX - 0.5);
       }
     }
 
-    // Fill points array: [free0, wpt0, free1, wpt1, ...]
     for (int i = 0; i < N; i++) {
-      points.col(2 * i) = free_points.col(i);         // even = free
-      points.col(2 * i + 1) = waypoints.col(i);        // odd  = fixed waypoint
+      points.col(2 * i) = free_points.col(i);
+      points.col(2 * i + 1) = waypoints.col(i);
     }
-    points.rightCols(1) = free_points.rightCols(1);    // last free point
+    points.rightCols(1) = free_points.rightCols(1);
 
-    // Initial time allocation: conservative (50% max speed) for stability
     const double initSpeed = allocationSpeed * 0.5;
-    const double minPieceTime = 0.05;  // minimum piece duration for numerical stability
+    const double minPieceTime = 0.05;
 
     Eigen::Vector3d lastP = headPVA.col(0);
     for (int i = 0; i < N; i++) {
@@ -179,14 +216,16 @@ void GcopterWayptS3::setInitial() {
 }
 
 // ============================================================
-//  attachPenaltyFunctional  (vel / acc / jerk limits)
+//  attachPenaltyFunctional  (vel / acc / jerk + SFC position)
 // ============================================================
 
 void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eigen::MatrixX3d &coeffs,
                                               double smoothFactor, int integralResolution,
                                               const Eigen::VectorXd &magnitudeBounds,
-                                              const Eigen::VectorXd &penaltyWeights, double &cost,
-                                              Eigen::VectorXd &gradT, Eigen::MatrixX3d &gradC) {
+                                              const Eigen::VectorXd &penaltyWeights, bool hasSfc, double weightPos,
+                                              const std::vector<Eigen::MatrixX4d> &hPolys,
+                                              const std::vector<int> &hIdx, double &cost, Eigen::VectorXd &gradT,
+                                              Eigen::MatrixX3d &gradC) {
   const double vmax = magnitudeBounds(0);
   const double amax = magnitudeBounds(1);
   const double jmax = magnitudeBounds(2);
@@ -199,17 +238,19 @@ void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eig
   const double weightAcc = penaltyWeights(1);
   const double weightJer = penaltyWeights(2);
 
-  Eigen::Vector3d vel, acc, jer, sna;
+  Eigen::Vector3d pos, vel, acc, jer, sna;
   double step, alpha;
   double s1, s2, s3, s4, s5;
-  Eigen::Matrix<double, 6, 1> beta1, beta2, beta3, beta4;
+  Eigen::Matrix<double, 6, 1> beta0, beta1, beta2, beta3, beta4;
 
+  double violaPos, violaPosPena, violaPosPenaD;
   double violaVel, violaVelPena, violaVelPenaD;
   double violaAcc, violaAccPena, violaAccPenaD;
   double violaJer, violaJerPena, violaJerPenaD;
   Eigen::Matrix<double, 6, 3> gradViolaVc, gradViolaAc, gradViolaJc;
   double gradViolaVt, gradViolaAt, gradViolaJt;
   double node;
+  Eigen::Vector3d outerNormal, gradPos;
 
   const int pieceNum = static_cast<int>(T.size());
   const double integralFrac = 1.0 / integralResolution;
@@ -223,14 +264,15 @@ void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eig
       s3 = s2 * s1;
       s4 = s2 * s2;
       s5 = s4 * s1;
+      beta0(0) = 1.0, beta0(1) = s1, beta0(2) = s2, beta0(3) = s3, beta0(4) = s4, beta0(5) = s5;
       beta1(0) = 0.0, beta1(1) = 1.0, beta1(2) = 2.0 * s1, beta1(3) = 3.0 * s2, beta1(4) = 4.0 * s3,
       beta1(5) = 5.0 * s4;
       beta2(0) = 0.0, beta2(1) = 0.0, beta2(2) = 2.0, beta2(3) = 6.0 * s1, beta2(4) = 12.0 * s2,
       beta2(5) = 20.0 * s3;
       beta3(0) = 0.0, beta3(1) = 0.0, beta3(2) = 0.0, beta3(3) = 6.0, beta3(4) = 24.0 * s1,
       beta3(5) = 60.0 * s2;
-      beta4(0) = 0.0, beta4(1) = 0.0, beta4(2) = 0.0, beta4(3) = 0.0, beta4(4) = 24.0,
-      beta4(5) = 120.0 * s1;
+      beta4(0) = 0.0, beta4(1) = 0.0, beta4(2) = 0.0, beta4(3) = 0.0, beta4(4) = 24.0, beta4(5) = 120.0 * s1;
+      pos = c.transpose() * beta0;
       vel = c.transpose() * beta1;
       acc = c.transpose() * beta2;
       jer = c.transpose() * beta3;
@@ -238,7 +280,27 @@ void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eig
       alpha = j * integralFrac;
       node = (j == 0 || j == integralResolution) ? 0.5 : 1.0;
 
-      // Velocity penalty
+      // ---- SFC polytope position constraint ----
+      if (hasSfc) {
+        gradPos.setZero();
+        int L = hIdx[i];
+        int K = hPolys[L].rows();
+        for (int k = 0; k < K; k++) {
+          outerNormal = hPolys[L].block<1, 3>(k, 0);
+          violaPos = outerNormal.dot(pos) + hPolys[L](k, 3);
+          if (smoothedL1(violaPos, smoothFactor, violaPosPena, violaPosPenaD)) {
+            gradPos += weightPos * violaPosPenaD * outerNormal;
+            cost += node * step * weightPos * violaPosPena;
+          }
+        }
+        // Propogate position gradient to coefficients and time
+        if (gradPos.squaredNorm() > 0.0) {
+          gradC.block<6, 3>(i * 6, 0) += node * step * beta0 * gradPos.transpose();
+          gradT(i) += node * step * (alpha * gradPos.dot(vel));
+        }
+      }
+
+      // ---- Velocity penalty ----
       violaVel = vel.squaredNorm() - vmaxSqr;
       if (weightVel > 0 && smoothedL1(violaVel, smoothFactor, violaVelPena, violaVelPenaD)) {
         gradViolaVc = 2.0 * beta1 * vel.transpose();
@@ -249,7 +311,7 @@ void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eig
         cost += node * step * weightVel * violaVelPena;
       }
 
-      // Acceleration penalty
+      // ---- Acceleration penalty ----
       violaAcc = acc.squaredNorm() - amaxSqr;
       if (weightAcc > 0 && smoothedL1(violaAcc, smoothFactor, violaAccPena, violaAccPenaD)) {
         gradViolaAc = 2.0 * beta2 * acc.transpose();
@@ -260,7 +322,7 @@ void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eig
         cost += node * step * weightAcc * violaAccPena;
       }
 
-      // Jerk penalty
+      // ---- Jerk penalty ----
       violaJer = jer.squaredNorm() - jmaxSqr;
       if (weightJer > 0.0 && smoothedL1(violaJer, smoothFactor, violaJerPena, violaJerPenaD)) {
         gradViolaJc = 2.0 * beta3 * jer.transpose();
@@ -291,16 +353,18 @@ double GcopterWayptS3::costFunctional(void *ptr, const Eigen::VectorXd &x, Eigen
 
   obj.iter_num++;
 
-  // tau → T
   forwardT(tau, obj.times);
 
-  // xi → free_points → points (even indices only)
+  const bool hasWpts = (obj.waypoints.cols() > 0);
   for (int i = 0; i < obj.free_points.cols(); i++) {
     obj.free_points.col(i) = xi.segment<3>(3 * i);
-    obj.points.col(i * 2) = obj.free_points.col(i);
+    if (hasWpts) {
+      obj.points.col(i * 2) = obj.free_points.col(i);  // even indices only
+    } else {
+      obj.points.col(i) = obj.free_points.col(i);       // 1:1
+    }
   }
 
-  // MINCO energy
   double cost = 0.0;
   obj.minco.setParameters(obj.points, obj.times);
   obj.minco.getEnergy(cost);
@@ -309,25 +373,27 @@ double GcopterWayptS3::costFunctional(void *ptr, const Eigen::VectorXd &x, Eigen
   obj.minco.getEnergyPartialGradByCoeffs(obj.partialGradByCoeffs);
   obj.minco.getEnergyPartialGradByTimes(obj.partialGradByTimes);
 
-  // Kinematic penalties
   attachPenaltyFunctional(obj.times, obj.minco.getCoeffs(), obj.smoothEps, obj.integralRes, obj.magnitudeBd,
-                          obj.penaltyWt, cost, obj.partialGradByTimes, obj.partialGradByCoeffs);
+                          obj.penaltyWt, obj.hasSfc_, obj.weightPos_, obj.hPolys_, obj.hIdx_, cost,
+                          obj.partialGradByTimes, obj.partialGradByCoeffs);
 
-  // Propagate gradients through MINCO
   obj.minco.propogateGrad(obj.partialGradByCoeffs, obj.partialGradByTimes, obj.gradByPoints, obj.gradByTimes);
 
-  // Time weight
   cost += weightT * obj.times.sum();
   obj.gradByTimes.array() += weightT;
 
-  // Map gradients back
   backwardGradT(tau, obj.gradByTimes, gradTau);
 
-  // Only propagate gradient for free points (even indices in points)
-  for (int i = 0, idx = 0; i < obj.gradByPoints.cols(); i++) {
-    if (i % 2 == 0) {
-      gradXi.segment<3>(3 * idx) = obj.gradByPoints.col(i);
-      idx++;
+  if (hasWpts) {
+    for (int i = 0, idx = 0; i < obj.gradByPoints.cols(); i++) {
+      if (i % 2 == 0) {
+        gradXi.segment<3>(3 * idx) = obj.gradByPoints.col(i);
+        idx++;
+      }
+    }
+  } else {
+    for (int i = 0; i < obj.gradByPoints.cols(); i++) {
+      gradXi.segment<3>(3 * i) = obj.gradByPoints.col(i);
     }
   }
 

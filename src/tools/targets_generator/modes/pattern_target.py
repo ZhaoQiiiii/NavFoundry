@@ -14,7 +14,7 @@ class PatternTarget:
 
         # 轨迹图案参数
         # self.pattern_type = pattern_type  # rect | tri | z | s | c
-        self.pattern_type = "s"
+        self.pattern_type = "rect"
         self.pattern_scale = 2.0  # 图案边长 (m)
         self.height_step = 0.05  # 高度层扫描步长 (m)
 

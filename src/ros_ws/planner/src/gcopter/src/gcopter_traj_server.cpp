@@ -168,7 +168,7 @@ void GcopterPlanner::publishWaypointMarkers() {
   visualization_msgs::Marker del_all;
   del_all.header.frame_id = "world";
   del_all.header.stamp = ros::Time::now();
-  del_all.ns = "gcopter_goal";
+  del_all.ns = "gcopter_wpts";
   del_all.action = visualization_msgs::Marker::DELETEALL;
   goal_marker_pub_.publish(del_all);
 
@@ -176,7 +176,7 @@ void GcopterPlanner::publishWaypointMarkers() {
     visualization_msgs::Marker mk;
     mk.header.frame_id = "world";
     mk.header.stamp = ros::Time::now();
-    mk.ns = "gcopter_goal";
+    mk.ns = "gcopter_wpts";
     mk.id = static_cast<int>(i);
     mk.type = visualization_msgs::Marker::SPHERE;
     mk.action = visualization_msgs::Marker::ADD;
@@ -199,7 +199,7 @@ void GcopterPlanner::clearWaypointMarkers() {
   visualization_msgs::Marker del_all;
   del_all.header.frame_id = "world";
   del_all.header.stamp = ros::Time::now();
-  del_all.ns = "gcopter_goal";
+  del_all.ns = "gcopter_wpts";
   del_all.action = visualization_msgs::Marker::DELETEALL;
   goal_marker_pub_.publish(del_all);
 }

@@ -100,6 +100,118 @@ inline double planPath(const Eigen::Vector3d &s, const Eigen::Vector3d &g, const
   return cost;
 }
 
+// A* grid search — deterministic, shortest path, zero external dependencies.
+// Works with any map type that has query(pos) → uint8_t (0 = free).
+template <typename Map>
+inline double planPathAStar(const Eigen::Vector3d &s, const Eigen::Vector3d &g, const Eigen::Vector3d &lb,
+                             const Eigen::Vector3d &hb, const Map *mapPtr, double /*unused*/,
+                             std::vector<Eigen::Vector3d> &p) {
+  p.clear();
+  const double res = 0.1;  // grid resolution
+
+  const int nx = static_cast<int>(std::ceil((hb(0) - lb(0)) / res));
+  const int ny = static_cast<int>(std::ceil((hb(1) - lb(1)) / res));
+  const int nz = static_cast<int>(std::ceil((hb(2) - lb(2)) / res));
+  const int stride_y = nx;
+  const int stride_z = nx * ny;
+
+  auto posToId = [&](const Eigen::Vector3d &pos) -> int {
+    int x = static_cast<int>((pos(0) - lb(0)) / res);
+    int y = static_cast<int>((pos(1) - lb(1)) / res);
+    int z = static_cast<int>((pos(2) - lb(2)) / res);
+    x = std::max(0, std::min(x, nx - 1));
+    y = std::max(0, std::min(y, ny - 1));
+    z = std::max(0, std::min(z, nz - 1));
+    return x + y * stride_y + z * stride_z;
+  };
+
+  auto idToPos = [&](int id) -> Eigen::Vector3d {
+    int z = id / stride_z;
+    int r = id % stride_z;
+    int y = r / stride_y;
+    int x = r % stride_y;
+    return Eigen::Vector3d(lb(0) + (x + 0.5) * res, lb(1) + (y + 0.5) * res, lb(2) + (z + 0.5) * res);
+  };
+
+  auto heuristic = [&](int a, int b) -> double {
+    return (idToPos(a) - idToPos(b)).norm();
+  };
+
+  const int N = nx * ny * nz;
+  const double INF = 1e20;
+
+  // Per-node data: gScore, parent, closed flag
+  std::vector<double> gScore(N, INF);
+  std::vector<int> parent(N, -1);
+  std::vector<bool> closed(N, false);
+
+  int startId = posToId(s);
+  int goalId = posToId(g);
+
+  gScore[startId] = 0.0;
+
+  using PQItem = std::pair<double, int>;  // (fScore, id)
+  std::priority_queue<PQItem, std::vector<PQItem>, std::greater<PQItem>> open;
+  open.push({heuristic(startId, goalId), startId});
+
+  // 6-connected neighbors
+  const int neighbors[6] = {1, -1, stride_y, -stride_y, stride_z, -stride_z};
+
+  bool found = false;
+  while (!open.empty()) {
+    auto [f, cur] = open.top();
+    open.pop();
+
+    if (closed[cur]) continue;
+    closed[cur] = true;
+
+    if (cur == goalId) {
+      found = true;
+      break;
+    }
+
+    Eigen::Vector3d curPos = idToPos(cur);
+    for (int k = 0; k < 6; k++) {
+      int nb = cur + neighbors[k];
+      if (nb < 0 || nb >= N) continue;
+
+      // Check axis bounds
+      int dz = nb / stride_z;
+      int dr = nb % stride_z;
+      int dy = dr / stride_y;
+      int dx = dr % stride_y;
+      if (dx < 0 || dx >= nx || dy < 0 || dy >= ny || dz < 0 || dz >= nz) continue;
+
+      if (closed[nb]) continue;
+
+      Eigen::Vector3d nbPos = idToPos(nb);
+      if (mapPtr->query(nbPos) != 0) continue;  // occupied
+
+      double edgeCost = (nbPos - curPos).norm();
+      double newG = gScore[cur] + edgeCost;
+      if (newG < gScore[nb]) {
+        gScore[nb] = newG;
+        parent[nb] = cur;
+        open.push({newG + heuristic(nb, goalId), nb});
+      }
+    }
+  }
+
+  if (!found) return INFINITY;
+
+  // Reconstruct path
+  std::vector<int> idPath;
+  for (int at = goalId; at != -1; at = parent[at]) {
+    idPath.push_back(at);
+  }
+  std::reverse(idPath.begin(), idPath.end());
+
+  for (int id : idPath) {
+    p.push_back(idToPos(id));
+  }
+  return 0.0;
+}
+
 inline void convexCover(const std::vector<Eigen::Vector3d> &path, const std::vector<Eigen::Vector3d> &points,
                         const Eigen::Vector3d &lowCorner, const Eigen::Vector3d &highCorner, const double &progress,
                         const double &range, std::vector<Eigen::MatrixX4d> &hpolys, const double eps = 1.0e-6) {

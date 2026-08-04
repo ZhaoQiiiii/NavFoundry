@@ -134,15 +134,17 @@ void GcopterPlanner::publishVoxelVis(ros::Publisher &pub, const std::vector<floa
 }
 
 bool GcopterPlanner::planOnce(const Eigen::Vector3d &start, const Eigen::Vector3d &goal) {
+  // --- A* path search ---
   std::vector<Eigen::Vector3d> route;
-  sfc_gen::planPath<voxel_map::VoxelMap>(start, goal, voxel_map_.getOrigin(), voxel_map_.getCorner(), &voxel_map_,
-                                         config_.timeoutRRT, route);
+  sfc_gen::planPathAStar<voxel_map::VoxelMap>(start, goal, voxel_map_.getOrigin(), voxel_map_.getCorner(),
+                                               &voxel_map_, 0.0, route);
 
   if (route.size() < 2) {
-    ROS_WARN("RRT failed to find a path");
+    ROS_WARN("A* failed to find a path");
     return false;
   }
 
+  // --- SFC ---
   std::vector<Eigen::Vector3d> surfPts;
   voxel_map_.getSurf(surfPts);
 
@@ -155,53 +157,66 @@ bool GcopterPlanner::planOnce(const Eigen::Vector3d &start, const Eigen::Vector3
     return false;
   }
 
+  // --- Setup (no waypoints, SFC active) ---
   Eigen::Matrix3d iniState, finState;
   iniState << start, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero();
   finState << goal, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero();
 
-  Eigen::VectorXd magnitudeBounds(5);
+  Eigen::VectorXd magnitudeBounds(3);
   magnitudeBounds(0) = config_.maxVelMag;
   magnitudeBounds(1) = config_.maxBdrMag;
-  magnitudeBounds(2) = config_.maxTiltAngle;
-  magnitudeBounds(3) = config_.minThrust;
-  magnitudeBounds(4) = config_.maxThrust;
+  magnitudeBounds(2) = 120.0;
 
-  Eigen::VectorXd penaltyWeights(5);
-  penaltyWeights(0) = config_.chiVec[0];
-  penaltyWeights(1) = config_.chiVec[1];
-  penaltyWeights(2) = config_.chiVec[2];
-  penaltyWeights(3) = config_.chiVec[3];
-  penaltyWeights(4) = config_.chiVec[4];
+  Eigen::VectorXd penaltyWeights(3);
+  penaltyWeights(0) = config_.chiVec[1];
+  penaltyWeights(1) = config_.chiVec[2];
+  penaltyWeights(2) = config_.chiVec[4] * 0.1;
 
-  Eigen::VectorXd physicalParams(6);
-  physicalParams(0) = config_.vehicleMass;
-  physicalParams(1) = config_.gravAcc;
-  physicalParams(2) = config_.horizDrag;
-  physicalParams(3) = config_.vertDrag;
-  physicalParams(4) = config_.parasDrag;
-  physicalParams(5) = config_.speedEps;
+  const double weightPos = config_.chiVec[0];
 
   traj_.clear();
   yaw_traj_.clear();
 
-  double yaw_start = current_yaw_;
-  double yaw_target = has_target_yaw_ ? target_yaw_ : current_yaw_;
-
-  gcopter::GCOPTER_PolytopeSFC gcopter;
-  if (!gcopter.setup(config_.weightT, iniState, finState, hPolys, INFINITY, config_.smoothingEps,
-                     config_.integralIntervs, magnitudeBounds, penaltyWeights, physicalParams, yaw_start, yaw_target,
-                     config_.yawAlignWeight)) {
-    ROS_WARN("GCOPTER setup failed");
+  Eigen::Matrix3Xd emptyWpt;
+  if (!waypt_optimizer_.setup(config_.weightT, iniState, finState, emptyWpt, config_.smoothingEps,
+                              config_.integralIntervs, magnitudeBounds, penaltyWeights, hPolys, weightPos)) {
+    ROS_WARN("planOnce: setup failed");
     return false;
   }
 
-  if (std::isinf(gcopter.optimize(traj_, yaw_traj_, config_.relCostTol))) {
-    ROS_WARN("GCOPTER optimization failed");
+  if (std::isinf(waypt_optimizer_.optimize(traj_, config_.relCostTol))) {
+    ROS_WARN("planOnce: optimization failed");
     traj_.clear();
-    yaw_traj_.clear();
     return false;
   }
 
+  // --- Yaw: linear interpolation ---
+  {
+    double yaw_start = current_yaw_;
+    double yaw_end = has_target_yaw_ ? target_yaw_ : current_yaw_;
+    double dyaw = yaw_end - yaw_start;
+    while (dyaw > M_PI) dyaw -= 2.0 * M_PI;
+    while (dyaw < -M_PI) dyaw += 2.0 * M_PI;
+
+    double dur = traj_.getTotalDuration();
+    minco::MINCO_S3NU yaw_minco;
+    Eigen::Matrix3d yawHead = Eigen::Matrix3d::Zero();
+    Eigen::Matrix3d yawTail = Eigen::Matrix3d::Zero();
+    yawHead(0, 0) = yaw_start;
+    yawTail(0, 0) = yaw_end;
+    yaw_minco.setConditions(yawHead, yawTail, 2);
+
+    Eigen::Matrix3Xd yaw_pts(3, 1);
+    yaw_pts.setZero();
+    yaw_pts(0, 0) = yaw_start + dyaw * 0.5;
+    Eigen::VectorXd yaw_times(2);
+    yaw_times(0) = dur * 0.5;
+    yaw_times(1) = dur * 0.5;
+    yaw_minco.setParameters(yaw_pts, yaw_times);
+    yaw_minco.getTrajectory(yaw_traj_);
+  }
+
+  ROS_INFO("planOnce: %d pieces, %.2fs", traj_.getPieceNum(), traj_.getTotalDuration());
   return traj_.getPieceNum() > 0;
 }
 
@@ -235,11 +250,28 @@ bool GcopterPlanner::planOnceWaypt(const Eigen::Vector3d &start, const std::vect
   penaltyWeights(1) = config_.chiVec[2];      // acc (omg proxy)
   penaltyWeights(2) = config_.chiVec[4] * 0.1;  // jerk (scaled down)
 
+  // --- SFC: straight-line route through all waypoints ---
+  std::vector<Eigen::Vector3d> route;
+  route.reserve(M + 1);
+  route.push_back(start);
+  for (int i = 0; i < M; i++) {
+    route.push_back(waypoints[i]);
+  }
+
+  std::vector<Eigen::Vector3d> surfPts;
+  voxel_map_.getSurf(surfPts);
+
+  std::vector<Eigen::MatrixX4d> hPolys;
+  sfc_gen::convexCover(route, surfPts, voxel_map_.getOrigin(), voxel_map_.getCorner(), 7.0, 3.0, hPolys);
+  sfc_gen::shortCut(hPolys);
+
+  double weightPos = hPolys.empty() ? 0.0 : config_.chiVec[0] * 0.5;
+
   traj_.clear();
   yaw_traj_.clear();
 
   if (!waypt_optimizer_.setup(config_.weightT, iniState, finState, wptMat, config_.smoothingEps,
-                              config_.integralIntervs, magnitudeBounds, penaltyWeights)) {
+                              config_.integralIntervs, magnitudeBounds, penaltyWeights, hPolys, weightPos)) {
     ROS_WARN("planOnceWaypt: setup failed");
     return false;
   }
