@@ -2,11 +2,11 @@
 set -euo pipefail
 
 # 读取编译模式
-DEFAULT_TARGET="all"  # all | ego-planner | gcopter | ros-utils
+DEFAULT_TARGET="all"  # all | gcopter | ros-utils
 TARGET="${1:-$DEFAULT_TARGET}"
 
 usage() {
-    echo "Usage: bash scripts/utils/build.sh [all|ego-planner|gcopter|ros-utils]" >&2
+    echo "Usage: bash scripts/utils/build.sh [all|gcopter|ros-utils]" >&2
 }
 
 # 读取路径配置
@@ -92,9 +92,6 @@ case "$TARGET" in
     all)
         build_planner
         build_ros_utils
-        ;;
-    ego-planner|ego_planner)
-        build_planner ego_planner
         ;;
     gcopter)
         build_planner gcopter

@@ -9,7 +9,7 @@ A **3DGS (3D Gaussian Splatting) scene + ROS drone data-collection pipeline**. I
 ## Module index
 
 - `src/scripts/` — orchestration scripts → see [§ src/scripts](#srcscripts--glue-layer) and individual `utils/*.sh` files.
-- `src/ros_ws/planner` — dual-planner workspace (ego-planner-v3 + GCOPTER + shared sim stack) → see [§ planner](#srcros_wsplanner--dual-planner-workspace) and `src/ros_ws/planner/README.md`.
+- `src/ros_ws/planner` — planner workspace (GCOPTER + shared sim stack) → see [§ planner](#srcros_wsplanner--planner-workspace) and `src/ros_ws/planner/README.md`.
 - `src/ros_ws/ros_utils` — rendering / point-cloud / bridge / collection nodes → see [§ ros_utils](#srcros_wsros_utils--sensing--io-workspace) and `src/ros_ws/ros_utils/README.md`.
 - `src/tools/splat-transform_tools/` — point-cloud processing (preprocessing core) → see `src/tools/splat-transform_tools/README.md`.
 - `src/tools/targets_generator/` — flight target generation (includes `utils/` shared module) → see `src/tools/targets_generator/README.md`.
@@ -50,36 +50,35 @@ cd src/scripts && ./run_build.sh
 
 # ROS workspace build targets (inside container):
 #   all          — full planner + ros_utils build
-#   ego-planner  — ego-planner-v3 only
 #   gcopter      — GCOPTER only
 #   ros-utils    — ros_utils workspace only
 
 # After editing C++ in planner, rebuild inside container:
-catkin build ego_planner    # ego-planner-v3
 catkin build gcopter        # GCOPTER
 ```
 
 ## ROS workspaces (two independent catkin workspaces)
 
-### `src/ros_ws/planner/` — Dual planner workspace
+### `src/ros_ws/planner/` — Planner workspace
 
-Two planners with different strategies, sharing a simulation stack. Dispatched by `collect_group.sh` based on `COLLECT_MODE`:
+Single unified planner (GCOPTER) covering both discrete and continuous tasks, sharing a simulation stack.
 
-| | ego-planner-v3 | GCOPTER |
+| | Discrete (point/object) | Continuous (pattern) |
 |---|---|---|
-| **Task type** | Continuous (coupled target sequence) | Discrete (independent targets) |
-| **Mapping** | `grid_map` LiDAR raycast, real-time | Pre-built `.occ` voxel map (global) |
-| **Front-end** | A* topological search | Informed-RRT* (OMPL) |
-| **Safe corridor** | None — soft-constraint penalty | SFC hard constraints (FIRI convex inflation + shortCut) |
-| **Back-end** | MINCO + {p,v} anchor-point penalty | MINCO + SFC polytope hard constraints |
+| **Optimizer** | `GcopterWayptS3` (SFC penalty) | `GcopterWayptS3` (waypoint hard + SFC penalty) |
+| **Front-end** | A* grid search | None (straight-line route) |
+| **Safe corridor** | SFC (convexCover + shortCut) from global `.occ` | SFC from waypoint straight-line route |
+| **Waypoint constraints** | None | Hard (fixed at odd junction indices) |
 
-Both output identical interfaces: `/planning/pos_cmd`, `/traj_done`, `/goal_abandoned`.
+Output interfaces: `/planning/pos_cmd`, `/traj_done`, `/goal_abandoned`.
+
+Receives: `/uav_actions` (single goal, discrete) or `/waypoint_list` (batch waypoints, continuous).
 
 **Shared simulation loop**: `planner → /planning/pos_cmd → so3_control → so3_quadrotor_simulator → /drone_0_visual_slam/odom`
 
-**Key topics**: `/uav_actions` (target points), `/mid360/points` (LiDAR from gspc_publisher), `/drone_0_visual_slam/odom`, `/planning/yaw_cmd` (external yaw for orbit mode).
+**Key topics**: `/uav_actions` (target points), `/waypoint_list` (batch waypoints), `/mid360/points` (LiDAR from gspc_publisher), `/drone_0_visual_slam/odom`, `/planning/yaw_cmd` (external yaw for orbit mode).
 
-GCOPTER file organization mimics ego-planner-v3: `gcopter_node.cpp` (main), `gcopter_fsm.cpp` (FSM + callbacks), `gcopter_planner.cpp` (RRT* → SFC → MINCO pipeline), `gcopter_traj_server.cpp` (execution + visualization). All under `namespace gcopter`.
+**File organization**: `gcopter_node.cpp` (main), `gcopter_fsm.cpp` (FSM + callbacks), `gcopter_planner.cpp` (planning dispatch), `gcopter_traj_server.cpp` (execution + visualization), `gcopter_waypt.cpp` (MINCO waypoint optimizer). All under `namespace gcopter`.
 
 ### `src/ros_ws/ros_utils/` — Sensing & I/O workspace
 
@@ -104,7 +103,7 @@ Each has its own `README.md` with details:
 
 Shell scripts that orchestrate Docker containers, ROS nodes, and Python tools into a pipeline. `config.sh` is the central parameter store. Implementation scripts live in `src/scripts/utils/`.
 
-During collection, each `utils/*.sh` launches one ROS node (ego-planner, renderer, gspc_publisher, TCP bridge, etc.) in parallel. The `collect_*` scripts orchestrate task groups and targets.
+During collection, each `utils/*.sh` launches one ROS node (GCOPTER, renderer, gspc_publisher, etc.) in parallel. The `collect_*` scripts orchestrate task groups and targets.
 
 ## Key parameters (`config.sh`)
 

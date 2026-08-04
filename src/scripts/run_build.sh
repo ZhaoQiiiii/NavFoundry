@@ -2,12 +2,12 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: run_build.sh [--clean | --rebuild] [all|ego-planner|gcopter|ros-utils]" >&2
+    echo "Usage: run_build.sh [--clean | --rebuild] [all|gcopter|ros-utils]" >&2
     exit 1
 }
 
 MODE="build"  # build | clean | rebuild
-TARGET="all"  # all | ego-planner | gcopter | ros-utils
+TARGET="all"  # all | gcopter | ros-utils
 
 case "${1:-}" in
     --clean)

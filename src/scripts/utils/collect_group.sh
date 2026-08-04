@@ -326,16 +326,9 @@ elif [ $TASK_COUNT -gt 1 ]; then
         echo -e "第 $cycle 轮状态: $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
         # 检查规划器节点是否正常运行
-        if [ "$COLLECT_MODE" = "discrete" ]; then
-            if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
-                echo "[$(date)] GCOPTER 节点已崩溃或未注册，提前终止当前轮次"
-                exit 3
-            fi
-        else
-            if ! rosnode list 2>/dev/null | grep -q "ego_planner_node"; then
-                echo "[$(date)] EGO-Planner 节点已崩溃或未注册，提前终止当前轮次"
-                exit 3
-            fi
+        if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
+            echo "[$(date)] GCOPTER 节点已崩溃或未注册，提前终止当前轮次"
+            exit 3
         fi
 
         if [ $timeout_counter -ge $max_timeout ]; then
