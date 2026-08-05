@@ -3,7 +3,12 @@
 namespace gcopter {
 
 GcopterPlanner::GcopterPlanner(const Config &cfg)
-    : config_(cfg), state_(INIT), map_initialized_(false), has_odom_(false), exec_t_start_(0.0), last_yaw_(cfg.initYaw) {}
+    : config_(cfg),
+      state_(INIT),
+      map_initialized_(false),
+      has_odom_(false),
+      exec_t_start_(0.0),
+      last_yaw_(cfg.initYaw) {}
 
 void GcopterPlanner::init(ros::NodeHandle &nh) {
   nh_ = nh;
@@ -28,8 +33,8 @@ void GcopterPlanner::init(ros::NodeHandle &nh) {
   // ROS utils
   goal_sub_ =
       nh_.subscribe(config_.goalTopic, 1, &GcopterPlanner::goalCallback, this, ros::TransportHints().tcpNoDelay());
-  waypoint_list_sub_ =
-      nh_.subscribe("/waypoint_list", 1, &GcopterPlanner::waypointListCallback, this, ros::TransportHints().tcpNoDelay());
+  waypoint_list_sub_ = nh_.subscribe("/waypoint_list", 1, &GcopterPlanner::waypointListCallback, this,
+                                     ros::TransportHints().tcpNoDelay());
   odom_sub_ =
       nh_.subscribe(config_.odomTopic, 1, &GcopterPlanner::odomCallback, this, ros::TransportHints().tcpNoDelay());
   yaw_cmd_sub_ =

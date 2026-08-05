@@ -37,7 +37,7 @@ add_executable(gcopter_node
   src/gcopter_fsm.cpp
   src/gcopter_planner.cpp
   src/gcopter_traj_server.cpp
-  src/gcopter_waypt.cpp
+  src/gcopter_optimizer.cpp
 )
 
 target_link_libraries(gcopter_node

@@ -136,8 +136,8 @@ void GcopterPlanner::publishVoxelVis(ros::Publisher &pub, const std::vector<floa
 bool GcopterPlanner::planOnce(const Eigen::Vector3d &start, const Eigen::Vector3d &goal) {
   // --- A* path search ---
   std::vector<Eigen::Vector3d> route;
-  sfc_gen::planPathAStar<voxel_map::VoxelMap>(start, goal, voxel_map_.getOrigin(), voxel_map_.getCorner(),
-                                               &voxel_map_, 0.0, route);
+  sfc_gen::planPathAStar<voxel_map::VoxelMap>(start, goal, voxel_map_.getOrigin(), voxel_map_.getCorner(), &voxel_map_,
+                                              0.0, route);
 
   if (route.size() < 2) {
     ROS_WARN("A* failed to find a path");
@@ -246,8 +246,8 @@ bool GcopterPlanner::planOnceWaypt(const Eigen::Vector3d &start, const std::vect
 
   // Penalty weights (vel / acc / jerk)
   Eigen::VectorXd penaltyWeights(3);
-  penaltyWeights(0) = config_.chiVec[1];      // vel
-  penaltyWeights(1) = config_.chiVec[2];      // acc (omg proxy)
+  penaltyWeights(0) = config_.chiVec[1];        // vel
+  penaltyWeights(1) = config_.chiVec[2];        // acc (omg proxy)
   penaltyWeights(2) = config_.chiVec[4] * 0.1;  // jerk (scaled down)
 
   // --- SFC: straight-line route through all waypoints ---
@@ -309,8 +309,8 @@ bool GcopterPlanner::planOnceWaypt(const Eigen::Vector3d &start, const std::vect
     yaw_minco.getTrajectory(yaw_traj_);
   }
 
-  ROS_INFO("planOnceWaypt: %d waypoints, %d pieces, %.2fs, %d iters", M, traj_.getPieceNum(),
-           traj_.getTotalDuration(), waypt_optimizer_.iter_num);
+  ROS_INFO("planOnceWaypt: %d waypoints, %d pieces, %.2fs, %d iters", M, traj_.getPieceNum(), traj_.getTotalDuration(),
+           waypt_optimizer_.iter_num);
   return traj_.getPieceNum() > 0;
 }
 

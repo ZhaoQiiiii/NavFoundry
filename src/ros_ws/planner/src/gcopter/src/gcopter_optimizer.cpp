@@ -1,4 +1,4 @@
-#include "gcopter_waypt.h"
+#include "gcopter_optimizer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -52,11 +52,16 @@ void GcopterWayptS3::backwardGradT(const Eigen::VectorXd &tau, const Eigen::Vect
 }
 
 template void GcopterWayptS3::forwardT<Eigen::VectorXd>(const Eigen::VectorXd &, Eigen::VectorXd &);
-template void GcopterWayptS3::forwardT<Eigen::Map<Eigen::VectorXd>>(const Eigen::VectorXd &, Eigen::Map<Eigen::VectorXd> &);
+template void GcopterWayptS3::forwardT<Eigen::Map<Eigen::VectorXd>>(const Eigen::VectorXd &,
+                                                                    Eigen::Map<Eigen::VectorXd> &);
 template void GcopterWayptS3::backwardT<Eigen::VectorXd>(const Eigen::VectorXd &, Eigen::VectorXd &);
-template void GcopterWayptS3::backwardT<Eigen::Map<Eigen::VectorXd>>(const Eigen::VectorXd &, Eigen::Map<Eigen::VectorXd> &);
-template void GcopterWayptS3::backwardGradT<Eigen::VectorXd>(const Eigen::VectorXd &, const Eigen::VectorXd &, Eigen::VectorXd &);
-template void GcopterWayptS3::backwardGradT<Eigen::Map<Eigen::VectorXd>>(const Eigen::VectorXd &, const Eigen::VectorXd &, Eigen::Map<Eigen::VectorXd> &);
+template void GcopterWayptS3::backwardT<Eigen::Map<Eigen::VectorXd>>(const Eigen::VectorXd &,
+                                                                     Eigen::Map<Eigen::VectorXd> &);
+template void GcopterWayptS3::backwardGradT<Eigen::VectorXd>(const Eigen::VectorXd &, const Eigen::VectorXd &,
+                                                             Eigen::VectorXd &);
+template void GcopterWayptS3::backwardGradT<Eigen::Map<Eigen::VectorXd>>(const Eigen::VectorXd &,
+                                                                         const Eigen::VectorXd &,
+                                                                         Eigen::Map<Eigen::VectorXd> &);
 
 // ============================================================
 //  smoothed L1
@@ -83,11 +88,10 @@ static inline bool smoothedL1(double x, double mu, double &f, double &df) {
 //  setup
 // ============================================================
 
-bool GcopterWayptS3::setup(double timeWeight, const Eigen::Matrix3d &initialPVA,
-                            const Eigen::Matrix3d &terminalPVA, const Eigen::Matrix3Xd &_waypoints,
-                            double smoothingFactor, int integralResolution,
-                            const Eigen::VectorXd &magnitudeBounds, const Eigen::VectorXd &penaltyWeights,
-                            const std::vector<Eigen::MatrixX4d> &hPolys, double weightPos) {
+bool GcopterWayptS3::setup(double timeWeight, const Eigen::Matrix3d &initialPVA, const Eigen::Matrix3d &terminalPVA,
+                           const Eigen::Matrix3Xd &_waypoints, double smoothingFactor, int integralResolution,
+                           const Eigen::VectorXd &magnitudeBounds, const Eigen::VectorXd &penaltyWeights,
+                           const std::vector<Eigen::MatrixX4d> &hPolys, double weightPos) {
   rho = timeWeight;
   headPVA = initialPVA;
   tailPVA = terminalPVA;
@@ -220,12 +224,11 @@ void GcopterWayptS3::setInitial() {
 // ============================================================
 
 void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eigen::MatrixX3d &coeffs,
-                                              double smoothFactor, int integralResolution,
-                                              const Eigen::VectorXd &magnitudeBounds,
-                                              const Eigen::VectorXd &penaltyWeights, bool hasSfc, double weightPos,
-                                              const std::vector<Eigen::MatrixX4d> &hPolys,
-                                              const std::vector<int> &hIdx, double &cost, Eigen::VectorXd &gradT,
-                                              Eigen::MatrixX3d &gradC) {
+                                             double smoothFactor, int integralResolution,
+                                             const Eigen::VectorXd &magnitudeBounds,
+                                             const Eigen::VectorXd &penaltyWeights, bool hasSfc, double weightPos,
+                                             const std::vector<Eigen::MatrixX4d> &hPolys, const std::vector<int> &hIdx,
+                                             double &cost, Eigen::VectorXd &gradT, Eigen::MatrixX3d &gradC) {
   const double vmax = magnitudeBounds(0);
   const double amax = magnitudeBounds(1);
   const double jmax = magnitudeBounds(2);
@@ -267,10 +270,8 @@ void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eig
       beta0(0) = 1.0, beta0(1) = s1, beta0(2) = s2, beta0(3) = s3, beta0(4) = s4, beta0(5) = s5;
       beta1(0) = 0.0, beta1(1) = 1.0, beta1(2) = 2.0 * s1, beta1(3) = 3.0 * s2, beta1(4) = 4.0 * s3,
       beta1(5) = 5.0 * s4;
-      beta2(0) = 0.0, beta2(1) = 0.0, beta2(2) = 2.0, beta2(3) = 6.0 * s1, beta2(4) = 12.0 * s2,
-      beta2(5) = 20.0 * s3;
-      beta3(0) = 0.0, beta3(1) = 0.0, beta3(2) = 0.0, beta3(3) = 6.0, beta3(4) = 24.0 * s1,
-      beta3(5) = 60.0 * s2;
+      beta2(0) = 0.0, beta2(1) = 0.0, beta2(2) = 2.0, beta2(3) = 6.0 * s1, beta2(4) = 12.0 * s2, beta2(5) = 20.0 * s3;
+      beta3(0) = 0.0, beta3(1) = 0.0, beta3(2) = 0.0, beta3(3) = 6.0, beta3(4) = 24.0 * s1, beta3(5) = 60.0 * s2;
       beta4(0) = 0.0, beta4(1) = 0.0, beta4(2) = 0.0, beta4(3) = 0.0, beta4(4) = 24.0, beta4(5) = 120.0 * s1;
       pos = c.transpose() * beta0;
       vel = c.transpose() * beta1;
@@ -306,8 +307,7 @@ void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eig
         gradViolaVc = 2.0 * beta1 * vel.transpose();
         gradViolaVt = 2.0 * alpha * vel.transpose() * acc;
         gradC.block<6, 3>(i * 6, 0) += node * step * weightVel * violaVelPenaD * gradViolaVc;
-        gradT(i) += node * (weightVel * violaVelPenaD * gradViolaVt * step +
-                            weightVel * violaVelPena * integralFrac);
+        gradT(i) += node * (weightVel * violaVelPenaD * gradViolaVt * step + weightVel * violaVelPena * integralFrac);
         cost += node * step * weightVel * violaVelPena;
       }
 
@@ -317,8 +317,7 @@ void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eig
         gradViolaAc = 2.0 * beta2 * acc.transpose();
         gradViolaAt = 2.0 * alpha * acc.transpose() * jer;
         gradC.block<6, 3>(i * 6, 0) += node * step * weightAcc * violaAccPenaD * gradViolaAc;
-        gradT(i) += node * (weightAcc * violaAccPenaD * gradViolaAt * step +
-                            weightAcc * violaAccPena * integralFrac);
+        gradT(i) += node * (weightAcc * violaAccPenaD * gradViolaAt * step + weightAcc * violaAccPena * integralFrac);
         cost += node * step * weightAcc * violaAccPena;
       }
 
@@ -328,8 +327,7 @@ void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eig
         gradViolaJc = 2.0 * beta3 * jer.transpose();
         gradViolaJt = 2.0 * alpha * jer.transpose() * sna;
         gradC.block<6, 3>(i * 6, 0) += node * step * weightJer * violaJerPenaD * gradViolaJc;
-        gradT(i) += node * (weightJer * violaJerPenaD * gradViolaJt * step +
-                            weightJer * violaJerPena * integralFrac);
+        gradT(i) += node * (weightJer * violaJerPenaD * gradViolaJt * step + weightJer * violaJerPena * integralFrac);
         cost += node * step * weightJer * violaJerPena;
       }
     }
@@ -361,7 +359,7 @@ double GcopterWayptS3::costFunctional(void *ptr, const Eigen::VectorXd &x, Eigen
     if (hasWpts) {
       obj.points.col(i * 2) = obj.free_points.col(i);  // even indices only
     } else {
-      obj.points.col(i) = obj.free_points.col(i);       // 1:1
+      obj.points.col(i) = obj.free_points.col(i);  // 1:1
     }
   }
 

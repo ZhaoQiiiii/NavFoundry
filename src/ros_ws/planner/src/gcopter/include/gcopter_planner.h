@@ -30,7 +30,7 @@
 #include "firi.hpp"
 #include "flatness.hpp"
 #include "gcopter.hpp"
-#include "gcopter_waypt.h"
+#include "gcopter_optimizer.h"
 #include "geo_utils.hpp"
 #include "sfc_gen.hpp"
 #include "trajectory.hpp"
