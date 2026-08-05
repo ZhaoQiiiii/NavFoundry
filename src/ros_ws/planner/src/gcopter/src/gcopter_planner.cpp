@@ -190,21 +190,83 @@ bool GcopterPlanner::planOnce(const Eigen::Vector3d &start, const Eigen::Vector3
     return false;
   }
 
-  // --- Yaw: linear interpolation ---
-  {
-    double yaw_start = current_yaw_;
-    double yaw_end = has_target_yaw_ ? target_yaw_ : current_yaw_;
-    double dyaw = yaw_end - yaw_start;
-    while (dyaw > M_PI) dyaw -= 2.0 * M_PI;
-    while (dyaw < -M_PI) dyaw += 2.0 * M_PI;
+  // --- Yaw: look_forward=false → linear interpolation to target ---
+  buildYaw(traj_, false);
 
-    double dur = traj_.getTotalDuration();
+  ROS_INFO("planOnce: %d pieces, %.2fs", traj_.getPieceNum(), traj_.getTotalDuration());
+  return traj_.getPieceNum() > 0;
+}
+
+void GcopterPlanner::buildYaw(const Trajectory<5> &pos_traj, bool look_forward) {
+  yaw_traj_.clear();
+
+  double yaw_start = current_yaw_;
+  double yaw_end = has_target_yaw_ ? target_yaw_ : current_yaw_;
+  double dyaw = yaw_end - yaw_start;
+  while (dyaw > M_PI) dyaw -= 2.0 * M_PI;
+  while (dyaw < -M_PI) dyaw += 2.0 * M_PI;
+
+  double dur = pos_traj.getTotalDuration();
+  if (dur < 1e-6) return;
+
+  if (look_forward) {
+    // ==========================================================
+    // 连续任务: yaw 跟随速度方向 (SUPER-style)
+    // ==========================================================
+    const double yaw_dot_max = 3.0;
+    const double interp_dt = M_PI / yaw_dot_max;
+
+    int n_samples = dur < interp_dt ? 0 : static_cast<int>(dur / interp_dt);
+    if (n_samples > 20) n_samples = 20;
+
+    std::vector<double> yaw_wpts;
+    double last_yaw = yaw_start;
+    for (int i = 0; i < n_samples; i++) {
+      double t = dur * static_cast<double>(i + 1) / (n_samples + 1);
+      Eigen::Vector3d vel = pos_traj.getVel(t);
+      double cur_yaw;
+      if (vel.head<2>().norm() > 0.1) {
+        cur_yaw = std::atan2(vel(1), vel(0));
+        double d = cur_yaw - last_yaw;
+        while (d > M_PI) { cur_yaw -= 2.0 * M_PI; d -= 2.0 * M_PI; }
+        while (d < -M_PI) { cur_yaw += 2.0 * M_PI; d += 2.0 * M_PI; }
+      } else {
+        cur_yaw = last_yaw;
+      }
+      yaw_wpts.push_back(cur_yaw);
+      last_yaw = cur_yaw;
+    }
+    {
+      double d = yaw_end - last_yaw;
+      while (d > M_PI) { yaw_end -= 2.0 * M_PI; d -= 2.0 * M_PI; }
+      while (d < -M_PI) { yaw_end += 2.0 * M_PI; d += 2.0 * M_PI; }
+    }
+
+    int yaw_pieceN = n_samples + 1;
     minco::MINCO_S3NU yaw_minco;
-    Eigen::Matrix3d yawHead = Eigen::Matrix3d::Zero();
-    Eigen::Matrix3d yawTail = Eigen::Matrix3d::Zero();
-    yawHead(0, 0) = yaw_start;
-    yawTail(0, 0) = yaw_end;
-    yaw_minco.setConditions(yawHead, yawTail, 2);
+    Eigen::Matrix3d yawH = Eigen::Matrix3d::Zero(), yawT = Eigen::Matrix3d::Zero();
+    yawH(0, 0) = yaw_start; yawT(0, 0) = yaw_end;
+    yaw_minco.setConditions(yawH, yawT, yaw_pieceN);
+
+    Eigen::Matrix3Xd yaw_pts(3, n_samples > 0 ? n_samples : 1);
+    yaw_pts.setZero();
+    if (n_samples > 0) {
+      for (int i = 0; i < n_samples; i++) yaw_pts(0, i) = yaw_wpts[i];
+    } else {
+      yaw_pts(0, 0) = yaw_start + dyaw * 0.5;
+    }
+    Eigen::VectorXd yaw_times(yaw_pieceN);
+    for (int i = 0; i < yaw_pieceN; i++) yaw_times(i) = dur / yaw_pieceN;
+    yaw_minco.setParameters(yaw_pts, yaw_times);
+    yaw_minco.getTrajectory(yaw_traj_);
+  } else {
+    // ==========================================================
+    // 离散任务: yaw 线性插值到目标朝向 (原始方式)
+    // ==========================================================
+    minco::MINCO_S3NU yaw_minco;
+    Eigen::Matrix3d yawH = Eigen::Matrix3d::Zero(), yawT = Eigen::Matrix3d::Zero();
+    yawH(0, 0) = yaw_start; yawT(0, 0) = yaw_end;
+    yaw_minco.setConditions(yawH, yawT, 2);
 
     Eigen::Matrix3Xd yaw_pts(3, 1);
     yaw_pts.setZero();
@@ -215,9 +277,6 @@ bool GcopterPlanner::planOnce(const Eigen::Vector3d &start, const Eigen::Vector3
     yaw_minco.setParameters(yaw_pts, yaw_times);
     yaw_minco.getTrajectory(yaw_traj_);
   }
-
-  ROS_INFO("planOnce: %d pieces, %.2fs", traj_.getPieceNum(), traj_.getTotalDuration());
-  return traj_.getPieceNum() > 0;
 }
 
 bool GcopterPlanner::planOnceWaypt(const Eigen::Vector3d &start, const std::vector<Eigen::Vector3d> &waypoints) {
@@ -250,12 +309,28 @@ bool GcopterPlanner::planOnceWaypt(const Eigen::Vector3d &start, const std::vect
   penaltyWeights(1) = config_.chiVec[2];        // acc (omg proxy)
   penaltyWeights(2) = config_.chiVec[4] * 0.1;  // jerk (scaled down)
 
-  // --- SFC: straight-line route through all waypoints ---
+  // --- SFC: A* per segment, fall back to straight line ---
   std::vector<Eigen::Vector3d> route;
-  route.reserve(M + 1);
   route.push_back(start);
+
   for (int i = 0; i < M; i++) {
-    route.push_back(waypoints[i]);
+    const Eigen::Vector3d &seg_start = (i == 0) ? start : waypoints[i - 1];
+    const Eigen::Vector3d &seg_end = waypoints[i];
+
+    // Try A* first
+    std::vector<Eigen::Vector3d> seg_route;
+    sfc_gen::planPathAStar<voxel_map::VoxelMap>(seg_start, seg_end, voxel_map_.getOrigin(), voxel_map_.getCorner(),
+                                                 &voxel_map_, 0.0, seg_route);
+
+    if (seg_route.size() >= 2) {
+      // Drop overlapping start point
+      for (size_t j = 1; j < seg_route.size(); j++) {
+        route.push_back(seg_route[j]);
+      }
+    } else {
+      // Fallback: straight line
+      route.push_back(seg_end);
+    }
   }
 
   std::vector<Eigen::Vector3d> surfPts;
@@ -265,7 +340,12 @@ bool GcopterPlanner::planOnceWaypt(const Eigen::Vector3d &start, const std::vect
   sfc_gen::convexCover(route, surfPts, voxel_map_.getOrigin(), voxel_map_.getCorner(), 7.0, 3.0, hPolys);
   sfc_gen::shortCut(hPolys);
 
-  double weightPos = hPolys.empty() ? 0.0 : config_.chiVec[0] * 0.5;
+  if (hPolys.empty()) {
+    ROS_WARN("planOnceWaypt: SFC generation failed");
+    return false;
+  }
+
+  double weightPos = config_.chiVec[0];  // chiVec[0] works with A* route SFC
 
   traj_.clear();
   yaw_traj_.clear();
@@ -282,32 +362,8 @@ bool GcopterPlanner::planOnceWaypt(const Eigen::Vector3d &start, const std::vect
     return false;
   }
 
-  // Simple yaw: linear interpolation from current to target
-  {
-    double yaw_start = current_yaw_;
-    double yaw_end = has_target_yaw_ ? target_yaw_ : current_yaw_;
-    double dyaw = yaw_end - yaw_start;
-    while (dyaw > M_PI) dyaw -= 2.0 * M_PI;
-    while (dyaw < -M_PI) dyaw += 2.0 * M_PI;
-
-    double dur = traj_.getTotalDuration();
-    // Build a 2-piece MINCO yaw trajectory
-    minco::MINCO_S3NU yaw_minco;
-    Eigen::Matrix3d yawHead = Eigen::Matrix3d::Zero();
-    Eigen::Matrix3d yawTail = Eigen::Matrix3d::Zero();
-    yawHead(0, 0) = yaw_start;
-    yawTail(0, 0) = yaw_end;
-    yaw_minco.setConditions(yawHead, yawTail, 2);
-
-    Eigen::Matrix3Xd yaw_pts(3, 1);
-    yaw_pts.setZero();
-    yaw_pts(0, 0) = yaw_start + dyaw * 0.5;
-    Eigen::VectorXd yaw_times(2);
-    yaw_times(0) = dur * 0.5;
-    yaw_times(1) = dur * 0.5;
-    yaw_minco.setParameters(yaw_pts, yaw_times);
-    yaw_minco.getTrajectory(yaw_traj_);
-  }
+  // --- Yaw: look_forward=true → follow velocity direction ---
+  buildYaw(traj_, true);
 
   ROS_INFO("planOnceWaypt: %d waypoints, %d pieces, %.2fs, %d iters", M, traj_.getPieceNum(), traj_.getTotalDuration(),
            waypt_optimizer_.iter_num);

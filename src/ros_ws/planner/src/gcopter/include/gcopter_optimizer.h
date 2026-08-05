@@ -11,8 +11,8 @@
  * during numerical integration.
  */
 
-#ifndef GCOPTER_WAYPT_H
-#define GCOPTER_WAYPT_H
+#ifndef GCOPTER_OPTIMIZER_H
+#define GCOPTER_OPTIMIZER_H
 
 #include <Eigen/Eigen>
 #include <vector>
@@ -32,16 +32,10 @@ class GcopterWayptS3 {
   // magnitudeBounds = [v_max, acc_max, jerk_max]
   // penaltyWeights  = [weight_vel, weight_acc, weight_jerk]
   // hPolys / weightPos: optional SFC polytope constraints (pass empty to skip)
-  bool setup(double timeWeight,
-             const Eigen::Matrix3d &initialPVA,
-             const Eigen::Matrix3d &terminalPVA,
-             const Eigen::Matrix3Xd &_waypoints,
-             double smoothingFactor,
-             int integralResolution,
-             const Eigen::VectorXd &magnitudeBounds,
-             const Eigen::VectorXd &penaltyWeights,
-             const std::vector<Eigen::MatrixX4d> &hPolys = {},
-             double weightPos = 0.0);
+  bool setup(double timeWeight, const Eigen::Matrix3d &initialPVA, const Eigen::Matrix3d &terminalPVA,
+             const Eigen::Matrix3Xd &_waypoints, double smoothingFactor, int integralResolution,
+             const Eigen::VectorXd &magnitudeBounds, const Eigen::VectorXd &penaltyWeights,
+             const std::vector<Eigen::MatrixX4d> &hPolys = {}, double weightPos = 0.0);
 
   double optimize(Trajectory<5> &traj, double relCostTol);
 
@@ -77,13 +71,13 @@ class GcopterWayptS3 {
   Eigen::MatrixX3d partialGradByCoeffs;
   Eigen::VectorXd partialGradByTimes;
 
-  // --- SFC polytope constraints ---
+  // SFC polytope constraints
   bool hasSfc_{false};
   double weightPos_{0.0};
   std::vector<Eigen::MatrixX4d> hPolys_;
   std::vector<int> hIdx_;  // piece index → polytope index
 
-  // --- time mapping (tau ↔ T) ---
+  // time mapping (tau ↔ T)
   template <typename EIGENVEC>
   static void forwardT(const Eigen::VectorXd &tau, EIGENVEC &T);
 
@@ -91,32 +85,20 @@ class GcopterWayptS3 {
   static void backwardT(const Eigen::VectorXd &T, EIGENVEC &tau);
 
   template <typename EIGENVEC>
-  static void backwardGradT(const Eigen::VectorXd &tau,
-                            const Eigen::VectorXd &gradT,
-                            EIGENVEC &gradTau);
+  static void backwardGradT(const Eigen::VectorXd &tau, const Eigen::VectorXd &gradT, EIGENVEC &gradTau);
 
-  // --- penalty ---
-  static void attachPenaltyFunctional(const Eigen::VectorXd &T,
-                                      const Eigen::MatrixX3d &coeffs,
-                                      double smoothFactor,
-                                      int integralResolution,
-                                      const Eigen::VectorXd &magnitudeBounds,
-                                      const Eigen::VectorXd &penaltyWeights,
-                                      bool hasSfc,
-                                      double weightPos,
-                                      const std::vector<Eigen::MatrixX4d> &hPolys,
-                                      const std::vector<int> &hIdx,
-                                      double &cost,
-                                      Eigen::VectorXd &gradT,
-                                      Eigen::MatrixX3d &gradC);
+  // penalty
+  static void attachPenaltyFunctional(const Eigen::VectorXd &T, const Eigen::MatrixX3d &coeffs, double smoothFactor,
+                                      int integralResolution, const Eigen::VectorXd &magnitudeBounds,
+                                      const Eigen::VectorXd &penaltyWeights, bool hasSfc, double weightPos,
+                                      const std::vector<Eigen::MatrixX4d> &hPolys, const std::vector<int> &hIdx,
+                                      double &cost, Eigen::VectorXd &gradT, Eigen::MatrixX3d &gradC);
 
-  static double costFunctional(void *ptr,
-                               const Eigen::VectorXd &x,
-                               Eigen::VectorXd &g);
+  static double costFunctional(void *ptr, const Eigen::VectorXd &x, Eigen::VectorXd &g);
 
   void setInitial();
 };
 
 }  // namespace gcopter
 
-#endif  // GCOPTER_WAYPT_H
+#endif  // GCOPTER_OPTIMIZER_H

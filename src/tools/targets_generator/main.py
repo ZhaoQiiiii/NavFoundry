@@ -97,7 +97,7 @@ def main():
             else:
                 targets_path, center = result, None
 
-            if len(targets_path) < 2:  # 至少 start + 1 个航点 (targets_num 仅占位, 不参与校验)
+            if len(targets_path) < 2:
                 failed_count += 1
                 consecutive_failures += 1
                 pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
@@ -131,7 +131,7 @@ def main():
     pbar.close()
 
     #
-    # 4. 写入数据
+    # 3. 写入数据
     #
 
     with open(tasks_file, "w", encoding="utf-8") as f:

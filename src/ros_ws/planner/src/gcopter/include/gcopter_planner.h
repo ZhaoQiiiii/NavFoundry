@@ -131,6 +131,7 @@ class GcopterPlanner {
   // ---- Planning ----
   bool planOnce(const Eigen::Vector3d &start, const Eigen::Vector3d &goal);
   bool planOnceWaypt(const Eigen::Vector3d &start, const std::vector<Eigen::Vector3d> &waypoints);
+  void buildYaw(const Trajectory<5> &pos_traj, bool look_forward);
 
   // ---- Command Publishing ----
   void publishTrajectoryCommand(double t);

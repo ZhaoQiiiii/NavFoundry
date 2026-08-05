@@ -118,7 +118,9 @@ echo -e " - 数据集名称：$DATASET_NAME"
 echo -e " - 目标点类型：$TARGET_TYPE"
 echo -e " - 任务组数量：$TASK_GROUPS_NUM"
 echo -e " - 执行次数：$EXECUTIONS_NUM"
-echo -e " - 目标点数量：$TARGETS_NUM"
+if IS_DISCRETE_TASK; then
+    echo -e " - 目标点数量：$TARGETS_NUM"
+fi
 echo -e " - 最大处理场景数量：$MAX_SCENES_NUM"
 echo -e " - 是否 Unity 可视化：$UNITY_ENABLED"
 echo
