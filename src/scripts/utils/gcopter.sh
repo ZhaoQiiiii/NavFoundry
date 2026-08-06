@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# 推导项目根目录
+# 项目根目录
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # 读取参数
@@ -8,14 +8,16 @@ INIT_X=${1:-0.0}
 INIT_Y=${2:-0.0}
 INIT_Z=${3:-1.5}
 INIT_YAW=${4:-0.0}
-echo "初始位置: x=$INIT_X, y=$INIT_Y, z=$INIT_Z, yaw=$INIT_YAW"
+YAW_MODE=${5:-"LOOK_FORWARD"}
+echo "初始姿态: x=$INIT_X, y=$INIT_Y, z=$INIT_Z, yaw=$INIT_YAW"
+echo "Yaw 模式: YAW_MODE=$YAW_MODE"
 
 # 读取场景目录
 SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt" 2>/dev/null || echo "")
 echo "场景目录: $SCENE_DIR"
 sleep 1
 
-# occ 文件路径
+# 读取 occ 文件
 OCC_FILE="$SCENE_DIR/output/3dgs_inflated.occ"
 if [ ! -f "$OCC_FILE" ]; then
     echo "错误: 膨胀占据图不存在 ($OCC_FILE)"
@@ -24,13 +26,12 @@ if [ ! -f "$OCC_FILE" ]; then
 fi
 echo "膨胀占据图: $OCC_FILE"
 
-# 加载 planner workspace
+# 加载 workspace
 PLANNER_DEVEL="$SRC_DIR/ros_ws/planner/devel/setup.bash"
 if [ -f "$PLANNER_DEVEL" ]; then
     source "$PLANNER_DEVEL"
 else
-    echo "错误: planner workspace 未编译 ($PLANNER_DEVEL 不存在)"
-    echo "请先运行: bash scripts/utils/build.sh gcopter"
+    echo "错误: Gcopter 未编译！"
     exit 1
 fi
 
@@ -40,4 +41,5 @@ roslaunch gcopter run_in_collect.launch \
     init_y:=$INIT_Y \
     init_z:=$INIT_Z \
     init_yaw:=$INIT_YAW \
+    yaw_mode:=$YAW_MODE \
     occ_file:=$OCC_FILE

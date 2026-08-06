@@ -16,7 +16,6 @@ TARGET_TYPE="${TARGET_TYPE:-object}"  # 目标点类型
 UNITY_ENABLED="${UNITY_ENABLED:-False}"  # True / False
 export UNITY_ENABLED
 
-
 # 定义任务类型
 # - 离散任务: 任务组中的各个 targets 相互独立，分别完成不同任务
 # - 连续任务: 任务组中的各个 targets 相互耦合，共同完成一个任务
@@ -28,6 +27,14 @@ IS_DISCRETE_TASK() {
 }
 export -f IS_DISCRETE_TASK
 
+# 确定 YAW MODE
+if IS_DISCRETE_TASK; then
+    YAW_MODE="LOOK_TARGET"
+elif [ "$TARGET_TYPE" = "pattern" ]; then
+    YAW_MODE="FIX_YAW"
+else
+    YAW_MODE="LOOK_FORWARD"
+fi
 
 # 路径配置
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"  # 项目根目录
@@ -123,7 +130,7 @@ if IS_DISCRETE_TASK; then
 fi
 echo -e " - 最大处理场景数量：$MAX_SCENES_NUM"
 echo -e " - 是否 Unity 可视化：$UNITY_ENABLED"
-echo
+echo 
 
 
 COLLECT_SCENES_COUNT=0
@@ -192,6 +199,7 @@ while read -r SCENE_DIR; do
         "$SCENE_DIR" \
         "$STAGING_DATA_DIR" \
         "$TARGET_TYPE" \
+        "$YAW_MODE" \
         "$ACTUAL_TASK_GROUPS_NUM" \
         "$EXECUTIONS_NUM" \
         "$TARGETS_NUM" \

@@ -4,7 +4,8 @@ SRC_DIR="$1" # 项目源码目录
 if [ -z "$SRC_DIR" ]; then
     SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 fi
-COLLECT_MODE="${2:-discrete}"  # 任务类型 (discrete | continuous)
+COLLECT_MODE="${2:-discrete}"  # 任务类型
+YAW_MODE="${3:-LOOK_FORWARD}"  # Yaw 模式
 
 max_timeout=60  # 超时时间 (s)
 SESSION_NAME="collect_group" # tmux 会话名
@@ -131,7 +132,6 @@ for ((i=1; i<=TASK_COUNT-DATA_OFFSET; i++)); do # 从 DATA_OFFSET+1 行开始 = 
     ((line_num++))
 done
 
-
 echo "[$(date)] 任务配置读取完成！"
 echo "[$(date)] 开始启动核心程序！"
 
@@ -155,7 +155,7 @@ launch_tmux_window "ROS-Core" \
 echo "[$(date)] 启动 Gcopter..."
 launch_tmux_window "GCOPTER" \
     "echo '=== Gcopter 启动 (\$(date)) ===';
-     script -q -c 'bash $SRC_DIR/scripts/utils/gcopter.sh $INIT_X $INIT_Y $INIT_Z $INIT_YAW 2>&1' /dev/null | tee -a $LOG_DIR/gcopter.log;
+     script -q -c 'bash $SRC_DIR/scripts/utils/gcopter.sh $INIT_X $INIT_Y $INIT_Z $INIT_YAW $YAW_MODE 2>&1' /dev/null | tee -a $LOG_DIR/gcopter.log;
      echo '=== Gcopter 结束 (\$(date)) ===';"
 
 if [ "${UNITY_ENABLED:-false}" = "true" ]; then

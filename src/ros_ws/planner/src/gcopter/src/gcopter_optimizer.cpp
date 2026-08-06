@@ -1,5 +1,7 @@
 #include "gcopter_optimizer.h"
 
+#include <ros/console.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -159,13 +161,13 @@ bool GcopterWayptS3::setup(double timeWeight, const Eigen::Matrix3d &initialPVA,
 void GcopterWayptS3::setInitial() {
   const double allocationSpeed = magnitudeBd(0);
   const double minPieceTime = 0.05;
+  const double initSpeed = allocationSpeed * 0.5;
 
   if (waypoints.cols() == 0) {
     const int NP = static_cast<int>(points.cols());  // pieceN - 1
     const double totalDist = (tailPVA.col(0) - headPVA.col(0)).norm();
 
     // Distribute free points along straight line from head to tail
-    // (points already resized in setup; free_points was resized too)
     for (int i = 0; i < NP; i++) {
       double alpha = static_cast<double>(i + 1) / (NP + 1);
       free_points.col(i) = headPVA.col(0) + alpha * (tailPVA.col(0) - headPVA.col(0));
@@ -174,9 +176,8 @@ void GcopterWayptS3::setInitial() {
       }
       points.col(i) = free_points.col(i);
     }
-    // Equal time allocation
     for (int i = 0; i < pieceN; i++) {
-      times(i) = std::max(totalDist / (NP + 1) / allocationSpeed, minPieceTime);
+      times(i) = std::max(totalDist / (NP + 1) / initSpeed, minPieceTime);
     }
   } else {
     const int N = static_cast<int>(waypoints.cols());
@@ -201,9 +202,6 @@ void GcopterWayptS3::setInitial() {
       points.col(2 * i + 1) = waypoints.col(i);
     }
     points.rightCols(1) = free_points.rightCols(1);
-
-    const double initSpeed = allocationSpeed * 0.5;
-    const double minPieceTime = 0.05;
 
     Eigen::Vector3d lastP = headPVA.col(0);
     for (int i = 0; i < N; i++) {
@@ -366,6 +364,7 @@ double GcopterWayptS3::costFunctional(void *ptr, const Eigen::VectorXd &x, Eigen
   double cost = 0.0;
   obj.minco.setParameters(obj.points, obj.times);
   obj.minco.getEnergy(cost);
+  const double energyCost = cost;  // snapshot before penalties
   obj.partialGradByCoeffs.setZero();
   obj.partialGradByTimes.setZero();
   obj.minco.getEnergyPartialGradByCoeffs(obj.partialGradByCoeffs);
@@ -374,10 +373,12 @@ double GcopterWayptS3::costFunctional(void *ptr, const Eigen::VectorXd &x, Eigen
   attachPenaltyFunctional(obj.times, obj.minco.getCoeffs(), obj.smoothEps, obj.integralRes, obj.magnitudeBd,
                           obj.penaltyWt, obj.hasSfc_, obj.weightPos_, obj.hPolys_, obj.hIdx_, cost,
                           obj.partialGradByTimes, obj.partialGradByCoeffs);
+  const double penaltyCost = cost - energyCost;
 
   obj.minco.propogateGrad(obj.partialGradByCoeffs, obj.partialGradByTimes, obj.gradByPoints, obj.gradByTimes);
 
-  cost += weightT * obj.times.sum();
+  const double timeCost = weightT * obj.times.sum();
+  cost += timeCost;
   obj.gradByTimes.array() += weightT;
 
   backwardGradT(tau, obj.gradByTimes, gradTau);
@@ -393,6 +394,14 @@ double GcopterWayptS3::costFunctional(void *ptr, const Eigen::VectorXd &x, Eigen
     for (int i = 0; i < obj.gradByPoints.cols(); i++) {
       gradXi.segment<3>(3 * i) = obj.gradByPoints.col(i);
     }
+  }
+
+  // --- diagnostic: first call ---
+  if (obj.iter_num == 1) {
+    double gTau_norm = gradTau.norm();
+    double gXi_norm = gradXi.norm();
+    ROS_INFO("  [Opt] iter=%d  cost=%.2f (energy=%.2f, penalty=%.2f, time=%.2f)  |gTau|=%.1f  |gXi|=%.1f",
+             obj.iter_num, cost, energyCost, penaltyCost, timeCost, gTau_norm, gXi_norm);
   }
 
   return cost;

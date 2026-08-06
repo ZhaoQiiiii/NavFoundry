@@ -5,10 +5,11 @@ SRC_DIR="$1"
 SCENE_DIR="$2"
 STAGING_DATA_DIR="$3"
 TARGET_TYPE="$4"
-TASK_GROUPS_NUM="$5"
-EXECUTIONS_NUM="$6"
-TARGETS_NUM="$7"
-START_ID="$8"
+YAW_MODE="$5"
+TASK_GROUPS_NUM="$6"
+EXECUTIONS_NUM="$7"
+TARGETS_NUM="$8"
+START_ID="$9"
 
 trap '' PIPE
 SIG_RECEIVED=false
@@ -170,7 +171,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             # 启动 collect_group.sh
             (
                 cd "$SRC_DIR" || exit 404
-                "$SRC_DIR/scripts/utils/collect_group.sh" "$SRC_DIR" "$COLLECT_MODE"
+                "$SRC_DIR/scripts/utils/collect_group.sh" "$SRC_DIR" "$COLLECT_MODE" "$YAW_MODE"
             )
 
             # 处理 collect_group.sh 退出码

@@ -38,6 +38,8 @@
 
 namespace gcopter {
 
+enum class YawMode { LOOK_TARGET, LOOK_FORWARD, FIX_YAW };
+
 struct Config {
   std::string goalTopic;
   std::string odomTopic;
@@ -102,7 +104,18 @@ struct Config {
     if (chiVec.size() < 5) {
       chiVec = {1.0e+4, 1.0e+4, 1.0e+4, 1.0e+4, 1.0e+5};
     }
+
+    std::string yawModeStr;
+    nh_priv.param<std::string>("YawMode", yawModeStr, std::string("LOOK_FORWARD"));
+    if (yawModeStr == "LOOK_TARGET")
+      yawMode = YawMode::LOOK_TARGET;
+    else if (yawModeStr == "FIX_YAW")
+      yawMode = YawMode::FIX_YAW;
+    else
+      yawMode = YawMode::LOOK_FORWARD;
   }
+
+  YawMode yawMode;
 };
 
 class GcopterPlanner {
@@ -131,7 +144,7 @@ class GcopterPlanner {
   // ---- Planning ----
   bool planOnce(const Eigen::Vector3d &start, const Eigen::Vector3d &goal);
   bool planOnceWaypt(const Eigen::Vector3d &start, const std::vector<Eigen::Vector3d> &waypoints);
-  void buildYaw(const Trajectory<5> &pos_traj, bool look_forward);
+  void buildYaw(const Trajectory<5> &pos_traj, YawMode yaw_mode);
 
   // ---- Command Publishing ----
   void publishTrajectoryCommand(double t);
