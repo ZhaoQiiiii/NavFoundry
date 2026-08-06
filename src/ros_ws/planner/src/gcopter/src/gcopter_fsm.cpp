@@ -133,7 +133,7 @@ void GcopterPlanner::execTimerCallback(const ros::TimerEvent & /*event*/) {
       if (elapsed < 0.0) elapsed = 0.0;
 
       if (elapsed >= traj_.getTotalDuration()) {
-        publishHoverCommand();
+        publishHoverAt(traj_.getPos(traj_.getTotalDuration()));  // hover at trajectory endpoint
         clearTrajectoryMarker();
         clearWaypointMarkers();
 

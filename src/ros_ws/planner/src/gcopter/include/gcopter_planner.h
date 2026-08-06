@@ -47,6 +47,7 @@ struct Config {
   double timeoutRRT;
   double maxVelMag;
   double maxBdrMag;
+  double maxJerkMag;
   double maxTiltAngle;
   double minThrust;
   double maxThrust;
@@ -76,6 +77,7 @@ struct Config {
     nh_priv.param("TimeoutRRT", timeoutRRT, 0.02);
     nh_priv.param("MaxVelMag", maxVelMag, 1.0);
     nh_priv.param("MaxBdrMag", maxBdrMag, 2.1);
+    nh_priv.param("MaxJerkMag", maxJerkMag, 120.0);
     nh_priv.param("MaxTiltAngle", maxTiltAngle, 1.05);
     nh_priv.param("MinThrust", minThrust, 2.0);
     nh_priv.param("MaxThrust", maxThrust, 12.0);

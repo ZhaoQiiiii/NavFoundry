@@ -196,8 +196,11 @@ bool GcopterPlanner::planOnce(const Eigen::Vector3d &start, const Eigen::Vector3
   }
 
   // --- SFC ---
+  double route_len = 0.0;
+  for (size_t i = 1; i < route.size(); i++) route_len += (route[i] - route[i - 1]).norm();
+  int target_polys = std::max(4, static_cast<int>(route_len / 1.0));
   std::vector<Eigen::MatrixX4d> hPolys;
-  buildSFC(route, 2, voxel_map_, true, hPolys);
+  buildSFC(route, target_polys, voxel_map_, false, hPolys);  // no shortCut → more pieces = more DOFs
 
   if (hPolys.empty()) {
     ROS_WARN("SFC generation failed");
@@ -212,7 +215,7 @@ bool GcopterPlanner::planOnce(const Eigen::Vector3d &start, const Eigen::Vector3
   Eigen::VectorXd magnitudeBounds(3);
   magnitudeBounds(0) = config_.maxVelMag;
   magnitudeBounds(1) = config_.maxBdrMag;
-  magnitudeBounds(2) = 120.0;
+  magnitudeBounds(2) = config_.maxJerkMag;
 
   Eigen::VectorXd penaltyWeights(3);
   penaltyWeights(0) = config_.chiVec[1];
@@ -281,7 +284,7 @@ void GcopterPlanner::buildYaw(const Trajectory<5> &pos_traj, YawMode yaw_mode) {
       // ==========================================================
       // 连续任务: yaw 跟随速度方向 (SUPER-style)
       // ==========================================================
-      const double yaw_dot_max = 3.0;
+      const double yaw_dot_max = 1.0;
       const double interp_dt = M_PI / yaw_dot_max;
 
       int n_samples = dur < interp_dt ? 0 : static_cast<int>(dur / interp_dt);
@@ -376,9 +379,7 @@ bool GcopterPlanner::planOnceWaypt(const Eigen::Vector3d &start, const std::vect
   // 0.05s minimum duration forces huge acc/jerk violations.
   const int N = M - 1;  // intermediate waypoints
   Eigen::Matrix3Xd wptMat(3, N);
-  for (int i = 0; i < N; i++) {
-    wptMat.col(i) = waypoints[i];
-  }
+  for (int i = 0; i < N; i++) wptMat.col(i) = waypoints[i];
 
   // Boundary conditions: start and final waypoint with vel=acc=0
   Eigen::Matrix3d iniState, finState;
@@ -389,7 +390,7 @@ bool GcopterPlanner::planOnceWaypt(const Eigen::Vector3d &start, const std::vect
   Eigen::VectorXd magnitudeBounds(3);
   magnitudeBounds(0) = config_.maxVelMag;
   magnitudeBounds(1) = config_.maxBdrMag;
-  magnitudeBounds(2) = 120.0;  // jerk bound
+  magnitudeBounds(2) = config_.maxJerkMag;
 
   // Penalty weights (vel / acc / jerk)
   Eigen::VectorXd penaltyWeights(3);

@@ -24,7 +24,8 @@
 
         <!-- 平坦约束 / 动力学 -->
         <param name="MaxVelMag" value="1.0" type="double"/>
-        <param name="MaxBdrMag" value="2.1" type="double"/>
+        <param name="MaxBdrMag" value="1.0" type="double"/>
+        <param name="MaxJerkMag" value="60.0" type="double"/>
         <param name="MaxTiltAngle" value="1.05" type="double"/>
         <param name="MinThrust" value="2.0" type="double"/>
         <param name="MaxThrust" value="12.0" type="double"/>
@@ -41,7 +42,7 @@
         <param name="WeightT" value="20.0" type="double"/>
         <param name="YawAlignWeight" value="10.0" type="double"/>
         <param name="SmoothingEps" value="0.01" type="double"/>
-        <param name="IntegralIntervs" value="16" type="int"/>
+        <param name="IntegralIntervs" value="64" type="int"/>
         <param name="RelCostTol" value="0.00001" type="double"/>
         <rosparam param="ChiVec">[10000, 10000, 10000, 10000, 100000]</rosparam>
 
