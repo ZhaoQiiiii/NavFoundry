@@ -218,7 +218,7 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
     while [ ! -f $PUB_GOAL_DONE_FILE ]; do
         sleep 1
         timeout_counter=$((timeout_counter + 1))
-        echo -e "$GOAL_SENDER_TITLE ⏳ (${timeout_counter}/${max_timeout}s)"
+        echo -e "[$(date)] $GOAL_SENDER_TITLE ⏳ (${timeout_counter}/${max_timeout}s)"
 
         if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
             echo "[$(date)] GCOPTER 节点已崩溃或未注册，提前终止！"
@@ -323,7 +323,7 @@ elif [ $TASK_COUNT -gt 1 ]; then
         if [ -f $PUB_GOAL_DONE_FILE ]; then
             pub_status="✓"
         fi
-        echo -e "$GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
+        echo -e "[$(date)] $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
         # 检查规划器节点是否正常运行
         if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
