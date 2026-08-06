@@ -109,17 +109,40 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
         # 读取当前任务组数据（根据相邻 Group header 间距自动推断行数）
         DATA_LINES=$((${GROUP_HEADERS[$CURRENT_GROUP]} - CURRENT_LINE - 1))
 
-        # 提取数据块到 task.txt（跳过 Group 行，纯数据不含数字行头）
-        printf '%s\n' "${ALL_LINES[@]:$CURRENT_LINE:$DATA_LINES}" > "$TASK_FILE"
+        # pattern 模式: 解析 #P 标记, 拆分子图案
+        IS_PATTERN_MODE=false
+        P_NAMES=()
+        P_LINES=()
+        P_COUNT=0
+        if [ "$TARGET_TYPE" = "pattern" ]; then
+            printf '%s\n' "${ALL_LINES[@]:$CURRENT_LINE:$DATA_LINES}" > "$TEMP_DIR/group_data.txt"
+            line_no=0
+            while IFS= read -r line; do
+                line_no=$((line_no + 1))
+                if [[ "$line" == "#P "* ]]; then
+                    P_LINES+=($line_no)
+                    P_NAMES+=("${line#\#P }")
+                fi
+            done < "$TEMP_DIR/group_data.txt"
+            P_COUNT=${#P_LINES[@]}
+            if [ $P_COUNT -gt 0 ]; then
+                IS_PATTERN_MODE=true
+            fi
+        fi
 
-        # 计算目标文件数量 (长程: 每 target 一个 folder / 非长程: 每次执行一个 folder)
-        TARGETS_IN_GROUP=$((DATA_LINES - 1))
-        if IS_DISCRETE_TASK; then
+        # 计算目标文件数量
+        if [ "$IS_PATTERN_MODE" = true ]; then
+            TARGET_FILES=$P_COUNT
+            ORGANIZE_FILES_PER_GROUP=$P_COUNT
+            COLLECT_MODE="continuous"
+        elif IS_DISCRETE_TASK; then
             TARGET_FILES=$((EXECUTIONS_NUM * TARGETS_IN_GROUP))
+            TARGETS_IN_GROUP=$((DATA_LINES - 1))
             ORGANIZE_FILES_PER_GROUP=$TARGETS_IN_GROUP
             COLLECT_MODE="discrete"
         else
             TARGET_FILES=$EXECUTIONS_NUM
+            TARGETS_IN_GROUP=$((DATA_LINES - 1))
             ORGANIZE_FILES_PER_GROUP=$EXECUTIONS_NUM
             COLLECT_MODE="continuous"
         fi
@@ -134,8 +157,14 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 CURRENT_FILES=0
             fi
 
-            echo 
-            echo -e "[$(date)] 任务组 $CURRENT_GROUP - 第 $cycle 次执行"
+            echo
+            if [ "$IS_PATTERN_MODE" = true ]; then
+                SUB_IDX=$CURRENT_FILES
+                P_NAME="${P_NAMES[$SUB_IDX]}"
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP - 第 $cycle 次执行 ($P_NAME)"
+            else
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP - 第 $cycle 次执行"
+            fi
             echo -e "[$(date)] 当前 collect_data 中文件数: $CURRENT_FILES / $TARGET_FILES"
             
             # 检查是否已收集足够文件
@@ -168,6 +197,22 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 break
             fi
 
+            # pattern 模式: 提取当前子图案数据写入 task.txt
+            if [ "$IS_PATTERN_MODE" = true ]; then
+                SUB_IDX=$CURRENT_FILES
+                P_NAME="${P_NAMES[$SUB_IDX]}"
+                start_line=$((P_LINES[$SUB_IDX] + 1))
+                if [ $((SUB_IDX + 1)) -lt $P_COUNT ]; then
+                    end_line=$((P_LINES[$((SUB_IDX + 1))] - 1))
+                else
+                    end_line=$DATA_LINES
+                fi
+                lines_to_extract=$((end_line - start_line + 1))
+                if [ $lines_to_extract -gt 0 ]; then
+                    tail -n +$start_line "$TEMP_DIR/group_data.txt" | head -n $lines_to_extract > "$TASK_FILE"
+                fi
+            fi
+
             # 启动 collect_group.sh
             (
                 cd "$SRC_DIR" || exit 404
@@ -177,9 +222,17 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             # 处理 collect_group.sh 退出码
             EXIT_CODE=$?
             if [ $EXIT_CODE -eq 0 ]; then
-                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行正常退出！"
+                if [ "$IS_PATTERN_MODE" = true ]; then
+                    echo -e "[$(date)] 任务组 $CURRENT_GROUP | $P_NAME 正常退出！"
+                else
+                    echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行正常退出！"
+                fi
             elif [ $EXIT_CODE -eq 1 ]; then
-                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行采集超时！"
+                if [ "$IS_PATTERN_MODE" = true ]; then
+                    echo -e "[$(date)] 任务组 $CURRENT_GROUP | $P_NAME 采集超时！"
+                else
+                    echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行采集超时！"
+                fi
                 GROUP_TIMEOUT="true"
                 break
 
@@ -188,11 +241,11 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 INTERRUPT_FLAG="true"
                 break 2
             elif [ $EXIT_CODE -eq 3 ]; then
-                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行: Planner 节点崩溃！"
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行: 轨迹规划器节点崩溃！"
                 PLANNER_CRASH="true"
                 break 2
             else
-                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行出现异常错误！ (退出码: $EXIT_CODE) "
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行出现异常错误！"
                 exit 404
             fi
 
@@ -349,7 +402,7 @@ trim_uncollected_groups() {
 
 # 处理各类采集情况
 if [ "$PLANNER_CRASH" = "true" ]; then
-    echo -e "[$(date)] Planner 节点崩溃，放弃当前场景！"
+    echo -e "[$(date)] 轨迹规划器节点崩溃，放弃当前场景！"
     echo -e "[$(date)] 正在转移已采集数据..."
     trap '' SIGINT
     

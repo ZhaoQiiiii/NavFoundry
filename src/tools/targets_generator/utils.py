@@ -816,36 +816,51 @@ def render_floor_plan(labels_data, targets_path, scene_name, image_path, pickle_
     plt.close(fig)
 
 
-def targets_path_to_txt(path, group_id, center=None):
-    # Targets Path → Tasks Text
+def path_to_txt_body(path):
+    """单条路径 → 文本行列表 (不含 Group / #C / #P 头)"""
+    lines = []
 
-    txt_content = [f"Group {group_id}"]
-
-    if center is not None:
-        txt_content.append(f"#C {center[0]:.3f} {center[1]:.3f} {center[2]:.3f}")
-
-    # 初始位置: x y z roll pitch yaw
     start_node = path[0]
     start_pos = start_node["pos"]
     start_roll = start_node.get("roll", 0.0)
     start_pitch = start_node.get("pitch", 0.0)
     start_yaw = start_node.get("yaw", 0.0)
-    txt_content.append(
+    lines.append(
         f"{start_pos[0]:.3f} {start_pos[1]:.3f} {start_pos[2]:.3f} "
         f"{start_roll:.3f} {start_pitch:.3f} {start_yaw:.3f}"
     )
 
-    # 目标点: x y z x_range y_range z_range yaw
     for i in range(1, len(path)):
         node = path[i]
         target_pos = node["pos"]
         target_yaw = node["yaw"]
         disturb = node["disturb"]
-        line = (
+        lines.append(
             f"{target_pos[0]:.3f} {target_pos[1]:.3f} {target_pos[2]:.3f} "
             f"{disturb[0]:.2f} {disturb[1]:.2f} {disturb[2]:.2f} "
             f"{target_yaw:.3f}"
         )
-        txt_content.append(line)
 
+    return lines
+
+
+def targets_path_to_txt(path, group_id, center=None):
+    # Targets Path → Tasks Text
+    txt_content = [f"Group {group_id}"]
+
+    if center is not None:
+        txt_content.append(f"#C {center[0]:.3f} {center[1]:.3f} {center[2]:.3f}")
+
+    txt_content.extend(path_to_txt_body(path))
+    return "\n".join(txt_content)
+
+
+def patterns_to_txt(results, group_id, pattern_types):
+    #
+    """多图案路径 → 任务文本 (含 #P 标记)"""
+    txt_content = [f"Group {group_id}"]
+    for pt in pattern_types:
+        path = results[pt]
+        txt_content.append(f"#P {pt}")
+        txt_content.extend(path_to_txt_body(path))
     return "\n".join(txt_content)

@@ -7,42 +7,20 @@ import utils
 
 
 class PatternTarget:
-    def __init__(self, labels_data, targets_num, grid_ctx, pattern_type="rect"):
+    PATTERN_TYPES = ["rect", "tri", "z", "s", "c"]
+
+    def __init__(self, labels_data, targets_num, grid_ctx, pattern_types=None):
         self.labels_data = labels_data
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx
 
         # 轨迹图案参数
-        # self.pattern_type = pattern_type  # rect | tri | z | s | c
-        self.pattern_type = "rect"
+        self.pattern_types = pattern_types if pattern_types else self.PATTERN_TYPES
         self.pattern_scale = 2.0  # 图案边长 (m)
         self.height_step = 0.05  # 高度层扫描步长 (m)
 
-    def generate_targets_path(self):
-
-        #
-        # 1. 采样起点
-        #
-
-        start_pos = utils.sample_start_position(self.grid_ctx, self.labels_data)
-        if start_pos is None:
-            return []
-
-        all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
-
-        #
-        # 2. 扫描高度层, 寻找安全的图案航点
-        #
-
-        scale = self.pattern_scale
-        cx, cy = start_pos[0], start_pos[1]
-        # 每组随机旋转角 (全部图案使用), 0~π 覆盖全部不同朝向
-        angle = random.uniform(0.0, math.pi)
-        waypoints_2d = self.generate_pattern_2d(cx, cy, scale, self.pattern_type, angle)
-
+    def build_height_levels(self):
         z_min, z_max = utils.DEFAULT_HEIGHT_RANGE
-
-        # 高度层扫描顺序: 从中间高度向上扫描至最高层, 再向下扫描至最低层
         z_mid = (z_min + z_max) / 2.0
         z_levels = []
         z = z_mid
@@ -53,23 +31,50 @@ class PatternTarget:
         while z >= z_min - 1e-9:
             z_levels.append(z)
             z = round(z - self.height_step, 10)
+        return z_levels
 
-        # 闭合图案 (矩形/三角形) 闭环回起点, 开放图案 (Z/C/S) 画完即止
-        closed = self.pattern_type in ("rect", "tri")
+    def try_single_pattern(self, pattern_type, cx, cy, angle, all_bbox_ranges, z_levels):
+        scale = self.pattern_scale
+        waypoints_2d = self.generate_pattern_2d(cx, cy, scale, pattern_type, angle)
+        closed = pattern_type in ("rect", "tri")
         for wz in z_levels:
             targets_path = self.try_build_path(waypoints_2d, wz, all_bbox_ranges, closed=closed)
             if targets_path is not None:
-                # 路径去重 (含起点)
-                path_points = [n["pos"] for n in targets_path]
-                pos_key = tuple((round(p[0], 2), round(p[1], 2), round(p[2], 2)) for p in path_points)
-
-                seen_orders = self.grid_ctx.setdefault("seen_orders", set())
-                if pos_key in seen_orders:
-                    return []
-                seen_orders.add(pos_key)
                 return targets_path
+        return None
 
-        return []
+    def generate_all_patterns(self):
+        # 1. 采样起点 (所有图案共用)
+        start_pos = utils.sample_start_position(self.grid_ctx, self.labels_data)
+        if start_pos is None:
+            return None
+
+        all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
+        cx, cy = start_pos[0], start_pos[1]
+        angle = random.uniform(0.0, math.pi)
+
+        z_levels = self.build_height_levels()
+
+        # 2. 逐图案生成
+        results = {}
+        for pt in self.pattern_types:
+            path = self.try_single_pattern(pt, cx, cy, angle, all_bbox_ranges, z_levels)
+            if path is None:
+                return None  # 任一图案失败 → 整组作废
+            results[pt] = path
+
+        # 3. 去重 (5 个图案路径联合 hash)
+        all_positions = []
+        for pt in self.pattern_types:
+            all_positions.extend(n["pos"] for n in results[pt])
+        pos_key = tuple((round(p[0], 2), round(p[1], 2), round(p[2], 2)) for p in all_positions)
+
+        seen_orders = self.grid_ctx.setdefault("seen_orders", set())
+        if pos_key in seen_orders:
+            return None
+        seen_orders.add(pos_key)
+
+        return results
 
     def try_build_path(self, waypoints_2d, wz, all_bbox_ranges, closed=True):
         if closed:
@@ -241,7 +246,9 @@ class PatternTarget:
             for x, y in pts
         ]
 
-    def generate_raw_prompts(self, group_id, targets_path):
+    def generate_raw_prompts(self, group_id, results):
         prompts = ["Group " + str(group_id)]
-        prompts.append(f"{self.pattern_type} flight ({len(targets_path) - 1} waypoints)")
+        for pt in self.pattern_types:
+            targets_path = results[pt]
+            prompts.append(f"#P {pt} ({len(targets_path) - 1} waypoints)")
         return "\n".join(prompts)
