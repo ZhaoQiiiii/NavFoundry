@@ -22,9 +22,10 @@ from std_msgs.msg import Header
 
 
 class GsplatRenderer:
-    def __init__(self, ply_file, params_file):
+    def __init__(self, ply_file, params_file, enable_gimbal=False):
         self.enable_rgb_pub = True
         self.enable_depth_pub = False
+        self.enable_gimbal = enable_gimbal
 
         self.lock = threading.Lock()
         self.device = str(torch.device("cuda" if torch.cuda.is_available() else "cpu"))
@@ -210,7 +211,11 @@ class GsplatRenderer:
         # 变换链:  world → body(R_w2b) → camera(R_b2c)
 
         # world → body: odom quaternion 给出的是 body→world，取逆得 world→body
-        R_w2b = Rotation.from_quat(orientation).as_matrix().T  # [3,3]
+        if self.enable_gimbal:
+            yaw = Rotation.from_quat(orientation).as_euler("zyx")[0]
+            R_w2b = Rotation.from_euler("z", yaw).as_matrix().T
+        else:
+            R_w2b = Rotation.from_quat(orientation).as_matrix().T  # [3,3]
 
         # body → camera for forward-facing camera (cam_id=0):
         #   body +X(forward)  →  camera +Z(backward)  使得 Z>0 为前方
@@ -542,10 +547,11 @@ def main():
     parser = argparse.ArgumentParser(description="ROS 3DGS Renderer")
     parser.add_argument("--ply_file", type=Path, default="3dgs.ply")
     parser.add_argument("--params_file", type=Path, default="renderer_params.yaml")
+    parser.add_argument("--enable_gimbal", action="store_true", default=False)
     args = parser.parse_args()
 
     rospy.init_node("gsplat_renderer")
-    GsplatRenderer(ply_file=args.ply_file, params_file=args.params_file)
+    GsplatRenderer(ply_file=args.ply_file, params_file=args.params_file, enable_gimbal=args.enable_gimbal)
     rospy.spin()
 
 

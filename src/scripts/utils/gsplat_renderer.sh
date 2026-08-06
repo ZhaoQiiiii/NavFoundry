@@ -19,5 +19,6 @@ elif [ ! -f "$REDNERER_PARAMS_FILE" ]; then
 else
     python3 gsplat_renderer_ros.py \
       --ply_file $PLY_DIR \
-      --params_file $REDNERER_PARAMS_FILE
+      --params_file $REDNERER_PARAMS_FILE \
+      --enable_gimbal
 fi
