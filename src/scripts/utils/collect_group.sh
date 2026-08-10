@@ -101,6 +101,10 @@ echo "[$(date)] 已记录程序启动前的文件夹状态！"
 
 
 # 读取 scene.txt 和 task.txt 文件配置
+if [ ! -f "$SRC_DIR/temp/task.txt" ]; then
+    echo "[$(date)] 错误: task.txt 文件不存在！"
+    exit 1
+fi
 SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt")
 
 # 检测 task.txt 是否有 #C 头行 (orbit 物体中心坐标)

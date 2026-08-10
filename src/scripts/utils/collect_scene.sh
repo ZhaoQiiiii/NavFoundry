@@ -197,8 +197,9 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 break
             fi
 
-            # pattern 模式: 提取当前子图案数据写入 task.txt
+            # 提取当前任务组数据写入 task.txt
             if [ "$IS_PATTERN_MODE" = true ]; then
+                # pattern 模式: 提取当前子图案数据
                 SUB_IDX=$CURRENT_FILES
                 P_NAME="${P_NAMES[$SUB_IDX]}"
                 start_line=$((P_LINES[$SUB_IDX] + 1))
@@ -211,6 +212,9 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 if [ $lines_to_extract -gt 0 ]; then
                     tail -n +$start_line "$TEMP_DIR/group_data.txt" | head -n $lines_to_extract > "$TASK_FILE"
                 fi
+            else
+                # 非 pattern 模式: 将当前任务组数据（init行 + 目标行）直接写入 task.txt
+                printf '%s\n' "${ALL_LINES[@]:$CURRENT_LINE:$DATA_LINES}" > "$TASK_FILE"
             fi
 
             # 启动 collect_group.sh
