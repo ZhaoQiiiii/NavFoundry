@@ -16,8 +16,9 @@ class PatternTarget:
 
         # 轨迹图案参数
         self.pattern_types = pattern_types if pattern_types else self.PATTERN_TYPES
-        self.pattern_scale = 2.0  # 图案边长 (m)
+        self.pattern_scale = 1.5  # 图案边长 (m)
         self.height_step = 0.05  # 高度层扫描步长 (m)
+        self.waypoint_spacing = 0.2  # 航点间距 (m), 在顶点间线性插值
 
     def build_height_levels(self):
         z_min, z_max = utils.DEFAULT_HEIGHT_RANGE
@@ -33,10 +34,39 @@ class PatternTarget:
             z = round(z - self.height_step, 10)
         return z_levels
 
+    def interpolate_waypoints(self, vertices, spacing, closed=False):
+        """在相邻顶点间按间距线性插值。
+
+        闭环图案不插值最后一段 (vertices[-2]→vertices[-1]),
+        该段由 try_build_path 的闭合逻辑处理。
+        """
+        if len(vertices) < 2 or spacing <= 0:
+            return vertices
+
+        result = [vertices[0]]
+        n = len(vertices)
+        end_idx = n - 1 if closed else n
+
+        for i in range(end_idx - 1):
+            p1 = vertices[i]
+            p2 = vertices[i + 1]
+            dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+            seg_len = math.sqrt(dx * dx + dy * dy)
+            n_seg = max(1, int(math.ceil(seg_len / spacing)))
+            for j in range(1, n_seg + 1):
+                t = j / n_seg
+                result.append((p1[0] + dx * t, p1[1] + dy * t))
+
+        if closed:
+            result.append(vertices[-1])
+
+        return result
+
     def try_single_pattern(self, pattern_type, cx, cy, angle, all_bbox_ranges, z_levels):
         scale = self.pattern_scale
-        waypoints_2d = self.generate_pattern_2d(cx, cy, scale, pattern_type, angle)
+        vertices_2d = self.generate_pattern_2d(cx, cy, scale, pattern_type, angle)
         closed = pattern_type in ("rect", "tri")
+        waypoints_2d = self.interpolate_waypoints(vertices_2d, self.waypoint_spacing, closed=closed)
         for wz in z_levels:
             targets_path = self.try_build_path(waypoints_2d, wz, all_bbox_ranges, closed=closed)
             if targets_path is not None:
