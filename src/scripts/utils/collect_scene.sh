@@ -111,8 +111,8 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
 
         # 计算目标文件数量
         if IS_DISCRETE_TASK; then
-            TARGET_FILES=$((EXECUTIONS_NUM * TARGETS_IN_GROUP))
             TARGETS_IN_GROUP=$((DATA_LINES - 1))
+            TARGET_FILES=$((EXECUTIONS_NUM * TARGETS_IN_GROUP))
             ORGANIZE_FILES_PER_GROUP=$TARGETS_IN_GROUP
             COLLECT_MODE="discrete"
         else
