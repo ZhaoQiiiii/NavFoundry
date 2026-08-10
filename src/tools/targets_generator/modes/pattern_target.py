@@ -18,7 +18,7 @@ class PatternTarget:
         self.pattern_types = pattern_types if pattern_types else self.PATTERN_TYPES
         self.pattern_scale = 1.5  # 图案边长 (m)
         self.height_step = 0.05  # 高度层扫描步长 (m)
-        self.waypoint_spacing = 0.2  # 航点间距 (m), 在顶点间线性插值
+        self.waypoint_spacing = 0.2  # 航点间距 (m)
 
     def build_height_levels(self):
         z_min, z_max = utils.DEFAULT_HEIGHT_RANGE
@@ -34,33 +34,42 @@ class PatternTarget:
             z = round(z - self.height_step, 10)
         return z_levels
 
-    def interpolate_waypoints(self, vertices, spacing, closed=False):
-        """在相邻顶点间按间距线性插值。
+    def interpolate_segment(self, p1, p2, spacing, result):
+        """在 p1→p2 之间按间距插值，结果追加到 result（含 p2）。"""
+        dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+        seg_len = math.sqrt(dx * dx + dy * dy)
+        n_seg = max(1, int(math.ceil(seg_len / spacing)))
+        for j in range(1, n_seg + 1):
+            t = j / n_seg
+            result.append((p1[0] + dx * t, p1[1] + dy * t))
 
-        闭环图案不插值最后一段 (vertices[-2]→vertices[-1]),
-        该段由 try_build_path 的闭合逻辑处理。
+    def interpolate_waypoints(self, vertices, spacing, closed=False):
+        """在相邻锚点间按间距线性插值。
+
+        闭环：完整环路插值，起止于同一顶点 (vertices[-1])。
+        开放：首尾不闭合。
         """
         if len(vertices) < 2 or spacing <= 0:
             return vertices
 
-        result = [vertices[0]]
-        n = len(vertices)
-        end_idx = n - 1 if closed else n
-
-        for i in range(end_idx - 1):
-            p1 = vertices[i]
-            p2 = vertices[i + 1]
-            dx, dy = p2[0] - p1[0], p2[1] - p1[1]
-            seg_len = math.sqrt(dx * dx + dy * dy)
-            n_seg = max(1, int(math.ceil(seg_len / spacing)))
-            for j in range(1, n_seg + 1):
-                t = j / n_seg
-                result.append((p1[0] + dx * t, p1[1] + dy * t))
-
         if closed:
-            result.append(vertices[-1])
+            # 完整环路: v[-1] → v[0] → v[1] → ... → v[-2] → v[-1]
+            n = len(vertices)
+            cycle = [vertices[-1]]
+            for i in range(n):
+                cycle.append(vertices[i])
+            # cycle = [v[-1], v[0], v[1], ..., v[-2], v[-1]]
 
-        return result
+            result = [cycle[0]]
+            for i in range(len(cycle) - 1):
+                self.interpolate_segment(cycle[i], cycle[i + 1], spacing, result)
+            return result
+        else:
+            # 开放: v[0] → v[1] → ... → v[n-1]
+            result = [vertices[0]]
+            for i in range(len(vertices) - 1):
+                self.interpolate_segment(vertices[i], vertices[i + 1], spacing, result)
+            return result
 
     def try_single_pattern(self, pattern_type, cx, cy, angle, all_bbox_ranges, z_levels):
         scale = self.pattern_scale
@@ -73,8 +82,9 @@ class PatternTarget:
                 return targets_path
         return None
 
-    def generate_all_patterns(self):
-        # 1. 采样起点 (所有图案共用)
+    def generate_single_pattern(self, pattern_type):
+        """生成单个指定图案的路径，返回 targets_path 或 None"""
+        # 1. 采样起点
         start_pos = utils.sample_start_position(self.grid_ctx, self.labels_data)
         if start_pos is None:
             return None
@@ -82,39 +92,29 @@ class PatternTarget:
         all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
         cx, cy = start_pos[0], start_pos[1]
         angle = random.uniform(0.0, math.pi)
-
         z_levels = self.build_height_levels()
 
-        # 2. 逐图案生成
-        results = {}
-        for pt in self.pattern_types:
-            path = self.try_single_pattern(pt, cx, cy, angle, all_bbox_ranges, z_levels)
-            if path is None:
-                return None  # 任一图案失败 → 整组作废
-            results[pt] = path
-
-        # 3. 去重 (5 个图案路径联合 hash)
-        all_positions = []
-        for pt in self.pattern_types:
-            all_positions.extend(n["pos"] for n in results[pt])
-        pos_key = tuple((round(p[0], 2), round(p[1], 2), round(p[2], 2)) for p in all_positions)
-
-        seen_orders = self.grid_ctx.setdefault("seen_orders", set())
-        if pos_key in seen_orders:
+        # 2. 生成单个图案
+        path = self.try_single_pattern(pattern_type, cx, cy, angle, all_bbox_ranges, z_levels)
+        if path is None:
             return None
-        seen_orders.add(pos_key)
 
-        return results
+        # 3. 去重
+        positions = tuple((round(n["pos"][0], 2), round(n["pos"][1], 2), round(n["pos"][2], 2)) for n in path)
+        seen_orders = self.grid_ctx.setdefault("seen_orders", set())
+        if positions in seen_orders:
+            return None
+        seen_orders.add(positions)
+
+        # 4. 标记图案类型 (供 generate_raw_prompts 使用)
+        path[0]["pattern_type"] = pattern_type
+
+        return path
 
     def try_build_path(self, waypoints_2d, wz, all_bbox_ranges, closed=True):
-        if closed:
-            # 闭环路径: 起点 = 最后一个航点, 末尾回到起点
-            start_wp = waypoints_2d[-1]
-            body_wps = waypoints_2d[:-1]
-        else:
-            # 开放路径: 起点 = 第一个航点, 末尾不闭环
-            start_wp = waypoints_2d[0]
-            body_wps = waypoints_2d[1:]
+        # 开放/闭环统一: 起点 = 第一个航点
+        start_wp = waypoints_2d[0]
+        body_wps = waypoints_2d[1:]
 
         start_pos = [start_wp[0], start_wp[1], wz]
 
@@ -276,9 +276,6 @@ class PatternTarget:
             for x, y in pts
         ]
 
-    def generate_raw_prompts(self, group_id, results):
-        prompts = ["Group " + str(group_id)]
-        for pt in self.pattern_types:
-            targets_path = results[pt]
-            prompts.append(f"#P {pt} ({len(targets_path) - 1} waypoints)")
-        return "\n".join(prompts)
+    def generate_raw_prompts(self, group_id, targets_path):
+        pattern_type = targets_path[0].get("pattern_type", "pattern")
+        return "\n".join(["Group " + str(group_id), f"Pattern: {pattern_type} ({len(targets_path) - 1} waypoints)"])

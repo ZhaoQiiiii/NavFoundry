@@ -93,81 +93,48 @@ def main():
 
         while valid_groups_num < groups_num:
             if is_pattern:
-                result = generator.generate_all_patterns()
+                pt_idx = valid_groups_num % len(generator.pattern_types)
+                pattern_type = generator.pattern_types[pt_idx]
+                result = generator.generate_single_pattern(pattern_type)
             else:
                 result = generator.generate_targets_path()
 
-            if is_pattern:
-                # pattern 模式: result 是 dict 或 None
-                if result is None or not isinstance(result, dict):
-                    failed_count += 1
-                    consecutive_failures += 1
-                    pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
-
-                    start_pool = grid_ctx.get("start_pool", [])
-                    pool_exhausted = bool(start_pool) and grid_ctx.get("start_pool_idx", 0) >= len(start_pool)
-                    if consecutive_failures >= MAX_CONSECUTIVE_FAILURES or pool_exhausted:
-                        reason = "起点池耗尽" if pool_exhausted else f"连续 {consecutive_failures} 次失败"
-                        print(f"\n[{mode.capitalize()} Target] " f"{reason}, 切换至轮次 {round_num + 1}")
-                        break
-                    continue
-
-                consecutive_failures = 0
-                valid_groups_num += 1
-                pbar.update(1)
-                pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
-
-                task_contents.append(utils.patterns_to_txt(result, start_id, generator.pattern_types))
-
-                # Floor Plan: 合并全部图案的节点渲染
-                all_paths = list(result.values())
-                all_nodes = [n for path in all_paths for n in path]
-                items_id = {node["item"]["ins_id"] for node in all_nodes if node.get("item")}
-                image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
-                pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
-
-                merged_viz = utils.merge_labels(viz_labels, raw_labels, items_id)
-                utils.render_floor_plan(merged_viz, all_nodes, scene_name, image_path, pickle_path)
-
-                prompts_content.append(generator.generate_raw_prompts(start_id, result))
-                start_id += 1
+            # 统一结果处理
+            if isinstance(result, tuple):
+                targets_path, center = result
             else:
-                # 非 pattern 模式: 现有逻辑不变
-                if isinstance(result, tuple):
-                    targets_path, center = result
-                else:
-                    targets_path, center = result, None
+                targets_path, center = result, None
 
-                if len(targets_path) < 2:
-                    failed_count += 1
-                    consecutive_failures += 1
-                    pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
-
-                    start_pool = grid_ctx.get("start_pool", [])
-                    pool_exhausted = bool(start_pool) and grid_ctx.get("start_pool_idx", 0) >= len(start_pool)
-                    if consecutive_failures >= MAX_CONSECUTIVE_FAILURES or pool_exhausted:
-                        reason = "起点池耗尽" if pool_exhausted else f"连续 {consecutive_failures} 次失败"
-                        print(f"\n[{mode.capitalize()} Target] " f"{reason}, 切换至轮次 {round_num + 1}")
-                        break
-                    continue
-
-                consecutive_failures = 0
-                valid_groups_num += 1
-                pbar.update(1)
+            if targets_path is None or len(targets_path) < 2:
+                failed_count += 1
+                consecutive_failures += 1
                 pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
 
-                task_contents.append(utils.targets_path_to_txt(targets_path, start_id, center=center))
+                start_pool = grid_ctx.get("start_pool", [])
+                pool_exhausted = bool(start_pool) and grid_ctx.get("start_pool_idx", 0) >= len(start_pool)
+                if consecutive_failures >= MAX_CONSECUTIVE_FAILURES or pool_exhausted:
+                    reason = "起点池耗尽" if pool_exhausted else f"连续 {consecutive_failures} 次失败"
+                    print(f"\n[{mode.capitalize()} Target] " f"{reason}, 切换至轮次 {round_num + 1}")
+                    break
+                continue
 
-                # Floor Plan
-                items_id = {node["item"]["ins_id"] for node in targets_path if node.get("item")}
-                image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
-                pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
+            consecutive_failures = 0
+            valid_groups_num += 1
+            pbar.update(1)
+            pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
 
-                merged_viz = utils.merge_labels(viz_labels, raw_labels, items_id)
-                utils.render_floor_plan(merged_viz, targets_path, scene_name, image_path, pickle_path)
+            task_contents.append(utils.targets_path_to_txt(targets_path, start_id, center=center))
 
-                prompts_content.append(generator.generate_raw_prompts(start_id, targets_path))
-                start_id += 1
+            # Floor Plan
+            items_id = {node["item"]["ins_id"] for node in targets_path if node.get("item")}
+            image_path = os.path.join(tasks_path, f"floor_plan_{start_id}.png")
+            pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
+
+            merged_viz = utils.merge_labels(viz_labels, raw_labels, items_id)
+            utils.render_floor_plan(merged_viz, targets_path, scene_name, image_path, pickle_path)
+
+            prompts_content.append(generator.generate_raw_prompts(start_id, targets_path))
+            start_id += 1
 
     pbar.close()
 

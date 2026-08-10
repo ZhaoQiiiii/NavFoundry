@@ -107,7 +107,7 @@ if [ ! -f "$SRC_DIR/temp/task.txt" ]; then
 fi
 SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt")
 
-# 检测 task.txt 是否有 #C 头行 (orbit 物体中心坐标)
+# 检测 task.txt 是否有 #C 头行
 HAS_FACE_CENTER=false
 FACE_CENTER_ARGS=""
 DATA_OFFSET=1
@@ -119,7 +119,6 @@ if [[ "$FIRST_LINE" == "#C"* ]]; then
     CZ=$(echo "$FIRST_LINE" | awk '{print $4}')
     FACE_CENTER_ARGS="--face-center $CX $CY $CZ"
     DATA_OFFSET=2
-    echo "[$(date)] 检测到 orbit 模式 face_center: ($CX, $CY, $CZ)"
 fi
 
 TASK_COUNT=$(wc -l < "$SRC_DIR/temp/task.txt") # 总行数 (含 #C)
