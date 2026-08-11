@@ -449,7 +449,7 @@ def read_labels_data(labels_json):
 
 def load_banned_labels():
     # 从 banned_labels.txt 读取禁用标签列表
-    cfg_path = os.path.join(os.path.dirname(__file__), "banned_labels.txt")
+    cfg_path = os.path.join(os.path.dirname(__file__), "config", "banned_labels.txt")
     labels = []
     if os.path.isfile(cfg_path):
         with open(cfg_path, "r", encoding="utf-8") as f:
@@ -644,6 +644,140 @@ def is_inside_any_bbox(pos, bboxes):
         ):
             return True
     return False
+
+
+#
+# Path
+#
+
+
+def interpolate_waypoints(vertices, spacing, closed=False):
+    """沿折线弧长均匀重采样 2D 航点"""
+    if len(vertices) < 2 or spacing <= 0:
+        return vertices
+
+    # 1. 构建完整折线
+    if closed:
+        n = len(vertices)
+        polyline = [vertices[-1]]
+        for i in range(n):
+            polyline.append(vertices[i])
+    else:
+        polyline = list(vertices)
+
+    # 2. 累积弧长
+    m = len(polyline)
+    seg_lens = [0.0] * (m - 1)
+    cum_lens = [0.0] * m
+    for i in range(m - 1):
+        dx = polyline[i + 1][0] - polyline[i][0]
+        dy = polyline[i + 1][1] - polyline[i][1]
+        seg_lens[i] = math.sqrt(dx * dx + dy * dy)
+        cum_lens[i + 1] = cum_lens[i] + seg_lens[i]
+
+    total_len = cum_lens[-1]
+    n_pts = max(2, int(round(total_len / spacing)))
+
+    # 3. 沿弧长均匀采样
+    result = []
+    seg_idx = 0
+    for k in range(n_pts):
+        target = k / (n_pts - 1) * total_len if n_pts > 1 else 0.0
+        while seg_idx < m - 2 and cum_lens[seg_idx + 1] < target - 1e-12:
+            seg_idx += 1
+        seg_t = (target - cum_lens[seg_idx]) / seg_lens[seg_idx] if seg_lens[seg_idx] > 0 else 0.0
+        seg_t = max(0.0, min(1.0, seg_t))
+        x = polyline[seg_idx][0] + seg_t * (polyline[seg_idx + 1][0] - polyline[seg_idx][0])
+        y = polyline[seg_idx][1] + seg_t * (polyline[seg_idx + 1][1] - polyline[seg_idx][1])
+        result.append((x, y))
+
+    return result
+
+
+def build_height_levels(height_step=0.05, height_range=None):
+    """生成 z 高度扫描序列 (中间 → 上 → 下)"""
+    if height_range is None:
+        height_range = DEFAULT_HEIGHT_RANGE
+    z_min, z_max = height_range
+    z_mid = (z_min + z_max) / 2.0
+    z_levels = []
+    z = z_mid
+    while z <= z_max + 1e-9:
+        z_levels.append(z)
+        z = round(z + height_step, 10)
+    z = round(z_mid - height_step, 10)
+    while z >= z_min - 1e-9:
+        z_levels.append(z)
+        z = round(z - height_step, 10)
+    return z_levels
+
+
+def build_path(waypoints_2d, wz, all_bbox_ranges, grid_ctx, closed=True):
+    """2D 航点 + z 高度 → 3D targets_path (含安全检查)"""
+    start_wp = waypoints_2d[0]
+    body_wps = waypoints_2d[1:]
+
+    start_pos = [start_wp[0], start_wp[1], wz]
+
+    # 起点安全检查
+    if not check_ground_below(start_pos, grid_ctx):
+        return None
+    if not is_point_safe(start_pos, all_bbox_ranges, grid_ctx):
+        return None
+    if not is_disturb_zone_safe(start_pos, [0.20, 0.20, 0.0], all_bbox_ranges, grid_ctx):
+        return None
+
+    # 起点 yaw 指向下一个航点
+    next_wp = body_wps[0]
+    start_yaw = math.atan2(next_wp[1] - start_wp[1], next_wp[0] - start_wp[0])
+    start_node = {"id": 0, "pos": start_pos, "yaw": start_yaw, "item": None}
+    targets_path = [start_node]
+
+    prev_pos = start_wp
+    for wx, wy in body_wps:
+        cur_pos = [wx, wy, wz]
+
+        if not check_ground_below(cur_pos, grid_ctx):
+            return None
+        if not is_point_safe(cur_pos, all_bbox_ranges, grid_ctx):
+            return None
+        if not is_disturb_zone_safe(cur_pos, [0.20, 0.20, 0.0], all_bbox_ranges, grid_ctx):
+            return None
+
+        # 可视性检查
+        prev_pos_3d = [prev_pos[0], prev_pos[1], wz]
+        if not check_point_visibility(prev_pos_3d, cur_pos, grid_ctx, neighbor_check=DEFAULT_NEIGHBOR_CHECK):
+            return None
+
+        cur_yaw = math.atan2(wy - prev_pos[1], wx - prev_pos[0])
+        node = {
+            "id": len(targets_path),
+            "pos": cur_pos,
+            "yaw": cur_yaw,
+            "disturb": [0.20, 0.20, 0.0],
+        }
+        targets_path.append(node)
+        prev_pos = cur_pos
+
+    if closed:
+        last_pos_3d = [prev_pos[0], prev_pos[1], wz]
+        start_pos_3d = [start_wp[0], start_wp[1], wz]
+        if not check_point_visibility(last_pos_3d, start_pos_3d, grid_ctx, neighbor_check=DEFAULT_NEIGHBOR_CHECK):
+            return None
+
+        cur_yaw = math.atan2(start_wp[1] - prev_pos[1], start_wp[0] - prev_pos[0])
+        node = {
+            "id": len(targets_path),
+            "pos": [start_wp[0], start_wp[1], wz],
+            "yaw": cur_yaw,
+            "disturb": [0.20, 0.20, 0.0],
+        }
+        targets_path.append(node)
+
+    if len(targets_path) < 3:
+        return None
+
+    return targets_path
 
 
 #

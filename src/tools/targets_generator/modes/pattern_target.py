@@ -7,9 +7,9 @@ import utils
 
 
 class PatternTarget:
-    # PATTERN_TYPES = ["rect", "tri", "z", "s", "c"]
+    PATTERN_TYPES = ["rect", "tri", "z", "s", "c"]
     # PATTERN_TYPES = ["tri", "z", "s", "c"]
-    PATTERN_TYPES = ["z", "s", "c"]
+    # PATTERN_TYPES = ["z", "s", "c"]
     # PATTERN_TYPES = ["s", "c"]
     # PATTERN_TYPES = ["c"]
 
@@ -25,41 +25,10 @@ class PatternTarget:
         self.waypoint_spacing = 0.2  # 航点间距 (m)
         self.pattern_idx = 0  # 内部轮转计数器
 
-    def build_height_levels(self):
-        z_min, z_max = utils.DEFAULT_HEIGHT_RANGE
-        z_mid = (z_min + z_max) / 2.0
-        z_levels = []
-        z = z_mid
-        while z <= z_max + 1e-9:
-            z_levels.append(z)
-            z = round(z + self.height_step, 10)
-        z = round(z_mid - self.height_step, 10)
-        while z >= z_min - 1e-9:
-            z_levels.append(z)
-            z = round(z - self.height_step, 10)
-        return z_levels
-
-    def generate_raw_prompts(self, group_id, targets_path):
-        pattern_type = targets_path[0].get("pattern_type", "pattern")
-        return "\n".join(["Group " + str(group_id), f"Pattern: {pattern_type} ({len(targets_path) - 1} waypoints)"])
-
-    def try_single_pattern(self, pattern_type, cx, cy, angle, all_bbox_ranges, z_levels):
-        scale = self.pattern_scale
-        vertices_2d = self.generate_pattern_2d(cx, cy, scale, pattern_type, angle)
-        closed = pattern_type in ("rect", "tri")
-        waypoints_2d = self.interpolate_waypoints(vertices_2d, self.waypoint_spacing, closed=closed)
-        for wz in z_levels:
-            targets_path = self.try_build_path(waypoints_2d, wz, all_bbox_ranges, closed=closed)
-            if targets_path is not None:
-                return targets_path
-        return None
-
     def generate_targets_path(self):
+        # 轮转选取图案类型
         pattern_type = self.pattern_types[self.pattern_idx % len(self.pattern_types)]
-        self.pattern_idx += 1
-        return self.generate_single_pattern(pattern_type)
 
-    def generate_single_pattern(self, pattern_type):
         # 1. 采样起点
         start_pos = utils.sample_start_position(self.grid_ctx, self.labels_data)
         if start_pos is None:
@@ -68,110 +37,49 @@ class PatternTarget:
         all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
         cx, cy = start_pos[0], start_pos[1]
         angle = random.uniform(0.0, math.pi)
-        z_levels = self.build_height_levels()
+        z_levels = utils.build_height_levels(self.height_step)
 
-        # 2. 生成单个图案
-        path = self.try_single_pattern(pattern_type, cx, cy, angle, all_bbox_ranges, z_levels)
+        # 2. 生成 2D 图案顶点
+        scale = self.pattern_scale
+        if pattern_type == "z":
+            vertices_2d = self.pattern_z(cx, cy, scale, angle)
+        elif pattern_type == "c":
+            vertices_2d = self.pattern_c(cx, cy, scale, angle)
+        elif pattern_type == "s":
+            vertices_2d = self.pattern_s(cx, cy, scale, angle)
+        elif pattern_type == "tri":
+            vertices_2d = self.pattern_triangle(cx, cy, scale, angle)
+        else:  # rect
+            vertices_2d = self.pattern_rectangle(cx, cy, scale, angle)
+
+        closed = pattern_type in ("rect", "tri")
+        waypoints_2d = utils.interpolate_waypoints(vertices_2d, self.waypoint_spacing, closed=closed)
+
+        # 3. 在 z 层中尝试构建 3D 路径
+        path = None
+        for wz in z_levels:
+            path = utils.build_path(waypoints_2d, wz, all_bbox_ranges, self.grid_ctx, closed=closed)
+            if path is not None:
+                break
         if path is None:
             return None
 
-        # 3. 去重
+        # 4. 去重
         positions = tuple((round(n["pos"][0], 2), round(n["pos"][1], 2), round(n["pos"][2], 2)) for n in path)
         seen_orders = self.grid_ctx.setdefault("seen_orders", set())
         if positions in seen_orders:
             return None
         seen_orders.add(positions)
 
-        # 4. 标记图案类型
+        # 5. 标记图案类型并推进轮转
         path[0]["pattern_type"] = pattern_type
+        self.pattern_idx += 1
 
         return path
 
-    def try_build_path(self, waypoints_2d, wz, all_bbox_ranges, closed=True):
-        # 开放/闭环统一: 起点 = 第一个航点
-        start_wp = waypoints_2d[0]
-        body_wps = waypoints_2d[1:]
-
-        start_pos = [start_wp[0], start_wp[1], wz]
-
-        # 起点安全检查 (与 object 模式目标点检查同步)
-        if not utils.check_ground_below(start_pos, self.grid_ctx):
-            return None
-        if not utils.is_point_safe(start_pos, all_bbox_ranges, self.grid_ctx):
-            return None
-        if not utils.is_disturb_zone_safe(start_pos, [0.20, 0.20, 0.0], all_bbox_ranges, self.grid_ctx):
-            return None
-
-        # 起点 yaw 指向下一个航点
-        next_wp = body_wps[0]
-        start_yaw = math.atan2(next_wp[1] - start_wp[1], next_wp[0] - start_wp[0])
-        start_node = {"id": 0, "pos": start_pos, "yaw": start_yaw, "item": None}
-        targets_path = [start_node]
-
-        prev_pos = start_wp
-        for wx, wy in body_wps:
-            cur_pos = [wx, wy, wz]
-
-            # 安全检查
-            if not utils.check_ground_below(cur_pos, self.grid_ctx):
-                return None
-            if not utils.is_point_safe(cur_pos, all_bbox_ranges, self.grid_ctx):
-                return None
-            if not utils.is_disturb_zone_safe(cur_pos, [0.20, 0.20, 0.0], all_bbox_ranges, self.grid_ctx):
-                return None
-
-            # 可视性检查: 上一航点 → 当前航点连线无遮挡
-            prev_pos_3d = [prev_pos[0], prev_pos[1], wz]
-            if not utils.check_point_visibility(
-                prev_pos_3d, cur_pos, self.grid_ctx, neighbor_check=utils.DEFAULT_NEIGHBOR_CHECK
-            ):
-                return None
-
-            cur_yaw = math.atan2(wy - prev_pos[1], wx - prev_pos[0])
-
-            node = {
-                "id": len(targets_path),
-                "pos": cur_pos,
-                "yaw": cur_yaw,
-                "disturb": [0.20, 0.20, 0.0],
-            }
-            targets_path.append(node)
-            prev_pos = cur_pos
-
-        if closed:
-            # 闭环: 最后一个航点 = 起点 (图案闭合, 回到起点)
-            last_pos_3d = [prev_pos[0], prev_pos[1], wz]
-            start_pos_3d = [start_wp[0], start_wp[1], wz]
-            if not utils.check_point_visibility(
-                last_pos_3d, start_pos_3d, self.grid_ctx, neighbor_check=utils.DEFAULT_NEIGHBOR_CHECK
-            ):
-                return None
-
-            cur_yaw = math.atan2(start_wp[1] - prev_pos[1], start_wp[0] - prev_pos[0])
-            node = {
-                "id": len(targets_path),
-                "pos": [start_wp[0], start_wp[1], wz],
-                "yaw": cur_yaw,
-                "disturb": [0.20, 0.20, 0.0],
-            }
-            targets_path.append(node)
-
-        if len(targets_path) < 3:  # start + 至少 2 个航点
-            return None
-
-        return targets_path
-
-    def generate_pattern_2d(self, cx, cy, scale, pattern_type, angle):
-        if pattern_type == "z":
-            return self.pattern_z(cx, cy, scale, angle)
-        elif pattern_type == "c":
-            return self.pattern_c(cx, cy, scale, angle)
-        elif pattern_type == "s":
-            return self.pattern_s(cx, cy, scale, angle)
-        elif pattern_type == "tri":
-            return self.pattern_triangle(cx, cy, scale, angle)
-        else:  # rect (default)
-            return self.pattern_rectangle(cx, cy, scale, angle)
+    def generate_raw_prompts(self, group_id, targets_path):
+        pattern_type = targets_path[0].get("pattern_type", "pattern")
+        return "\n".join(["Group " + str(group_id), f"Pattern: {pattern_type} ({len(targets_path) - 1} waypoints)"])
 
     @staticmethod
     def pattern_rectangle(cx, cy, scale, angle):
@@ -251,46 +159,3 @@ class PatternTarget:
             )
             for x, y in pts
         ]
-
-    def interpolate_waypoints(self, vertices, spacing, closed=False):
-        if len(vertices) < 2 or spacing <= 0:
-            return vertices
-
-        # 1. 构建完整折线
-        if closed:
-            n = len(vertices)
-            polyline = [vertices[-1]]
-            for i in range(n):
-                polyline.append(vertices[i])
-            # polyline = [v[-1], v[0], v[1], ..., v[-2], v[-1]]
-        else:
-            polyline = list(vertices)
-
-        # 2. 累积弧长
-        m = len(polyline)
-        seg_lens = [0.0] * (m - 1)
-        cum_lens = [0.0] * m
-        for i in range(m - 1):
-            dx = polyline[i + 1][0] - polyline[i][0]
-            dy = polyline[i + 1][1] - polyline[i][1]
-            seg_lens[i] = math.sqrt(dx * dx + dy * dy)
-            cum_lens[i + 1] = cum_lens[i] + seg_lens[i]
-
-        total_len = cum_lens[-1]
-        n_pts = max(2, int(round(total_len / spacing)))
-
-        # 3. 沿弧长均匀采样
-        result = []
-        seg_idx = 0
-        for k in range(n_pts):
-            target = k / (n_pts - 1) * total_len if n_pts > 1 else 0.0
-            # 推进到包含 target 的线段
-            while seg_idx < m - 2 and cum_lens[seg_idx + 1] < target - 1e-12:
-                seg_idx += 1
-            seg_t = (target - cum_lens[seg_idx]) / seg_lens[seg_idx] if seg_lens[seg_idx] > 0 else 0.0
-            seg_t = max(0.0, min(1.0, seg_t))
-            x = polyline[seg_idx][0] + seg_t * (polyline[seg_idx + 1][0] - polyline[seg_idx][0])
-            y = polyline[seg_idx][1] + seg_t * (polyline[seg_idx + 1][1] - polyline[seg_idx][1])
-            result.append((x, y))
-
-        return result
