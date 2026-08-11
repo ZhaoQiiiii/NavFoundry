@@ -656,12 +656,9 @@ def interpolate_waypoints(vertices, spacing, closed=False):
     if len(vertices) < 2 or spacing <= 0:
         return vertices
 
-    # 1. 构建完整折线
+    # 1. 构建完整折线（闭环: v0 → v1 → ... → v0）
     if closed:
-        n = len(vertices)
-        polyline = [vertices[-1]]
-        for i in range(n):
-            polyline.append(vertices[i])
+        polyline = list(vertices) + [vertices[0]]
     else:
         polyline = list(vertices)
 
@@ -799,7 +796,7 @@ def calc_distance_constraints(grid_ctx):
     return min_dist, max_dist
 
 
-def render_floor_plan(labels_data, targets_path, scene_name, image_path, pickle_path):
+def render_floor_plan(labels_data, targets_path, scene_name, image_path, pickle_path, draw_yaw=True):
     # 绘制 floor plan 绘制
 
     highlighted_ids = {n["item"]["ins_id"] for n in targets_path if n.get("item")}
@@ -871,7 +868,7 @@ def render_floor_plan(labels_data, targets_path, scene_name, image_path, pickle_
         )
 
         # yaw
-        if "yaw" in node:
+        if draw_yaw and "yaw" in node:
             cur_pos = np.array([node["pos"][0], node["pos"][1]])
             yaw_rad = node["yaw"]
             dir_vec = np.array([np.cos(yaw_rad), np.sin(yaw_rad)])

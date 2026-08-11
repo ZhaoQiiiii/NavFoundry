@@ -8,6 +8,7 @@ import utils
 
 
 class PointTarget:
+    draw_yaw = True
     def __init__(self, labels_data, targets_num, grid_ctx):
         self.labels_data = labels_data
         self.targets_num = targets_num

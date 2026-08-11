@@ -8,6 +8,7 @@ import utils
 
 class PatternTarget:
     PATTERN_TYPES = ["rect", "tri", "z", "s", "c"]
+    draw_yaw = False
     # PATTERN_TYPES = ["tri", "z", "s", "c"]
     # PATTERN_TYPES = ["z", "s", "c"]
     # PATTERN_TYPES = ["s", "c"]
@@ -123,19 +124,19 @@ class PatternTarget:
 
     @staticmethod
     def pattern_s(cx, cy, scale, angle):
-        # S 形 = 上 C (左半圆, 圆心 (0, +r)) + 下 C (右半圆, 圆心 (0, -r)),
-        # 两个半圆在腰部 (中心点) 相接; 半径 r = scale / 4, 总高 4r, 总宽 2r
+        # S 形 = 上 C (凸向右) + 下 C (凸向左), 先右前再左前扭
+        # 半径 r = scale / 4, 总高 4r, 总宽 2r
         r = scale / 4.0
         n = 5
         pts = []
-        # 上 C: θ 90° → 270° (顶部 → 腰部), 弧凸向左
+        # 上 C: θ 90° → 270° (顶部 → 腰部), 弧凸向右
         for i in range(n):
             theta = math.pi / 2 + math.pi * i / (n - 1)
-            pts.append((r * math.cos(theta), r + r * math.sin(theta)))
-        # 下 C: θ 90° → -90° (腰部 → 底部), 弧凸向右, 跳过腰部重复点
+            pts.append((-r * math.cos(theta), r + r * math.sin(theta)))
+        # 下 C: θ 90° → -90° (腰部 → 底部), 弧凸向左, 跳过腰部重复点
         for i in range(1, n):
             theta = math.pi / 2 - math.pi * i / (n - 1)
-            pts.append((r * math.cos(theta), -r + r * math.sin(theta)))
+            pts.append((-r * math.cos(theta), -r + r * math.sin(theta)))
         return [
             (
                 cx + x * math.cos(angle) - y * math.sin(angle),
@@ -149,8 +150,9 @@ class PatternTarget:
         r = scale / 2.0
         n = 8
         pts = []
+        # 顶部(90°) → 底部(270°) 顺时针, 弧凸向右
         for i in range(n):
-            theta = math.pi * 1.5 - math.pi * i / (n - 1)  # 270° → 90° (相对中心)
+            theta = math.pi / 2 - math.pi * i / (n - 1)
             pts.append((r * math.cos(theta), r * math.sin(theta)))
         return [
             (
