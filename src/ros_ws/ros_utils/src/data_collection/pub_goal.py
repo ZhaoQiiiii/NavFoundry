@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import math
+import os
 import random
 import sys
 
@@ -203,12 +204,11 @@ def random_target_mode():
         "--center", type=float, nargs=3, required=True, metavar=("X", "Y", "Z"), help="目标区域中心坐标"
     )
     parser.add_argument(
-        "--range",
-        type=float,
-        nargs=3,
-        default=[0.2, 0.2, 0.2],
-        metavar=("XR", "YR", "ZR"),
-        help="各轴随机偏移半径 (默认: 0.2 0.2 0.2)",
+        "--offset",
+        type=str,
+        default=None,
+        metavar="FILE",
+        help="统一偏移文件 (offset.txt), 存在则读偏移, 否则偏移=0",
     )
     parser.add_argument("--yaw", type=float, default=0.0, help="目标姿态角度 (默认: 0.0)")
     parser.add_argument("--odom_topic", type=str, default="/drone_0_visual_slam/odom")
@@ -221,18 +221,20 @@ def random_target_mode():
     args = parser.parse_args()
 
     cx, cy, cz = args.center
-    rx, ry, rz = args.range
 
-    ox = random.uniform(-rx, rx)
-    oy = random.uniform(-ry, ry)
-    oz = random.uniform(-rz, rz)
+    # 读取统一偏移文件
+    ox, oy, oz = 0.0, 0.0, 0.0
+    if args.offset and os.path.exists(args.offset):
+        with open(args.offset) as f:
+            ox, oy, oz = map(float, f.read().strip().split())
+        print(f"从 {args.offset} 读取偏移: ({ox:.3f}, {oy:.3f}, {oz:.3f})")
 
     tx = round(cx + ox, 3)
     ty = round(cy + oy, 3)
     tz = round(cz + oz, 3)
 
     print(f"基础目标点: X={cx}, Y={cy}, Z={cz}, Yaw={args.yaw}")
-    print(f"随机偏移量: Offset_X={ox:.3f}, Offset_Y={oy:.3f}, Offset_Z={oz:.3f}")
+    print(f"统一偏移量: Offset_X={ox:.3f}, Offset_Y={oy:.3f}, Offset_Z={oz:.3f}")
     print(f"最终目标点: Final_X={tx}, Final_Y={ty}, Final_Z={tz}, Yaw={args.yaw}\n")
 
     fc = tuple(args.face_center) if args.face_center else None
@@ -279,7 +281,8 @@ def multi_mode():
     """多目标模式: 一次发布全量航点 → /waypoint_list + /traj_start_trigger → 等最后一个点到达"""
     rospy.init_node("goal_sender", anonymous=True, disable_signals=True)
 
-    targets = []
+    # 先读取所有原始航点
+    raw_targets = []
     for line in sys.stdin:
         line = line.strip()
         if not line or line.startswith("#"):
@@ -291,13 +294,34 @@ def multi_mode():
         tx = float(parts[0])
         ty = float(parts[1])
         tz = float(parts[2])
-        yr = float(parts[3])
+        dx = float(parts[3])
+        dy = float(parts[4])
+        dz = float(parts[5])
         yaw_val = float(parts[6])
-        targets.append((tx, ty, tz, yr, yaw_val))
+        raw_targets.append((tx, ty, tz, dx, dy, dz, yaw_val))
 
-    if not targets:
+    if not raw_targets:
         rospy.logerr("stdin 中没有有效的航点数据!")
         sys.exit(1)
+
+    # 获取统一偏移量: 优先从 shell 写入的文件读取 (起点已同步偏移);
+    # 文件不存在则用首个航点的 disturb 自行生成
+    offset_file = os.environ.get("OFFSET_FILE", "/tmp/offset.txt")
+    if os.path.exists(offset_file):
+        with open(offset_file) as f:
+            off_x, off_y, off_z = map(float, f.read().strip().split())
+        rospy.loginfo("从 %s 读取统一偏移: (%.3f, %.3f, %.3f)", offset_file, off_x, off_y, off_z)
+    else:
+        _, _, _, d0x, d0y, d0z, _ = raw_targets[0]
+        off_x = random.uniform(-d0x, d0x)
+        off_y = random.uniform(-d0y, d0y)
+        off_z = random.uniform(-d0z, d0z)
+        rospy.loginfo("自行生成统一偏移: (%.3f, %.3f, %.3f)", off_x, off_y, off_z)
+
+    # 应用统一偏移
+    targets = []
+    for tx, ty, tz, _, _, _, yaw_val in raw_targets:
+        targets.append((tx + off_x, ty + off_y, tz + off_z, yaw_val))
 
     rospy.loginfo("从 stdin 读取到 %d 个航点", len(targets))
 
@@ -307,7 +331,7 @@ def multi_mode():
     path_msg = Path()
     path_msg.header.frame_id = "world"
     path_msg.header.stamp = rospy.Time.now()
-    for tx, ty, tz, _, yaw_val in targets:
+    for tx, ty, tz, yaw_val in targets:
         pose = PoseStamped()
         pose.header.frame_id = "world"
         pose.pose.position.x = tx
@@ -337,7 +361,7 @@ def multi_mode():
     # 4. 只等最后一个航点到达（不重新 init_node，复用已初始化的节点）
     last = targets[-1]
     odom_topic = "/drone_0_visual_slam/odom"
-    gs = GoalSender(last[0], last[1], last[2], last[4], odom_topic, 0.3, 0.1, 0.5, face_center=fc)
+    gs = GoalSender(last[0], last[1], last[2], last[3], odom_topic, 0.3, 0.1, 0.5, face_center=fc)
     rospy.Subscriber(odom_topic, Odometry, gs.odom_callback, queue_size=1)
     rospy.Subscriber("/traj_done", Bool, gs.traj_done_callback, queue_size=1)
     rospy.Subscriber("/goal_abandoned", Bool, gs.goal_abandoned_callback, queue_size=1)

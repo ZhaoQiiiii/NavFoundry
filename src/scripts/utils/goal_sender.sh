@@ -49,15 +49,9 @@ else
     X=${1:-0.0}
     Y=${2:-0.0}
     Z=${3:-1.5}
-    X_RANGE=${4:-0.2}
-    Y_RANGE=${5:-0.2}
-    Z_RANGE=${6:-0.2}
     YAW=${7:-0.0}
 
     echo "基础目标点: X=$X, Y=$Y, Z=$Z, Yaw=$YAW"
-    echo "X轴随机范围: ±$X_RANGE 米"
-    echo "Y轴随机范围: ±$Y_RANGE 米"
-    echo "Z轴随机范围: ±$Z_RANGE 米"
 
     # 1. 原地旋转朝向目标点
     echo "正在原地旋转，面向目标区域中心 ($X, $Y)..."
@@ -78,7 +72,7 @@ else
     echo "正在发送目标点..."
     if ! python3 "$(dirname "$0")/../../ros_ws/ros_utils/src/data_collection/pub_goal.py" \
         --center $X $Y $Z \
-        --range $X_RANGE $Y_RANGE $Z_RANGE \
+        --offset "${OFFSET_FILE:-/tmp/offset.txt}" \
         --yaw $YAW $FACE_CENTER_ARGS; then
         echo "错误: 目标点发送失败！"
         exit 1

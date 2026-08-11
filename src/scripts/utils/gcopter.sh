@@ -4,13 +4,42 @@
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # 读取参数
-INIT_X=${1:-0.0}
-INIT_Y=${2:-0.0}
-INIT_Z=${3:-1.5}
-INIT_YAW=${4:-0.0}
-YAW_MODE=${5:-"LOOK_FORWARD"}
+COLLECT_MODE=${1:-"discrete"}
+YAW_MODE=${2:-"LOOK_FORWARD"}
+
+# 从 task.txt 读取初始位置
+TASK_FILE="$SRC_DIR/temp/task.txt"
+if [ ! -f "$TASK_FILE" ]; then
+    echo "错误: task.txt 不存在 ($TASK_FILE)"
+    exit 1
+fi
+
+DATA_OFFSET=1
+FIRST_LINE=$(head -n 1 "$TASK_FILE")
+if [[ "$FIRST_LINE" == "#C"* ]]; then
+    DATA_OFFSET=2
+fi
+
+INIT_LINE=$(sed -n "${DATA_OFFSET}p" "$TASK_FILE")
+INIT_X=$(echo "$INIT_LINE" | awk '{print $1}')
+INIT_Y=$(echo "$INIT_LINE" | awk '{print $2}')
+INIT_Z=$(echo "$INIT_LINE" | awk '{print $3}')
+INIT_YAW=$(echo "$INIT_LINE" | awk '{print $6}')
+
 echo "初始姿态: x=$INIT_X, y=$INIT_Y, z=$INIT_Z, yaw=$INIT_YAW"
 echo "Yaw 模式: YAW_MODE=$YAW_MODE"
+
+# 连续任务: 从 offset.txt 读取统一扰动, 起点同步平移
+OFFSET_FILE="${OFFSET_FILE:-$SRC_DIR/temp/offset.txt}"
+if [ "$COLLECT_MODE" = "continuous" ] && [ -f "$OFFSET_FILE" ]; then
+    OFF_X=$(awk '{print $1}' "$OFFSET_FILE")
+    OFF_Y=$(awk '{print $2}' "$OFFSET_FILE")
+    OFF_Z=$(awk '{print $3}' "$OFFSET_FILE")
+    INIT_X=$(python3 -c "print(round($INIT_X + $OFF_X, 3))")
+    INIT_Y=$(python3 -c "print(round($INIT_Y + $OFF_Y, 3))")
+    INIT_Z=$(python3 -c "print(round($INIT_Z + $OFF_Z, 3))")
+    echo "统一偏移: ($OFF_X, $OFF_Y, $OFF_Z), 扰动后起点=($INIT_X, $INIT_Y, $INIT_Z)"
+fi
 
 # 读取场景目录
 SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt" 2>/dev/null || echo "")

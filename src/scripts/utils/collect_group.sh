@@ -122,11 +122,10 @@ if [[ "$FIRST_LINE" == "#C"* ]]; then
 fi
 
 TASK_COUNT=$(wc -l < "$SRC_DIR/temp/task.txt") # 总行数 (含 #C)
-INIT_LINE=$(sed -n "${DATA_OFFSET}p" "$SRC_DIR/temp/task.txt") # 初始位置 + 姿态
-INIT_X=$(echo "$INIT_LINE" | awk '{print $1}')
-INIT_Y=$(echo "$INIT_LINE" | awk '{print $2}')
-INIT_Z=$(echo "$INIT_LINE" | awk '{print $3}')
-INIT_YAW=$(echo "$INIT_LINE" | awk '{print $6}')
+
+# 生成扰动文件 offset.txt
+export OFFSET_FILE="$SRC_DIR/temp/offset.txt"
+$SRC_DIR/scripts/utils/offset.sh "$SRC_DIR/temp/task.txt"
 
 declare -a TASK_CONFIGS
 line_num=$((DATA_OFFSET + 1))
@@ -158,7 +157,7 @@ launch_tmux_window "ROS-Core" \
 echo "[$(date)] 启动 Gcopter..."
 launch_tmux_window "GCOPTER" \
     "echo '=== Gcopter 启动 (\$(date)) ===';
-     script -q -c 'bash $SRC_DIR/scripts/utils/gcopter.sh $INIT_X $INIT_Y $INIT_Z $INIT_YAW $YAW_MODE 2>&1' /dev/null | tee -a $LOG_DIR/gcopter.log;
+     script -q -c 'bash $SRC_DIR/scripts/utils/gcopter.sh $COLLECT_MODE $YAW_MODE 2>&1' /dev/null | tee -a $LOG_DIR/gcopter.log;
      echo '=== Gcopter 结束 (\$(date)) ===';"
 
 if [ "${UNITY_ENABLED:-false}" = "true" ]; then
