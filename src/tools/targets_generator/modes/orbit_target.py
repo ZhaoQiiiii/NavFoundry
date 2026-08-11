@@ -6,10 +6,10 @@ import utils
 
 
 class OrbitTarget:
-    draw_yaw = True
     def __init__(self, labels_data, targets_num, grid_ctx):
         self.labels_data = labels_data
         self.grid_ctx = grid_ctx
+        self.draw_yaw = True
 
         # 环绕参数
         self.n_waypoints = 12  # 圆周上均匀航点数 (30° 间隔)

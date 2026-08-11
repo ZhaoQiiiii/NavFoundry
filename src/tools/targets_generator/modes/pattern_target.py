@@ -7,8 +7,8 @@ import utils
 
 
 class PatternTarget:
+
     PATTERN_TYPES = ["rect", "tri", "z", "s", "c"]
-    draw_yaw = False
     # PATTERN_TYPES = ["tri", "z", "s", "c"]
     # PATTERN_TYPES = ["z", "s", "c"]
     # PATTERN_TYPES = ["s", "c"]
@@ -24,6 +24,7 @@ class PatternTarget:
         self.pattern_scale = 1.5  # 图案边长 (m)
         self.height_step = 0.05  # 高度层扫描步长 (m)
         self.waypoint_spacing = 0.2  # 航点间距 (m)
+        self.draw_yaw = False  # floor plan 不绘制 yaw 箭头
         self.pattern_idx = 0  # 内部轮转计数器
 
     def generate_targets_path(self):
@@ -65,6 +66,10 @@ class PatternTarget:
         if path is None:
             return None
 
+        # 3.5. 统一 yaw = angle (FIX_YAW 模式, 机体坐标系"前"=angle)
+        for node in path:
+            node["yaw"] = angle
+
         # 4. 去重
         positions = tuple((round(n["pos"][0], 2), round(n["pos"][1], 2), round(n["pos"][2], 2)) for n in path)
         seen_orders = self.grid_ctx.setdefault("seen_orders", set())
@@ -85,7 +90,13 @@ class PatternTarget:
     @staticmethod
     def pattern_rectangle(cx, cy, scale, angle):
         s = scale / 2.0
-        pts = [(0, s), (s, 0), (0, -s), (-s, 0)]  # 上/右/下/左 (相对中心)
+        r2 = math.sqrt(2)
+        pts = [
+            (-s / r2, s / r2),
+            (s / r2, s / r2),
+            (s / r2, -s / r2),
+            (-s / r2, -s / r2),
+        ]
         return [
             (
                 cx + x * math.cos(angle) - y * math.sin(angle),
@@ -96,11 +107,11 @@ class PatternTarget:
 
     @staticmethod
     def pattern_triangle(cx, cy, scale, angle):
-        s = scale / 2.0
+        s3 = math.sqrt(3)
         pts = [
-            (0, s),  # 顶点
-            (-s * math.cos(math.pi / 6), -s * math.sin(math.pi / 6)),  # 左下
-            (s * math.cos(math.pi / 6), -s * math.sin(math.pi / 6)),  # 右下
+            (-scale * s3 / 6.0, scale / 2.0),
+            (scale * s3 / 3.0, 0.0),
+            (-scale * s3 / 6.0, -scale / 2.0),
         ]
         return [
             (
@@ -113,7 +124,7 @@ class PatternTarget:
     @staticmethod
     def pattern_z(cx, cy, scale, angle):
         s = scale / 2.0
-        pts = [(-s, s), (s, s), (-s, -s), (s, -s)]  # 左上/右上/左下/右下 (相对中心)
+        pts = [(-s, s), (s, s), (-s, -s), (s, -s)]
         return [
             (
                 cx + x * math.cos(angle) - y * math.sin(angle),
@@ -124,16 +135,14 @@ class PatternTarget:
 
     @staticmethod
     def pattern_s(cx, cy, scale, angle):
-        # S 形 = 上 C (凸向右) + 下 C (凸向左), 先右前再左前扭
-        # 半径 r = scale / 4, 总高 4r, 总宽 2r
         r = scale / 4.0
         n = 5
         pts = []
-        # 上 C: θ 90° → 270° (顶部 → 腰部), 弧凸向右
+
         for i in range(n):
             theta = math.pi / 2 + math.pi * i / (n - 1)
             pts.append((-r * math.cos(theta), r + r * math.sin(theta)))
-        # 下 C: θ 90° → -90° (腰部 → 底部), 弧凸向左, 跳过腰部重复点
+
         for i in range(1, n):
             theta = math.pi / 2 - math.pi * i / (n - 1)
             pts.append((-r * math.cos(theta), -r + r * math.sin(theta)))
@@ -150,7 +159,7 @@ class PatternTarget:
         r = scale / 2.0
         n = 8
         pts = []
-        # 顶部(90°) → 底部(270°) 顺时针, 弧凸向右
+
         for i in range(n):
             theta = math.pi / 2 - math.pi * i / (n - 1)
             pts.append((r * math.cos(theta), r * math.sin(theta)))
