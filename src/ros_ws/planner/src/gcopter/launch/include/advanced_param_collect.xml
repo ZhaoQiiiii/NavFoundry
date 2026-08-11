@@ -23,7 +23,7 @@
         <param name="TimeoutRRT" value="0.02" type="double"/>
 
         <!-- 平坦约束 / 动力学 -->
-        <param name="MaxVelMag" value="2.0" type="double"/>
+        <param name="MaxVelMag" value="1.0" type="double"/>
         <param name="MaxBdrMag" value="1.0" type="double"/>
         <param name="MaxTiltAngle" value="1.05" type="double"/>
         <param name="MinThrust" value="2.0" type="double"/>

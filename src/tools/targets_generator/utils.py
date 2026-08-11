@@ -652,7 +652,7 @@ def is_inside_any_bbox(pos, bboxes):
 
 
 def interpolate_waypoints(vertices, spacing, closed=False):
-    """沿折线弧长均匀重采样 2D 航点"""
+    """沿折线逐段均匀插值 2D 航点，保证原始顶点在结果中"""
     if len(vertices) < 2 or spacing <= 0:
         return vertices
 
@@ -665,31 +665,27 @@ def interpolate_waypoints(vertices, spacing, closed=False):
     else:
         polyline = list(vertices)
 
-    # 2. 累积弧长
+    # 2. 计算每段弧长
     m = len(polyline)
     seg_lens = [0.0] * (m - 1)
-    cum_lens = [0.0] * m
     for i in range(m - 1):
         dx = polyline[i + 1][0] - polyline[i][0]
         dy = polyline[i + 1][1] - polyline[i][1]
         seg_lens[i] = math.sqrt(dx * dx + dy * dy)
-        cum_lens[i + 1] = cum_lens[i] + seg_lens[i]
 
-    total_len = cum_lens[-1]
-    n_pts = max(2, int(round(total_len / spacing)))
-
-    # 3. 沿弧长均匀采样
+    # 3. 逐段均匀插值（首段含起点，后续段跳过起点避免重复顶点）
     result = []
-    seg_idx = 0
-    for k in range(n_pts):
-        target = k / (n_pts - 1) * total_len if n_pts > 1 else 0.0
-        while seg_idx < m - 2 and cum_lens[seg_idx + 1] < target - 1e-12:
-            seg_idx += 1
-        seg_t = (target - cum_lens[seg_idx]) / seg_lens[seg_idx] if seg_lens[seg_idx] > 0 else 0.0
-        seg_t = max(0.0, min(1.0, seg_t))
-        x = polyline[seg_idx][0] + seg_t * (polyline[seg_idx + 1][0] - polyline[seg_idx][0])
-        y = polyline[seg_idx][1] + seg_t * (polyline[seg_idx + 1][1] - polyline[seg_idx][1])
-        result.append((x, y))
+    for i in range(m - 1):
+        seg_len = seg_lens[i]
+        if seg_len < 1e-9:
+            continue
+        n_seg = max(2, int(round(seg_len / spacing)))
+        start_k = 0 if i == 0 else 1
+        for k in range(start_k, n_seg + 1):
+            t = k / n_seg
+            x = polyline[i][0] + t * (polyline[i + 1][0] - polyline[i][0])
+            y = polyline[i][1] + t * (polyline[i + 1][1] - polyline[i][1])
+            result.append((x, y))
 
     return result
 
@@ -760,12 +756,14 @@ def build_path(waypoints_2d, wz, all_bbox_ranges, grid_ctx, closed=True):
         prev_pos = cur_pos
 
     if closed:
-        last_pos_3d = [prev_pos[0], prev_pos[1], wz]
+        # prev_pos 此时 = body_wps[-1] = start_wp, 用倒数第二个航点计算方向和可视性
+        prev_wp = body_wps[-2]
+        prev_pos_3d = [prev_wp[0], prev_wp[1], wz]
         start_pos_3d = [start_wp[0], start_wp[1], wz]
-        if not check_point_visibility(last_pos_3d, start_pos_3d, grid_ctx, neighbor_check=DEFAULT_NEIGHBOR_CHECK):
+        if not check_point_visibility(prev_pos_3d, start_pos_3d, grid_ctx, neighbor_check=DEFAULT_NEIGHBOR_CHECK):
             return None
 
-        cur_yaw = math.atan2(start_wp[1] - prev_pos[1], start_wp[0] - prev_pos[0])
+        cur_yaw = math.atan2(start_wp[1] - prev_wp[1], start_wp[0] - prev_wp[0])
         node = {
             "id": len(targets_path),
             "pos": [start_wp[0], start_wp[1], wz],
