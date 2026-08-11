@@ -7,7 +7,11 @@ import utils
 
 
 class PatternTarget:
-    PATTERN_TYPES = ["rect", "tri", "z", "s", "c"]
+    # PATTERN_TYPES = ["rect", "tri", "z", "s", "c"]
+    # PATTERN_TYPES = ["tri", "z", "s", "c"]
+    PATTERN_TYPES = ["z", "s", "c"]
+    # PATTERN_TYPES = ["s", "c"]
+    # PATTERN_TYPES = ["c"]
 
     def __init__(self, labels_data, targets_num, grid_ctx, pattern_types=None):
         self.labels_data = labels_data
@@ -19,6 +23,7 @@ class PatternTarget:
         self.pattern_scale = 1.5  # 图案边长 (m)
         self.height_step = 0.05  # 高度层扫描步长 (m)
         self.waypoint_spacing = 0.2  # 航点间距 (m)
+        self.pattern_idx = 0  # 内部轮转计数器
 
     def build_height_levels(self):
         z_min, z_max = utils.DEFAULT_HEIGHT_RANGE
@@ -34,42 +39,9 @@ class PatternTarget:
             z = round(z - self.height_step, 10)
         return z_levels
 
-    def interpolate_segment(self, p1, p2, spacing, result):
-        """在 p1→p2 之间按间距插值，结果追加到 result（含 p2）。"""
-        dx, dy = p2[0] - p1[0], p2[1] - p1[1]
-        seg_len = math.sqrt(dx * dx + dy * dy)
-        n_seg = max(1, int(math.ceil(seg_len / spacing)))
-        for j in range(1, n_seg + 1):
-            t = j / n_seg
-            result.append((p1[0] + dx * t, p1[1] + dy * t))
-
-    def interpolate_waypoints(self, vertices, spacing, closed=False):
-        """在相邻锚点间按间距线性插值。
-
-        闭环：完整环路插值，起止于同一顶点 (vertices[-1])。
-        开放：首尾不闭合。
-        """
-        if len(vertices) < 2 or spacing <= 0:
-            return vertices
-
-        if closed:
-            # 完整环路: v[-1] → v[0] → v[1] → ... → v[-2] → v[-1]
-            n = len(vertices)
-            cycle = [vertices[-1]]
-            for i in range(n):
-                cycle.append(vertices[i])
-            # cycle = [v[-1], v[0], v[1], ..., v[-2], v[-1]]
-
-            result = [cycle[0]]
-            for i in range(len(cycle) - 1):
-                self.interpolate_segment(cycle[i], cycle[i + 1], spacing, result)
-            return result
-        else:
-            # 开放: v[0] → v[1] → ... → v[n-1]
-            result = [vertices[0]]
-            for i in range(len(vertices) - 1):
-                self.interpolate_segment(vertices[i], vertices[i + 1], spacing, result)
-            return result
+    def generate_raw_prompts(self, group_id, targets_path):
+        pattern_type = targets_path[0].get("pattern_type", "pattern")
+        return "\n".join(["Group " + str(group_id), f"Pattern: {pattern_type} ({len(targets_path) - 1} waypoints)"])
 
     def try_single_pattern(self, pattern_type, cx, cy, angle, all_bbox_ranges, z_levels):
         scale = self.pattern_scale
@@ -82,8 +54,12 @@ class PatternTarget:
                 return targets_path
         return None
 
+    def generate_targets_path(self):
+        pattern_type = self.pattern_types[self.pattern_idx % len(self.pattern_types)]
+        self.pattern_idx += 1
+        return self.generate_single_pattern(pattern_type)
+
     def generate_single_pattern(self, pattern_type):
-        """生成单个指定图案的路径，返回 targets_path 或 None"""
         # 1. 采样起点
         start_pos = utils.sample_start_position(self.grid_ctx, self.labels_data)
         if start_pos is None:
@@ -106,7 +82,7 @@ class PatternTarget:
             return None
         seen_orders.add(positions)
 
-        # 4. 标记图案类型 (供 generate_raw_prompts 使用)
+        # 4. 标记图案类型
         path[0]["pattern_type"] = pattern_type
 
         return path
@@ -276,6 +252,45 @@ class PatternTarget:
             for x, y in pts
         ]
 
-    def generate_raw_prompts(self, group_id, targets_path):
-        pattern_type = targets_path[0].get("pattern_type", "pattern")
-        return "\n".join(["Group " + str(group_id), f"Pattern: {pattern_type} ({len(targets_path) - 1} waypoints)"])
+    def interpolate_waypoints(self, vertices, spacing, closed=False):
+        if len(vertices) < 2 or spacing <= 0:
+            return vertices
+
+        # 1. 构建完整折线
+        if closed:
+            n = len(vertices)
+            polyline = [vertices[-1]]
+            for i in range(n):
+                polyline.append(vertices[i])
+            # polyline = [v[-1], v[0], v[1], ..., v[-2], v[-1]]
+        else:
+            polyline = list(vertices)
+
+        # 2. 累积弧长
+        m = len(polyline)
+        seg_lens = [0.0] * (m - 1)
+        cum_lens = [0.0] * m
+        for i in range(m - 1):
+            dx = polyline[i + 1][0] - polyline[i][0]
+            dy = polyline[i + 1][1] - polyline[i][1]
+            seg_lens[i] = math.sqrt(dx * dx + dy * dy)
+            cum_lens[i + 1] = cum_lens[i] + seg_lens[i]
+
+        total_len = cum_lens[-1]
+        n_pts = max(2, int(round(total_len / spacing)))
+
+        # 3. 沿弧长均匀采样
+        result = []
+        seg_idx = 0
+        for k in range(n_pts):
+            target = k / (n_pts - 1) * total_len if n_pts > 1 else 0.0
+            # 推进到包含 target 的线段
+            while seg_idx < m - 2 and cum_lens[seg_idx + 1] < target - 1e-12:
+                seg_idx += 1
+            seg_t = (target - cum_lens[seg_idx]) / seg_lens[seg_idx] if seg_lens[seg_idx] > 0 else 0.0
+            seg_t = max(0.0, min(1.0, seg_t))
+            x = polyline[seg_idx][0] + seg_t * (polyline[seg_idx + 1][0] - polyline[seg_idx][0])
+            y = polyline[seg_idx][1] + seg_t * (polyline[seg_idx + 1][1] - polyline[seg_idx][1])
+            result.append((x, y))
+
+        return result

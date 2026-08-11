@@ -89,17 +89,9 @@ def main():
 
         consecutive_failures = 0
 
-        is_pattern = (mode == "pattern")
-
         while valid_groups_num < groups_num:
-            if is_pattern:
-                pt_idx = valid_groups_num % len(generator.pattern_types)
-                pattern_type = generator.pattern_types[pt_idx]
-                result = generator.generate_single_pattern(pattern_type)
-            else:
-                result = generator.generate_targets_path()
+            result = generator.generate_targets_path()
 
-            # 统一结果处理
             if isinstance(result, tuple):
                 targets_path, center = result
             else:
