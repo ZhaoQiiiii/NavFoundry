@@ -25,7 +25,7 @@ class GsplatRenderer:
     def __init__(self, ply_file, params_file, enable_gimbal=False):
         self.enable_rgb_pub = True
         self.enable_depth_pub = False
-        self.enable_gimbal = enable_gimbal
+        self.enable_gimbal = enable_gimbal  # 是否启用云台模式
 
         self.lock = threading.Lock()
         self.device = str(torch.device("cuda" if torch.cuda.is_available() else "cpu"))
@@ -203,29 +203,19 @@ class GsplatRenderer:
         return means, quats, scales, colors, opacities
 
     def create_camera_viewmat(self, position, orientation, cam_id=0):
-        # 计算 view matrix: world frame → gsplat camera frame (pinhole, Z>0 为前方)
+        # 计算 view matrix: world frame → gsplat camera frame
 
-        # ROS body frame (FLU):  +X=forward, +Y=left, +Z=up
-        # gsplat camera frame:   +X=right, +Y=up, +Z=backward  (view dir = -Z)
-
-        # 变换链:  world → body(R_w2b) → camera(R_b2c)
-
-        # world → body: odom quaternion 给出的是 body→world，取逆得 world→body
         if self.enable_gimbal:
             yaw = Rotation.from_quat(orientation).as_euler("zyx")[0]
             R_w2b = Rotation.from_euler("z", yaw).as_matrix().T
         else:
             R_w2b = Rotation.from_quat(orientation).as_matrix().T  # [3,3]
 
-        # body → camera for forward-facing camera (cam_id=0):
-        #   body +X(forward)  →  camera +Z(backward)  使得 Z>0 为前方
-        #   body -Y(right)    →  camera +X(right)     画面右侧
-        #   body +Z(up)       →  camera -Y(向下)      使得 v=cy+fy*Y/Z 中 Y<0→v<cy→上方
         R_b2c = np.array(
             [
-                [0, -1, 0],  # body -Y(right) → camera +X(right)
-                [0, 0, -1],  # body +Z(up)    → camera -Y(down in cam frame)
-                [1, 0, 0],  # body +X(fwd)   → camera +Z(backward) – Z>0 为前方
+                [0, -1, 0],
+                [0, 0, -1],
+                [1, 0, 0],
             ],
             dtype=np.float32,
         )
@@ -261,7 +251,6 @@ class GsplatRenderer:
         # RGB: colored image
         # D: accumulated depth
         # ED: expected depth
-        # render_mode: Literal["RGB", "D", "ED", "RGB+D", "RGB+ED"] = "RGB+D"
         render_mode: Literal["RGB", "D", "ED", "RGB+D", "RGB+ED"] = "RGB+ED"
 
         # 2. 使用 gsplat 渲染图像
