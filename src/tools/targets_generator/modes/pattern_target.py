@@ -13,8 +13,12 @@ class PatternTarget:
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx
 
-        # 轨迹图案参数
         self.pattern_types = ["rect", "tri", "c", "s", "z"]  # 轨迹图案类型
+        # self.pattern_types = ["c", "s", "z"]  # 轨迹图案类型
+        # self.pattern_types = ["s", "z"]  # 轨迹图案类型
+        # self.pattern_types = ["z"]  # 轨迹图案类型
+
+        # 轨迹图案参数
         self.pattern_scale = 1.5  # 图案边长 (m)
         self.height_step = 0.05  # 高度层扫描步长 (m)
         self.waypoint_spacing = 0.2  # 航点间距 (m)
@@ -124,8 +128,8 @@ class PatternTarget:
             pts.append((r * math.cos(theta), r * math.sin(theta)))
         return [
             (
-                cx + x * math.cos(angle) - y * math.sin(angle),
-                cy + x * math.sin(angle) + y * math.cos(angle),
+                cx - y * math.cos(angle) - x * math.sin(angle),
+                cy - y * math.sin(angle) + x * math.cos(angle),
             )
             for x, y in pts
         ]
@@ -146,8 +150,8 @@ class PatternTarget:
 
         return [
             (
-                cx + x * math.cos(angle) - y * math.sin(angle),
-                cy + x * math.sin(angle) + y * math.cos(angle),
+                cx - y * math.cos(angle) - x * math.sin(angle),
+                cy - y * math.sin(angle) + x * math.cos(angle),
             )
             for x, y in pts
         ]
