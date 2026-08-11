@@ -6,6 +6,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A **3DGS (3D Gaussian Splatting) scene + ROS drone data-collection pipeline**. It takes InteriorGS datasets (compressed Gaussian point-cloud indoor scenes), flies a simulated drone through them, and outputs collected trajectories and sensor data.
 
+## Setup & environment
+
+- **Docker**: `src/scripts/install_docker.sh` installs Docker + NVIDIA Container Toolkit.
+- **Host venv**: `src/scripts/setup_venv.sh` creates `.venv` (Python 3.10) via `uv`, with numpy/scipy/openai/Pillow.
+- **VLM inference**: `.envs/` contains connection templates — `example_api.env` (DashScope cloud API) and `example_ssh.env` (remote vllm via SSH tunnel). Copy to `.envs/vllm.env` and fill in credentials. The `enrich` data_manager command sources this file.
+
 ## Module index
 
 - `src/scripts/` — orchestration scripts → see [§ src/scripts](#srcscripts--glue-layer) and individual `utils/*.sh` files.
@@ -23,9 +29,9 @@ All entry points source `config.sh` for parameters (dataset paths, scene selecti
 
 | Script | Purpose |
 |--------|---------|
-| `run_build.sh` | Build Docker images + compile ROS workspaces |
+| `run_build.sh` | Build ROS workspaces inside `gs-collection` container |
 | `run_preprocess.sh` | Preprocess 3DGS scenes: decompress → denoise → voxelize → mapping |
-| `run_generate.sh` | Generation phase (placeholder for future torch-based work) |
+| `run_generate.sh` | Generation phase (placeholder — TODO, no actual logic) |
 | `run_collect.sh` | Fly the drone and collect data: task groups × executions × targets |
 
 ## Two-container architecture (hard constraint — do not merge)
@@ -45,7 +51,7 @@ Both images run as the host user to avoid file-permission issues.
 ## Build commands
 
 ```bash
-# Build both Docker images
+# Build ROS workspaces inside container
 cd src/scripts && ./run_build.sh
 
 # ROS workspace build targets (inside container):
@@ -84,9 +90,9 @@ Receives: `/uav_actions` (single goal, discrete) or `/waypoint_list` (batch wayp
 
 The "eyes and hands" layer for collection:
 
-- **`gsplat_renderer`** — Renders RGB images from 3DGS PLY at the drone's pose (gsplat-based, Python). FPV and chase views.
+- **`gsplat_renderer`** — Renders RGB images from 3DGS PLY at the drone's pose (gsplat-based, Python). FPV and chase views. Uses **gimbal mode** by default: only yaw follows the drone, roll/pitch are discarded so the horizon stays level (simulates a stabilized camera mount).
 - **`gspc_publisher`** — Publishes `/mid360/points` from denoised PLY, with local LiDAR simulation (crops to `max_ray_length` radius around drone). Uses `leafPickFirst` instead of VoxelGrid centroid downsampling to avoid voxel offset.
-- **`data_collection`** — `pub_goal.py` (send targets to `/uav_actions`), `pub_yaw.py` (yaw commands), `data_saver.py` (save images + trajectory).
+- **`data_collection`** — `pub_goal.py` (send targets to `/uav_actions`), `pub_yaw.py` (yaw commands to `/planning/yaw_cmd`), `data_saver.py` (save images + trajectory).
 - **`ROS-TCP-Endpoint`** — WebSocket bridge to Unity for third-person visualization (`UNITY_ENABLED`).
 
 ## `src/tools/` — Independent tools
@@ -94,8 +100,8 @@ The "eyes and hands" layer for collection:
 Each has its own `README.md` with details:
 
 - **`splat-transform_tools`** — Point-cloud decompression, denoising, voxelization (preprocessing core). Runs in `splat-transform` container.
-- **`targets_generator`** — Generates flight target points (point, object, orbit, pattern, roaming, tracking, traverse, aerobatic, bypass modes). Shared utilities in `utils.py`.
-- **`data_manager`** — Post-collection data management: scan, move, update, organize, index, check.
+- **`targets_generator`** — Generates flight target points (point, object, orbit, pattern, roaming, tracking, traverse, aerobatic, bypass modes). Shared utilities in `utils.py`. Config in `config/banned_labels.txt` filters unwanted semantic labels.
+- **`data_manager`** — Post-collection data management: scan, move, update, organize, index, check, enrich. `enrich` calls `prompts_enricher.py` to rewrite navigation instructions with VLM visual context (requires `.envs/vllm.env`).
 - **`gs_metadata_generator`** — Semantic metadata/annotation pipeline (YOLO, SAM2, splat extraction, etc.).
 - **`inference_client`** — Cloud API inference client (Qwen-VL via Alibaba DashScope).
 
@@ -103,13 +109,28 @@ Each has its own `README.md` with details:
 
 Shell scripts that orchestrate Docker containers, ROS nodes, and Python tools into a pipeline. `config.sh` is the central parameter store. Implementation scripts live in `src/scripts/utils/`.
 
-During collection, each `utils/*.sh` launches one ROS node (GCOPTER, renderer, gspc_publisher, etc.) in parallel. The `collect_*` scripts orchestrate task groups and targets.
+During collection, each `utils/*.sh` launches one ROS node in parallel:
+
+| Script | Node |
+|--------|------|
+| `gcopter.sh` | GCOPTER planner |
+| `gsplat_renderer.sh` | 3DGS RGB renderer (gimbal mode) |
+| `gspc_publisher.sh` | Point-cloud LiDAR publisher |
+| `goal_sender.sh` | Target sender → `/uav_actions` |
+| `data_saver.sh` | Image + trajectory recorder |
+| `tcp.sh` | Unity WebSocket bridge (if `UNITY_ENABLED`) |
+| `targets_generator.sh` | Flight target generation |
+| `offset.sh` | Generate perturbation file from task.txt |
+
+`collect_dataset.sh` → `collect_scene.sh` → `collect_group.sh` orchestrate the hierarchy (dataset → scene → task group).
 
 ## Key parameters (`config.sh`)
 
-- **Basic**: `DATASETS_DIR`, `DATASET_NAME`, `TARGET_SCENE_NAME`
-- **Preprocessing**: `OCC_RESOLUTION` (0.1m), `INFLATE_RADIUS` (0.3m), `DENOISE_MAX_SIZE` (3.0m)
-- **Collection**: `TARGET_TYPE` (point/object/orbit/pattern/roaming/tracking/traverse/aerobatic/bypass), `TASK_GROUPS_NUM`, `EXECUTIONS_NUM`, `TARGETS_NUM`, `MAX_SCENES_NUM`, `UNITY_ENABLED`
+- **Basic**: `DATASETS_DIR`, `DATASET_NAME` (default `InteriorGS`), `TARGET_SCENE_NAME`
+- **Preprocessing**: `DENOISE_MAX_SIZE` (3.0m), `DENOISE_MIN_OPACITY` (0.1), `DENOISE_SOR_NEIGHBORS` (20), `DENOISE_SOR_STD_RATIO` (2.0)
+- **Collection**: `TARGET_TYPE` (point/object/orbit/pattern/roaming/tracking/traverse/aerobatic/bypass), `TASK_GROUPS_NUM` (10), `EXECUTIONS_NUM` (3), `TARGETS_NUM` (5), `MAX_SCENES_NUM` (10), `UNITY_ENABLED`
+
+> `OCC_RESOLUTION` (0.1m) and `INFLATE_RADIUS` (0.3m) are hardcoded in `preprocess.sh`, not config.sh.
 
 ## Data flow (collection)
 
