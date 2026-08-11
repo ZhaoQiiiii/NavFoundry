@@ -23,7 +23,7 @@
         <param name="TimeoutRRT" value="0.02" type="double"/>
 
         <!-- 平坦约束 / 动力学 -->
-        <param name="MaxVelMag" value="1.0" type="double"/>
+        <param name="MaxVelMag" value="2.0" type="double"/>
         <param name="MaxBdrMag" value="1.0" type="double"/>
         <param name="MaxTiltAngle" value="1.05" type="double"/>
         <param name="MinThrust" value="2.0" type="double"/>
@@ -38,7 +38,7 @@
         <param name="SpeedEps" value="0.0001" type="double"/>
 
         <!-- MINCO 优化 -->
-        <param name="InitSpeed" value="0.3" type="double"/>
+        <param name="InitSpeed" value="0.5" type="double"/>
         <param name="WeightT" value="20.0" type="double"/>
         <param name="YawAlignWeight" value="10.0" type="double"/>
         <param name="SmoothingEps" value="0.01" type="double"/>

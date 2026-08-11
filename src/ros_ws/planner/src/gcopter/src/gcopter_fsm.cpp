@@ -46,7 +46,7 @@ void GcopterPlanner::init(ros::NodeHandle &nh) {
 
   traj_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/gcopter/trajectory", 10);
   fov_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/gcopter/planning/position_cmd_vis", 10);
-  goal_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/gcopter/goal_point", 10);
+  goal_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/gcopter/goal_point", 100);
 
   exec_timer_ = nh_.createTimer(ros::Duration(0.01), &GcopterPlanner::execTimerCallback, this);
 
