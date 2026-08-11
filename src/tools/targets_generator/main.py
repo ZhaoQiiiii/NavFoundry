@@ -85,7 +85,7 @@ def main():
 
         round_num += 1
         utils.DEFAULT_NEIGHBOR_CHECK = nc
-        grid_ctx["start_pool_idx"] = 0
+        grid_ctx["tried_this_group"] = set()
 
         consecutive_failures = 0
 
@@ -103,10 +103,13 @@ def main():
                 pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
 
                 start_pool = grid_ctx.get("start_pool", [])
-                pool_exhausted = bool(start_pool) and grid_ctx.get("start_pool_idx", 0) >= len(start_pool)
+                tried = grid_ctx.get("tried_this_group", set())
+                used = grid_ctx.get("used_start_positions", set())
+                pool_exhausted = bool(start_pool) and len(tried) + len(used) >= len(start_pool)
                 if consecutive_failures >= MAX_CONSECUTIVE_FAILURES or pool_exhausted:
                     reason = "起点池耗尽" if pool_exhausted else f"连续 {consecutive_failures} 次失败"
-                    print(f"\n[{mode.capitalize()} Target] " f"{reason}, 切换至轮次 {round_num + 1}")
+                    if nc > 0:
+                        print(f"\n[{mode.capitalize()} Target] " f"{reason}, 切换至轮次 {round_num + 1}")
                     break
                 continue
 
@@ -114,6 +117,12 @@ def main():
             valid_groups_num += 1
             pbar.update(1)
             pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
+
+            # 记录成功使用的起点 + 清空本轮任务组尝试记录
+            last_start = grid_ctx.get("_last_start_pos")
+            if last_start is not None:
+                grid_ctx.setdefault("used_start_positions", set()).add(last_start)
+            grid_ctx["tried_this_group"] = set()
 
             task_contents.append(utils.targets_path_to_txt(targets_path, start_id, center=center))
 

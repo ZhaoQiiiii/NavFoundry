@@ -267,15 +267,22 @@ def sample_start_position(grid_ctx, labels_data):
         grid_ctx[pool_key] = pool
         grid_ctx["start_pool_idx"] = 0
 
-    # 阶段 B：从候选池中顺序取用, 耗尽返回 None
+    # 阶段 B：扫描候选池, 跳过已成功使用 + 本轮任务组已尝试的位置
     pool = grid_ctx[pool_key]
-    idx = grid_ctx["start_pool_idx"]
-    if idx >= len(pool):
-        return None
+    used = grid_ctx.setdefault("used_start_positions", set())
+    tried = grid_ctx.setdefault("tried_this_group", set())
 
-    pos = list(pool[idx])
-    grid_ctx["start_pool_idx"] = idx + 1
-    return pos
+    for idx in range(len(pool)):
+        pos = list(pool[idx])
+        key = tuple(round(v, 4) for v in pos)
+        if key in used or key in tried:
+            continue
+        tried.add(key)
+        grid_ctx["_last_start_pos"] = key
+        return pos
+
+    grid_ctx["_last_start_pos"] = None
+    return None
 
 
 def check_item_visibility(cur_pos, next_item, grid_ctx, neighbor_check=1):
