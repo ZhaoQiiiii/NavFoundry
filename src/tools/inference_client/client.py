@@ -17,6 +17,17 @@ class InferenceClient:
         self.config = config or ClientConfig()
         self._client = OpenAI(base_url=self.config.base_url, api_key=self.config.api_key)
 
+    def health_check(self, timeout: float = 5.0) -> bool:
+        """快速探测推理服务是否可达"""
+        try:
+            import urllib.request
+
+            url = self.config.base_url.rstrip("/") + "/models"
+            urllib.request.urlopen(url, timeout=timeout)
+            return True
+        except Exception:
+            return False
+
     def create(self, messages, **overrides) -> str:
         params = {
             "model": self.config.model,

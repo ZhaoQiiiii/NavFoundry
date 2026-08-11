@@ -123,8 +123,7 @@ def main():
             pickle_path = os.path.join(tasks_path, f"floor_plan_{start_id}.pickle")
 
             merged_viz = utils.merge_labels(viz_labels, raw_labels, items_id)
-            utils.render_floor_plan(merged_viz, targets_path, scene_name, image_path, pickle_path,
-                                    draw_yaw=generator.draw_yaw)
+            utils.render_floor_plan(merged_viz, targets_path, scene_name, image_path, pickle_path, generator.draw_yaw)
 
             prompts_content.append(generator.generate_raw_prompts(start_id, targets_path))
             start_id += 1
