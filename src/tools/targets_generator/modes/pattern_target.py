@@ -8,32 +8,26 @@ import utils
 
 class PatternTarget:
 
-    PATTERN_TYPES = ["rect", "tri", "z", "s", "c"]
-    # PATTERN_TYPES = ["tri", "z", "s", "c"]
-    # PATTERN_TYPES = ["z", "s", "c"]
-    # PATTERN_TYPES = ["s", "c"]
-    # PATTERN_TYPES = ["c"]
-
-    def __init__(self, labels_data, targets_num, grid_ctx, pattern_types=None):
+    def __init__(self, labels_data, targets_num, grid_ctx):
         self.labels_data = labels_data
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx
 
         # 轨迹图案参数
-        self.pattern_types = pattern_types if pattern_types else self.PATTERN_TYPES
+        self.pattern_types = ["rect", "tri", "c", "s", "z"]  # 轨迹图案类型
         self.pattern_scale = 1.5  # 图案边长 (m)
         self.height_step = 0.05  # 高度层扫描步长 (m)
         self.waypoint_spacing = 0.2  # 航点间距 (m)
-        self.draw_yaw = False  # floor plan 不绘制 yaw 箭头
         self.pattern_idx = 0  # 内部轮转计数器
+        self.draw_yaw = False  # floor plan 是否绘制 yaw
 
     def generate_targets_path(self):
-        # 轮转选取图案类型
         pattern_type = self.pattern_types[self.pattern_idx % len(self.pattern_types)]
 
         # 1. 采样起点
         start_pos = utils.sample_start_position(self.grid_ctx, self.labels_data)
         if start_pos is None:
+            self.pattern_idx += 1  # 跳过当前无法放置的类型
             return None
 
         all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
@@ -66,7 +60,6 @@ class PatternTarget:
         if path is None:
             return None
 
-        # 3.5. 统一 yaw = angle (FIX_YAW 模式, 机体坐标系"前"=angle)
         for node in path:
             node["yaw"] = angle
 
@@ -85,7 +78,7 @@ class PatternTarget:
 
     def generate_raw_prompts(self, group_id, targets_path):
         pattern_type = targets_path[0].get("pattern_type", "pattern")
-        return "\n".join(["Group " + str(group_id), f"Pattern: {pattern_type} ({len(targets_path) - 1} waypoints)"])
+        return "\n".join(["Group " + str(group_id), f"Pattern Type: {pattern_type}"])
 
     @staticmethod
     def pattern_rectangle(cx, cy, scale, angle):
@@ -122,9 +115,13 @@ class PatternTarget:
         ]
 
     @staticmethod
-    def pattern_z(cx, cy, scale, angle):
-        s = scale / 2.0
-        pts = [(-s, s), (s, s), (-s, -s), (s, -s)]
+    def pattern_c(cx, cy, scale, angle):
+        r = scale / 2.0
+        n = 8
+        pts = []
+        for i in range(n):
+            theta = math.pi / 2 - math.pi * i / (n - 1)
+            pts.append((r * math.cos(theta), r * math.sin(theta)))
         return [
             (
                 cx + x * math.cos(angle) - y * math.sin(angle),
@@ -135,7 +132,7 @@ class PatternTarget:
 
     @staticmethod
     def pattern_s(cx, cy, scale, angle):
-        r = scale / 4.0
+        r = scale / 2.0
         n = 5
         pts = []
 
@@ -146,6 +143,7 @@ class PatternTarget:
         for i in range(1, n):
             theta = math.pi / 2 - math.pi * i / (n - 1)
             pts.append((-r * math.cos(theta), -r + r * math.sin(theta)))
+
         return [
             (
                 cx + x * math.cos(angle) - y * math.sin(angle),
@@ -155,14 +153,9 @@ class PatternTarget:
         ]
 
     @staticmethod
-    def pattern_c(cx, cy, scale, angle):
-        r = scale / 2.0
-        n = 8
-        pts = []
-
-        for i in range(n):
-            theta = math.pi / 2 - math.pi * i / (n - 1)
-            pts.append((r * math.cos(theta), r * math.sin(theta)))
+    def pattern_z(cx, cy, scale, angle):
+        s = scale / 2.0
+        pts = [(-s, s), (-s, -s), (s, s), (s, -s)]
         return [
             (
                 cx + x * math.cos(angle) - y * math.sin(angle),

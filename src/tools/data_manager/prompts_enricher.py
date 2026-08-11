@@ -39,6 +39,10 @@ def make_client():
     cfg = ClientConfig.from_env()
     client = InferenceClient(cfg)
 
+    if not client.health_check(timeout=5.0):
+        print("[Prompts Enricher] VLM 服务不可达，将跳过所有丰富化，保留原指令", file=sys.stderr)
+        return None
+
     print(f"[Prompts Enricher] 推理服务: {cfg.base_url} | 模型: {cfg.model or '(未指定)'}")
     return client
 
