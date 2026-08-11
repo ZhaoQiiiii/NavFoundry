@@ -17,6 +17,7 @@
 #include <Eigen/Eigen>
 #include <vector>
 
+#include "flatness.hpp"
 #include "lbfgs.hpp"
 #include "minco.hpp"
 #include "trajectory.hpp"
@@ -28,13 +29,16 @@ class GcopterWayptS3 {
   GcopterWayptS3() = default;
 
   int iter_num{0};
+  double initSpeed{0.1};
 
-  // magnitudeBounds = [v_max, acc_max, jerk_max]
-  // penaltyWeights  = [weight_vel, weight_acc, weight_jerk]
+  // magnitudeBounds = [v_max, omg_max, theta_max, thrust_min, thrust_max]^T  (5D)
+  // penaltyWeights  = [weight_vel, weight_omg, weight_theta, weight_thrust]^T (4D)
+  // physicalParams  = [mass, grav, horiz_drag, vert_drag, parasitic_drag, speed_eps]^T (6D)
   // hPolys / weightPos: optional SFC polytope constraints (pass empty to skip)
   bool setup(double timeWeight, const Eigen::Matrix3d &initialPVA, const Eigen::Matrix3d &terminalPVA,
              const Eigen::Matrix3Xd &_waypoints, double smoothingFactor, int integralResolution,
              const Eigen::VectorXd &magnitudeBounds, const Eigen::VectorXd &penaltyWeights,
+             const Eigen::VectorXd &physicalParams,
              const std::vector<Eigen::MatrixX4d> &hPolys = {}, double weightPos = 0.0);
 
   double optimize(Trajectory<5> &traj, double relCostTol);
@@ -52,8 +56,11 @@ class GcopterWayptS3 {
 
   double smoothEps{0.0};
   int integralRes{0};
-  Eigen::VectorXd magnitudeBd;
-  Eigen::VectorXd penaltyWt;
+  Eigen::VectorXd magnitudeBd;   // 5D
+  Eigen::VectorXd penaltyWt;     // 4D
+  Eigen::VectorXd physicalPm;    // 6D
+
+  flatness::FlatnessMap flatMap;
 
   lbfgs::lbfgs_parameter_t lbfgs_params;
 
@@ -90,7 +97,9 @@ class GcopterWayptS3 {
   // penalty
   static void attachPenaltyFunctional(const Eigen::VectorXd &T, const Eigen::MatrixX3d &coeffs, double smoothFactor,
                                       int integralResolution, const Eigen::VectorXd &magnitudeBounds,
-                                      const Eigen::VectorXd &penaltyWeights, bool hasSfc, double weightPos,
+                                      const Eigen::VectorXd &penaltyWeights,
+                                      flatness::FlatnessMap &flatMap,
+                                      bool hasSfc, double weightPos,
                                       const std::vector<Eigen::MatrixX4d> &hPolys, const std::vector<int> &hIdx,
                                       double &cost, Eigen::VectorXd &gradT, Eigen::MatrixX3d &gradC);
 

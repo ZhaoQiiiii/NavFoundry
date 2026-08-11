@@ -212,15 +212,26 @@ bool GcopterPlanner::planOnce(const Eigen::Vector3d &start, const Eigen::Vector3
   iniState << start, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero();
   finState << goal, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero();
 
-  Eigen::VectorXd magnitudeBounds(3);
-  magnitudeBounds(0) = config_.maxVelMag;
-  magnitudeBounds(1) = config_.maxBdrMag;
-  magnitudeBounds(2) = config_.maxJerkMag;
+  Eigen::VectorXd magnitudeBounds(5);
+  magnitudeBounds(0) = config_.maxVelMag;      // v_max
+  magnitudeBounds(1) = config_.maxBdrMag;      // omg_max
+  magnitudeBounds(2) = config_.maxTiltAngle;   // theta_max
+  magnitudeBounds(3) = config_.minThrust;      // thrust_min
+  magnitudeBounds(4) = config_.maxThrust;      // thrust_max
 
-  Eigen::VectorXd penaltyWeights(3);
-  penaltyWeights(0) = config_.chiVec[1];
-  penaltyWeights(1) = config_.chiVec[2];
-  penaltyWeights(2) = config_.chiVec[4] * 0.1;
+  Eigen::VectorXd penaltyWeights(4);
+  penaltyWeights(0) = config_.chiVec[1];        // vel
+  penaltyWeights(1) = config_.chiVec[2];        // omg
+  penaltyWeights(2) = config_.chiVec[3] * 0.1;  // theta (scaled)
+  penaltyWeights(3) = config_.chiVec[3];        // thrust
+
+  Eigen::VectorXd physicalParams(6);
+  physicalParams(0) = config_.vehicleMass;
+  physicalParams(1) = config_.gravAcc;
+  physicalParams(2) = config_.horizDrag;
+  physicalParams(3) = config_.vertDrag;
+  physicalParams(4) = config_.parasDrag;
+  physicalParams(5) = config_.speedEps;
 
   const double weightPos = config_.chiVec[0];
 
@@ -229,11 +240,13 @@ bool GcopterPlanner::planOnce(const Eigen::Vector3d &start, const Eigen::Vector3
 
   Eigen::Matrix3Xd emptyWpt;
   if (!waypt_optimizer_.setup(config_.weightT, iniState, finState, emptyWpt, config_.smoothingEps,
-                              config_.integralIntervs, magnitudeBounds, penaltyWeights, hPolys, weightPos)) {
+                              config_.integralIntervs, magnitudeBounds, penaltyWeights, physicalParams,
+                              hPolys, weightPos)) {
     ROS_WARN("planOnce: setup failed");
     return false;
   }
 
+  waypt_optimizer_.initSpeed = config_.initSpeed;
   if (std::isinf(waypt_optimizer_.optimize(traj_, config_.relCostTol))) {
     ROS_WARN("planOnce: optimization failed");
     traj_.clear();
@@ -387,16 +400,28 @@ bool GcopterPlanner::planOnceWaypt(const Eigen::Vector3d &start, const std::vect
   finState << waypoints.back(), Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero();
 
   // Kinematic bounds (same as GCOPTER config)
-  Eigen::VectorXd magnitudeBounds(3);
-  magnitudeBounds(0) = config_.maxVelMag;
-  magnitudeBounds(1) = config_.maxBdrMag;
-  magnitudeBounds(2) = config_.maxJerkMag;
+  Eigen::VectorXd magnitudeBounds(5);
+  magnitudeBounds(0) = config_.maxVelMag;      // v_max
+  magnitudeBounds(1) = config_.maxBdrMag;      // omg_max
+  magnitudeBounds(2) = config_.maxTiltAngle;   // theta_max
+  magnitudeBounds(3) = config_.minThrust;      // thrust_min
+  magnitudeBounds(4) = config_.maxThrust;      // thrust_max
 
-  // Penalty weights (vel / acc / jerk)
-  Eigen::VectorXd penaltyWeights(3);
+  // Penalty weights (vel / omg / theta / thrust)
+  Eigen::VectorXd penaltyWeights(4);
   penaltyWeights(0) = config_.chiVec[1];        // vel
-  penaltyWeights(1) = config_.chiVec[2];        // acc (omg proxy)
-  penaltyWeights(2) = config_.chiVec[4] * 0.1;  // jerk (scaled down)
+  penaltyWeights(1) = config_.chiVec[2];        // omg
+  penaltyWeights(2) = config_.chiVec[3] * 0.1;  // theta (scaled)
+  penaltyWeights(3) = config_.chiVec[3];        // thrust
+
+  // Physical parameters for flatness map
+  Eigen::VectorXd physicalParams(6);
+  physicalParams(0) = config_.vehicleMass;
+  physicalParams(1) = config_.gravAcc;
+  physicalParams(2) = config_.horizDrag;
+  physicalParams(3) = config_.vertDrag;
+  physicalParams(4) = config_.parasDrag;
+  physicalParams(5) = config_.speedEps;
 
   // --- Reachability check: A* per segment ---
   int astar_ok = 0, astar_fail = 0;
@@ -415,22 +440,18 @@ bool GcopterPlanner::planOnceWaypt(const Eigen::Vector3d &start, const std::vect
   }
   ROS_INFO("  A* reachability: %d/%d OK, %d unreachable", astar_ok, M, astar_fail);
 
-  // --- SFC: build junction sequence matching MINCO pieces exactly ---
-  // MINCO piece layout (N intermediate wpts): head, f0, w0, f1, w1, ..., f_{N-1}, w_{N-1}, fN, tail
-  // → pieceN = 2(N+1) pieces, so we need 2(N+1)+1 junction points.
-  std::vector<Eigen::Vector3d> junctions;
-  junctions.push_back(start);
-  Eigen::Vector3d prev = start;
+  // --- SFC: seeds at waypoints only (not free mid-points) ---
+  // MINCO pieces: 2 per waypoint segment.  hIdx maps piece i → polytope (i+1)/2,
+  // so consecutive piece-pairs share the same polytope that covers the segment.
+  std::vector<Eigen::Vector3d> sfcRoute;
+  sfcRoute.push_back(start);
   for (int i = 0; i < N; i++) {
-    junctions.push_back((prev + waypoints[i]) * 0.5);  // free point
-    junctions.push_back(waypoints[i]);                 // hard waypoint
-    prev = waypoints[i];
+    sfcRoute.push_back(waypoints[i]);
   }
-  junctions.push_back((prev + waypoints.back()) * 0.5);  // last free point
-  junctions.push_back(waypoints.back());                 // terminal
+  sfcRoute.push_back(waypoints.back());  // terminal = wp24
 
   std::vector<Eigen::MatrixX4d> hPolys;
-  buildSFC(junctions, -1, voxel_map_, false, hPolys);
+  buildSFC(sfcRoute, -1, voxel_map_, false, hPolys);
 
   if (hPolys.empty()) {
     ROS_WARN("planOnceWaypt: SFC generation failed");
@@ -445,11 +466,13 @@ bool GcopterPlanner::planOnceWaypt(const Eigen::Vector3d &start, const std::vect
   yaw_traj_.clear();
 
   if (!waypt_optimizer_.setup(config_.weightT, iniState, finState, wptMat, config_.smoothingEps,
-                              config_.integralIntervs, magnitudeBounds, penaltyWeights, hPolys, weightPos)) {
+                              config_.integralIntervs, magnitudeBounds, penaltyWeights, physicalParams,
+                              hPolys, weightPos)) {
     ROS_WARN("planOnceWaypt: setup failed");
     return false;
   }
 
+  waypt_optimizer_.initSpeed = config_.initSpeed;
   if (std::isinf(waypt_optimizer_.optimize(traj_, config_.relCostTol))) {
     ROS_WARN("planOnceWaypt: optimization failed");
     traj_.clear();

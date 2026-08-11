@@ -47,7 +47,6 @@ struct Config {
   double timeoutRRT;
   double maxVelMag;
   double maxBdrMag;
-  double maxJerkMag;
   double maxTiltAngle;
   double minThrust;
   double maxThrust;
@@ -57,6 +56,7 @@ struct Config {
   double vertDrag;
   double parasDrag;
   double speedEps;
+  double initSpeed;
   double weightT;
   double yawAlignWeight;
   std::vector<double> chiVec;
@@ -77,7 +77,6 @@ struct Config {
     nh_priv.param("TimeoutRRT", timeoutRRT, 0.02);
     nh_priv.param("MaxVelMag", maxVelMag, 1.0);
     nh_priv.param("MaxBdrMag", maxBdrMag, 2.1);
-    nh_priv.param("MaxJerkMag", maxJerkMag, 120.0);
     nh_priv.param("MaxTiltAngle", maxTiltAngle, 1.05);
     nh_priv.param("MinThrust", minThrust, 2.0);
     nh_priv.param("MaxThrust", maxThrust, 12.0);
@@ -87,6 +86,7 @@ struct Config {
     nh_priv.param("VertDrag", vertDrag, 0.0);
     nh_priv.param("ParasDrag", parasDrag, 0.0);
     nh_priv.param("SpeedEps", speedEps, 0.0001);
+    nh_priv.param("InitSpeed", initSpeed, 0.1);
     nh_priv.param("WeightT", weightT, 20.0);
     nh_priv.param("YawAlignWeight", yawAlignWeight, 10.0);
     nh_priv.param("SmoothingEps", smoothingEps, 1.0e-2);
@@ -103,8 +103,8 @@ struct Config {
     nh_priv.param("Kv1", kv1, 3.0);
     nh_priv.param("Kv2", kv2, 3.0);
     nh_priv.getParam("ChiVec", chiVec);
-    if (chiVec.size() < 5) {
-      chiVec = {1.0e+4, 1.0e+4, 1.0e+4, 1.0e+4, 1.0e+5};
+    if (chiVec.size() < 4) {
+      chiVec = {1.0e+4, 1.0e+4, 1.0e+4, 1.0e+5};
     }
 
     std::string yawModeStr;

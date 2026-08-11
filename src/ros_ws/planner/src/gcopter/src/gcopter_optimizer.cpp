@@ -93,7 +93,8 @@ static inline bool smoothedL1(double x, double mu, double &f, double &df) {
 bool GcopterWayptS3::setup(double timeWeight, const Eigen::Matrix3d &initialPVA, const Eigen::Matrix3d &terminalPVA,
                            const Eigen::Matrix3Xd &_waypoints, double smoothingFactor, int integralResolution,
                            const Eigen::VectorXd &magnitudeBounds, const Eigen::VectorXd &penaltyWeights,
-                           const std::vector<Eigen::MatrixX4d> &hPolys, double weightPos) {
+                           const Eigen::VectorXd &physicalParams, const std::vector<Eigen::MatrixX4d> &hPolys,
+                           double weightPos) {
   rho = timeWeight;
   headPVA = initialPVA;
   tailPVA = terminalPVA;
@@ -103,6 +104,10 @@ bool GcopterWayptS3::setup(double timeWeight, const Eigen::Matrix3d &initialPVA,
   integralRes = integralResolution;
   magnitudeBd = magnitudeBounds;
   penaltyWt = penaltyWeights;
+  physicalPm = physicalParams;
+
+  flatMap.reset(physicalParams(0), physicalParams(1), physicalParams(2), physicalParams(3), physicalParams(4),
+                physicalParams(5));
 
   // --- SFC ---
   hasSfc_ = !hPolys.empty() && weightPos > 0.0;
@@ -146,8 +151,16 @@ bool GcopterWayptS3::setup(double timeWeight, const Eigen::Matrix3d &initialPVA,
   if (hasSfc_) {
     const int P = static_cast<int>(hPolys_.size());
     hIdx_.resize(pieceN);
-    for (int i = 0; i < pieceN; i++) {
-      hIdx_[i] = std::min(i * P / pieceN, P - 1);
+    if (hasWaypoints) {
+      // Waypoint mode: 2 pieces share 1 polytope (P = N+1, pieceN = 2(N+1))
+      for (int i = 0; i < pieceN; i++) {
+        hIdx_[i] = std::min(i / 2, P - 1);
+      }
+    } else {
+      // Discrete mode: 1 piece : 1 polytope (P == pieceN)
+      for (int i = 0; i < pieceN; i++) {
+        hIdx_[i] = i;
+      }
     }
   }
 
@@ -159,9 +172,7 @@ bool GcopterWayptS3::setup(double timeWeight, const Eigen::Matrix3d &initialPVA,
 // ============================================================
 
 void GcopterWayptS3::setInitial() {
-  const double allocationSpeed = magnitudeBd(0);
   const double minPieceTime = 0.05;
-  const double initSpeed = allocationSpeed * 0.5;
 
   if (waypoints.cols() == 0) {
     const int NP = static_cast<int>(points.cols());  // pieceN - 1
@@ -218,40 +229,54 @@ void GcopterWayptS3::setInitial() {
 }
 
 // ============================================================
-//  attachPenaltyFunctional  (vel / acc / jerk + SFC position)
+//  attachPenaltyFunctional  (vel / omg / theta / thrust + SFC pos)
+//  VLA-style: uses FlatnessMap to enforce physical constraints.
 // ============================================================
 
 void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eigen::MatrixX3d &coeffs,
                                              double smoothFactor, int integralResolution,
                                              const Eigen::VectorXd &magnitudeBounds,
-                                             const Eigen::VectorXd &penaltyWeights, bool hasSfc, double weightPos,
+                                             const Eigen::VectorXd &penaltyWeights, flatness::FlatnessMap &flatMap,
+                                             bool hasSfc, double weightPos,
                                              const std::vector<Eigen::MatrixX4d> &hPolys, const std::vector<int> &hIdx,
                                              double &cost, Eigen::VectorXd &gradT, Eigen::MatrixX3d &gradC) {
   const double vmax = magnitudeBounds(0);
-  const double amax = magnitudeBounds(1);
-  const double jmax = magnitudeBounds(2);
+  const double omgMax = magnitudeBounds(1);
+  const double thetaMax = magnitudeBounds(2);
+  const double thrustMin = magnitudeBounds(3);
+  const double thrustMax = magnitudeBounds(4);
 
   const double vmaxSqr = vmax * vmax;
-  const double amaxSqr = amax * amax;
-  const double jmaxSqr = jmax * jmax;
+  const double omgSqrMax = omgMax * omgMax;
+  const double thrustMean = 0.5 * (thrustMin + thrustMax);
+  const double thrustRadi = 0.5 * fabs(thrustMax - thrustMin);
+  const double thrustSqrRadi = thrustRadi * thrustRadi;
 
   const double weightVel = penaltyWeights(0);
-  const double weightAcc = penaltyWeights(1);
-  const double weightJer = penaltyWeights(2);
+  const double weightOmg = penaltyWeights(1);
+  const double weightTheta = penaltyWeights(2);
+  const double weightThrust = penaltyWeights(3);
 
   Eigen::Vector3d pos, vel, acc, jer, sna;
+  Eigen::Vector3d totalGradPos, totalGradVel, totalGradAcc, totalGradJer;
+  double totalGradPsi, totalGradPsiD;
+  double thr, cos_theta;
+  Eigen::Vector4d quat;
+  Eigen::Vector3d omg;
+  double gradThr;
+  Eigen::Vector4d gradQuat;
+  Eigen::Vector3d gradPos, gradVel, gradAcc, gradJer, gradOmg;
+
   double step, alpha;
   double s1, s2, s3, s4, s5;
   Eigen::Matrix<double, 6, 1> beta0, beta1, beta2, beta3, beta4;
-
   double violaPos, violaPosPena, violaPosPenaD;
   double violaVel, violaVelPena, violaVelPenaD;
-  double violaAcc, violaAccPena, violaAccPenaD;
-  double violaJer, violaJerPena, violaJerPenaD;
-  Eigen::Matrix<double, 6, 3> gradViolaVc, gradViolaAc, gradViolaJc;
-  double gradViolaVt, gradViolaAt, gradViolaJt;
-  double node;
-  Eigen::Vector3d outerNormal, gradPos;
+  double violaOmg, violaOmgPena, violaOmgPenaD;
+  double violaTheta, violaThetaPena, violaThetaPenaD;
+  double violaThrust, violaThrustPena, violaThrustPenaD;
+  Eigen::Vector3d outerNormal;
+  double node, pena;
 
   const int pieceNum = static_cast<int>(T.size());
   const double integralFrac = 1.0 / integralResolution;
@@ -266,8 +291,7 @@ void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eig
       s4 = s2 * s2;
       s5 = s4 * s1;
       beta0(0) = 1.0, beta0(1) = s1, beta0(2) = s2, beta0(3) = s3, beta0(4) = s4, beta0(5) = s5;
-      beta1(0) = 0.0, beta1(1) = 1.0, beta1(2) = 2.0 * s1, beta1(3) = 3.0 * s2, beta1(4) = 4.0 * s3,
-      beta1(5) = 5.0 * s4;
+      beta1(0) = 0.0, beta1(1) = 1.0, beta1(2) = 2.0 * s1, beta1(3) = 3.0 * s2, beta1(4) = 4.0 * s3, beta1(5) = 5.0 * s4;
       beta2(0) = 0.0, beta2(1) = 0.0, beta2(2) = 2.0, beta2(3) = 6.0 * s1, beta2(4) = 12.0 * s2, beta2(5) = 20.0 * s3;
       beta3(0) = 0.0, beta3(1) = 0.0, beta3(2) = 0.0, beta3(3) = 6.0, beta3(4) = 24.0 * s1, beta3(5) = 60.0 * s2;
       beta4(0) = 0.0, beta4(1) = 0.0, beta4(2) = 0.0, beta4(3) = 0.0, beta4(4) = 24.0, beta4(5) = 120.0 * s1;
@@ -276,12 +300,26 @@ void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eig
       acc = c.transpose() * beta2;
       jer = c.transpose() * beta3;
       sna = c.transpose() * beta4;
-      alpha = j * integralFrac;
-      node = (j == 0 || j == integralResolution) ? 0.5 : 1.0;
+
+      // Differential flatness: (vel, acc, jer) → (thrust, quat, omg)
+      flatMap.forward(vel, acc, jer, 0.0, 0.0, thr, quat, omg);
+
+      // Compute violations
+      violaVel = vel.squaredNorm() - vmaxSqr;
+      violaOmg = omg.squaredNorm() - omgSqrMax;
+      cos_theta = 1.0 - 2.0 * (quat(1) * quat(1) + quat(2) * quat(2));
+      violaTheta = acos(cos_theta) - thetaMax;
+      violaThrust = (thr - thrustMean) * (thr - thrustMean) - thrustSqrRadi;
+
+      // Accumulate penalty and gradients
+      gradThr = 0.0;
+      gradQuat.setZero();
+      gradPos.setZero(), gradVel.setZero(), gradAcc.setZero();
+      gradJer.setZero(), gradOmg.setZero();
+      pena = 0.0;
 
       // ---- SFC polytope position constraint ----
       if (hasSfc) {
-        gradPos.setZero();
         int L = hIdx[i];
         int K = hPolys[L].rows();
         for (int k = 0; k < K; k++) {
@@ -289,45 +327,52 @@ void GcopterWayptS3::attachPenaltyFunctional(const Eigen::VectorXd &T, const Eig
           violaPos = outerNormal.dot(pos) + hPolys[L](k, 3);
           if (smoothedL1(violaPos, smoothFactor, violaPosPena, violaPosPenaD)) {
             gradPos += weightPos * violaPosPenaD * outerNormal;
-            cost += node * step * weightPos * violaPosPena;
+            pena += weightPos * violaPosPena;
           }
         }
-        // Propogate position gradient to coefficients and time
-        if (gradPos.squaredNorm() > 0.0) {
-          gradC.block<6, 3>(i * 6, 0) += node * step * beta0 * gradPos.transpose();
-          gradT(i) += node * step * (alpha * gradPos.dot(vel));
-        }
       }
 
-      // ---- Velocity penalty ----
-      violaVel = vel.squaredNorm() - vmaxSqr;
-      if (weightVel > 0 && smoothedL1(violaVel, smoothFactor, violaVelPena, violaVelPenaD)) {
-        gradViolaVc = 2.0 * beta1 * vel.transpose();
-        gradViolaVt = 2.0 * alpha * vel.transpose() * acc;
-        gradC.block<6, 3>(i * 6, 0) += node * step * weightVel * violaVelPenaD * gradViolaVc;
-        gradT(i) += node * (weightVel * violaVelPenaD * gradViolaVt * step + weightVel * violaVelPena * integralFrac);
-        cost += node * step * weightVel * violaVelPena;
+      // ---- Velocity ----
+      if (weightVel > 0.0 && smoothedL1(violaVel, smoothFactor, violaVelPena, violaVelPenaD)) {
+        gradVel += weightVel * violaVelPenaD * 2.0 * vel;
+        pena += weightVel * violaVelPena;
       }
 
-      // ---- Acceleration penalty ----
-      violaAcc = acc.squaredNorm() - amaxSqr;
-      if (weightAcc > 0 && smoothedL1(violaAcc, smoothFactor, violaAccPena, violaAccPenaD)) {
-        gradViolaAc = 2.0 * beta2 * acc.transpose();
-        gradViolaAt = 2.0 * alpha * acc.transpose() * jer;
-        gradC.block<6, 3>(i * 6, 0) += node * step * weightAcc * violaAccPenaD * gradViolaAc;
-        gradT(i) += node * (weightAcc * violaAccPenaD * gradViolaAt * step + weightAcc * violaAccPena * integralFrac);
-        cost += node * step * weightAcc * violaAccPena;
+      // ---- Body rate (omg) ----
+      if (weightOmg > 0.0 && smoothedL1(violaOmg, smoothFactor, violaOmgPena, violaOmgPenaD)) {
+        gradOmg += weightOmg * violaOmgPenaD * 2.0 * omg;
+        pena += weightOmg * violaOmgPena;
       }
 
-      // ---- Jerk penalty ----
-      violaJer = jer.squaredNorm() - jmaxSqr;
-      if (weightJer > 0.0 && smoothedL1(violaJer, smoothFactor, violaJerPena, violaJerPenaD)) {
-        gradViolaJc = 2.0 * beta3 * jer.transpose();
-        gradViolaJt = 2.0 * alpha * jer.transpose() * sna;
-        gradC.block<6, 3>(i * 6, 0) += node * step * weightJer * violaJerPenaD * gradViolaJc;
-        gradT(i) += node * (weightJer * violaJerPenaD * gradViolaJt * step + weightJer * violaJerPena * integralFrac);
-        cost += node * step * weightJer * violaJerPena;
+      // ---- Tilt angle (theta) ----
+      if (weightTheta > 0.0 && smoothedL1(violaTheta, smoothFactor, violaThetaPena, violaThetaPenaD)) {
+        gradQuat += weightTheta * violaThetaPenaD / sqrt(1.0 - cos_theta * cos_theta) * 4.0 *
+                    Eigen::Vector4d(0.0, quat(1), quat(2), 0.0);
+        pena += weightTheta * violaThetaPena;
       }
+
+      // ---- Thrust ----
+      if (weightThrust > 0.0 && smoothedL1(violaThrust, smoothFactor, violaThrustPena, violaThrustPenaD)) {
+        gradThr += weightThrust * violaThrustPenaD * 2.0 * (thr - thrustMean);
+        pena += weightThrust * violaThrustPena;
+      }
+
+      // Propogate flatness gradients back to derivative chain
+      flatMap.backward(gradPos, gradVel, gradThr, gradQuat, gradOmg, totalGradPos, totalGradVel, totalGradAcc,
+                       totalGradJer, totalGradPsi, totalGradPsiD);
+      totalGradAcc += gradAcc;
+      totalGradJer += gradJer;
+
+      node = (j == 0 || j == integralResolution) ? 0.5 : 1.0;
+      alpha = j * integralFrac;
+      gradC.block<6, 3>(i * 6, 0) +=
+          (beta0 * totalGradPos.transpose() + beta1 * totalGradVel.transpose() + beta2 * totalGradAcc.transpose() +
+           beta3 * totalGradJer.transpose()) *
+          node * step;
+      gradT(i) += (totalGradPos.dot(vel) + totalGradVel.dot(acc) + totalGradAcc.dot(jer) + totalGradJer.dot(sna)) *
+                      alpha * node * step +
+                  node * integralFrac * pena;
+      cost += node * step * pena;
     }
   }
 }
@@ -371,7 +416,7 @@ double GcopterWayptS3::costFunctional(void *ptr, const Eigen::VectorXd &x, Eigen
   obj.minco.getEnergyPartialGradByTimes(obj.partialGradByTimes);
 
   attachPenaltyFunctional(obj.times, obj.minco.getCoeffs(), obj.smoothEps, obj.integralRes, obj.magnitudeBd,
-                          obj.penaltyWt, obj.hasSfc_, obj.weightPos_, obj.hPolys_, obj.hIdx_, cost,
+                          obj.penaltyWt, obj.flatMap, obj.hasSfc_, obj.weightPos_, obj.hPolys_, obj.hIdx_, cost,
                           obj.partialGradByTimes, obj.partialGradByCoeffs);
   const double penaltyCost = cost - energyCost;
 
@@ -402,6 +447,61 @@ double GcopterWayptS3::costFunctional(void *ptr, const Eigen::VectorXd &x, Eigen
     double gXi_norm = gradXi.norm();
     ROS_INFO("  [Opt] iter=%d  cost=%.2f (energy=%.2f, penalty=%.2f, time=%.2f)  |gTau|=%.1f  |gXi|=%.1f",
              obj.iter_num, cost, energyCost, penaltyCost, timeCost, gTau_norm, gXi_norm);
+
+    // --- SFC junction diagnostic ---
+    if (obj.hasSfc_) {
+      const int P = static_cast<int>(obj.hPolys_.size());
+      int n_violated = 0;
+      double max_viol = 0.0;
+      double sum_viol = 0.0;
+      int worst_junc = -1, worst_poly = -1;
+
+      // Build junction list: [head, points(all cols), tail]
+      std::vector<Eigen::Vector3d> juncs;
+      juncs.push_back(obj.headPVA.col(0));
+      for (int c = 0; c < obj.points.cols(); c++) {
+        juncs.push_back(obj.points.col(c));
+      }
+      juncs.push_back(obj.tailPVA.col(0));
+
+      for (int k = 0; k < obj.pieceN; k++) {
+        int L = obj.hIdx_[k];
+        const Eigen::MatrixX4d &H = obj.hPolys_[L];
+        const Eigen::Vector3d &pt = juncs[k];  // start junction of piece k
+        double viol_max_k = 0.0;
+        for (int r = 0; r < H.rows(); r++) {
+          double d = H.row(r).head<3>().dot(pt) + H(r, 3);
+          if (d > viol_max_k) viol_max_k = d;
+        }
+        if (viol_max_k > 0.0) {
+          n_violated++;
+          sum_viol += viol_max_k;
+          if (viol_max_k > max_viol) {
+            max_viol = viol_max_k;
+            worst_junc = k;
+            worst_poly = L;
+          }
+        }
+      }
+
+      if (n_violated > 0) {
+        ROS_WARN("  [SFC diag] %d/%d junctions violate their polytope | sum=%.3f max=%.3f (junc=%d poly=%d)",
+                 n_violated, obj.pieceN, sum_viol, max_viol, worst_junc, worst_poly);
+        const Eigen::Vector3d &wpt = juncs[worst_junc];
+        const Eigen::MatrixX4d &Hw = obj.hPolys_[worst_poly];
+        ROS_WARN("  [SFC diag] worst junc[%d] pos=(%.2f,%.2f,%.2f) poly[%d] faces=%d", worst_junc, wpt(0), wpt(1),
+                 wpt(2), worst_poly, static_cast<int>(Hw.rows()));
+        for (int r = 0; r < Hw.rows(); r++) {
+          double d = Hw.row(r).head<3>().dot(wpt) + Hw(r, 3);
+          if (d > 0.0) {
+            ROS_WARN("  [SFC diag]   face[%d]: n=(%.3f,%.3f,%.3f) b=%.3f  viol=%.4f", r, Hw(r, 0), Hw(r, 1), Hw(r, 2),
+                     Hw(r, 3), d);
+          }
+        }
+      } else {
+        ROS_INFO("  [SFC diag] all %d junctions inside their polytopes ✓", obj.pieceN);
+      }
+    }
   }
 
   return cost;
