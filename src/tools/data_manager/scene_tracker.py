@@ -39,11 +39,9 @@ def save_scenes_to_file(scenes_dict, scene_file, task_groups_num=10):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     total_scenes = len(scenes_dict)
     with open(scene_file, "w", encoding="utf-8") as f:
-        f.write("# 已完成采集的场景列表\n")
         f.write(f"# 更新时间: {timestamp}\n")
         f.write(f"# 场景数量: {total_scenes}\n")
-        f.write(f"# 任务组阈值: {task_groups_num}\n")
-        f.write("# 格式: scene_name|[type1, type2, ...]\n")
+        f.write(f"# 任务组数量阈值: {task_groups_num}\n")
         f.write("=" * 40 + "\n\n")
         for scene_name in sorted(scenes_dict.keys()):
             types_list = ", ".join(sorted(scenes_dict[scene_name]))
