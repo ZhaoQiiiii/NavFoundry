@@ -66,9 +66,11 @@ GROUP_HEADERS+=($((TOTAL_LINES + 1)))
 VALID_GROUPS_NUM=$((${#GROUP_HEADERS[@]} - 1))
 TASK_GROUPS=$VALID_GROUPS_NUM
 
-if [ $VALID_GROUPS_NUM -lt $TASK_GROUPS_NUM ]; then
-    echo -e "[$(date)] 错误：有效任务组数量不足 ($VALID_GROUPS_NUM/$TASK_GROUPS_NUM)"
+if [ $VALID_GROUPS_NUM -eq 0 ]; then
+    echo -e "[$(date)] 错误：未生成任何有效任务组！"
     exit 4
+elif [ $VALID_GROUPS_NUM -lt $TASK_GROUPS_NUM ]; then
+    echo -e "[$(date)] 警告：有效任务组数量不足 ($VALID_GROUPS_NUM/$TASK_GROUPS_NUM)，将以当前数量继续采集！"
 fi
 
 echo -e "[$(date)] 成功生成 $VALID_GROUPS_NUM/$TASK_GROUPS_NUM 组目标点！"

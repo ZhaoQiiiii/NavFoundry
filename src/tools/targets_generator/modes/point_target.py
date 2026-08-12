@@ -8,7 +8,7 @@ import utils
 
 
 class PointTarget:
-    def __init__(self, labels_data, targets_num, grid_ctx):
+    def __init__(self, labels_data, targets_num, grid_ctx, start_id=0):
         self.labels_data = labels_data
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx

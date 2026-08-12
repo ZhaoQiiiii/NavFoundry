@@ -7,23 +7,18 @@ import utils
 
 
 class PatternTarget:
-    def __init__(self, labels_data, targets_num, grid_ctx):
+    def __init__(self, labels_data, targets_num, grid_ctx, start_id=0):
         self.labels_data = labels_data
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx
 
         # 轨迹图案类型
         self.pattern_types = ["rect", "tri", "c", "s", "z"]
-        # self.pattern_types = ["rect"]
-        # self.pattern_types = ["tri"]
-        # self.pattern_types = ["c"]
-        # self.pattern_types = ["s"]
-        # self.pattern_types = ["z"]
 
         # 轨迹图案参数
         self.waypoint_spacing = 0.2  # 航点间距 (m)
-        self.pattern_idx = 0  # 内部轮转计数器
-        self.mirror = False  # 镜像模式: 奇数轮翻转 x
+        self.pattern_idx = start_id  # 轮转查询
+        self.mirror = (start_id // len(self.pattern_types)) % 2 == 1  # 镜像状态对齐
         self.draw_yaw = False  # floor plan 是否绘制 yaw
 
         # 采样参数 (start, step, count)

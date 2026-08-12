@@ -6,7 +6,7 @@ import utils
 
 
 class OrbitTarget:
-    def __init__(self, labels_data, targets_num, grid_ctx):
+    def __init__(self, labels_data, targets_num, grid_ctx, start_id=0):
         self.labels_data = labels_data
         self.grid_ctx = grid_ctx
         self.draw_yaw = True

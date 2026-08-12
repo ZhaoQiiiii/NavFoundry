@@ -2,7 +2,6 @@
 
 import argparse
 import os
-import shutil
 import sys
 
 import utils
@@ -42,10 +41,7 @@ def main():
     labels_file = os.path.join(scene_path, "labels.json")
     tasks_file = os.path.join(tasks_path, "all_tasks.txt")
     prompts_file = os.path.join(tasks_path, "prompts.txt")
-
-    if os.path.exists(tasks_path):
-        shutil.rmtree(tasks_path)
-    os.makedirs(tasks_path)
+    os.makedirs(tasks_path, exist_ok=True)
 
     if not os.path.exists(labels_file):
         print(f"错误: labels.json 不存在: {labels_file}")
@@ -55,7 +51,7 @@ def main():
     labels_data = utils.read_labels_data(labels_file)
     raw_labels, viz_labels = utils.clean_labels_data(labels_data)
 
-    generator = FACTORY[mode](raw_labels, targets_num, grid_ctx)
+    generator = FACTORY[mode](raw_labels, targets_num, grid_ctx, start_id=start_id)
 
     #
     # 2. 主循环
