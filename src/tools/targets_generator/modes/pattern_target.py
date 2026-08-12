@@ -21,11 +21,15 @@ class PatternTarget:
         # self.pattern_types = ["z"]
 
         # 轨迹图案参数
-        self.height_step = 0.1  # 高度层扫描步长 (m)
         self.waypoint_spacing = 0.2  # 航点间距 (m)
         self.pattern_idx = 0  # 内部轮转计数器
         self.mirror = False  # 镜像模式: 奇数轮翻转 x
         self.draw_yaw = False  # floor plan 是否绘制 yaw
+
+        # 采样参数 (start, step, count)
+        self.yaw_cfg = (0, 30, 12)  # 轨迹角度 (0~360)
+        self.scale_cfg = (2.0, 0.2, 16)  # 轨迹尺度 (2.0~5.0)
+        self.height_cfg = (1.0, 0.1, 21)  # 轨迹高度 (1.0~3.0)
 
     def generate_targets_path(self):
         pattern_type = self.pattern_types[self.pattern_idx % len(self.pattern_types)]
@@ -41,9 +45,13 @@ class PatternTarget:
         init_x, init_y = start_pos[0], start_pos[1]
 
         # 2. 采样 yaw + scale + height
-        yaw_list = list(range(0, 360, 30))
-        scale_list = [1.5 + 0.3 * i for i in range(6)]
-        height_list = [1.0 + 0.1 * i for i in range(21)]
+        yaw_start, yaw_step, yaw_n = self.yaw_cfg
+        scl_start, scl_step, scl_n = self.scale_cfg
+        hgt_start, hgt_step, hgt_n = self.height_cfg
+
+        yaw_list = [yaw_start + yaw_step * i for i in range(yaw_n)]
+        scale_list = [scl_start + scl_step * i for i in range(scl_n)]
+        height_list = [hgt_start + hgt_step * i for i in range(hgt_n)]
 
         random.shuffle(yaw_list)
         for yaw_deg in yaw_list:
@@ -51,6 +59,14 @@ class PatternTarget:
             random.shuffle(scale_list)
 
             for scale in scale_list:
+                # 参数级去重: 跳过已成功的 (pattern, yaw, scale) 组合
+                yaw_key = round((yaw_deg - yaw_start) / yaw_step)
+                scale_key = round((scale - scl_start) / scl_step)
+                param_key = (pattern_type, yaw_key, scale_key)
+                used_params = self.grid_ctx.setdefault("used_params", set())
+                if param_key in used_params:
+                    continue
+
                 # 生成 2D 航点 + 几何中心 (内部反算 cx,cy)
                 if pattern_type == "z":
                     waypoints_2d, cx, cy = self.pattern_z(init_x, init_y, scale, yaw)
@@ -85,14 +101,8 @@ class PatternTarget:
                 for node in path:
                     node["yaw"] = yaw
 
-                # 去重
-                positions = tuple((round(n["pos"][0], 2), round(n["pos"][1], 2), round(n["pos"][2], 2)) for n in path)
-                seen_orders = self.grid_ctx.setdefault("seen_orders", set())
-                if positions in seen_orders:
-                    continue
-                seen_orders.add(positions)
-
-                # 成功: 标记图案类型并推进轮转
+                # 成功: 记录参数 + 推进轮转
+                used_params.add(param_key)
                 path[0]["pattern_type"] = pattern_type
                 self.pattern_idx += 1
                 if self.pattern_idx % len(self.pattern_types) == 0:
