@@ -46,8 +46,8 @@ def save_scenes_to_file(scenes_dict, scene_file, task_groups_num=10):
         for scene_name in sorted(scenes_dict.keys()):
             types_list = ", ".join(sorted(scenes_dict[scene_name]))
             f.write(f"{scene_name}|[{types_list}]\n")
-    print(f"场景列表已更新: {scene_file}")
-    print(f"总计记录场景: {total_scenes} 个")
+    print(f"[Scene Tracker] 场景列表已更新: {scene_file}")
+    print(f"[Scene Tracker] 总计记录场景: {total_scenes} 个")
 
 
 def count_task_groups(scene_path, target_type):
@@ -65,12 +65,12 @@ def scan_and_print_stats(args):
     target_type = args.target_type
 
     if not os.path.exists(base_dir):
-        print(f"错误: 目录不存在 - {base_dir}")
+        print(f"[Scene Tracker] 错误: 目录不存在 - {base_dir}")
         return
 
-    print(f"扫描目录: {base_dir}")
-    print(f"目标点类型: {target_type}")
-    print("=" * 60)
+    print(f"[Scene Tracker] 扫描目录: {base_dir}")
+    print(f"[Scene Tracker] 目标点类型: {target_type}")
+    print("[Scene Tracker] " + "=" * 60)
 
     finished = []
     unfinished = []
@@ -79,11 +79,11 @@ def scan_and_print_stats(args):
     for scene_name in scenes:
         n = count_task_groups(os.path.join(base_dir, scene_name), target_type)
         status = "✅" if n >= threshold else ""
-        print(f"  {scene_name}: {n} 个任务组 {status}")
+        print(f"[Scene Tracker]   {scene_name}: {n} 个任务组 {status}")
         (finished if n >= threshold else unfinished).append(scene_name)
 
-    print("=" * 60)
-    print(f"总场景数: {len(scenes)} | 已完成: {len(finished)} | 未完成: {len(unfinished)}")
+    print("[Scene Tracker] " + "=" * 60)
+    print(f"[Scene Tracker] 总场景数: {len(scenes)} | 已完成: {len(finished)} | 未完成: {len(unfinished)}")
 
 
 def move_scenes(args):
@@ -96,7 +96,7 @@ def move_scenes(args):
     target_type = args.target_type
 
     if not os.path.exists(base_dir):
-        print(f"错误: 源目录不存在 - {base_dir}")
+        print(f"[Scene Tracker] 错误: 源目录不存在 - {base_dir}")
         return
 
     os.makedirs(dest_dir, exist_ok=True)
@@ -109,7 +109,7 @@ def move_scenes(args):
             new_scenes.append(scene_name)
 
     if not new_scenes:
-        print("\n源目录中没有新场景！")
+        print("\n[Scene Tracker] 源目录中没有新场景！")
         return
 
     moved_count = 0
@@ -117,16 +117,16 @@ def move_scenes(args):
         source_path = os.path.join(base_dir, scene_name)
         dest_path = os.path.join(dest_dir, scene_name)
         if os.path.exists(dest_path):
-            print(f"跳过 {scene_name}: ❌ 目标已存在")
+            print(f"[Scene Tracker] 跳过 {scene_name}: ❌ 目标已存在")
             continue
         try:
             shutil.move(source_path, dest_path)
-            print(f"移动 {scene_name}: ✅")
+            print(f"[Scene Tracker] 移动 {scene_name}: ✅")
             moved_count += 1
         except Exception as e:
-            print(f"移动 {scene_name}: ❌ 错误: {e}")
+            print(f"[Scene Tracker] 移动 {scene_name}: ❌ 错误: {e}")
 
-    print(f"移动完成: {moved_count} 个场景")
+    print(f"[Scene Tracker] 移动完成: {moved_count} 个场景")
     existing = load_existing_scenes(scene_file)
     for scene_name in new_scenes:
         if scene_name not in existing:
@@ -143,7 +143,7 @@ def update_only(args):
     target_type = args.target_type
 
     if not os.path.exists(base_dir):
-        print(f"错误: 目录不存在 - {base_dir}")
+        print(f"[Scene Tracker] 错误: 目录不存在 - {base_dir}")
         return
 
     new_scenes = []
@@ -159,7 +159,7 @@ def update_only(args):
             existing[scene_name] = set()
         existing[scene_name].add(target_type)
     save_scenes_to_file(existing, scene_file, threshold)
-    print("记录文件更新完成。")
+    print("[Scene Tracker] 记录文件更新完成。")
 
 
 def main():
