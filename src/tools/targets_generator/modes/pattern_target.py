@@ -42,25 +42,31 @@ class PatternTarget:
         z_levels = utils.build_height_levels(self.height_step, height_range=[1.0, 3.0], start_z=start_pos[2])
         closed = pattern_type in ("rect", "tri")
 
-        # 2. 遍历多个角度
-        for angle_deg in range(0, 360, 30):
-            angle = math.radians(angle_deg)
+        # 2. 采样 yaw 角 (临时固定 30°)
+        # for yaw_deg in range(0, 360, 15):
+        #     yaw = math.radians(yaw_deg)
+        for yaw_deg in [30]:
+            yaw = math.radians(yaw_deg)
 
             # 生成 2D 航点
             if pattern_type == "z":
-                waypoints_2d = self.pattern_z(cx, cy, scale, angle)
+                waypoints_2d = self.pattern_z(cx, cy, scale, yaw)
             elif pattern_type == "c":
-                waypoints_2d = self.pattern_c(cx, cy, scale, angle)
+                waypoints_2d = self.pattern_c(cx, cy, scale, yaw)
             elif pattern_type == "s":
-                waypoints_2d = self.pattern_s(cx, cy, scale, angle)
+                waypoints_2d = self.pattern_s(cx, cy, scale, yaw)
             elif pattern_type == "tri":
-                waypoints_2d = self.pattern_triangle(cx, cy, scale, angle)
+                waypoints_2d = self.pattern_triangle(cx, cy, scale, yaw)
             else:  # rect
-                waypoints_2d = self.pattern_rectangle(cx, cy, scale, angle)
+                waypoints_2d = self.pattern_rectangle(cx, cy, scale, yaw)
 
-            # 镜像处理 (Y 轴翻转)
+            # 镜像处理 (关于 yaw 轴对称)
             if self.mirror:
-                waypoints_2d = [(x, 2 * cy - y) for x, y in waypoints_2d]
+                c2 = math.cos(2 * yaw)
+                s2 = math.sin(2 * yaw)
+                waypoints_2d = [
+                    (cx + (x - cx) * c2 + (y - cy) * s2, cy + (x - cx) * s2 - (y - cy) * c2) for x, y in waypoints_2d
+                ]
 
             # 在 z 层中尝试构建 3D 路径
             path = None
@@ -72,7 +78,7 @@ class PatternTarget:
                 continue
 
             for node in path:
-                node["yaw"] = angle
+                node["yaw"] = yaw
 
             # 去重
             positions = tuple((round(n["pos"][0], 2), round(n["pos"][1], 2), round(n["pos"][2], 2)) for n in path)
@@ -133,44 +139,45 @@ class PatternTarget:
 
     def pattern_c(self, cx, cy, scale, angle):
         r = scale / 2.0
-        n = 5  # 控制顶点数
+        n = 5
         vertices = []
+
         for i in range(n):
-            theta = math.pi / 2 - math.pi * i / (n - 1)
+            theta = math.pi + math.pi * i / (n - 1)
             x_local = r * math.cos(theta)
             y_local = r * math.sin(theta)
             vertices.append(
                 (
-                    cx - y_local * math.cos(angle) - x_local * math.sin(angle),
-                    cy - y_local * math.sin(angle) + x_local * math.cos(angle),
+                    cx + x_local * math.cos(angle) - y_local * math.sin(angle),
+                    cy + x_local * math.sin(angle) + y_local * math.cos(angle),
                 )
             )
         return utils.interpolate_waypoints_curve(vertices, cx, cy, r, angle, "c", self.waypoint_spacing)
 
     def pattern_s(self, cx, cy, scale, angle):
         r = scale / 2.0
-        n = 5  # 每半弧控制顶点数
+        n = 5
         vertices = []
-        # 上半弧: 顶部 → 接合点 (θ: π/2 → 3π/2, 向右凸)
+        # 上半弧: 左侧→接合点 (θ: π→2π, 经下方, 向下凸)
         for i in range(n):
-            theta = math.pi / 2 + math.pi * i / (n - 1)
-            x_local = r * math.cos(theta)
-            y_local = r + r * math.sin(theta)
+            theta = math.pi + math.pi * i / (n - 1)
+            x_local = -r + r * math.cos(theta)
+            y_local = r * math.sin(theta)
             vertices.append(
                 (
-                    cx - y_local * math.cos(angle) - x_local * math.sin(angle),
-                    cy - y_local * math.sin(angle) + x_local * math.cos(angle),
+                    cx + x_local * math.cos(angle) - y_local * math.sin(angle),
+                    cy + x_local * math.sin(angle) + y_local * math.cos(angle),
                 )
             )
-        # 下半弧: 接合点 → 底部 (θ: π/2 → -π/2, 跳过接合点, 向右凸)
+        # 下半弧: 接合点→右侧 (θ: π→0, 跳过 θ=π, 向上凸)
         for i in range(1, n):
-            theta = math.pi / 2 - math.pi * i / (n - 1)
-            x_local = r * math.cos(theta)
-            y_local = -r + r * math.sin(theta)
+            theta = math.pi - math.pi * i / (n - 1)
+            x_local = r + r * math.cos(theta)
+            y_local = r * math.sin(theta)
             vertices.append(
                 (
-                    cx - y_local * math.cos(angle) - x_local * math.sin(angle),
-                    cy - y_local * math.sin(angle) + x_local * math.cos(angle),
+                    cx + x_local * math.cos(angle) - y_local * math.sin(angle),
+                    cy + x_local * math.sin(angle) + y_local * math.cos(angle),
                 )
             )
         return utils.interpolate_waypoints_curve(vertices, cx, cy, r, angle, "s", self.waypoint_spacing)

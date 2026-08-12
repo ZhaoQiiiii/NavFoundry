@@ -724,7 +724,7 @@ def interpolate_waypoints_curve(vertices, cx, cy, r, angle, pattern_type, spacin
                 result.append((cx + r * math.cos(a), cy + r * math.sin(a)))
 
     elif pattern_type == "s":
-        # 两个半圆弧: 上弧中心 (cu_x, cu_y), 下弧中心 (cl_x, cl_y)
+        # 双圆心: 上弧中心 (cu_x,cu_y), 下弧中心 (cl_x,cl_y)
         cu_x = cx - r * math.cos(angle)
         cu_y = cy - r * math.sin(angle)
         cl_x = cx + r * math.cos(angle)
@@ -749,7 +749,6 @@ def interpolate_waypoints_curve(vertices, cx, cy, r, angle, pattern_type, spacin
             elif on_lower:
                 cx_c, cy_c = cl_x, cl_y
             else:
-                # 真正的跨弧段 (不应出现): 直线插值兜底
                 dx, dy = x2 - x1, y2 - y1
                 seg_len = math.hypot(dx, dy)
                 if seg_len < 1e-9:
