@@ -31,7 +31,7 @@ USER_PROMPT_TEMPLATE = (
 
 def make_client():
     try:
-        from inference_client import InferenceClient, ClientConfig
+        from inference_client import ClientConfig, InferenceClient
     except ImportError as e:
         print(f"[Prompts Enricher] 推理客户端不可用: {e}", file=sys.stderr)
         return None
@@ -40,7 +40,7 @@ def make_client():
     client = InferenceClient(cfg)
 
     if not client.health_check(timeout=5.0):
-        print("[Prompts Enricher] VLM 服务不可达，将跳过所有丰富化，保留原指令", file=sys.stderr)
+        print("[Prompts Enricher] VLM 服务不可达，将跳过所有丰富化，保留原指令！", file=sys.stderr)
         return None
 
     print(f"[Prompts Enricher] 推理服务: {cfg.base_url} | 模型: {cfg.model or '(未指定)'}")

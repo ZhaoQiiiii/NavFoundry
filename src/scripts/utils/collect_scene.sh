@@ -162,7 +162,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 fi
 
                 # 如果文件数量等于目标数量，则跳出循环，处理下一个任务组
-                echo "已收集足够文件，跳出执行循环！"
+                echo -e "[$(date)] 已收集足够文件，跳出执行循环！"
                 break
             fi
 
