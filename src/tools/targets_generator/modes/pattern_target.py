@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import math
+import random
 
 import utils
 
@@ -12,11 +13,11 @@ class PatternTarget:
         self.grid_ctx = grid_ctx
 
         # 轨迹图案类型
-        # self.pattern_types = ["rect", "tri", "c", "s", "z"]
+        self.pattern_types = ["rect", "tri", "c", "s", "z"]
         # self.pattern_types = ["rect"]
         # self.pattern_types = ["tri"]
         # self.pattern_types = ["c"]
-        self.pattern_types = ["s"]
+        # self.pattern_types = ["s"]
         # self.pattern_types = ["z"]
 
         # 轨迹图案参数
@@ -42,10 +43,10 @@ class PatternTarget:
         z_levels = utils.build_height_levels(self.height_step, height_range=[1.0, 3.0], start_z=start_pos[2])
         closed = pattern_type in ("rect", "tri")
 
-        # 2. 采样 yaw 角 (临时固定 30°)
-        # for yaw_deg in range(0, 360, 15):
-        #     yaw = math.radians(yaw_deg)
-        for yaw_deg in [30]:
+        # 2. 采样 yaw 角
+        yaw_list = list(range(0, 360, 30))
+        random.shuffle(yaw_list)
+        for yaw_deg in yaw_list:
             yaw = math.radians(yaw_deg)
 
             # 生成 2D 航点
@@ -152,13 +153,13 @@ class PatternTarget:
                     cy + x_local * math.sin(angle) + y_local * math.cos(angle),
                 )
             )
-        return utils.interpolate_waypoints_curve(vertices, cx, cy, r, angle, "c", self.waypoint_spacing)
+        return utils.interpolate_waypoints_curve(vertices, r, "c", self.waypoint_spacing, centers=[(cx, cy)])
 
     def pattern_s(self, cx, cy, scale, angle):
         r = scale / 2.0
         n = 5
         vertices = []
-        # 上半弧: 左侧→接合点 (θ: π→2π, 经下方, 向下凸)
+
         for i in range(n):
             theta = math.pi + math.pi * i / (n - 1)
             x_local = -r + r * math.cos(theta)
@@ -169,7 +170,7 @@ class PatternTarget:
                     cy + x_local * math.sin(angle) + y_local * math.cos(angle),
                 )
             )
-        # 下半弧: 接合点→右侧 (θ: π→0, 跳过 θ=π, 向上凸)
+
         for i in range(1, n):
             theta = math.pi - math.pi * i / (n - 1)
             x_local = r + r * math.cos(theta)
@@ -180,7 +181,16 @@ class PatternTarget:
                     cy + x_local * math.sin(angle) + y_local * math.cos(angle),
                 )
             )
-        return utils.interpolate_waypoints_curve(vertices, cx, cy, r, angle, "s", self.waypoint_spacing)
+        return utils.interpolate_waypoints_curve(
+            vertices,
+            r,
+            "s",
+            self.waypoint_spacing,
+            centers=[
+                (cx - r * math.cos(angle), cy - r * math.sin(angle)),
+                (cx + r * math.cos(angle), cy + r * math.sin(angle)),
+            ],
+        )
 
     def pattern_z(self, cx, cy, scale, angle):
         s = scale / 2.0

@@ -695,15 +695,15 @@ def interpolate_waypoints_line(vertices, spacing, closed=False):
     return result
 
 
-def interpolate_waypoints_curve(vertices, cx, cy, r, angle, pattern_type, spacing):
-    """在控制顶点之间的弧段上做曲线插值 (C/S 形专用, 顶点须在真实曲线上)"""
+def interpolate_waypoints_curve(vertices, r, pattern_type, spacing, centers):
+    """在控制顶点之间的弧段上做曲线插值"""
     if len(vertices) < 2:
         return vertices
 
     result = [vertices[0]]
 
     if pattern_type == "c":
-        # 所有顶点在同一个圆上: 中心 (cx, cy), 半径 r
+        cx, cy = centers[0]
         for i in range(len(vertices) - 1):
             x1, y1 = vertices[i]
             x2, y2 = vertices[i + 1]
@@ -724,11 +724,7 @@ def interpolate_waypoints_curve(vertices, cx, cy, r, angle, pattern_type, spacin
                 result.append((cx + r * math.cos(a), cy + r * math.sin(a)))
 
     elif pattern_type == "s":
-        # 双圆心: 上弧中心 (cu_x,cu_y), 下弧中心 (cl_x,cl_y)
-        cu_x = cx - r * math.cos(angle)
-        cu_y = cy - r * math.sin(angle)
-        cl_x = cx + r * math.cos(angle)
-        cl_y = cy + r * math.sin(angle)
+        (cu_x, cu_y), (cl_x, cl_y) = centers
         r2 = r * r
         eps = 1e-6
 
