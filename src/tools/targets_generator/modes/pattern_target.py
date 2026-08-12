@@ -72,7 +72,7 @@ class PatternTarget:
             # 在 z 层中尝试构建 3D 路径
             path = None
             for wz in z_levels:
-                path = utils.build_path(waypoints_2d, wz, all_bbox_ranges, self.grid_ctx, closed=closed)
+                path = utils.build_continuous_path(waypoints_2d, wz, all_bbox_ranges, self.grid_ctx, closed=closed)
                 if path is not None:
                     break
             if path is None:

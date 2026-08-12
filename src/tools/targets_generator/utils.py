@@ -793,7 +793,7 @@ def build_height_levels(height_step=0.05, height_range=None, start_z=None):
     return z_levels
 
 
-def build_path(waypoints_2d, wz, all_bbox_ranges, grid_ctx, closed=True):
+def build_continuous_path(waypoints_2d, wz, all_bbox_ranges, grid_ctx, closed=True):
     """2D 航点 + z 高度 → 3D targets_path (含安全检查)"""
     start_wp = waypoints_2d[0]
     body_wps = waypoints_2d[1:]
