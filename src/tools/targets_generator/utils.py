@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import FancyArrowPatch, Polygon
 
-DEFAULT_START_STRIDE = 3  # 起点候选池采样步长 (1=全采样)
+DEFAULT_START_STRIDE = 2  # 起点候选池采样步长 (1=全采样)
 DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
 
 DEFAULT_NEIGHBOR_CHECK = 1  # 可视性射线邻域检查半径
@@ -658,8 +658,9 @@ def is_inside_any_bbox(pos, bboxes):
 #
 
 
-def interpolate_waypoints(vertices, spacing, closed=False):
-    """沿折线逐段均匀插值 2D 航点，保证原始顶点在结果中"""
+def interpolate_waypoints_line(vertices, spacing, closed=False):
+    """沿折线逐段均匀插值 2D 航点"""
+
     if len(vertices) < 2 or spacing <= 0:
         return vertices
 
@@ -690,6 +691,99 @@ def interpolate_waypoints(vertices, spacing, closed=False):
             x = polyline[i][0] + t * (polyline[i + 1][0] - polyline[i][0])
             y = polyline[i][1] + t * (polyline[i + 1][1] - polyline[i][1])
             result.append((x, y))
+
+    return result
+
+
+def interpolate_waypoints_curve(vertices, cx, cy, r, angle, pattern_type, spacing):
+    """在控制顶点之间的弧段上做曲线插值 (C/S 形专用, 顶点须在真实曲线上)"""
+    if len(vertices) < 2:
+        return vertices
+
+    result = [vertices[0]]
+
+    if pattern_type == "c":
+        # 所有顶点在同一个圆上: 中心 (cx, cy), 半径 r
+        for i in range(len(vertices) - 1):
+            x1, y1 = vertices[i]
+            x2, y2 = vertices[i + 1]
+            a1 = math.atan2(y1 - cy, x1 - cx)
+            a2 = math.atan2(y2 - cy, x2 - cx)
+            # C 形顺时针: 确保 a1 > a2
+            if a1 < a2:
+                a1 += 2 * math.pi
+            da = a1 - a2
+            arc_len = r * da
+            if arc_len < 1e-9:
+                continue
+            n_seg = max(2, int(round(arc_len / spacing)))
+            for k in range(1, n_seg + 1):
+                a = a1 - (k / n_seg) * da
+                result.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+
+    elif pattern_type == "s":
+        # 两个半圆弧: 上弧中心 (cu_x, cu_y), 下弧中心 (cl_x, cl_y)
+        cu_x = cx - r * math.cos(angle)
+        cu_y = cy - r * math.sin(angle)
+        cl_x = cx + r * math.cos(angle)
+        cl_y = cy + r * math.sin(angle)
+        r2 = r * r
+        eps = 1e-6
+
+        for i in range(len(vertices) - 1):
+            x1, y1 = vertices[i]
+            x2, y2 = vertices[i + 1]
+
+            du1 = (x1 - cu_x) ** 2 + (y1 - cu_y) ** 2
+            dl1 = (x1 - cl_x) ** 2 + (y1 - cl_y) ** 2
+            du2 = (x2 - cu_x) ** 2 + (y2 - cu_y) ** 2
+            dl2 = (x2 - cl_x) ** 2 + (y2 - cl_y) ** 2
+
+            on_upper = (du1 <= dl1 and du2 <= dl2) or (abs(du1 - r2) < eps and abs(du2 - r2) < eps)
+            on_lower = (dl1 <= du1 and dl2 <= du2) or (abs(dl1 - r2) < eps and abs(dl2 - r2) < eps)
+
+            if on_upper:
+                cx_c, cy_c = cu_x, cu_y
+                a1 = math.atan2(y1 - cy_c, x1 - cx_c)
+                a2 = math.atan2(y2 - cy_c, x2 - cx_c)
+                # 上弧顺时针: 角度递减
+                if a1 < a2:
+                    a1 += 2 * math.pi
+                da = a1 - a2
+                is_upper = True
+            elif on_lower:
+                cx_c, cy_c = cl_x, cl_y
+                a1 = math.atan2(y1 - cy_c, x1 - cx_c)
+                a2 = math.atan2(y2 - cy_c, x2 - cx_c)
+                # 下弧顺时针: 角度递增 (跨越 ±π 边界)
+                if a2 < a1:
+                    a2 += 2 * math.pi
+                da = a2 - a1
+                is_upper = False
+            else:
+                # 真正的跨弧段 (不应出现): 直线插值兜底
+                dx, dy = x2 - x1, y2 - y1
+                seg_len = math.hypot(dx, dy)
+                if seg_len < 1e-9:
+                    continue
+                n_seg = max(2, int(round(seg_len / spacing)))
+                for k in range(1, n_seg + 1):
+                    t = k / n_seg
+                    result.append((x1 + t * dx, y1 + t * dy))
+                continue
+
+            arc_len = r * da
+            if arc_len < 1e-9:
+                continue
+            n_seg = max(2, int(round(arc_len / spacing)))
+            if is_upper:
+                for k in range(1, n_seg + 1):
+                    a = a1 - (k / n_seg) * da
+                    result.append((cx_c + r * math.cos(a), cy_c + r * math.sin(a)))
+            else:
+                for k in range(1, n_seg + 1):
+                    a = a1 + (k / n_seg) * da
+                    result.append((cx_c + r * math.cos(a), cy_c + r * math.sin(a)))
 
     return result
 
