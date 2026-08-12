@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import FancyArrowPatch, Polygon
 
-DEFAULT_START_STRIDE = 2  # 起点候选池采样步长 (1=全采样)
+DEFAULT_START_STRIDE = 3  # 起点候选池采样步长 (1=全采样)
 DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
 
 DEFAULT_NEIGHBOR_CHECK = 1  # 可视性射线邻域检查半径

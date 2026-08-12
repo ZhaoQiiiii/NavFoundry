@@ -71,7 +71,7 @@ def enrich(scene_dir, max_frames, client):
                     enriched = client.chat_with_images(user_prompt, frames, system=SYSTEM_PROMPT).strip()
                     print(f"[Prompts Enricher] {tag} ✓ {enriched}")
                 except Exception as e:
-                    print(f"[Prompts Enricher] {tag} ✗ VLM 失败({e})，保留原指令")
+                    print(f"[Prompts Enricher] {tag} ✗ VLM 失败({e})，保留原指令！")
                     enriched = p["instruction"]
 
         results.append(
@@ -180,8 +180,12 @@ def main():
 
     client = make_client()
     results = enrich(scene_dir, args.max_frames, client)
-    txt_path = write_enriched_txt(results, scene_plans_dir)
-    print(f"[Prompts Enricher] 结果已保存: {txt_path}")
+
+    if client is not None:
+        txt_path = write_enriched_txt(results, scene_plans_dir)
+        print(f"[Prompts Enricher] 结果已保存: {txt_path}")
+    else:
+        print("[Prompts Enricher] VLM 不可用，直接使用原始 prompts.txt！")
 
 
 if __name__ == "__main__":
