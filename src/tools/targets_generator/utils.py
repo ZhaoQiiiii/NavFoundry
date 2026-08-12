@@ -774,25 +774,6 @@ def interpolate_waypoints_curve(vertices, r, pattern_type, spacing, centers):
     return result
 
 
-def build_height_levels(height_step=0.05, height_range=None, start_z=None):
-    """生成 z 高度扫描序列 (起点高度 → 上 → 下)"""
-    if height_range is None:
-        height_range = DEFAULT_HEIGHT_RANGE
-    z_min, z_max = height_range
-    if start_z is None:
-        start_z = (z_min + z_max) / 2.0
-    z_levels = []
-    z = start_z
-    while z <= z_max + 1e-9:
-        z_levels.append(z)
-        z = round(z + height_step, 10)
-    z = round(start_z - height_step, 10)
-    while z >= z_min - 1e-9:
-        z_levels.append(z)
-        z = round(z - height_step, 10)
-    return z_levels
-
-
 def build_continuous_path(waypoints_2d, wz, all_bbox_ranges, grid_ctx, closed=True):
     """2D 航点 + z 高度 → 3D targets_path (含安全检查)"""
     start_wp = waypoints_2d[0]
