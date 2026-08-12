@@ -13,8 +13,7 @@ class PatternTarget:
 
         # 轨迹图案类型
         self.pattern_types = ["rect", "tri", "c", "s", "z"]
-        # self.pattern_types = ["c", "s", "z"]
-        # self.pattern_types = ["s", "z"]
+        # self.pattern_types = ["c", "s"]
         # self.pattern_types = ["z"]
 
         # 轨迹图案参数
@@ -44,23 +43,21 @@ class PatternTarget:
         for angle_deg in range(0, 360, 30):
             angle = math.radians(angle_deg)
 
-            # 生成 2D 图案顶点
+            # 生成 2D 航点
             if pattern_type == "z":
-                vertices_2d = self.pattern_z(cx, cy, scale, angle)
+                waypoints_2d = self.pattern_z(cx, cy, scale, angle)
             elif pattern_type == "c":
-                vertices_2d = self.pattern_c(cx, cy, scale, angle)
+                waypoints_2d = self.pattern_c(cx, cy, scale, angle)
             elif pattern_type == "s":
-                vertices_2d = self.pattern_s(cx, cy, scale, angle)
+                waypoints_2d = self.pattern_s(cx, cy, scale, angle)
             elif pattern_type == "tri":
-                vertices_2d = self.pattern_triangle(cx, cy, scale, angle)
+                waypoints_2d = self.pattern_triangle(cx, cy, scale, angle)
             else:  # rect
-                vertices_2d = self.pattern_rectangle(cx, cy, scale, angle)
+                waypoints_2d = self.pattern_rectangle(cx, cy, scale, angle)
 
-            # 镜像模式: 相对中心垂直翻转 (Y 轴对称)
+            # 镜像处理
             if self.mirror:
-                vertices_2d = [(x, 2 * cy - y) for x, y in vertices_2d]
-
-            waypoints_2d = utils.interpolate_waypoints(vertices_2d, self.waypoint_spacing, closed=closed)
+                waypoints_2d = [(x, 2 * cy - y) for x, y in waypoints_2d]
 
             # 在 z 层中尝试构建 3D 路径
             path = None
@@ -85,7 +82,7 @@ class PatternTarget:
             path[0]["pattern_type"] = pattern_type
             self.pattern_idx += 1
 
-            # 镜像模式
+            # 切换镜像模式
             if self.pattern_idx % len(self.pattern_types) == 0:
                 self.mirror = not self.mirror
 
@@ -97,8 +94,7 @@ class PatternTarget:
         pattern_type = targets_path[0].get("pattern_type", "pattern")
         return "\n".join(["Group " + str(group_id), f"Pattern Type: {pattern_type}"])
 
-    @staticmethod
-    def pattern_rectangle(cx, cy, scale, angle):
+    def pattern_rectangle(self, cx, cy, scale, angle):
         s = scale / 2.0
         r2 = math.sqrt(2)
         pts = [
@@ -107,76 +103,81 @@ class PatternTarget:
             (s / r2, -s / r2),
             (-s / r2, -s / r2),
         ]
-        return [
+        vertices = [
             (
                 cx + x * math.cos(angle) - y * math.sin(angle),
                 cy + x * math.sin(angle) + y * math.cos(angle),
             )
             for x, y in pts
         ]
+        return utils.interpolate_waypoints_line(vertices, self.waypoint_spacing, closed=True)
 
-    @staticmethod
-    def pattern_triangle(cx, cy, scale, angle):
+    def pattern_triangle(self, cx, cy, scale, angle):
         s3 = math.sqrt(3)
         pts = [
             (-scale * s3 / 6.0, scale / 2.0),
             (scale * s3 / 3.0, 0.0),
             (-scale * s3 / 6.0, -scale / 2.0),
         ]
-        return [
+        vertices = [
             (
                 cx + x * math.cos(angle) - y * math.sin(angle),
                 cy + x * math.sin(angle) + y * math.cos(angle),
             )
             for x, y in pts
         ]
+        return utils.interpolate_waypoints_line(vertices, self.waypoint_spacing, closed=True)
 
-    @staticmethod
-    def pattern_c(cx, cy, scale, angle):
+    def pattern_c(self, cx, cy, scale, angle):
         r = scale / 2.0
-        n = 8
-        pts = []
+        n = 5  # 控制顶点数
+        vertices = []
         for i in range(n):
             theta = math.pi / 2 - math.pi * i / (n - 1)
-            pts.append((r * math.cos(theta), r * math.sin(theta)))
-        return [
-            (
-                cx - y * math.cos(angle) - x * math.sin(angle),
-                cy - y * math.sin(angle) + x * math.cos(angle),
+            x_local = r * math.cos(theta)
+            y_local = r * math.sin(theta)
+            vertices.append(
+                (
+                    cx - y_local * math.cos(angle) - x_local * math.sin(angle),
+                    cy - y_local * math.sin(angle) + x_local * math.cos(angle),
+                )
             )
-            for x, y in pts
-        ]
+        return utils.interpolate_waypoints_curve(vertices, cx, cy, r, angle, "c", self.waypoint_spacing)
 
-    @staticmethod
-    def pattern_s(cx, cy, scale, angle):
+    def pattern_s(self, cx, cy, scale, angle):
         r = scale / 2.0
-        n = 5
-        pts = []
-
+        n = 5  # 每半弧控制顶点数
+        vertices = []
         for i in range(n):
             theta = math.pi / 2 + math.pi * i / (n - 1)
-            pts.append((-r * math.cos(theta), r + r * math.sin(theta)))
-
+            x_local = -r * math.cos(theta)
+            y_local = r + r * math.sin(theta)
+            vertices.append(
+                (
+                    cx - y_local * math.cos(angle) - x_local * math.sin(angle),
+                    cy - y_local * math.sin(angle) + x_local * math.cos(angle),
+                )
+            )
         for i in range(1, n):
             theta = math.pi / 2 - math.pi * i / (n - 1)
-            pts.append((-r * math.cos(theta), -r + r * math.sin(theta)))
-
-        return [
-            (
-                cx - y * math.cos(angle) - x * math.sin(angle),
-                cy - y * math.sin(angle) + x * math.cos(angle),
+            x_local = -r * math.cos(theta)
+            y_local = -r + r * math.sin(theta)
+            vertices.append(
+                (
+                    cx - y_local * math.cos(angle) - x_local * math.sin(angle),
+                    cy - y_local * math.sin(angle) + x_local * math.cos(angle),
+                )
             )
-            for x, y in pts
-        ]
+        return utils.interpolate_waypoints_curve(vertices, cx, cy, r, angle, "s", self.waypoint_spacing)
 
-    @staticmethod
-    def pattern_z(cx, cy, scale, angle):
+    def pattern_z(self, cx, cy, scale, angle):
         s = scale / 2.0
         pts = [(-s, s), (-s, -s), (s, s), (s, -s)]
-        return [
+        vertices = [
             (
                 cx + x * math.cos(angle) - y * math.sin(angle),
                 cy + x * math.sin(angle) + y * math.cos(angle),
             )
             for x, y in pts
         ]
+        return utils.interpolate_waypoints_line(vertices, self.waypoint_spacing, closed=False)
