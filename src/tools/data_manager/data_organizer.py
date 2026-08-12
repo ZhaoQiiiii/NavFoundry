@@ -50,19 +50,19 @@ def main():
             key=int,
         )
 
-    print(f"找到 {len(folders)} 个文件夹需要重新组织")
+    print(f"[Data Organizer] 找到 {len(folders)} 个文件夹需要重新组织")
 
     # 计算需要创建多少个组文件夹
     total_folders = len(folders)
     groups = (total_folders + files_per_group - 1) // files_per_group  # 向上取整
 
-    print(f"将创建 {groups} 个组文件夹，每组最多 {files_per_group} 个文件夹")
+    print(f"[Data Organizer] 将创建 {groups} 个组文件夹，每组最多 {files_per_group} 个文件夹")
 
     # 处理每组文件夹
     for group in range(1, groups + 1):
         group_dir = os.path.join(target_dir, str(group))
         os.makedirs(group_dir, exist_ok=True)
-        print(f"创建组文件夹: {group}")
+        print(f"[Data Organizer] 创建组文件夹: {group}")
 
         # 处理当前组的文件夹
         for i in range(1, files_per_group + 1):
@@ -73,7 +73,7 @@ def main():
                 source_folder = folders[folder_index]
                 target_folder = os.path.join(group_dir, str(i))
 
-                print(f"  复制文件夹 {source_folder} -> {i}")
+                print(f"[Data Organizer]   复制文件夹 {source_folder} -> {i}")
 
                 # 复制文件夹及其内容
                 try:
@@ -81,29 +81,29 @@ def main():
                         os.path.join(source_dir, source_folder),
                         target_folder,
                     )
-                    print(f"    成功复制: {source_folder} -> {i}")
+                    print(f"[Data Organizer]     成功复制: {source_folder} -> {i}")
                 except Exception as e:
-                    print(f"    错误: 复制 {source_folder} 失败 - {e}")
+                    print(f"[Data Organizer]     错误: 复制 {source_folder} 失败 - {e}")
                     sys.exit(1)
 
-        print(f"组 {group} 处理完成")
-        print("---")
+        print(f"[Data Organizer] 组 {group} 处理完成")
+        print("[Data Organizer] ---")
 
-    print("所有文件夹重新组织完成！")
-    print(f"原始文件在: {source_dir}")
-    print(f"重新组织的文件在: {target_dir}")
+    print("[Data Organizer] 所有文件夹重新组织完成！")
+    print(f"[Data Organizer] 原始文件在: {source_dir}")
+    print(f"[Data Organizer] 重新组织的文件在: {target_dir}")
 
     # 显示结果统计
     print()
-    print("结果统计:")
+    print("[Data Organizer] 结果统计:")
     total_copied = 0
     for group in range(1, groups + 1):
         group_dir = os.path.join(target_dir, str(group))
         if os.path.isdir(group_dir):
             count = len(os.listdir(group_dir))
-            print(f"  组 {group}: {count} 个文件夹")
+            print(f"[Data Organizer]   组 {group}: {count} 个文件夹")
             total_copied += count
-    print(f"总共复制了 {total_copied} 个文件夹")
+    print(f"[Data Organizer] 总共复制了 {total_copied} 个文件夹！")
 
 
 if __name__ == "__main__":
