@@ -50,13 +50,13 @@ def main():
             key=int,
         )
 
-    print(f"[Data Organizer] 找到 {len(folders)} 个文件夹需要重新组织")
+    print(f"[Data Organizer] 找到 {len(folders)} 个文件夹需要重新组织！")
 
     # 计算需要创建多少个组文件夹
     total_folders = len(folders)
     groups = (total_folders + files_per_group - 1) // files_per_group  # 向上取整
 
-    print(f"[Data Organizer] 将创建 {groups} 个组文件夹，每组最多 {files_per_group} 个文件夹")
+    print(f"[Data Organizer] 将创建 {groups} 个组文件夹，每组最多 {files_per_group} 个文件夹！")
 
     # 处理每组文件夹
     for group in range(1, groups + 1):
@@ -86,8 +86,7 @@ def main():
                     print(f"[Data Organizer]     错误: 复制 {source_folder} 失败 - {e}")
                     sys.exit(1)
 
-        print(f"[Data Organizer] 组 {group} 处理完成")
-        print("[Data Organizer] ---")
+        print(f"[Data Organizer] 组 {group} 处理完成\n")
 
     print("[Data Organizer] 所有文件夹重新组织完成！")
     print(f"[Data Organizer] 原始文件在: {source_dir}")
