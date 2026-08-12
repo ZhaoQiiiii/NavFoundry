@@ -709,16 +709,18 @@ def interpolate_waypoints_curve(vertices, cx, cy, r, angle, pattern_type, spacin
             x2, y2 = vertices[i + 1]
             a1 = math.atan2(y1 - cy, x1 - cx)
             a2 = math.atan2(y2 - cy, x2 - cx)
-            # C 形顺时针: 确保 a1 > a2
-            if a1 < a2:
-                a1 += 2 * math.pi
-            da = a1 - a2
+            raw_da = a2 - a1
+            if raw_da > math.pi:
+                raw_da -= 2 * math.pi
+            elif raw_da < -math.pi:
+                raw_da += 2 * math.pi
+            da = abs(raw_da)
             arc_len = r * da
             if arc_len < 1e-9:
                 continue
             n_seg = max(2, int(round(arc_len / spacing)))
             for k in range(1, n_seg + 1):
-                a = a1 - (k / n_seg) * da
+                a = a1 + (k / n_seg) * raw_da
                 result.append((cx + r * math.cos(a), cy + r * math.sin(a)))
 
     elif pattern_type == "s":
@@ -744,22 +746,8 @@ def interpolate_waypoints_curve(vertices, cx, cy, r, angle, pattern_type, spacin
 
             if on_upper:
                 cx_c, cy_c = cu_x, cu_y
-                a1 = math.atan2(y1 - cy_c, x1 - cx_c)
-                a2 = math.atan2(y2 - cy_c, x2 - cx_c)
-                # 上弧顺时针: 角度递减
-                if a1 < a2:
-                    a1 += 2 * math.pi
-                da = a1 - a2
-                is_upper = True
             elif on_lower:
                 cx_c, cy_c = cl_x, cl_y
-                a1 = math.atan2(y1 - cy_c, x1 - cx_c)
-                a2 = math.atan2(y2 - cy_c, x2 - cx_c)
-                # 下弧顺时针: 角度递增 (跨越 ±π 边界)
-                if a2 < a1:
-                    a2 += 2 * math.pi
-                da = a2 - a1
-                is_upper = False
             else:
                 # 真正的跨弧段 (不应出现): 直线插值兜底
                 dx, dy = x2 - x1, y2 - y1
@@ -772,18 +760,21 @@ def interpolate_waypoints_curve(vertices, cx, cy, r, angle, pattern_type, spacin
                     result.append((x1 + t * dx, y1 + t * dy))
                 continue
 
+            a1 = math.atan2(y1 - cy_c, x1 - cx_c)
+            a2 = math.atan2(y2 - cy_c, x2 - cx_c)
+            raw_da = a2 - a1
+            if raw_da > math.pi:
+                raw_da -= 2 * math.pi
+            elif raw_da < -math.pi:
+                raw_da += 2 * math.pi
+            da = abs(raw_da)
             arc_len = r * da
             if arc_len < 1e-9:
                 continue
             n_seg = max(2, int(round(arc_len / spacing)))
-            if is_upper:
-                for k in range(1, n_seg + 1):
-                    a = a1 - (k / n_seg) * da
-                    result.append((cx_c + r * math.cos(a), cy_c + r * math.sin(a)))
-            else:
-                for k in range(1, n_seg + 1):
-                    a = a1 + (k / n_seg) * da
-                    result.append((cx_c + r * math.cos(a), cy_c + r * math.sin(a)))
+            for k in range(1, n_seg + 1):
+                a = a1 + (k / n_seg) * raw_da
+                result.append((cx_c + r * math.cos(a), cy_c + r * math.sin(a)))
 
     return result
 

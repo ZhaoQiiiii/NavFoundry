@@ -12,8 +12,11 @@ class PatternTarget:
         self.grid_ctx = grid_ctx
 
         # 轨迹图案类型
-        self.pattern_types = ["rect", "tri", "c", "s", "z"]
-        # self.pattern_types = ["c", "s"]
+        # self.pattern_types = ["rect", "tri", "c", "s", "z"]
+        # self.pattern_types = ["rect"]
+        # self.pattern_types = ["tri"]
+        # self.pattern_types = ["c"]
+        self.pattern_types = ["s"]
         # self.pattern_types = ["z"]
 
         # 轨迹图案参数
@@ -55,7 +58,7 @@ class PatternTarget:
             else:  # rect
                 waypoints_2d = self.pattern_rectangle(cx, cy, scale, angle)
 
-            # 镜像处理
+            # 镜像处理 (Y 轴翻转)
             if self.mirror:
                 waypoints_2d = [(x, 2 * cy - y) for x, y in waypoints_2d]
 
@@ -148,9 +151,10 @@ class PatternTarget:
         r = scale / 2.0
         n = 5  # 每半弧控制顶点数
         vertices = []
+        # 上半弧: 顶部 → 接合点 (θ: π/2 → 3π/2, 向右凸)
         for i in range(n):
             theta = math.pi / 2 + math.pi * i / (n - 1)
-            x_local = -r * math.cos(theta)
+            x_local = r * math.cos(theta)
             y_local = r + r * math.sin(theta)
             vertices.append(
                 (
@@ -158,9 +162,10 @@ class PatternTarget:
                     cy - y_local * math.sin(angle) + x_local * math.cos(angle),
                 )
             )
+        # 下半弧: 接合点 → 底部 (θ: π/2 → -π/2, 跳过接合点, 向右凸)
         for i in range(1, n):
             theta = math.pi / 2 - math.pi * i / (n - 1)
-            x_local = -r * math.cos(theta)
+            x_local = r * math.cos(theta)
             y_local = -r + r * math.sin(theta)
             vertices.append(
                 (
