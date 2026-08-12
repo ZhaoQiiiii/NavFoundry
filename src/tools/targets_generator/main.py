@@ -9,8 +9,6 @@ import utils
 from modes import object_target, orbit_target, pattern_target, point_target
 from tqdm import tqdm
 
-MAX_CONSECUTIVE_FAILURES = 1000  # 连续失败阈值
-
 FACTORY = {
     "point": point_target.PointTarget,
     "object": object_target.ObjectTarget,
@@ -86,8 +84,7 @@ def main():
         round_num += 1
         utils.DEFAULT_NEIGHBOR_CHECK = nc
         grid_ctx["tried_this_group"] = set()
-
-        consecutive_failures = 0
+        failed_count = 0
 
         while valid_groups_num < groups_num:
             result = generator.generate_targets_path()
@@ -99,26 +96,26 @@ def main():
 
             if targets_path is None or len(targets_path) < 2:
                 failed_count += 1
-                consecutive_failures += 1
-                pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
+                pool = grid_ctx.get("start_pool", [])
+                pool_size = len(pool)
+                consumed = len(grid_ctx.get("used_start_positions", set())) + len(
+                    grid_ctx.get("tried_this_group", set())
+                )
+                pbar.set_postfix({"轮次": round_num, "失败次数": f"{failed_count}/{pool_size}"})
 
-                start_pool = grid_ctx.get("start_pool", [])
-                tried = grid_ctx.get("tried_this_group", set())
-                used = grid_ctx.get("used_start_positions", set())
-                pool_exhausted = bool(start_pool) and len(tried) + len(used) >= len(start_pool)
-                if consecutive_failures >= MAX_CONSECUTIVE_FAILURES or pool_exhausted:
-                    reason = "起点池耗尽" if pool_exhausted else f"连续 {consecutive_failures} 次失败"
+                if pool and consumed >= pool_size:
                     if nc > 0:
-                        print(f"\n[{mode.capitalize()} Target] " f"{reason}, 切换至轮次 {round_num + 1}")
+                        print(f"\n[{mode.capitalize()} Target] 起点池耗尽, 切换至轮次 {round_num + 1}")
                     else:
-                        print(f"\n[{mode.capitalize()} Target] " f"{reason}, 且轮次用尽，终止生成！")
+                        print(f"\n[{mode.capitalize()} Target] 起点池耗尽, 轮次用尽，终止生成！")
                     break
                 continue
 
-            consecutive_failures = 0
+            # 成功
             valid_groups_num += 1
             pbar.update(1)
-            pbar.set_postfix({"轮次": round_num, "失败次数": failed_count})
+            pool_size = len(grid_ctx.get("start_pool", []))
+            pbar.set_postfix({"轮次": round_num, "失败次数": f"{failed_count}/{pool_size}"})
 
             # 记录成功使用的起点 + 清空本轮任务组尝试记录
             last_start = grid_ctx.get("_last_start_pos")

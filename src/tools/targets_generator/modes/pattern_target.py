@@ -27,24 +27,22 @@ class PatternTarget:
         self.draw_yaw = False  # floor plan 是否绘制 yaw
 
         # 采样参数 (start, step, count)
-        self.yaw_cfg = (0, 30, 12)  # 轨迹角度 (0~360)
-        self.scale_cfg = (2.0, 0.2, 16)  # 轨迹尺度 (2.0~5.0)
-        self.height_cfg = (1.0, 0.1, 21)  # 轨迹高度 (1.0~3.0)
+        self.yaw_cfg = (0, 30, 12)  # 轨迹角度
+        self.scale_cfg = (1.5, 0.2, 16)  # 轨迹尺度
+        self.height_cfg = (1.0, 0.1, 21)  # 轨迹高度
 
     def generate_targets_path(self):
+        all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
         pattern_type = self.pattern_types[self.pattern_idx % len(self.pattern_types)]
         closed = pattern_type in ("rect", "tri")
 
         # 1. 采样起点
         start_pos = utils.sample_start_position(self.grid_ctx, self.labels_data)
         if start_pos is None:
-            self.pattern_idx += 1  # 跳过当前无法放置的类型
             return None
-
-        all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
         init_x, init_y = start_pos[0], start_pos[1]
 
-        # 2. 采样 yaw + scale + height
+        # 2. 采样 yaw + scale + height 列表
         yaw_start, yaw_step, yaw_n = self.yaw_cfg
         scl_start, scl_step, scl_n = self.scale_cfg
         hgt_start, hgt_step, hgt_n = self.height_cfg
@@ -53,6 +51,16 @@ class PatternTarget:
         scale_list = [scl_start + scl_step * i for i in range(scl_n)]
         height_list = [hgt_start + hgt_step * i for i in range(hgt_n)]
 
+        # 3. 起点预过滤
+        min_r = scl_start / 2.0
+        quick_check = [(min_r, 0), (-min_r, 0), (0, min_r), (0, -min_r)]
+        if any(
+            not utils.is_point_safe([init_x + dx, init_y + dy, start_pos[2]], all_bbox_ranges, self.grid_ctx)
+            for dx, dy in quick_check
+        ):
+            return None
+
+        # 4. 生成特殊轨迹形状
         random.shuffle(yaw_list)
         for yaw_deg in yaw_list:
             yaw = math.radians(yaw_deg)

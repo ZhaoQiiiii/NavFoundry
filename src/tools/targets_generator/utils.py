@@ -781,7 +781,6 @@ def build_continuous_path(waypoints_2d, wz, all_bbox_ranges, grid_ctx, closed=Tr
 
     start_pos = [start_wp[0], start_wp[1], wz]
 
-    # 起点安全检查
     if not check_ground_below(start_pos, grid_ctx):
         return None
     if not is_point_safe(start_pos, all_bbox_ranges, grid_ctx):
@@ -789,7 +788,6 @@ def build_continuous_path(waypoints_2d, wz, all_bbox_ranges, grid_ctx, closed=Tr
     if not is_disturb_zone_safe(start_pos, [0.20, 0.20, 0.0], all_bbox_ranges, grid_ctx):
         return None
 
-    # 起点 yaw 指向下一个航点
     next_wp = body_wps[0]
     start_yaw = math.atan2(next_wp[1] - start_wp[1], next_wp[0] - start_wp[0])
     start_node = {"id": 0, "pos": start_pos, "yaw": start_yaw, "item": None}
@@ -806,41 +804,39 @@ def build_continuous_path(waypoints_2d, wz, all_bbox_ranges, grid_ctx, closed=Tr
         if not is_disturb_zone_safe(cur_pos, [0.20, 0.20, 0.0], all_bbox_ranges, grid_ctx):
             return None
 
-        # 可视性检查
         prev_pos_3d = [prev_pos[0], prev_pos[1], wz]
         if not check_point_visibility(prev_pos_3d, cur_pos, grid_ctx, neighbor_check=DEFAULT_NEIGHBOR_CHECK):
             return None
 
         cur_yaw = math.atan2(wy - prev_pos[1], wx - prev_pos[0])
-        node = {
-            "id": len(targets_path),
-            "pos": cur_pos,
-            "yaw": cur_yaw,
-            "disturb": [0.20, 0.20, 0.0],
-        }
-        targets_path.append(node)
-        prev_pos = cur_pos
+        targets_path.append(
+            {
+                "id": len(targets_path),
+                "pos": cur_pos,
+                "yaw": cur_yaw,
+                "disturb": [0.20, 0.20, 0.0],
+            }
+        )
+        prev_pos = (wx, wy)
 
     if closed:
-        # prev_pos 此时 = body_wps[-1] = start_wp, 用倒数第二个航点计算方向和可视性
         prev_wp = body_wps[-2]
         prev_pos_3d = [prev_wp[0], prev_wp[1], wz]
         start_pos_3d = [start_wp[0], start_wp[1], wz]
         if not check_point_visibility(prev_pos_3d, start_pos_3d, grid_ctx, neighbor_check=DEFAULT_NEIGHBOR_CHECK):
             return None
-
         cur_yaw = math.atan2(start_wp[1] - prev_wp[1], start_wp[0] - prev_wp[0])
-        node = {
-            "id": len(targets_path),
-            "pos": [start_wp[0], start_wp[1], wz],
-            "yaw": cur_yaw,
-            "disturb": [0.20, 0.20, 0.0],
-        }
-        targets_path.append(node)
+        targets_path.append(
+            {
+                "id": len(targets_path),
+                "pos": start_pos_3d,
+                "yaw": cur_yaw,
+                "disturb": [0.20, 0.20, 0.0],
+            }
+        )
 
     if len(targets_path) < 3:
         return None
-
     return targets_path
 
 
