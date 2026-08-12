@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
 
 import math
-import random
 
 import utils
 
 
 class PatternTarget:
-
     def __init__(self, labels_data, targets_num, grid_ctx):
         self.labels_data = labels_data
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx
 
-        self.pattern_types = ["rect", "tri", "c", "s", "z"]  # 轨迹图案类型
-        # self.pattern_types = ["c", "s", "z"]  # 轨迹图案类型
-        # self.pattern_types = ["s", "z"]  # 轨迹图案类型
-        # self.pattern_types = ["z"]  # 轨迹图案类型
+        # 轨迹图案类型
+        self.pattern_types = ["rect", "tri", "c", "s", "z"]
+        # self.pattern_types = ["c", "s", "z"]
+        # self.pattern_types = ["s", "z"]
+        # self.pattern_types = ["z"]
 
         # 轨迹图案参数
         self.pattern_scale = 1.5  # 图案边长 (m)
-        self.height_step = 0.05  # 高度层扫描步长 (m)
+        self.height_step = 0.1  # 高度层扫描步长 (m)
         self.waypoint_spacing = 0.2  # 航点间距 (m)
         self.pattern_idx = 0  # 内部轮转计数器
+        self.mirror = False  # 镜像模式: 奇数轮翻转 x
         self.draw_yaw = False  # floor plan 是否绘制 yaw
 
     def generate_targets_path(self):
@@ -36,49 +36,62 @@ class PatternTarget:
 
         all_bbox_ranges = utils.extract_bbox_ranges(self.labels_data)
         cx, cy = start_pos[0], start_pos[1]
-        angle = random.uniform(0.0, math.pi)
-        z_levels = utils.build_height_levels(self.height_step)
-
-        # 2. 生成 2D 图案顶点
         scale = self.pattern_scale
-        if pattern_type == "z":
-            vertices_2d = self.pattern_z(cx, cy, scale, angle)
-        elif pattern_type == "c":
-            vertices_2d = self.pattern_c(cx, cy, scale, angle)
-        elif pattern_type == "s":
-            vertices_2d = self.pattern_s(cx, cy, scale, angle)
-        elif pattern_type == "tri":
-            vertices_2d = self.pattern_triangle(cx, cy, scale, angle)
-        else:  # rect
-            vertices_2d = self.pattern_rectangle(cx, cy, scale, angle)
-
+        z_levels = utils.build_height_levels(self.height_step, height_range=[1.0, 3.0], start_z=start_pos[2])
         closed = pattern_type in ("rect", "tri")
-        waypoints_2d = utils.interpolate_waypoints(vertices_2d, self.waypoint_spacing, closed=closed)
 
-        # 3. 在 z 层中尝试构建 3D 路径
-        path = None
-        for wz in z_levels:
-            path = utils.build_path(waypoints_2d, wz, all_bbox_ranges, self.grid_ctx, closed=closed)
-            if path is not None:
-                break
-        if path is None:
-            return None
+        # 2. 遍历多个角度
+        for angle_deg in range(0, 360, 30):
+            angle = math.radians(angle_deg)
 
-        for node in path:
-            node["yaw"] = angle
+            # 生成 2D 图案顶点
+            if pattern_type == "z":
+                vertices_2d = self.pattern_z(cx, cy, scale, angle)
+            elif pattern_type == "c":
+                vertices_2d = self.pattern_c(cx, cy, scale, angle)
+            elif pattern_type == "s":
+                vertices_2d = self.pattern_s(cx, cy, scale, angle)
+            elif pattern_type == "tri":
+                vertices_2d = self.pattern_triangle(cx, cy, scale, angle)
+            else:  # rect
+                vertices_2d = self.pattern_rectangle(cx, cy, scale, angle)
 
-        # 4. 去重
-        positions = tuple((round(n["pos"][0], 2), round(n["pos"][1], 2), round(n["pos"][2], 2)) for n in path)
-        seen_orders = self.grid_ctx.setdefault("seen_orders", set())
-        if positions in seen_orders:
-            return None
-        seen_orders.add(positions)
+            # 镜像模式: 相对中心垂直翻转 (Y 轴对称)
+            if self.mirror:
+                vertices_2d = [(x, 2 * cy - y) for x, y in vertices_2d]
 
-        # 5. 标记图案类型并推进轮转
-        path[0]["pattern_type"] = pattern_type
-        self.pattern_idx += 1
+            waypoints_2d = utils.interpolate_waypoints(vertices_2d, self.waypoint_spacing, closed=closed)
 
-        return path
+            # 在 z 层中尝试构建 3D 路径
+            path = None
+            for wz in z_levels:
+                path = utils.build_path(waypoints_2d, wz, all_bbox_ranges, self.grid_ctx, closed=closed)
+                if path is not None:
+                    break
+            if path is None:
+                continue
+
+            for node in path:
+                node["yaw"] = angle
+
+            # 去重
+            positions = tuple((round(n["pos"][0], 2), round(n["pos"][1], 2), round(n["pos"][2], 2)) for n in path)
+            seen_orders = self.grid_ctx.setdefault("seen_orders", set())
+            if positions in seen_orders:
+                continue
+            seen_orders.add(positions)
+
+            # 成功: 标记图案类型并推进轮转
+            path[0]["pattern_type"] = pattern_type
+            self.pattern_idx += 1
+
+            # 镜像模式
+            if self.pattern_idx % len(self.pattern_types) == 0:
+                self.mirror = not self.mirror
+
+            return path
+
+        return None
 
     def generate_raw_prompts(self, group_id, targets_path):
         pattern_type = targets_path[0].get("pattern_type", "pattern")

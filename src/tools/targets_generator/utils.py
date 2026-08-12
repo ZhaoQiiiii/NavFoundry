@@ -694,18 +694,19 @@ def interpolate_waypoints(vertices, spacing, closed=False):
     return result
 
 
-def build_height_levels(height_step=0.05, height_range=None):
-    """生成 z 高度扫描序列 (中间 → 上 → 下)"""
+def build_height_levels(height_step=0.05, height_range=None, start_z=None):
+    """生成 z 高度扫描序列 (起点高度 → 上 → 下)"""
     if height_range is None:
         height_range = DEFAULT_HEIGHT_RANGE
     z_min, z_max = height_range
-    z_mid = (z_min + z_max) / 2.0
+    if start_z is None:
+        start_z = (z_min + z_max) / 2.0
     z_levels = []
-    z = z_mid
+    z = start_z
     while z <= z_max + 1e-9:
         z_levels.append(z)
         z = round(z + height_step, 10)
-    z = round(z_mid - height_step, 10)
+    z = round(start_z - height_step, 10)
     while z >= z_min - 1e-9:
         z_levels.append(z)
         z = round(z - height_step, 10)

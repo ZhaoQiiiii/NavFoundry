@@ -9,7 +9,7 @@ import utils
 from modes import object_target, orbit_target, pattern_target, point_target
 from tqdm import tqdm
 
-MAX_CONSECUTIVE_FAILURES = 100  # 连续失败阈值
+MAX_CONSECUTIVE_FAILURES = 1000  # 连续失败阈值
 
 FACTORY = {
     "point": point_target.PointTarget,
@@ -110,6 +110,8 @@ def main():
                     reason = "起点池耗尽" if pool_exhausted else f"连续 {consecutive_failures} 次失败"
                     if nc > 0:
                         print(f"\n[{mode.capitalize()} Target] " f"{reason}, 切换至轮次 {round_num + 1}")
+                    else:
+                        print(f"\n[{mode.capitalize()} Target] " f"{reason}, 且轮次用尽，终止生成！")
                     break
                 continue
 

@@ -38,4 +38,3 @@ OFF_Y=$(python3 -c "import random; print(round(random.uniform(-$DY, $DY), 3))")
 OFF_Z=$(python3 -c "import random; print(round(random.uniform(-$DZ, $DZ), 3))")
 
 echo "$OFF_X $OFF_Y $OFF_Z" > "$OFFSET_FILE"
-echo "[$(date)] offset.sh: 扰动 ($OFF_X, $OFF_Y, $OFF_Z)" >&2
