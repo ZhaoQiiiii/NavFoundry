@@ -34,14 +34,15 @@ def load_existing_scenes(scene_file, target_type=None):
     return scenes
 
 
-def save_scenes_to_file(scenes_dict, scene_file, task_groups_num=10):
+def save_scenes_to_file(scenes_dict, scene_file, task_groups_num=10, dataset_name=""):
     """保存场景字典到文件，格式：scene_name|[type1, type2, ...]"""
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     total_scenes = len(scenes_dict)
     with open(scene_file, "w", encoding="utf-8") as f:
+        f.write(f"# 数据集名称: {dataset_name}\n")
+        f.write(f"# 已采集场景数量: {total_scenes}\n")
+        f.write(f"# 目标任务组数量: {task_groups_num}\n")
         f.write(f"# 更新时间: {timestamp}\n")
-        f.write(f"# 场景数量: {total_scenes}\n")
-        f.write(f"# 任务组数量阈值: {task_groups_num}\n")
         f.write("=" * 40 + "\n\n")
         for scene_name in sorted(scenes_dict.keys()):
             types_list = ", ".join(sorted(scenes_dict[scene_name]))
@@ -132,7 +133,7 @@ def move_scenes(args):
         if scene_name not in existing:
             existing[scene_name] = set()
         existing[scene_name].add(target_type)
-    save_scenes_to_file(existing, scene_file, threshold)
+    save_scenes_to_file(existing, scene_file, threshold, dataset_name=args.dataset_name)
 
 
 def update_only(args):
@@ -158,7 +159,7 @@ def update_only(args):
         if scene_name not in existing:
             existing[scene_name] = set()
         existing[scene_name].add(target_type)
-    save_scenes_to_file(existing, scene_file, threshold)
+    save_scenes_to_file(existing, scene_file, threshold, dataset_name=args.dataset_name)
     print("[Scene Tracker] 记录文件更新完成。")
 
 
@@ -181,6 +182,7 @@ def main():
     p.add_argument("--file", required=True, help="记录文件路径 (.txt)")
     p.add_argument("--threshold", "-t", type=int, required=True, help="任务组数量阈值")
     p.add_argument("--target-type", required=True, help="目标点类型（如 navigation）")
+    p.add_argument("--dataset-name", required=True, help="数据集名称")
 
     # update
     p = subparsers.add_parser("update", help="仅扫描并更新记录文件")
@@ -188,6 +190,7 @@ def main():
     p.add_argument("--file", required=True, help="记录文件路径 (.txt)")
     p.add_argument("--threshold", "-t", type=int, default=DEFAULT_THRESHOLD, help="任务组数量阈值")
     p.add_argument("--target-type", required=True, help="目标点类型（如 navigation）")
+    p.add_argument("--dataset-name", required=True, help="数据集名称")
 
     args = parser.parse_args()
 

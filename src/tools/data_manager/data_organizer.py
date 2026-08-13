@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
 
-"""
-将采集数据按指定数量分组存储在目标目录里
-
-新文件夹命名为 1 2 3 ...，执行目录下的目标点文件夹按目标序号命名为 1 2 3 ...
-例如: 1/2/4 表示 第一个任务组 / 第二次执行 / 第四个目标点 的数据。
-
-用法:
-  python3 data_organizer.py <files_per_group> <source_dir> <target_dir>
-"""
-
 import argparse
 import os
 import shutil
@@ -86,7 +76,7 @@ def main():
                     print(f"[Data Organizer]     错误: 复制 {source_folder} 失败 - {e}")
                     sys.exit(1)
 
-        print(f"[Data Organizer] 组 {group} 处理完成\n")
+        print(f"[Data Organizer] 组 {group} 处理完成！\n")
 
     print("[Data Organizer] 所有文件夹重新组织完成！")
     print(f"[Data Organizer] 原始文件在: {source_dir}")

@@ -50,16 +50,19 @@ mkdir -p "$LOG_DIR"
 export LOG_DIR
 export PYTHONUNBUFFERED=1
 
-
 trap '' PIPE
 trap '' SIGINT  
 exec > >(tee -a "$LOG_DIR/main.log") 2>&1
 trap ':' SIGINT
 
+# 数据集目录
+DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
+STAGING_DATASET_DIR="$STAGING_DATA_DIR/$DATASET_NAME"
+mkdir -p "$STAGING_DATASET_DIR"
 
 # 读取失败场景
-FAILED_SCENES_LOG="$STAGING_DATA_DIR/failed_scenes.txt" # 失败场景记录日志
-FINISHED_SCENES_LOG="$STAGING_DATA_DIR/finished_scenes.txt" # 采集完成场景记录日志
+FAILED_SCENES_LOG="$STAGING_DATASET_DIR/failed_scenes.txt" # 失败场景记录日志
+FINISHED_SCENES_LOG="$STAGING_DATASET_DIR/finished_scenes.txt" # 采集完成场景记录日志
 
 declare -A failed_scenes_map
 if [ -f "$FAILED_SCENES_LOG" ]; then
@@ -71,14 +74,10 @@ if [ -f "$FAILED_SCENES_LOG" ]; then
     done < <(grep -v "^#" "$FAILED_SCENES_LOG" 2>/dev/null | grep -v "^$")
 fi
 
-
 # 读取采集完毕的场景
-DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
-STAGING_DATASET_DIR="$STAGING_DATA_DIR/$DATASET_NAME"
-
-bash "$SRC_DIR/scripts/utils/data_manager.sh" move \
-  --source "$STAGING_DATASET_DIR" --dest "$UPLOAD_DIR/$DATASET_NAME" --file "$FINISHED_SCENES_LOG" \
-  -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE" &>/dev/null
+bash "$SRC_DIR/scripts/utils/data_manager.sh" update \
+  --source "$STAGING_DATASET_DIR" --file "$FINISHED_SCENES_LOG" \
+  -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE" --dataset-name "$DATASET_NAME" &>/dev/null
 
 declare -A finished_scenes_map
 if [ -f "$FINISHED_SCENES_LOG" ]; then
@@ -87,7 +86,7 @@ if [ -f "$FINISHED_SCENES_LOG" ]; then
         if [[ -z "$line" || "$line" =~ ^# || "$line" =~ ^= ]]; then
             continue
         fi
-        # 只解析新格式: scene_name|[type1, type2, ...]
+
         if [[ "$line" == *"|"* ]]; then
             scene_name="${line%%|*}"
             types_str="${line#*|}"
@@ -96,24 +95,6 @@ if [ -f "$FINISHED_SCENES_LOG" ]; then
         fi
     done < "$FINISHED_SCENES_LOG"
 fi
-
-
-# 场景后处理函数
-postprocess_scene() {
-	local scene_name="$1"
-  local upl_dir="$UPLOAD_DIR/$DATASET_NAME/$scene_name/$TARGET_TYPE"
-
-	# move
-	bash "$SRC_DIR/scripts/utils/data_manager.sh" move \
-		--source "$STAGING_DATASET_DIR" --dest "$UPLOAD_DIR/$DATASET_NAME" --file "$FINISHED_SCENES_LOG" \
-		-t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE"
-
-	# enrich
-	bash "$SRC_DIR/scripts/utils/data_manager.sh" enrich --scene_dir "$upl_dir"
-
-	# index
-	bash "$SRC_DIR/scripts/utils/data_manager.sh" index --scene_dir "$upl_dir"
-}
 
 
 # 主循环
@@ -156,12 +137,10 @@ while read -r SCENE_DIR; do
 
     if [ -n "${finished_scenes_map["$SCENE_NAME"]}" ]; then
         completed_types="${finished_scenes_map["$SCENE_NAME"]}"
-        # 当前 TARGET_TYPE 在已完成类型列表中 → 跳过
         if [[ ", $completed_types," == *", $TARGET_TYPE,"* ]]; then
             echo -e "[$(date)] 跳过已采集完毕的场景：$SCENE_NAME (类型: $TARGET_TYPE)\n"
             continue
         fi
-        # TARGET_TYPE 不匹配 → 不跳过，继续后续检查
     fi
 
     # 检查场景的任务组数量
@@ -212,7 +191,9 @@ while read -r SCENE_DIR; do
         COLLECT_SCENES_COUNT=$((COLLECT_SCENES_COUNT + 1))
         echo -e "[$(date)] 场景 $SCENE_NAME 采集成功，退出码: $EXIT_CODE"
         echo -e "[$(date)] 已成功采集 $COLLECT_SCENES_COUNT 个场景！(采集场景数量最大限制: $MAX_SCENES_NUM)\n"
-        postprocess_scene "$SCENE_NAME"
+        bash "$SRC_DIR/scripts/utils/data_manager.sh" update \
+            --source "$STAGING_DATASET_DIR" --file "$FINISHED_SCENES_LOG" \
+            -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE" --dataset-name "$DATASET_NAME"
 
     elif [ "$EXIT_CODE" -eq 1 ]; then
         COLLECT_SCENES_COUNT=$((COLLECT_SCENES_COUNT + 1))
@@ -224,7 +205,7 @@ while read -r SCENE_DIR; do
         echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
     elif [ "$EXIT_CODE" -eq 3 ]; then
-        echo -e "[$(date)] 错误：EGO-Planner 节点崩溃，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+        echo -e "[$(date)] 错误：Planner 节点崩溃，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
         # echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
 
     elif [ "$EXIT_CODE" -eq 4 ]; then
@@ -240,7 +221,6 @@ while read -r SCENE_DIR; do
     fi
 
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
-
 
 echo "[$(date)] 采集结束：共成功采集 $COLLECT_SCENES_COUNT 个场景！"
 trap '' SIGINT
