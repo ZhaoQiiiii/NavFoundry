@@ -12,7 +12,7 @@ export DATASETS_DIR="/media/wzq/diffrobot1321/Datasets"
 export DATASET_NAME="InteriorGS"
 # export DATASET_NAME="Marble"
 
-# 采集场景名称 (为空则采集所有场景)
+# 目标场景名称 (为空则预处理/采集所有场景)
 # exprot TARGET_SCENE_NAME=""
 # export TARGET_SCENE_NAME="0001_839920"
 # export TARGET_SCENE_NAME="0002_839955"

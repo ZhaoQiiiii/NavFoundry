@@ -17,8 +17,6 @@ UNITY_ENABLED="${UNITY_ENABLED:-False}"  # True / False
 export UNITY_ENABLED
 
 # 定义任务类型
-# - 离散任务: 任务组中的各个 targets 相互独立，分别完成不同任务
-# - 连续任务: 任务组中的各个 targets 相互耦合，共同完成一个任务
 DISCRETE_TASKS="point object"
 export DISCRETE_TASKS
 
@@ -61,7 +59,7 @@ STAGING_DATASET_DIR="$STAGING_DATA_DIR/$DATASET_NAME"
 PROGRESS_DIR="$STAGING_DATASET_DIR/progress"  # 采集进度记录目录
 mkdir -p "$PROGRESS_DIR"
 
-# 读取失败场景 (每类型独立记录)
+# 读取失败场景
 FAILED_SCENES_LOG="$PROGRESS_DIR/failed_$TARGET_TYPE.txt" # 失败场景记录日志
 FINISHED_SCENES_LOG="$PROGRESS_DIR/finished_$TARGET_TYPE.txt" # 采集完成场景记录日志
 
