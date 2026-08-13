@@ -17,8 +17,8 @@ class PatternTarget:
 
         # 轨迹图案参数
         self.waypoint_spacing = 0.2  # 航点间距 (m)
-        self.pattern_idx = start_id  # 轮转查询
-        self.mirror = (start_id // len(self.pattern_types)) % 2 == 1  # 镜像状态对齐
+        self.pattern_idx = start_id - 1  # 轮转查询
+        self.mirror = ((start_id - 1) // len(self.pattern_types)) % 2 == 1  # 镜像状态对齐
         self.draw_yaw = False  # floor plan 是否绘制 yaw
 
         # 采样参数 (start, step, count)

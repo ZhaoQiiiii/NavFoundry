@@ -3,6 +3,7 @@
 import argparse
 import os
 import sys
+import time
 
 import utils
 from modes import object_target, orbit_target, pattern_target, point_target
@@ -24,6 +25,7 @@ def main():
     parser.add_argument("--scene-path", required=True, help="场景目录")
     parser.add_argument("--tasks-path", required=True, help="任务输出目录")
     parser.add_argument("--start-id", type=int, required=True, help="起始任务组编号")
+    parser.add_argument("--timeout", type=float, default=120, help="生成超时阈值(秒)")
     args = parser.parse_args()
 
     groups_num = args.groups_num
@@ -32,6 +34,7 @@ def main():
     tasks_path = args.tasks_path
     start_id = args.start_id
     mode = args.mode
+    timeout = args.timeout
 
     #
     # 1. 加载数据
@@ -73,8 +76,11 @@ def main():
         bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}{postfix}]",
     )
 
+    start_time = time.time()
+    timed_out = False
+
     for nc in nc_rounds:
-        if valid_groups_num >= groups_num:
+        if valid_groups_num >= groups_num or timed_out:
             break
 
         round_num += 1
@@ -83,6 +89,11 @@ def main():
         failed_count = 0
 
         while valid_groups_num < groups_num:
+            if timeout and time.time() - start_time > timeout:
+                timed_out = True
+                print(f"\n[{mode.capitalize()} Target] 生成超时 ({timeout}s), 返回已生成 {valid_groups_num} 组")
+                break
+
             result = generator.generate_targets_path()
 
             if isinstance(result, tuple):
