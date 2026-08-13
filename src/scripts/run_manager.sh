@@ -42,7 +42,7 @@ DOCKER_CMD=(
     "WS=/workspace/GS-Collection;"
     "STAGING=\$WS/staging_data/\$DATASET_NAME;"
     "UPLOAD=\$WS/upload_data/\$DATASET_NAME;"
-    "FINISHED=\$STAGING/finished_scenes.txt;"
+    "FINISHED=\$STAGING/progress/finished_\$TARGET_TYPE.txt;"
     "DM=\$WS/src/scripts/utils/data_manager.sh;"
 )
 

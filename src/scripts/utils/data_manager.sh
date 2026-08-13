@@ -30,6 +30,10 @@ case "${1:-}" in
         shift
         python3 "$TOOLS_DIR/scene_tracker.py" update "$@"
         ;;
+    failed)
+        shift
+        python3 "$TOOLS_DIR/scene_tracker.py" failed "$@"
+        ;;
     organize)
         shift
         python3 "$TOOLS_DIR/data_organizer.py" "$@"
@@ -89,7 +93,7 @@ case "${1:-}" in
         env http_proxy="" https_proxy="" "$PY" "$TOOLS_DIR/prompts_enricher.py" "${PY_ARGS[@]}"
         ;;
     *)
-        echo "用法: data_manager.sh {scan|move|update|organize|index|check|enrich} [参数...]" >&2
+        echo "用法: data_manager.sh {scan|move|update|failed|organize|index|check|enrich} [参数...]" >&2
         exit 1
         ;;
 esac

@@ -58,20 +58,20 @@ trap ':' SIGINT
 # 数据集目录
 DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
 STAGING_DATASET_DIR="$STAGING_DATA_DIR/$DATASET_NAME"
-mkdir -p "$STAGING_DATASET_DIR"
+PROGRESS_DIR="$STAGING_DATASET_DIR/progress"  # 采集进度记录目录
+mkdir -p "$PROGRESS_DIR"
 
-# 读取失败场景
-FAILED_SCENES_LOG="$STAGING_DATASET_DIR/failed_scenes.txt" # 失败场景记录日志
-FINISHED_SCENES_LOG="$STAGING_DATASET_DIR/finished_scenes.txt" # 采集完成场景记录日志
+# 读取失败场景 (每类型独立记录)
+FAILED_SCENES_LOG="$PROGRESS_DIR/failed_$TARGET_TYPE.txt" # 失败场景记录日志
+FINISHED_SCENES_LOG="$PROGRESS_DIR/finished_$TARGET_TYPE.txt" # 采集完成场景记录日志
 
 declare -A failed_scenes_map
 if [ -f "$FAILED_SCENES_LOG" ]; then
-    while IFS='|' read -r scene_name scene_type exit_code; do
+    while IFS='|' read -r scene_name exit_code; do
         scene_name=$(echo "$scene_name" | xargs)
-        scene_type=$(echo "$scene_type" | xargs)
         exit_code=$(echo "$exit_code" | xargs)
-        failed_scenes_map["$scene_name"]="$scene_type:$exit_code"
-    done < <(grep -v "^#" "$FAILED_SCENES_LOG" 2>/dev/null | grep -v "^$")
+        failed_scenes_map["$scene_name"]="$exit_code"
+    done < <(grep -v "^#" "$FAILED_SCENES_LOG" 2>/dev/null | grep -v "^=" | grep -v "^$")
 fi
 
 # 读取采集完毕的场景
@@ -86,15 +86,17 @@ if [ -f "$FINISHED_SCENES_LOG" ]; then
         if [[ -z "$line" || "$line" =~ ^# || "$line" =~ ^= ]]; then
             continue
         fi
-
-        if [[ "$line" == *"|"* ]]; then
-            scene_name="${line%%|*}"
-            types_str="${line#*|}"
-            types_str=$(echo "$types_str" | tr -d '[]' | xargs)
-            finished_scenes_map["$scene_name"]="$types_str"
-        fi
+        finished_scenes_map["$line"]="1"
     done < "$FINISHED_SCENES_LOG"
 fi
+
+
+# 记录失败场景到进度文件
+record_failed_scene() {
+    bash "$SRC_DIR/scripts/utils/data_manager.sh" failed \
+        --file "$FAILED_SCENES_LOG" --dataset-name "$DATASET_NAME" \
+        --target-type "$TARGET_TYPE" --scene "$1" --exit-code "$2"
+}
 
 
 # 主循环
@@ -136,11 +138,8 @@ while read -r SCENE_DIR; do
     fi
 
     if [ -n "${finished_scenes_map["$SCENE_NAME"]}" ]; then
-        completed_types="${finished_scenes_map["$SCENE_NAME"]}"
-        if [[ ", $completed_types," == *", $TARGET_TYPE,"* ]]; then
-            echo -e "[$(date)] 跳过已采集完毕的场景：$SCENE_NAME (类型: $TARGET_TYPE)\n"
-            continue
-        fi
+        echo -e "[$(date)] 跳过已采集完毕的场景：$SCENE_NAME (类型: $TARGET_TYPE)\n"
+        continue
     fi
 
     # 检查场景的任务组数量
@@ -148,7 +147,11 @@ while read -r SCENE_DIR; do
     ACTUAL_TASK_GROUPS_NUM=$TASK_GROUPS_NUM
 
     if [ -d "$SAVE_SCENE_DIR" ]; then
-        EXISTING_GROUPS=$(find "$SAVE_SCENE_DIR" -mindepth 1 -maxdepth 1 -type d -name "[0-9]*" | wc -l)
+        EXISTING_GROUPS=0
+        for d in "$SAVE_SCENE_DIR"/*/; do
+            [ -d "$d" ] || continue
+            [[ "$(basename "$d")" =~ ^[0-9]+$ ]] && EXISTING_GROUPS=$((EXISTING_GROUPS + 1))
+        done
         
         if [ "$EXISTING_GROUPS" -ge "$TASK_GROUPS_NUM" ]; then
             echo -e "[$(date)] 跳过已采集完毕的场景：$SCENE_NAME (当前任务组数量：$EXISTING_GROUPS/$TASK_GROUPS_NUM)\n"
@@ -202,15 +205,15 @@ while read -r SCENE_DIR; do
 
     elif [ "$EXIT_CODE" -eq 2 ]; then
         echo -e "[$(date)] 错误：所有任务组采集失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
+        record_failed_scene "$SCENE_NAME" "$EXIT_CODE"
 
     elif [ "$EXIT_CODE" -eq 3 ]; then
         echo -e "[$(date)] 错误：Planner 节点崩溃，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        # echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
+        # record_failed_scene "$SCENE_NAME" "$EXIT_CODE"
 
     elif [ "$EXIT_CODE" -eq 4 ]; then
         echo -e "[$(date)] 错误：目标点生成失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        # echo "$SCENE_NAME | $DATASET_NAME | $EXIT_CODE" >> "$FAILED_SCENES_LOG"
+        # record_failed_scene "$SCENE_NAME" "$EXIT_CODE"
 
     elif [ "$EXIT_CODE" -eq 99 ]; then
         echo -e "[$(date)] 警告：用户提前终止，停止采集，退出码: $EXIT_CODE\n"
