@@ -23,7 +23,10 @@ def load_existing_scenes(scene_file):
 
 
 def save_scenes_to_file(scenes, scene_file, task_groups_num=10, dataset_name="", target_type=""):
-    """保存场景名集合到文件，格式: 每行一个场景名"""
+    """保存场景名集合到文件，格式: 每行一个场景名 (空集合不创建文件)"""
+    if not scenes:
+        return
+    os.makedirs(os.path.dirname(os.path.abspath(scene_file)), exist_ok=True)
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     total_scenes = len(scenes)
     with open(scene_file, "w", encoding="utf-8") as f:
@@ -158,8 +161,11 @@ def update_only(args):
     existing = load_existing_scenes(scene_file)
     for scene_name in new_scenes:
         existing.add(scene_name)
-    save_scenes_to_file(existing, scene_file, threshold, dataset_name=args.dataset_name, target_type=target_type)
-    print("[Scene Tracker] 记录文件更新完成。")
+    if existing:
+        save_scenes_to_file(existing, scene_file, threshold, dataset_name=args.dataset_name, target_type=target_type)
+        print("[Scene Tracker] 记录文件更新完成。")
+    else:
+        print("[Scene Tracker] 无完成场景, 跳过记录文件创建。")
 
 
 def record_failed_scene(args):
@@ -174,6 +180,7 @@ def record_failed_scene(args):
                 records.append(line)
     records.append(f"{args.scene} | {args.exit_code}")
 
+    os.makedirs(os.path.dirname(os.path.abspath(args.file)), exist_ok=True)
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with open(args.file, "w", encoding="utf-8") as f:
         f.write(f"# 数据集名称: {args.dataset_name}\n")
