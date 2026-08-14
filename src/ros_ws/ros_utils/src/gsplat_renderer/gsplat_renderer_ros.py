@@ -49,11 +49,12 @@ class GsplatRenderer:
         self.fy = 387.22924804687
 
         # Depth Process Params
-        self.min_depth = 200.0  # mm
+        self.min_depth = 100.0  # mm
         self.max_depth = 20000.0  # mm
         self.filter = True
         self.fill_holes = True
         self.remove_outliers = True
+        self.alpha_threshold = 0.5  # 覆盖率低于该阈值的像素视为无效深度（置 0）
 
         # Load render params & 3DGS model
         self.load_camera_params(params_file)
@@ -356,6 +357,7 @@ class GsplatRenderer:
                 # if cam_id == 0: self.publish_rgb_gray(rgb, stamp_odom, cam_id)
 
             if self.enable_depth_pub and depth is not None and cam_id == 0:
+                depth[alpha < self.alpha_threshold] = 0.0  # 无高斯覆盖区域深度置 0
                 self.publish_depth_raw(depth, stamp_odom, cam_id)
                 # self.publish_depth_inv(depth, stamp_odom, cam_id)
                 # self.publish_depth_pc(depth, self.viewmat, stamp_odom, cam_id)
@@ -406,9 +408,7 @@ class GsplatRenderer:
         depth_mm = depth_float * 1000.0
         depth_16uc1 = depth_mm.astype(np.uint16)
 
-        min_depth_mm = 100
-        max_depth_mm = 20000
-        depth_16uc1 = depth_16uc1.clip(min_depth_mm, max_depth_mm)
+        depth_16uc1 = depth_16uc1.clip(self.min_depth, self.max_depth)
 
         msg = ImageMsg()
         msg.header.stamp = stamp
