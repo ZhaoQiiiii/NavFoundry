@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 import shutil
 from datetime import datetime
 
@@ -22,18 +23,32 @@ def load_existing_scenes(scene_file):
     return scenes
 
 
+def load_recorded_task_groups_num(scene_file):
+    """读取记录文件头部的目标任务组数量历史值 (无文件或解析失败返回 0)"""
+    if not os.path.exists(scene_file):
+        return 0
+    with open(scene_file, "r", encoding="utf-8") as f:
+        for line in f:
+            match = re.search(r"# 目标任务组数量:\s*(\d+)", line)
+            if match:
+                return int(match.group(1))
+    return 0
+
+
 def save_scenes_to_file(scenes, scene_file, task_groups_num=10, dataset_name="", target_type=""):
     """保存场景名集合到文件，格式: 每行一个场景名 (空集合不创建文件)"""
     if not scenes:
         return
     os.makedirs(os.path.dirname(os.path.abspath(scene_file)), exist_ok=True)
+    # 目标任务组数量只增不减: 保留历史最高采集标准
+    task_groups_num = max(task_groups_num, load_recorded_task_groups_num(scene_file))
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     total_scenes = len(scenes)
     with open(scene_file, "w", encoding="utf-8") as f:
         f.write(f"# 数据集名称: {dataset_name}\n")
         f.write(f"# 目标点类型: {target_type}\n")
         f.write(f"# 已采集场景数量: {total_scenes}\n")
-        f.write(f"# 目标任务组数量: {task_groups_num}\n")
+        f.write(f"# 目标任务组数量: {task_groups_num} (历史最高值)\n")
         f.write(f"# 更新时间: {timestamp}\n")
         f.write("=" * 40 + "\n\n")
         for scene_name in sorted(scenes):
