@@ -81,3 +81,9 @@ else
     echo "任务类型不存在: $TARGET_TYPE"
     exit 1
 fi
+
+# 参数整数校验
+for v in TASK_GROUPS_NUM EXECUTIONS_NUM MAX_SCENES_NUM; do
+    [[ "${!v}" =~ ^[0-9]+$ ]] || { echo "错误: $v 非正整数: ${!v}" >&2; exit 1; }
+done
+[[ -z "${TARGETS_NUM:-}" || "${TARGETS_NUM}" =~ ^[0-9]+$ ]] || { echo "错误: TARGETS_NUM 非正整数: $TARGETS_NUM" >&2; exit 1; }
