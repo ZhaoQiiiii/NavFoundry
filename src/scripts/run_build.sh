@@ -35,6 +35,10 @@ case "${1:-}" in
 esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# 容器名带用户后缀 (本脚本不 source config.sh, 需与 container_create.sh 中的定义保持一致)
+CONTAINER_NAME="gs-collection-${SUDO_USER:-$USER}"
+
 bash "$SCRIPT_DIR/container_create.sh"
 
 DOCKER_CMD=(
@@ -62,4 +66,4 @@ else
     echo "[info] --clean: 仅清理，跳过编译"
 fi
 
-docker exec -it gs-collection bash -c "${DOCKER_CMD[*]}"
+docker exec -it "$CONTAINER_NAME" bash -c "${DOCKER_CMD[*]}"

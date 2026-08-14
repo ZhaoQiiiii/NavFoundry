@@ -31,8 +31,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/config.sh"
 
 # 确保容器存在
-if ! docker ps -q -f name=^/gs-collection$ | grep -q .; then
-    echo "容器 gs-collection 未运行, 正在创建..."
+if ! docker ps -q -f "name=^/${CONTAINER_NAME}$" | grep -q .; then
+    echo "容器 ${CONTAINER_NAME} 未运行, 正在创建..."
     bash "$SCRIPT_DIR/container_create.sh"
 fi
 
@@ -88,4 +88,4 @@ case "$CMD" in
         ;;
 esac
 
-docker exec -it gs-collection bash -c "${DOCKER_CMD[*]}"
+docker exec -it "$CONTAINER_NAME" bash -c "${DOCKER_CMD[*]}"

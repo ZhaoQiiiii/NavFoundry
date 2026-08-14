@@ -1,7 +1,8 @@
 #!/bin/bash
 
 # 注意与 container_create.sh 保持一致
-CONTAINER_NAME="gs-collection"
+REAL_USER=${SUDO_USER:-$USER}
+CONTAINER_NAME="gs-collection-${REAL_USER}"
 
 # 检查容器是否在运行
 if [ ! "$(docker ps -q -f name=${CONTAINER_NAME})" ]; then

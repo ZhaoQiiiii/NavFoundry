@@ -4,6 +4,9 @@
 # Base Params
 # ========================================================================
 
+# 容器名 (+用户名后缀)
+export CONTAINER_NAME="gs-collection-${SUDO_USER:-$USER}"
+
 # 数据集根目录
 export DATASETS_DIR="/media/wzq/diffrobot1321/Datasets"
 # export DATASETS_DIR="/home/wzq/workspace/GS-Collection/datasets"
