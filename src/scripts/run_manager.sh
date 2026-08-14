@@ -76,12 +76,12 @@ case "$CMD" in
         ;;
     check)
         if [ -n "$SCENE_NAME" ]; then
-            DOCKER_CMD+=("bash $DM check --scene_path $UPLOAD/$SCENE_NAME/$TARGET_TYPE --max_group $TASK_GROUPS_NUM --max_execution $EXECUTIONS_NUM;")
+            DOCKER_CMD+=("bash $DM check --scene_path $UPLOAD/$SCENE_NAME/$TARGET_TYPE;")
         else
             DOCKER_CMD+=(
                 "for scene_dir in $UPLOAD/*/$TARGET_TYPE; do"
                 "  [ -d \"\$scene_dir\" ] || continue;"
-                "  bash $DM check --scene_path \"\$scene_dir\" --max_group $TASK_GROUPS_NUM --max_execution $EXECUTIONS_NUM;"
+                "  bash $DM check --scene_path \"\$scene_dir\";"
                 "done;"
             )
         fi

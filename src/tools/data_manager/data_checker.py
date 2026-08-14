@@ -557,6 +557,25 @@ def play_traj_views(scene_path, group, execution, target):
             cur_frame = 0
 
 
+def detect_max_nums(scene_path):
+    """自动检测场景目录中的最大任务组/执行/目标点编号"""
+    max_group = max_execution = max_target = 0
+    for d in os.listdir(scene_path):
+        if not d.isdigit():
+            continue
+        max_group = max(max_group, int(d))
+        exec_dir = os.path.join(scene_path, d)
+        for e in os.listdir(exec_dir):
+            if not e.isdigit():
+                continue
+            max_execution = max(max_execution, int(e))
+            tgt_dir = os.path.join(exec_dir, e)
+            for t in os.listdir(tgt_dir):
+                if t.isdigit():
+                    max_target = max(max_target, int(t))
+    return max_group, max_execution, max_target
+
+
 def get_valid_data(scene_path):
     valid_data = []
     for group in range(1, MAX_GROUP + 1):
@@ -653,19 +672,13 @@ if __name__ == "__main__":
     # 读取参数
     parser = argparse.ArgumentParser(description="检查场景的导航轨迹质量")
     parser.add_argument("--scene_path", type=str, required=True, help="场景路径")
-    parser.add_argument("--max_group", type=int, default=10, help="最大任务组数量")
-    parser.add_argument("--max_execution", type=int, default=3, help="最大执行次数")
-    parser.add_argument("--max_target", type=int, default=5, help="最大目标点数量")
-
     args = parser.parse_args()
     if not os.path.exists(args.scene_path):
         print(f"  错误: 场景路径不存在 {args.scene_path}\n")
         exit(1)
 
     SCENE_NAME = os.path.basename(args.scene_path)
-    MAX_GROUP = args.max_group
-    MAX_EXECUTION = args.max_execution
-    MAX_TARGET = args.max_target
+    MAX_GROUP, MAX_EXECUTION, MAX_TARGET = detect_max_nums(args.scene_path)
 
     # 设置检查结果保存文件
     check_dir = os.path.join(os.path.dirname(args.scene_path), "check_results")

@@ -12,7 +12,7 @@
 # - bash data_manager.sh scan  "$SAVE_SCENES_DIR"
 # - bash data_manager.sh move  "$SAVE_SCENES_DIR" "$UPLOAD_SCENES_DIR" "$FINISHED_SCENES_LOG"
 # - bash data_manager.sh index --scene_dir "$UPLOAD_SCENES_DIR/0001_839920"
-# - bash data_manager.sh check --scene_path "$UPLOAD_SCENES_DIR/0001_839920" --max_group 10 --max_execution 3
+# - bash data_manager.sh check --scene_path "$UPLOAD_SCENES_DIR/0001_839920"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOLS_DIR="$SCRIPT_DIR/../../tools/data_manager"
@@ -40,9 +40,7 @@ case "${1:-}" in
         ;;
     index)
         shift
-        python3 "$TOOLS_DIR/index_generator.py" \
-            --max_group "${TASK_GROUPS_NUM:?TASK_GROUPS_NUM 未设置，请经 main.sh 调用}" \
-            --max_execution "${EXECUTIONS_NUM:?EXECUTIONS_NUM 未设置，请经 main.sh 调用}" "$@"
+        python3 "$TOOLS_DIR/index_generator.py" "$@"
         ;;
     check)
         shift
