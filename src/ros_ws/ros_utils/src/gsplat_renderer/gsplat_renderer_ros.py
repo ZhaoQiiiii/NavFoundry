@@ -2,7 +2,7 @@
 
 import argparse
 import os
-import sys
+import struct
 import threading
 from pathlib import Path
 from typing import Literal
@@ -12,10 +12,12 @@ import rospy
 import sensor_msgs.point_cloud2 as pc2
 import torch
 import yaml
+from cv_bridge import CvBridge
 from gsplat import rasterization
 from nav_msgs.msg import Odometry
 from plyfile import PlyData
 from scipy.spatial.transform import Rotation
+from sensor_msgs.msg import CompressedImage
 from sensor_msgs.msg import Image as ImageMsg
 from sensor_msgs.msg import PointCloud2, PointField
 from std_msgs.msg import Header
@@ -23,8 +25,8 @@ from std_msgs.msg import Header
 
 class GsplatRenderer:
     def __init__(self, ply_file, params_file, enable_gimbal=False):
-        self.enable_rgb_pub = True
-        self.enable_depth_pub = False
+        self.enable_rgb_pub = True  # 启用 RGB 图发布
+        self.enable_depth_pub = True  # 启用深度图发布
         self.enable_gimbal = enable_gimbal  # 是否启用云台模式
 
         self.lock = threading.Lock()
@@ -54,7 +56,7 @@ class GsplatRenderer:
         self.filter = True
         self.fill_holes = True
         self.remove_outliers = True
-        self.alpha_threshold = 0.5  # 覆盖率低于该阈值的像素视为无效深度（置 0）
+        self.alpha_threshold = 0.5
 
         # Load render params & 3DGS model
         self.load_camera_params(params_file)
@@ -65,8 +67,8 @@ class GsplatRenderer:
         rotations = [
             np.eye(3, dtype=np.float32),
             Rotation.from_euler("y", 180, degrees=True).as_matrix(),
-            Rotation.from_euler("y", -90, degrees=True).as_matrix(),
             Rotation.from_euler("y", 90, degrees=True).as_matrix(),
+            Rotation.from_euler("y", -90, degrees=True).as_matrix(),
         ]
 
         self.extrin_mats = []
@@ -86,16 +88,20 @@ class GsplatRenderer:
         rospy.Timer(rospy.Duration(1.0 / self.publish_rate), self.imagePubCallback)
         rospy.Subscriber("/drone_0_visual_slam/odom", Odometry, self.odomCallback)
 
-        self.rgb_raw_pubs, self.rgb_gray_pubs = [], []
-        self.depth_raw_pubs, self.depth_inv_pubs, self.depth_debug_pubs = [], [], []
+        self.rgb_raw_pubs, self.rgb_compressed_pubs, self.rgb_gray_pubs = [], [], []
+        self.depth_raw_pubs, self.depth_compressed_pubs, self.depth_inv_pubs, self.depth_points_pubs = [], [], [], []
         for cam_name in self.cam_names:
-            self.rgb_raw_pubs.append(rospy.Publisher(f"/{cam_name}_gsplat/image/rgb/raw", ImageMsg, queue_size=10))
+            self.rgb_raw_pubs.append(rospy.Publisher(f"/{cam_name}_gsplat/image/rgb", ImageMsg, queue_size=10))
             self.rgb_gray_pubs.append(rospy.Publisher(f"/{cam_name}_gsplat/image/rgb/gray", ImageMsg, queue_size=10))
-            self.depth_raw_pubs.append(rospy.Publisher(f"/{cam_name}_gsplat/image/depth/raw", ImageMsg, queue_size=10))
+            self.rgb_compressed_pubs.append(rospy.Publisher(f"/{cam_name}_gsplat/image/rgb/compressed", CompressedImage, queue_size=10))
+
+            self.depth_raw_pubs.append(rospy.Publisher(f"/{cam_name}_gsplat/image/depth", ImageMsg, queue_size=10))
             self.depth_inv_pubs.append(rospy.Publisher(f"/{cam_name}_gsplat/image/depth/inv", ImageMsg, queue_size=10))
-            self.depth_debug_pubs.append(
-                rospy.Publisher(f"/{cam_name}_gsplat/image/depth/point", PointCloud2, queue_size=10)
-            )
+            self.depth_compressed_pubs.append(rospy.Publisher(f"/{cam_name}_gsplat/image/depth/compressedDepth", CompressedImage, queue_size=10))
+            self.depth_points_pubs.append(rospy.Publisher(f"/{cam_name}_gsplat/image/depth/point", PointCloud2, queue_size=10))
+
+        # cv_bridge：标准图像消息构造
+        self.cv_bridge = CvBridge()
 
     # Basic
     def load_camera_params(self, params_file):
@@ -157,9 +163,7 @@ class GsplatRenderer:
 
         # 2. colors
         if all(f"f_dc_{i}" in vertex_names for i in range(3)):  # 3DGS 格式
-            colors = torch.stack(
-                [torch.from_numpy(vertices_data[f"f_dc_{i}"].astype(np.float32)) for i in range(3)], dim=1
-            ).to(self.device)
+            colors = torch.stack([torch.from_numpy(vertices_data[f"f_dc_{i}"].astype(np.float32)) for i in range(3)], dim=1).to(self.device)
             colors = torch.sigmoid(colors)  # 必须使用 sigmoid 激活 --> [0,1]
             colors = colors.unsqueeze(0)  # [1, N, 3]
         else:
@@ -315,9 +319,7 @@ class GsplatRenderer:
                 self.have_odom = True
             self.new_odom_received = True
 
-            self.position = np.array(
-                [msg.pose.pose.position.x, msg.pose.pose.position.y, msg.pose.pose.position.z], dtype=np.float32
-            )
+            self.position = np.array([msg.pose.pose.position.x, msg.pose.pose.position.y, msg.pose.pose.position.z], dtype=np.float32)
 
             self.orientation = np.array(
                 [
@@ -344,41 +346,52 @@ class GsplatRenderer:
             orientation = self.orientation.copy()
             stamp_odom = self.stamp_odom
 
-        for cam_id in range(len(self.cam_names)):
-            # 1. Create camera viewmat
-            self.viewmat = self.create_camera_viewmat(position, orientation, cam_id)
+        try:
+            for cam_id in range(len(self.cam_names)):
+                # 1. Create camera viewmat
+                self.viewmat = self.create_camera_viewmat(position, orientation, cam_id)
 
-            # 2. Render numpy image with gsplat
-            rgb, alpha, depth = self.render_with_gsplat(viewmats=self.viewmat, Ks=self.intrin_mat)
+                # 2. Render numpy image with gsplat
+                rgb, alpha, depth = self.render_with_gsplat(viewmats=self.viewmat, Ks=self.intrin_mat)
 
-            # 3. Create and Pub image message
-            if self.enable_rgb_pub and rgb is not None:
-                self.publish_rgb_raw(rgb, stamp_odom, cam_id)
-                # if cam_id == 0: self.publish_rgb_gray(rgb, stamp_odom, cam_id)
+                # 3. Create and Pub image message
+                if self.enable_rgb_pub and rgb is not None:
+                    self.publish_rgb_raw(rgb, stamp_odom, cam_id)
+                    # self.publish_rgb_compressed(rgb, stamp_odom, cam_id)
+                    # if cam_id == 0: self.publish_rgb_gray(rgb, stamp_odom, cam_id)
 
-            if self.enable_depth_pub and depth is not None and cam_id == 0:
-                depth[alpha < self.alpha_threshold] = 0.0  # 无高斯覆盖区域深度置 0
-                self.publish_depth_raw(depth, stamp_odom, cam_id)
-                # self.publish_depth_inv(depth, stamp_odom, cam_id)
-                # self.publish_depth_pc(depth, self.viewmat, stamp_odom, cam_id)
+                if self.enable_depth_pub and depth is not None:
+                    self.publish_depth_raw(depth, alpha, stamp_odom, cam_id)
+                    # self.publish_depth_compressed(depth, alpha, stamp_odom, cam_id)
+                    # if cam_id == 0: self.publish_depth_inv(depth, stamp_odom, cam_id)
+                    # if cam_id == 0: self.publish_depth_pc(depth, self.viewmat, stamp_odom, cam_id)
+
+        except Exception as e:
+            rospy.logerr_throttle(1.0, f"渲染/发布异常: {type(e).__name__}: {e}")
 
     def publish_rgb_raw(self, rgb, stamp, cam_id=0):
         if rgb is None:
             return
         rgb_raw = (rgb * 255).astype(np.uint8)
 
-        msg = ImageMsg()
+        msg = self.cv_bridge.cv2_to_imgmsg(rgb_raw, encoding="rgb8")
         msg.header.stamp = stamp
         msg.header.frame_id = "camera"
-        msg.height = rgb_raw.shape[0]
-        msg.width = rgb_raw.shape[1]
-        msg.encoding = "rgb8"
-        msg.is_bigendian = sys.byteorder == "big"
-        msg.step = msg.width * 3
-        msg.data = rgb_raw.tobytes()
         self.rgb_raw_pubs[cam_id].publish(msg)
 
-        rospy.loginfo(f"RGB Raw: Cam{cam_id}, Size: {msg.width}x{msg.height}")
+        rospy.loginfo_throttle(1.0, f"RGB Raw: Cam{cam_id}, Size: {msg.width}x{msg.height}")
+
+    def publish_rgb_compressed(self, rgb, stamp, cam_id=0):
+        if rgb is None:
+            return
+        bgr = (rgb[..., ::-1] * 255).astype(np.uint8)
+
+        msg = self.cv_bridge.cv2_to_compressed_imgmsg(bgr, dst_format="png")
+        msg.header.stamp = stamp
+        msg.header.frame_id = "camera"
+        self.rgb_compressed_pubs[cam_id].publish(msg)
+
+        rospy.loginfo_throttle(1.0, f"RGB Compressed: Cam{cam_id}, Size: {bgr.shape[1]}x{bgr.shape[0]}")
 
     def publish_rgb_gray(self, rgb, stamp, cam_id=0):
         if rgb is None:
@@ -386,42 +399,45 @@ class GsplatRenderer:
         rgb_gray = np.dot(rgb[..., :3], [0.299, 0.587, 0.114])
         rgb_gray = (rgb_gray * 255).clip(0, 255).astype(np.uint8)
 
-        msg = ImageMsg()
+        msg = self.cv_bridge.cv2_to_imgmsg(rgb_gray, encoding="mono8")
         msg.header.stamp = stamp
         msg.header.frame_id = "camera"
-        msg.height = rgb_gray.shape[0]
-        msg.width = rgb_gray.shape[1]
-        msg.encoding = "mono8"
-        msg.is_bigendian = sys.byteorder == "big"
-        msg.step = msg.width
-        msg.data = rgb_gray.tobytes()
         self.rgb_gray_pubs[cam_id].publish(msg)
 
-        # rospy.loginfo(f"RGB Gray: Cam{cam_id}, Size: {msg.width}x{msg.height}, "
-        #               f"Range: {rgb_gray.min()}-{rgb_gray.max()}, Mean: {rgb_gray.mean():.1f}")
+        # rospy.loginfo_throttle(1.0, f"RGB Gray: Cam{cam_id}, Size: {msg.width}x{msg.height}, "
+        #                           f"Range: {rgb_gray.min()}-{rgb_gray.max()}, Mean: {rgb_gray.mean():.1f}")
 
-    def publish_depth_raw(self, depth, stamp, cam_id=0):
+    def publish_depth_raw(self, depth, alpha, stamp, cam_id=0):
         if depth is None:
             return
 
         depth_float = depth.copy()
         depth_mm = depth_float * 1000.0
-        depth_16uc1 = depth_mm.astype(np.uint16)
+        depth_16uc1 = depth_mm.clip(self.min_depth, self.max_depth).astype(np.uint16)
+        depth_16uc1[alpha < self.alpha_threshold] = 0  # 掩码在 clip 之后，保证无效深度=0 的语义
 
-        depth_16uc1 = depth_16uc1.clip(self.min_depth, self.max_depth)
-
-        msg = ImageMsg()
+        msg = self.cv_bridge.cv2_to_imgmsg(depth_16uc1, encoding="16UC1")
         msg.header.stamp = stamp
-        msg.header.frame_id = f"camera"
-        msg.height = depth_16uc1.shape[0]
-        msg.width = depth_16uc1.shape[1]
-        msg.encoding = "16UC1"
-        msg.is_bigendian = sys.byteorder == "big"
-        msg.step = msg.width * 2
-        msg.data = depth_16uc1.tobytes()
+        msg.header.frame_id = "camera"
         self.depth_raw_pubs[cam_id].publish(msg)
 
-        rospy.loginfo(f"Depth Raw: Cam{cam_id}, Size: {msg.width}x{msg.height}")
+        rospy.loginfo_throttle(1.0, f"Depth Raw: Cam{cam_id}, Size: {msg.width}x{msg.height}")
+
+    def publish_depth_compressed(self, depth, alpha, stamp, cam_id=0):
+        if depth is None:
+            return
+        depth_mm = (depth * 1000.0).clip(self.min_depth, self.max_depth).astype(np.uint16)
+        depth_mm[alpha < self.alpha_threshold] = 0  # 掩码在 clip 之后，保证无效深度=0 的语义
+        depth_mm = depth_mm.squeeze(-1)
+
+        msg = self.cv_bridge.cv2_to_compressed_imgmsg(depth_mm, dst_format="png")
+        msg.data = struct.pack("<iff", 0, 0.0, 0.0) + msg.data
+        msg.format = "16UC1; compressedDepth png"
+        msg.header.stamp = stamp
+        msg.header.frame_id = "camera"
+        self.depth_compressed_pubs[cam_id].publish(msg)
+
+        rospy.loginfo_throttle(1.0, f"Depth Compressed: Cam{cam_id}, Size: {depth_mm.shape[1]}x{depth_mm.shape[0]}")
 
     def publish_depth_inv(self, depth, stamp, cam_id=0):
         if depth is None:
@@ -429,18 +445,12 @@ class GsplatRenderer:
         depth_inv = 1.0 - (depth / depth.max()) if depth.max() > 0 else np.zeros_like(depth)
         depth_inv = depth_inv.astype(np.float32)
 
-        msg = ImageMsg()
+        msg = self.cv_bridge.cv2_to_imgmsg(depth_inv, encoding="32FC1")
         msg.header.stamp = stamp
         msg.header.frame_id = "camera"
-        msg.height = depth_inv.shape[0]
-        msg.width = depth_inv.shape[1]
-        msg.encoding = "32FC1"
-        msg.is_bigendian = sys.byteorder == "big"
-        msg.step = msg.width * 4
-        msg.data = depth_inv.tobytes()
         self.depth_inv_pubs[cam_id].publish(msg)
 
-        rospy.loginfo(f"Depth Raw: Inv{cam_id}, Size: {msg.width}x{msg.height}")
+        rospy.loginfo_throttle(1.0, f"Depth Raw: Inv{cam_id}, Size: {msg.width}x{msg.height}")
 
     def publish_depth_pc(self, depth, viewmat, stamp, cam_id=0):
         # 深度图转点云
@@ -461,9 +471,9 @@ class GsplatRenderer:
         point_data = list(zip(points[:, 0], points[:, 1], points[:, 2]))
         pc_msg = pc2.create_cloud(header, fields, point_data)
 
-        if cam_id < len(self.depth_debug_pubs):
-            self.depth_debug_pubs[cam_id].publish(pc_msg)
-            # rospy.loginfo(f"Published {len(points)} points from camera {cam_id}")
+        if cam_id < len(self.depth_points_pubs):
+            self.depth_points_pubs[cam_id].publish(pc_msg)
+            # rospy.loginfo_throttle(1.0, f"Published {len(points)} points from camera {cam_id}")
         else:
             rospy.logwarn(f"No publisher for camera {cam_id}")
 

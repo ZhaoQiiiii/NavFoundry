@@ -104,6 +104,8 @@ RUN mkdir -p /usr/share/keyrings && \
   apt-get update && \
   apt-get install -y --no-install-recommends \
   ros-noetic-desktop \
+  ros-noetic-compressed-image-transport \
+  ros-noetic-compressed-depth-image-transport \
   ros-noetic-pcl-ros \
   ros-noetic-pcl-conversions \
   ros-noetic-ompl \

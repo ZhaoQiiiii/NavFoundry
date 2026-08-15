@@ -5,7 +5,7 @@ Panels:
     Property Tree Widget:
       Expanded: ~
       Splitter Ratio: 0.5
-    Tree Height: 339
+    Tree Height: 313
   - Class: rviz/Selection
     Name: Selection
   - Class: rviz/Tool Properties
@@ -23,7 +23,7 @@ Panels:
     Experimental: false
     Name: Time
     SyncMode: 0
-    SyncSource: rgb_front
+    SyncSource: occ_inflate
 Preferences:
   PromptSaveOnExit: true
 Toolbars:
@@ -42,7 +42,7 @@ Visualization Manager:
     - Alpha: 0.5
       Cell Size: 1
       Class: rviz/Grid
-      Color: 160; 160; 164
+      Color: 0; 0; 0
       Enabled: true
       Line Style:
         Line Width: 0.029999999329447746
@@ -61,7 +61,7 @@ Visualization Manager:
       Displays:
         - Class: rviz/Image
           Enabled: true
-          Image Topic: /camera0_gsplat/image/rgb/raw
+          Image Topic: /camera0_gsplat/image/rgb
           Max Value: 1
           Median window: 5
           Min Value: 0
@@ -73,7 +73,7 @@ Visualization Manager:
           Value: true
         - Class: rviz/Image
           Enabled: false
-          Image Topic: /camera1_gsplat/image/rgb/raw
+          Image Topic: /camera1_gsplat/image/rgb
           Max Value: 1
           Median window: 5
           Min Value: 0
@@ -85,7 +85,7 @@ Visualization Manager:
           Value: false
         - Class: rviz/Image
           Enabled: false
-          Image Topic: /camera2_gsplat/image/rgb/raw
+          Image Topic: /camera2_gsplat/image/rgb
           Max Value: 1
           Median window: 5
           Min Value: 0
@@ -97,7 +97,7 @@ Visualization Manager:
           Value: false
         - Class: rviz/Image
           Enabled: false
-          Image Topic: /camera3_gsplat/image/rgb/raw
+          Image Topic: /camera3_gsplat/image/rgb
           Max Value: 1
           Median window: 5
           Min Value: 0
@@ -107,6 +107,18 @@ Visualization Manager:
           Transport Hint: raw
           Unreliable: false
           Value: false
+        - Class: rviz/Image
+          Enabled: true
+          Image Topic: /camera0_gsplat/image/depth
+          Max Value: 1
+          Median window: 5
+          Min Value: 0
+          Name: depth_front
+          Normalize Range: true
+          Queue Size: 2
+          Transport Hint: raw
+          Unreliable: false
+          Value: true
         - Alpha: 1
           Autocompute Intensity Bounds: true
           Autocompute Value Bounds:
@@ -224,7 +236,7 @@ Visualization Manager:
           Marker Topic: /gcopter/goal_point
           Name: waypoints
           Namespaces:
-            gcopter_wpts: true
+            gcopter_goal: true
           Queue Size: 100
           Value: true
       Enabled: true
@@ -296,7 +308,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz/ThirdPersonFollower
-      Distance: 23.219402313232422
+      Distance: 42.62482452392578
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -304,25 +316,25 @@ Visualization Manager:
         Value: false
       Field of View: 0.7850000262260437
       Focal Point:
-        X: 3.353041410446167
-        Y: 0.991513729095459
-        Z: -2.86102294921875e-06
+        X: -2.2622408866882324
+        Y: 2.8612265586853027
+        Z: -4.76837158203125e-06
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 1.2750000953674316
+      Pitch: 1.2650001049041748
       Target Frame: world
       Yaw: 1.8749998807907104
     Saved: ~
 Window Geometry:
   Displays:
     collapsed: false
-  Height: 932
+  Height: 1090
   Hide Left Dock: false
   Hide Right Dock: false
-  QMainWindow State: 000000ff00000000fd0000000100000000000001560000034efc0200000009fb00000012007200670062005f007200690067006800740000000068000000270000001600fffffffb00000010007200670062005f006200610063006b000000006a000000290000001600fffffffb00000010007200670062005f006c006500660074000000006d0000002b0000001600fffffffb000000100044006900730070006c006100790073010000003b0000018e000000c700fffffffb0000001200530065006c0065006300740069006f006e00000001cb000000b70000005c00fffffffb0000001e0054006f006f006c002000500072006f00700065007200740069006500730000000219000000910000005c00fffffffb0000000a005600690065007700730000000214000000c0000000a000fffffffb00000012007200670062005f00660072006f006e007401000001cf000001ba0000001600fffffffb0000000800540069006d006500000002ce0000008e0000003700ffffff000004050000034e00000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  QMainWindow State: 000000ff00000000fd0000000100000000000001b2000003ecfc020000000afb00000012007200670062005f00720069006700680074000000003b000000270000001600fffffffb00000010007200670062005f006200610063006b000000003b000000290000001600fffffffb00000010007200670062005f006c006500660074000000003b0000002b0000001600fffffffb000000100044006900730070006c006100790073010000003b00000174000000c700fffffffb0000001200530065006c0065006300740069006f006e00000001cb000000b70000005c00fffffffb0000001e0054006f006f006c002000500072006f00700065007200740069006500730000000219000000910000005c00fffffffb0000000a005600690065007700730000000214000000c0000000a000fffffffb00000012007200670062005f00660072006f006e007401000001b5000001210000001600fffffffb0000000800540069006d006500000002ce0000008e0000003700fffffffb0000001600640065007000740068005f00660072006f006e007401000002dc0000014b0000001600ffffff000004c0000003ec00000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
   Selection:
     collapsed: false
   Time:
@@ -331,9 +343,11 @@ Window Geometry:
     collapsed: false
   Views:
     collapsed: false
-  Width: 1377
-  X: 296
-  Y: 27
+  Width: 1656
+  X: 457
+  Y: 80
+  depth_front:
+    collapsed: false
   rgb_back:
     collapsed: false
   rgb_front:

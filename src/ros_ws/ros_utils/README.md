@@ -32,7 +32,7 @@ ros_utils/
 
 基于 `gsplat` 库，从 3DGS PLY 场景按无人机实时位姿渲染 RGB 图像：
 - 订阅 `/drone_0_visual_slam/odom` 获取无人机位姿
-- 发布 `/camera0_gsplat/image/rgb/raw`（前视）等多视角图像
+- 发布 `/camera0_gsplat/image/rgb`（前视 raw）、`/camera0_gsplat/image/rgb/compressed`（压缩）等多视角图像，遵循 image_transport 基话题 + 传输后缀命名约定
 - 支持第一人称（FPV）和第三人称（chase）视角
 - 由 `src/scripts/utils/gsplat_renderer.sh` 启动
 

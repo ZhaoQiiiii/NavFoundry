@@ -30,16 +30,26 @@ class DataSaver:
 
     def __init__(self, output_dir, image_dir, data_file):
         self.keep_alive = "--keep-alive" in sys.argv
-        self.recording = False
-        self.start_recording_time = None
-        self.last_recording_time = None
+        self.record_depth = True  # 启用深度图保存
+
         self.capture_fps = 30  # pipeline 主时钟 (Hz)，匹配渲染器发布频率
         self.capture_period = 1.0 / self.capture_fps
+
         self.image_fps = 10  # 图像保存频率 (Hz)
         self.video_fps = 24  # 视频帧率 (Hz)
         self.video_resolution = "720p"  # "480p" / "720p" / "1080p" / "2K" / "4K"
         self.video_crf = 17  # 视频 CRF 质量参数
         self.video_preset = "fast"  # ffmpeg 编码预设
+
+        self.extra_frames_count = 0
+        self.max_extra_frames = 5  # 达到目标点后所保存的图像帧数
+        self.reached_delay = 0.5  # 收到信号后延迟多久才开始记录额外帧 (秒)
+        self.output_dir = output_dir
+        self.odom_topic = "/drone_0_visual_slam/odom"
+
+        self.recording = False
+        self.start_recording_time = None
+        self.last_recording_time = None
 
         self.cam_names = {
             "camera0": "前",
@@ -73,14 +83,8 @@ class DataSaver:
         self.reached_time = None
         self.extra_frame_timer = None
 
-        self.extra_frames_count = 0
-        self.max_extra_frames = 5  # 达到目标点后所保存的图像帧数
-        self.reached_delay = 0.5  # 收到信号后延迟多久才开始记录额外帧 (秒)
-        self.output_dir = output_dir
-        self.odom_topic = "/drone_0_visual_slam/odom"
-
         # RGB Camera
-        self.rgb_topic_suffix = "_gsplat/image/rgb/raw"
+        self.rgb_topic_suffix = "_gsplat/image/rgb"
         self.rgb_encoding: Literal["Image", "Compressed"] = "Image"
         self.image_dir = image_dir
 
@@ -96,8 +100,7 @@ class DataSaver:
             os.makedirs(camera_dir, exist_ok=True)
 
         # Depth Camera
-        self.record_depth = False  # Enable depth images recording!
-        self.depth_topic_suffix = "_gsplat/image/depth/raw"
+        self.depth_topic_suffix = "_gsplat/image/depth"
         self.depth_encoding: Literal["Image", "Compressed"] = "Image"
         self.depth_dir = os.path.join(os.path.dirname(image_dir), "depth_images")
 
@@ -133,10 +136,7 @@ class DataSaver:
         if self.record_video:
             os.makedirs(self.video_dir, exist_ok=True)
 
-        #
         # 异步写入线程：避免磁盘 I/O 阻塞 ROS 回调
-        #
-
         self.frame_queue = queue.Queue(maxsize=500)
         self._write_done_event = threading.Event()
         self._writer_thread = threading.Thread(target=self.writer_loop, daemon=True)
@@ -145,11 +145,7 @@ class DataSaver:
         self._shutting_down = False
         signal.signal(signal.SIGTERM, self.sigterm_handler)
 
-        #
         # ROS Utils
-        #
-
-        # Msg Synchronizer
         self.syncers = {}
         odom_sub = message_filters.Subscriber(self.odom_topic, Odometry)
 
@@ -164,24 +160,15 @@ class DataSaver:
             else:
                 subscribers = [color_sub, odom_sub]
 
-            ts = message_filters.ApproximateTimeSynchronizer(
-                subscribers, queue_size=10, slop=0.02, allow_headerless=True
-            )
+            ts = message_filters.ApproximateTimeSynchronizer(subscribers, queue_size=10, slop=0.02, allow_headerless=True)
 
             if self.record_depth:
-                ts.registerCallback(
-                    lambda color_msg, depth_msg, odom_msg, cid=cam_id: self.sync_callback(
-                        color_msg, depth_msg, odom_msg, cid
-                    )
-                )
+                ts.registerCallback(lambda color_msg, depth_msg, odom_msg, cid=cam_id: self.sync_callback(color_msg, depth_msg, odom_msg, cid))
             else:
-                ts.registerCallback(
-                    lambda color_msg, odom_msg, cid=cam_id: self.sync_callback(color_msg, None, odom_msg, cid)
-                )
+                ts.registerCallback(lambda color_msg, odom_msg, cid=cam_id: self.sync_callback(color_msg, None, odom_msg, cid))
 
             self.syncers[cam_id] = ts
 
-        # Target Subscriber
         with open(self.target_file, "w") as f:
             f.write("目标点ID,时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W\n")
         rospy.Subscriber("/uav_actions", PoseStamped, self.goal_callback)
@@ -451,9 +438,7 @@ class DataSaver:
                 if not self.record_depth:
                     self.file.write("绝对时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像\n")
                 else:
-                    self.file.write(
-                        "绝对时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像,前深度图像\n"
-                    )
+                    self.file.write("绝对时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W,前摄像头图像,前深度图像\n")
 
                 self.recording = True  # 开始记录数据！
                 self.start_recording_time = rospy.Time.now().to_sec()
@@ -487,11 +472,18 @@ class DataSaver:
                 if self.record_depth and depth_msg is not None:
                     if self.depth_encoding == "Image":
                         cv_depth = self.bridge.imgmsg_to_cv2(depth_msg, "passthrough")
+                        # 渲染器发布的是 16UC1 毫米，直接使用；其他编码（如 32FC1 米制）才需要换算
+                        if depth_msg.encoding == "16UC1":
+                            depth_mm = cv_depth.astype(np.float32)
+                        else:
+                            cv_depth = np.nan_to_num(cv_depth, nan=0.0, posinf=0.0, neginf=0.0)
+                            cv_depth = np.clip(cv_depth, 0.0, None)  # 只去掉负值
+                            depth_mm = cv_depth * 1000.0
                     else:
                         cv_depth = self.bridge.compressed_imgmsg_to_cv2(depth_msg, "passthrough")
-                    cv_depth = np.nan_to_num(cv_depth, nan=0.0, posinf=0.0, neginf=0.0)
-                    cv_depth = np.clip(cv_depth, 0.0, None)  # 只去掉负值
-                    depth_mm = cv_depth * 1000.0
+                        cv_depth = np.nan_to_num(cv_depth, nan=0.0, posinf=0.0, neginf=0.0)
+                        cv_depth = np.clip(cv_depth, 0.0, None)  # 只去掉负值
+                        depth_mm = cv_depth * 1000.0
                     cv_depth = np.clip(depth_mm, 0, 65535).astype(np.uint16)
 
                 # Odometry
@@ -595,7 +587,7 @@ class DataSaver:
 if __name__ == "__main__":
     pos_args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if len(pos_args) < 3:
-        print("参数错误，请依次传入: 输出目录、图像目录、数据文件！")
+        print("参数错误！")
         print("使用方法: python3 data_saver.py [--keep-alive] <output_dir> <image_dir> <data_file>")
         sys.exit(1)
 

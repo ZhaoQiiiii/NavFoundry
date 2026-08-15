@@ -49,10 +49,7 @@ class PatternTarget:
         # 3. 起点预过滤
         min_r = scl_start / 2.0
         quick_check = [(min_r, 0), (-min_r, 0), (0, min_r), (0, -min_r)]
-        if any(
-            not utils.is_point_safe([init_x + dx, init_y + dy, start_pos[2]], all_bbox_ranges, self.grid_ctx)
-            for dx, dy in quick_check
-        ):
+        if any(not utils.is_point_safe([init_x + dx, init_y + dy, start_pos[2]], all_bbox_ranges, self.grid_ctx) for dx, dy in quick_check):
             return None
 
         # 4. 生成特殊轨迹形状
@@ -86,10 +83,7 @@ class PatternTarget:
                 if self.mirror:
                     c2 = math.cos(2 * yaw)
                     s2 = math.sin(2 * yaw)
-                    waypoints_2d = [
-                        (cx + (x - cx) * c2 + (y - cy) * s2, cy + (x - cx) * s2 - (y - cy) * c2)
-                        for x, y in waypoints_2d
-                    ]
+                    waypoints_2d = [(cx + (x - cx) * c2 + (y - cy) * s2, cy + (x - cx) * s2 - (y - cy) * c2) for x, y in waypoints_2d]
 
                 # 在 z 层中尝试构建 3D 路径
                 random.shuffle(height_list)
