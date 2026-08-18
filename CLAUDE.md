@@ -97,7 +97,7 @@ Receives: `/uav_actions` (single goal, discrete) or `/waypoint_list` (batch wayp
 
 **Key topics**: `/uav_actions` (single target, discrete), `/waypoint_list` (batch waypoints, continuous), `/drone_0_visual_slam/odom`, `/planning/yaw_cmd` (external yaw for orbit mode). Obstacle avoidance reads the static `.occ` map — the planner does **not** subscribe to `/mid360/points`.
 
-**File organization**: `gcopter_node.cpp` (main), `gcopter_fsm.cpp` (FSM + callbacks), `gcopter_planner.cpp` (planning dispatch), `gcopter_traj_server.cpp` (execution + visualization), `gcopter_waypt.cpp` (MINCO waypoint optimizer). All under `namespace gcopter`.
+**File organization**: `gcopter_node.cpp` (main), `gcopter_fsm.cpp` (FSM + callbacks), `gcopter_planner.cpp` (planning dispatch), `gcopter_traj_server.cpp` (execution + visualization), `gcopter_optimizer.cpp` (`GcopterWayptS3`, the MINCO waypoint optimizer). All under `namespace gcopter`.
 
 Shared sim packages live in `planner/src/utils/`: `quadrotor_msgs` (custom msgs incl. `PositionCommand`, `PolyTraj`), `so3_control`, `so3_quadrotor_simulator`, `odom_visualization`, `pose_utils`, `perception_utils`, `uav_utils`.
 
@@ -105,7 +105,7 @@ Shared sim packages live in `planner/src/utils/`: `quadrotor_msgs` (custom msgs 
 
 The "eyes and hands" layer for collection:
 
-- **`gsplat_renderer`** — Renders RGB/depth from 3DGS PLY at the drone's pose (gsplat-based, Python). 4 body-fixed cameras (front/back/left/right), 640×480 @ 30 Hz, publishing `/cameraN_gsplat/image/{rgb,compressed,gray,depth}` + depth variants. Uses **gimbal mode** by default: only yaw follows the drone, roll/pitch are discarded so the horizon stays level (simulates a stabilized camera mount).
+- **`gsplat_renderer`** — Renders RGB/depth from 3DGS PLY at the drone's pose (gsplat-based, Python). 4 body-fixed cameras (front/back/left/right), 640×480 @ 30 Hz, publishing `/cameraN_gsplat/image/rgb`, `/rgb/compressed`, `/rgb/gray`, `/depth`, `/depth/inv`, `/depth/compressedDepth`, `/depth/point` (PointCloud2). Uses **gimbal mode** by default (launched with `--enable_gimbal`): only yaw follows the drone, roll/pitch are discarded so the horizon stays level (simulates a stabilized camera mount).
 - **`gspc_publisher`** — Publishes `/mid360/points` from denoised PLY. Downsampling via `pcl::VoxelGrid` (global leaf 0.05, local leaf 0.15); local LiDAR simulation crops to `lidar_max_range` (5.0 m; spherical by default, optional HFOV/VFOV cone).
 - **`data_collection`** — `pub_goal.py` (send targets to `/uav_actions`), `pub_yaw.py` (yaw commands to `/planning/yaw_cmd`), `data_saver.py` (save images + trajectory).
 - **`ROS-TCP-Endpoint`** — WebSocket bridge to Unity for third-person visualization (`UNITY_ENABLED`). Catkin package at `ros_ws/ros_utils/src/ROS-TCP-Endpoint/`, launched via `utils/tcp.sh` (`roslaunch ros_tcp_endpoint endpoint.launch`); the Unity side connects to `ws://<host>:10000` (default port in `endpoint.launch`).
