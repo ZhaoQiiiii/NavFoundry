@@ -49,7 +49,7 @@ export DENOISE_SOR_STD_RATIO=2.0      # SOR 去噪标准差倍数
 # ------------------------------------------------------------------------
 
 # 全局采集参数
-export UNITY_ENABLED="False"           # Unity 第三人称可视化 (True / False)
+export UNITY_ENABLED="True"           # Unity 第三人称可视化 (True / False)
 export MAX_SCENES_NUM=10               # 单次运行最大处理场景数
 
 

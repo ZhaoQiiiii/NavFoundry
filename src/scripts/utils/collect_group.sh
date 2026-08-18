@@ -160,12 +160,12 @@ launch_tmux_window "GCOPTER" \
      script -q -c 'bash $SRC_DIR/scripts/utils/gcopter.sh $COLLECT_MODE $YAW_MODE 2>&1' /dev/null | tee -a $LOG_DIR/gcopter.log;
      echo '=== Gcopter 结束 (\$(date)) ===';"
 
-if [ "${UNITY_ENABLED:-false}" = "true" ]; then
-echo "[$(date)] 启动 TCP..."
-launch_tmux_window "TCP" \
-    "echo '=== TCP 启动 (\$(date)) ===';
-     bash $SRC_DIR/scripts/utils/tcp.sh 2>&1;
-     echo '=== TCP 结束 (\$(date)) ===';"
+if [ "${UNITY_ENABLED:-False}" = "True" ]; then
+echo "[$(date)] 启动 ROS-Unity Bridge..."
+launch_tmux_window "ROS-Unity Bridge" \
+    "echo '=== ROS-Unity Bridge 启动 (\$(date)) ===';
+     bash $SRC_DIR/scripts/utils/ros_bridge.sh 2>&1;
+     echo '=== ROS-Unity Bridge 结束 (\$(date)) ===';"
 fi
 
 echo "[$(date)] 启动 Gsplat Renderer..."

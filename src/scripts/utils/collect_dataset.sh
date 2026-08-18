@@ -14,7 +14,6 @@ TARGETS_NUM="${TARGETS_NUM:-5}"  # 每次执行时的目标点数量
 MAX_SCENES_NUM="${MAX_SCENES_NUM:-10}"  # 最大处理场景数量
 TARGET_TYPE="${TARGET_TYPE:-object}"  # 目标点类型
 UNITY_ENABLED="${UNITY_ENABLED:-False}"  # True / False
-export UNITY_ENABLED
 
 # 定义任务类型
 DISCRETE_TASKS="point object"
