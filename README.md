@@ -1,69 +1,166 @@
 # GS-Collection
 
-3DGS(3D Gaussian Splatting)场景 + ROS 无人机数据采集流水线:对 InteriorGS 数据集(压缩高斯点云室内场景)进行预处理,在仿真中驾驶无人机飞行,并输出采集到的轨迹与传感器数据。
+A **3D Gaussian Splatting (3DGS) scene + ROS drone data-collection pipeline**.
 
-**本项目可 clone 到任意位置**,所有脚本会自动推导项目根目录,无需固定路径。
+It takes compressed Gaussian point-cloud indoor scenes (bullseye on InteriorGS datasets), flies a simulated drone through them, and outputs collected navigation trajectories and multi-view sensor data, ready for downstream vision-language navigation (VLN) / embodied AI tasks.
 
-## 环境要求
+## Overview
 
-- Ubuntu 20.04+ 宿主机(内核较新的发行版亦可,采集容器为 Ubuntu 20.04 镜像)
-- NVIDIA GPU + 驱动(预处理与采集均使用 GPU)
-- Docker + NVIDIA Container Toolkit(一次性安装:`sudo bash src/scripts/install_docker.sh`)
-- 能访问 Docker Hub / 镜像源的网络
+GS-Collection is a full pipeline that turns a 3DGS scene into usable robot-navigation data:
 
-## 新用户安装流程
+1. **Preprocess** — decompress, denoise, and voxelize Gaussian point-cloud scenes; build occupancy maps.
+2. **Generate** — produce flight target points (discrete or continuous patterns) from the scene.
+3. **Collect** — fly a simulated drone through the scene with a GCOPTER planner and a SO(3) dynamics simulator, while a 3DGS renderer synthesizes RGB/depth and a point-cloud publisher emulates LiDAR.
+4. **Manage** — validate, organize, index, and enrich the collected data with VLM-augmented instruction prompts.
+
+## Features
+
+- **Two-container architecture** isolating incompatible runtime requirements:
+  - `gs-collection:latest` — ROS Noetic / Ubuntu 20.04 for collection, mapping, and planning.
+  - `splat-transform` — GPU point-cloud decompression/voxelization (requires `GLIBC_2.32`).
+- **GCOPTER planner** with MINCO waypoint optimization, A* front-end, and SFC (safe flight corridor) generation, supporting both discrete (point/object) and continuous (pattern/orbit) tasks.
+- **3DGS rendering at the drone pose** — 4 body-fixed cameras (front/back/left/right) at 640×480 @ 30 Hz, with a gimbal-stabilized mode for level horizons.
+- **Simulated LiDAR** from denoised PLY via PCL voxel-grid downsampling.
+- **Resumable collection** — finished/failed scenes are tracked so runs can be interrupted and resumed.
+- **VLM enrichment** — optional Qwen-VL (DashScope cloud or remote vLLM via SSH) to rewrite navigation instructions with visual context.
+
+## Architecture
+
+| Container | Base | Role |
+|-----------|------|------|
+| `gs-collection:latest` | Ubuntu 20.04 (focal) / ROS Noetic | Collection, mapping, planners |
+| `splat-transform` | Newer + GPU | Point-cloud decompress / voxelize only |
+
+> **Why two images**: `splat-transform`'s GPU Dawn native modules require `GLIBC_2.32`, while Ubuntu 20.04 is locked to `GLIBC_2.31`. Both images run as the host user to avoid file-permission issues.
+
+## Directory Structure
+
+```
+GS-Collection/
+├── Dockerfiles/               # gs-collection & splat-transform images
+├── .envs/                     # VLM connection templates (api / ssh)
+├── src/
+│   ├── scripts/               # Orchestration glue (run_*.sh, config.sh, utils/*.sh)
+│   ├── ros_ws/
+│   │   ├── planner/           # GCOPTER planner + shared sim stack
+│   │   └── ros_utils/         # Rendering / point-cloud / bridge / collection nodes
+│   └── tools/
+│       ├── splat-transform_tools/   # Decompress / denoise / voxelize
+│       ├── targets_generator/      # Flight target generation
+│       ├── data_manager/           # Collected-data management & enrichment
+│       ├── gs_metadata_generator/  # Semantic metadata / annotation pipeline
+│       └── inference_client/       # Qwen-VL cloud inference client
+└── LICENSE
+```
+
+## Prerequisites
+
+- Docker + NVIDIA Container Toolkit (installed via `src/scripts/install_docker.sh`).
+- Host Python 3 with `uv` (for the host `.venv`).
+- (Optional) DashScope API key or a remote vLLM server for `enrich`.
+
+## Setup
 
 ```bash
-# 0. 前置: 安装 Docker + NVIDIA Container Toolkit (需要 sudo, 仅一次)
-sudo bash src/scripts/install_docker.sh
+# 1. Install Docker + NVIDIA Container Toolkit
+./src/scripts/install_docker.sh
 
-# 1. clone 仓库 (任意位置均可, 路径不固定)
-git clone <repo-url> && cd GS-Collection
-
-# 2. 构建 (或导入) 两个容器镜像
-#    方式 A: 本地构建 (Dockerfile 不依赖仓库内容, 在任意目录构建均可)
+# 2. Build the Docker images
 docker build -f Dockerfiles/Dockerfile -t gs-collection:latest .
 docker build -f Dockerfiles/Dockerfile.splat-transform -t splat-transform .
 
-#    方式 B: 从他人导出的镜像包加载
-docker load -i gs-collection.tar.gz
-docker load -i splat-transform.tar.gz
+# 3. Create the host virtualenv (numpy / scipy / openai / Pillow)
+cd src/scripts && ./setup_venv.sh
 
-# 3. 修改 src/scripts/config.sh 中的数据集配置
-#    DATASETS_DIR: 数据集根目录, 必须为宿主机真实存在的绝对路径
-#                  (容器内以相同路径 1:1 挂载, 勿填相对路径)
-#    DATASET_NAME / TARGET_SCENE_NAME / TARGET_TYPE 等按需修改
-
-# 4. 创建宿主机虚拟环境 (预处理使用, Python 3.10)
-bash src/scripts/setup_venv.sh
-
-# 5. 在容器内构建 ROS 工作区 (planner + ros_utils)
-bash src/scripts/run_build.sh
-
-# 6. (可选, 仅 data_manager enrich 需要) 配置 VLM 推理连接
-cp .envs/example_api.env .envs/vllm.env   # 或 example_ssh.env, 然后填写凭据
+# 4. (Optional) Configure VLM inference for data enrichment
+cp .envs/example_api.env .envs/vllm.env   # cloud API, or
+cp .envs/example_ssh.env .envs/vllm.env   # remote vLLM via SSH tunnel
+# then edit .envs/vllm.env with your credentials
 ```
 
-> 容器内路径固定为 `/workspace/GS-Collection`,由挂载保证,与宿主机 clone 位置无关,无需任何配置。
-> 容器名自动带用户后缀(`gs-collection-<用户名>`),多用户 ssh 同一服务器时互不干扰(各自 clone 一份即可,可同时采集——ROS master 端口会自动错开)。
+## Usage
 
-## 常用命令
+All entry-point scripts source [`config.sh`](file:///home/wzq/workspace/GS-Collection/src/scripts/config.sh) for parameters. Run from `src/scripts/`:
 
-| 命令 | 作用 |
-|------|------|
-| `bash src/scripts/run_preprocess.sh` | 预处理 3DGS 场景:解压 → 去噪 → 体素化 → 建图 |
-| `bash src/scripts/run_collect.sh` | 飞行采集:任务组 × 执行次数 × 目标点 |
-| `bash src/scripts/run_manager.sh [scan\|move\|all\|check [场景名]]` | 采集后数据管理:扫描 / 转移 / enrich / 索引 / 校验 |
-| `bash src/scripts/run_build.sh [--clean\|--rebuild] [all\|gcopter\|ros-utils]` | 容器内构建 / 清理 ROS 工作区 |
-| `bash src/scripts/container_bash.sh` | 进入 gs-collection 容器 |
-| `bash src/scripts/setup_venv.sh [--force]` | 重建宿主机 .venv |
+```bash
+cd src/scripts
 
-## 文档索引
+# Build the ROS workspaces inside the container
+./run_build.sh                  # or --clean / --rebuild
 
-- [src/ros_ws/planner/README.md](src/ros_ws/planner/README.md) — 规划器工作区(⚠️ 已过时,仍描述 ego-planner-v3;当前实际为统一 GCOPTER)
-- [src/ros_ws/ros_utils/README.md](src/ros_ws/ros_utils/README.md) — 渲染 / 点云 / 采集节点
-- [src/tools/targets_generator/README.md](src/tools/targets_generator/README.md) — 飞行目标生成
-- [src/tools/data_manager/README.md](src/tools/data_manager/README.md) — 采集数据管理
-- [src/tools/splat-transform_tools/README.md](src/tools/splat-transform_tools/README.md) — 点云预处理核心
-- [src/tools/gs_metadata_generator/README.md](src/tools/gs_metadata_generator/README.md) — 语义标注副流水线
-- [src/tools/inference_client/README.md](src/tools/inference_client/README.md) — 云端 VLM 推理客户端
+# Preprocess 3DGS scenes (decompress → denoise → voxelize → occupancy map)
+./run_preprocess.sh
+
+# Collect data (task groups × executions × targets)
+./run_collect.sh
+
+# Post-collection management: scan | move | all | check [场景名]
+./run_manager.sh                # default: all
+```
+
+Container lifecycle is handled automatically by `container_create.sh` / `container_bash.sh` — no manual container start required.
+
+### The collection data flow
+
+```
+targets_generator ──task files──▶ goal_sender ──▶ /uav_actions ──▶ planner ──▶ /planning/pos_cmd ──▶ simulator ──▶ odom
+                                                                                                      │
+                                          gsplat_renderer ◀── odom          gspc_publisher ──▶ /mid360/points
+                                                │
+                                                ▼
+                                      data_saver (images + trajectory to disk)
+```
+
+## Target Types
+
+Configured via `TARGET_TYPE` in `config.sh`. Discrete tasks have independent targets; continuous tasks have coupled targets forming a single maneuver.
+
+| `TARGET_TYPE` | Kind | Targets |
+|---------------|------|---------|
+| `point` | Discrete | `TASK_GROUPS_NUM` × `EXECUTIONS_NUM` × `TARGETS_NUM` |
+| `object` | Discrete | `TASK_GROUPS_NUM` × `EXECUTIONS_NUM` × `TARGETS_NUM` |
+| `pattern` / `orbit` | Continuous | `TASK_GROUPS_NUM` × `EXECUTIONS_NUM` |
+
+> ⚠ Only `point`, `object`, `orbit`, and `pattern` are currently wired into `targets_generator`. The other listed modes (`roaming`/`tracking`/`traverse`/`aerobatic`/`bypass`) exist as stubs and will fail argument parsing.
+
+## ROS Workspaces
+
+### `planner/` — Planner workspace
+
+A unified GCOPTER planner covering both discrete and continuous tasks:
+
+- **Optimizer**: `GcopterWayptS3` (MINCO waypoint optimization).
+- **Front-end**: A* grid search (discrete) or per-segment reachability + straight-line SFC seed (continuous).
+- **Safe corridor**: SFC (`convexCover`) from the static occupancy map.
+- **Simulation loop**: `planner → /planning/pos_cmd → so3_control → so3_quadrotor_simulator → odom`.
+
+### `ros_utils/` — Sensing & I/O workspace
+
+- **`gsplat_renderer`** — RGB/depth synthesis from 3DGS PLY at the drone pose (gimbal-stabilized by default).
+- **`gspc_publisher`** — publishes `/mid360/points` from the denoised PLY (PCL voxel downsampling).
+- **`data_collection`** — target/yaw senders + `data_saver.py`.
+- **`ROS-TCP-Endpoint`** — WebSocket bridge to Unity for third-person visualization (`UNITY_ENABLED`).
+
+## Configuration
+
+Key parameters in [`config.sh`](file:///home/wzq/workspace/GS-Collection/src/scripts/config.sh):
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `DATASETS_DIR` | Root directory for datasets | `/media/wzq/diffrobot1321/Datasets` |
+| `DATASET_NAME` | Dataset name | `InteriorGS` |
+| `TARGET_SCENE_NAME` | Target scene (empty = all scenes) | `0001_839920` |
+| `TARGET_TYPE` | Target-point type | `object` |
+| `DENOISE_*` | Denoising thresholds (max size, min opacity, SOR) | — |
+| `UNITY_ENABLED` | Unity third-person visualization | `True` |
+| `MAX_SCENES_NUM` | Max scenes per run | `10` |
+
+## Data Output
+
+- Collected scenes land in `staging_data/<DATASET_NAME>/<scene>/<TARGET_TYPE>/<group#>/`.
+- On completion (or failure), scene names are recorded in `staging_data/<DATASET_NAME>/progress/{finished,failed}_<TARGET_TYPE>.txt`, making collection resumable.
+- Validated data moves to `upload_data/<DATASET_NAME>/<scene>/<TARGET_TYPE>/`.
+
+## License
+
+[MIT](LICENSE) © 2026 inno
