@@ -4,7 +4,7 @@
 # Base Params
 # ------------------------------------------------------------------------
 
-# 容器名 (+用户名后缀)
+# 容器名
 export CONTAINER_NAME="gs-collection-${SUDO_USER:-$USER}"
 
 # 数据集根目录
@@ -15,8 +15,8 @@ export DATASETS_DIR="/media/wzq/diffrobot1321/Datasets"
 export DATASET_NAME="InteriorGS"
 # export DATASET_NAME="Marble"
 
-# 目标场景名称 (为空则预处理/采集所有场景)
-# exprot TARGET_SCENE_NAME=""
+# 目标场景名称
+# exprot TARGET_SCENE_NAME=""  # 注: 为空则预处理/采集所有场景
 export TARGET_SCENE_NAME="0001_839920"
 # export TARGET_SCENE_NAME="0002_839955"
 # export TARGET_SCENE_NAME="0406_840148"

@@ -3,23 +3,24 @@ FROM nvidia/cuda:12.8.1-devel-ubuntu22.04
 
 ENV NVIDIA_DRIVER_CAPABILITIES=compute,graphics,utility
 
-# =======================================================
-# 1. 网络配置：国内镜像源 + 代理
-# =======================================================
-ARG http_proxy
-ARG https_proxy
-ENV http_proxy=${http_proxy} \
-  https_proxy=${https_proxy} \
-  no_proxy=mirrors.aliyun.com,registry.npmmirror.com,localhost,127.0.0.1,::1
+ARG HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY
+ARG no_proxy=registry.npmmirror.com,localhost,127.0.0.1,::1
+ENV HTTP_PROXY=$HTTP_PROXY HTTPS_PROXY=$HTTPS_PROXY NO_PROXY=$NO_PROXY
+ENV http_proxy=$http_proxy https_proxy=$https_proxy no_proxy=$no_proxy
 
-RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list && \
-  sed -i 's/security.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list
+# ==========================================
+# 1. 清华 apt 源
+# ==========================================
+RUN sed -i 's/archive.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
+  sed -i 's/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
+  sed -i 's/^deb /deb [trusted=yes] /' /etc/apt/sources.list
 
 
 # =======================================================
 # 2. 系统依赖 + Vulkan/GL
 # =======================================================
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; \
+  apt-get update && apt-get install -y --no-install-recommends \
   ca-certificates \
   vulkan-tools \
   libgl1 libglvnd0 libglx0 libegl1 libxext6 \
@@ -47,3 +48,14 @@ USER splat
 WORKDIR /workspace
 
 ENTRYPOINT ["splat-transform"]
+
+
+# 1. 配置代理
+# export http_proxy=http://127.0.0.1:7890 https_proxy=http://127.0.0.1:7890
+
+# 2. 构建镜像
+# docker build --network host \
+#   --build-arg http_proxy=$http_proxy \
+#   --build-arg https_proxy=$https_proxy \
+#   -t splat-transform:latest . \
+#   -f Dockerfile.splat-transform .
