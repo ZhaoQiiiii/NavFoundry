@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
+# ================= 配置项 =================
 IMAGE_NAME="gs-collection:latest"
 PROJECT_NAME="GS-Collection"
 
@@ -8,10 +9,8 @@ REAL_USER=${SUDO_USER:-$USER}
 REAL_HOME=$(getent passwd "$REAL_USER" | cut -d: -f6)
 REAL_UID=$(id -u "$REAL_USER")
 REAL_GID=$(id -g "$REAL_USER")
-
-# 容器名带用户后缀, 支持多用户共用一台服务器互不干扰
-# (与 config.sh / container_bash.sh / run_build.sh 中的定义保持一致)
 CONTAINER_NAME="gs-collection-${REAL_USER}"
+# =========================================
 
 echo "准备启动容器: $CONTAINER_NAME ..."
 echo "  -> 运行身份: ${REAL_USER} (uid=${REAL_UID} gid=${REAL_GID})"
@@ -19,11 +18,6 @@ echo "  -> 运行身份: ${REAL_USER} (uid=${REAL_UID} gid=${REAL_GID})"
 # 1. 从脚本位置推导项目根目录
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(realpath "$SCRIPT_DIR/../..")"
-if [ ! -f "$PROJECT_DIR/src/scripts/config.sh" ]; then
-    echo "  警告: 无法定位项目根目录: ${PROJECT_DIR}"
-    echo "  请确保本脚本位于 <项目根>/src/scripts/ 目录下！"
-    exit 1
-fi
 
 # 2. 检查数据集目录是否存在
 DATASETS_DIR="${DATASETS_DIR:-}"

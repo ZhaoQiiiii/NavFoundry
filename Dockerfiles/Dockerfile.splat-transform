@@ -3,14 +3,14 @@ FROM nvidia/cuda:12.8.1-devel-ubuntu22.04
 
 ENV NVIDIA_DRIVER_CAPABILITIES=compute,graphics,utility
 
+# =====================================
+# 1. 网络代理与镜像源替换
+# =====================================
 ARG HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY
 ARG no_proxy=registry.npmmirror.com,localhost,127.0.0.1,::1
 ENV HTTP_PROXY=$HTTP_PROXY HTTPS_PROXY=$HTTPS_PROXY NO_PROXY=$NO_PROXY
 ENV http_proxy=$http_proxy https_proxy=$https_proxy no_proxy=$no_proxy
 
-# ==========================================
-# 1. 清华 apt 源
-# ==========================================
 RUN sed -i 's/archive.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
   sed -i 's/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
   sed -i 's/^deb /deb [trusted=yes] /' /etc/apt/sources.list
@@ -54,7 +54,8 @@ ENTRYPOINT ["splat-transform"]
 # export http_proxy=http://127.0.0.1:7890 https_proxy=http://127.0.0.1:7890
 
 # 2. 构建镜像
-# docker build --network host \
+# docker build \
+#   --network host \
 #   --build-arg http_proxy=$http_proxy \
 #   --build-arg https_proxy=$https_proxy \
 #   -t splat-transform:latest \

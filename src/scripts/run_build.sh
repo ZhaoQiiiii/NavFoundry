@@ -8,6 +8,7 @@ usage() {
 
 MODE="build"  # build | clean | rebuild
 TARGET="all"  # all | gcopter | ros-utils
+CONTAINER_NAME="gs-collection-${SUDO_USER:-$USER}"
 
 case "${1:-}" in
     --clean)
@@ -34,13 +35,11 @@ case "${1:-}" in
         ;;
 esac
 
+# 强制重建容器
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-# 容器名带用户后缀 (本脚本不 source config.sh, 需与 container_create.sh 中的定义保持一致)
-CONTAINER_NAME="gs-collection-${SUDO_USER:-$USER}"
-
 bash "$SCRIPT_DIR/container_create.sh"
 
+# 构造编译指令
 DOCKER_CMD=(
     "source /opt/ros/noetic/setup.bash;"
     "source /opt/diffrobot/bin/activate;"
@@ -66,4 +65,5 @@ else
     echo "[info] --clean: 仅清理，跳过编译"
 fi
 
+# 进入容器开始编译
 docker exec -it "$CONTAINER_NAME" bash -c "${DOCKER_CMD[*]}"
