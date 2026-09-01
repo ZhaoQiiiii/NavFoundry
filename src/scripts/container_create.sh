@@ -83,6 +83,16 @@ docker exec -u 0 "${CONTAINER_NAME}" bash -c "
     mkdir -p \${USER_HOME}/.config
     chown -R \${USER_UID}:\${USER_GID} \${USER_HOME}
     chmod 755 /root
+
+    if [ ! -f \${USER_HOME}/.bashrc ]; then
+        cp /root/.bashrc \${USER_HOME}/.bashrc
+    fi
+    
+    if ! grep -q 'setup.bash' \${USER_HOME}/.bashrc 2>/dev/null; then
+        echo 'source /opt/ros/noetic/setup.bash' >> \${USER_HOME}/.bashrc
+    fi
+
+    chown -R \${USER_UID}:\${USER_GID} \${USER_HOME}
 "
 
 echo "  -> 使用 ./container_bash.sh 进入容器"
