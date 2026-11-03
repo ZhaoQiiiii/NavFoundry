@@ -8,14 +8,14 @@
 # - check: 交互式 (GUI 窗口 + 键盘操作) 的轨迹质检工具，需人工单独运行，不进入自动采集流程
 
 # 示例:
-# - SAVE_SCENES_DIR="..." UPLOAD_SCENES_DIR="..." FINISHED_SCENES_LOG="..."
+# - SAVE_SCENES_DIR="..." READY_SCENES_DIR="..." FINISHED_SCENES_LOG="..."
 # - bash data_manager.sh scan  "$SAVE_SCENES_DIR"
-# - bash data_manager.sh move  "$SAVE_SCENES_DIR" "$UPLOAD_SCENES_DIR" "$FINISHED_SCENES_LOG"
-# - bash data_manager.sh index --scene_dir "$UPLOAD_SCENES_DIR/0001_839920"
-# - bash data_manager.sh check --scene_path "$UPLOAD_SCENES_DIR/0001_839920"
+# - bash data_manager.sh move  "$SAVE_SCENES_DIR" "$READY_SCENES_DIR" "$FINISHED_SCENES_LOG"
+# - bash data_manager.sh index --scene_dir "$READY_SCENES_DIR/0001_839920"
+# - bash data_manager.sh check --scene_path "$READY_SCENES_DIR/0001_839920"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TOOLS_DIR="$SCRIPT_DIR/../../tools/data_manager"
+TOOLS_DIR="$SCRIPT_DIR/../../src/tools/data_manager"
 
 case "${1:-}" in
     scan)
@@ -58,7 +58,7 @@ case "${1:-}" in
             esac
         done
 
-        PROJECT_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+        PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
         ENV_FILE="$PROJECT_ROOT/.envs/${ENV_NAME}.env"
         if [ -f "$ENV_FILE" ]; then
             echo "[Prompts Enricher] 读取配置: $ENV_FILE (MODE=${MODE:-ssh})"

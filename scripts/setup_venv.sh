@@ -5,7 +5,7 @@ set -euo pipefail
 # - bash scripts/setup_venv.sh
 # - bash scripts/setup_venv.sh --force
 
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENV_DIR="$PROJECT_ROOT/.venv"
 PIP_MIRROR="https://pypi.tuna.tsinghua.edu.cn/simple"
 

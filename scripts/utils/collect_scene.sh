@@ -2,6 +2,7 @@
 
 # 参数配置
 SRC_DIR="$1"
+SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCENE_DIR="$2"
 STAGING_DATA_DIR="$3"
 TARGET_TYPE="$4"
@@ -38,7 +39,7 @@ rm -rf "$SCENE_PLANS_DIR"
 mkdir -p "$SCENE_PLANS_DIR"
 
 echo -e "[$(date)] 开始生成 $TARGET_TYPE 目标点 (目标组数: $TASK_GROUPS_NUM)"
-bash "$SRC_DIR/scripts/utils/targets_generator.sh" \
+bash "$SCRIPTS_DIR/utils/targets_generator.sh" \
   "$TARGET_TYPE" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
 GEN_EXIT_CODE=$?
 
@@ -174,7 +175,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             # 启动 collect_group.sh
             (
                 cd "$SRC_DIR" || exit 404
-                "$SRC_DIR/scripts/utils/collect_group.sh" "$SRC_DIR" "$COLLECT_MODE" "$YAW_MODE"
+                "$SCRIPTS_DIR/utils/collect_group.sh" "$SRC_DIR" "$COLLECT_MODE" "$YAW_MODE"
             )
 
             # 处理 collect_group.sh 退出码
@@ -228,8 +229,8 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             FAILED_GROUPS=$((FAILED_GROUPS + 1))
             GROUP_TIMEOUT="false"
         else
-            # 归档当前任务组数据 (collect_data --> staging_data)
-            bash "$SRC_DIR/scripts/utils/data_manager.sh" organize --files-per-group $ORGANIZE_FILES_PER_GROUP --source-dir "$TEMP_SAVE_DATA_DIR" --target-dir "$SAVE_SCENE_DIR"
+            # 归档当前任务组数据 (collect_data --> data/staging)
+            bash "$SCRIPTS_DIR/utils/data_manager.sh" organize --files-per-group $ORGANIZE_FILES_PER_GROUP --source-dir "$TEMP_SAVE_DATA_DIR" --target-dir "$SAVE_SCENE_DIR"
             echo -e "[$(date)] 任务组 $CURRENT_GROUP 的执行已完成，共执行了 $((cycle-1)) 次！"
             find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
             SUCCESSFUL_GROUPS=$((SUCCESSFUL_GROUPS + 1))

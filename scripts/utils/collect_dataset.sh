@@ -34,12 +34,13 @@ else
 fi
 
 # 路径配置
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"  # 项目根目录
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"  # 项目根目录
 SRC_DIR="$PROJECT_ROOT/src"  # 源代码目录
-STAGING_DATA_DIR="$PROJECT_ROOT/staging_data" # 导航数据暂存目录
-UPLOAD_DIR="$PROJECT_ROOT/upload_data"  # 待上传场景保存目录
+SCRIPTS_DIR="$PROJECT_ROOT/scripts"  # 流水线脚本目录
+STAGING_DATA_DIR="$PROJECT_ROOT/data/staging" # 导航数据暂存目录
+READY_DIR="$PROJECT_ROOT/data/ready"  # 已验证待交付场景保存目录
 mkdir -p "$STAGING_DATA_DIR"
-mkdir -p "$UPLOAD_DIR"
+mkdir -p "$READY_DIR"
 
 LOGS_DIR="$PROJECT_ROOT/logs"  # 日志保存目录
 LOG_DIR="$LOGS_DIR/collection/$(date +%Y%m%d_%H%M%S)"
@@ -72,7 +73,7 @@ if [ -f "$FAILED_SCENES_LOG" ]; then
 fi
 
 # 读取采集完毕的场景
-bash "$SRC_DIR/scripts/utils/data_manager.sh" update \
+bash "$SCRIPTS_DIR/utils/data_manager.sh" update \
   --source "$STAGING_DATASET_DIR" --file "$FINISHED_SCENES_LOG" \
   -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE" --dataset-name "$DATASET_NAME" &>/dev/null
 
@@ -90,7 +91,7 @@ fi
 
 # 记录失败场景到进度文件
 record_failed_scene() {
-    bash "$SRC_DIR/scripts/utils/data_manager.sh" failed \
+    bash "$SCRIPTS_DIR/utils/data_manager.sh" failed \
         --file "$FAILED_SCENES_LOG" --dataset-name "$DATASET_NAME" \
         --target-type "$TARGET_TYPE" --scene "$1" --exit-code "$2"
 }
@@ -173,7 +174,7 @@ while read -r SCENE_DIR; do
     fi
 
     # 启动 collect_scene.sh
-    "$SRC_DIR/scripts/utils/collect_scene.sh" \
+    "$SCRIPTS_DIR/utils/collect_scene.sh" \
         "$SRC_DIR" \
         "$SCENE_DIR" \
         "$STAGING_DATA_DIR" \
@@ -191,7 +192,7 @@ while read -r SCENE_DIR; do
         COLLECT_SCENES_COUNT=$((COLLECT_SCENES_COUNT + 1))
         echo -e "[$(date)] 场景 $SCENE_NAME 采集成功，退出码: $EXIT_CODE"
         echo -e "[$(date)] 已成功采集 $COLLECT_SCENES_COUNT 个场景！(采集场景数量最大限制: $MAX_SCENES_NUM)\n"
-        bash "$SRC_DIR/scripts/utils/data_manager.sh" update \
+        bash "$SCRIPTS_DIR/utils/data_manager.sh" update \
             --source "$STAGING_DATASET_DIR" --file "$FINISHED_SCENES_LOG" \
             -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE" --dataset-name "$DATASET_NAME"
 

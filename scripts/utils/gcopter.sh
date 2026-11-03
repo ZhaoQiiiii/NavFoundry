@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # 项目根目录
-SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../src" && pwd)"
 
 # 读取参数
 COLLECT_MODE=${1:-"discrete"}

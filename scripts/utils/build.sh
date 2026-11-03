@@ -10,7 +10,7 @@ usage() {
 }
 
 # 读取路径配置
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../src" && pwd)"
 PLANNER_WS="$ROOT/ros_ws/planner"
 ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
 PROJECT_ROOT="$(cd "$ROOT/.." && pwd)"

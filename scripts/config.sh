@@ -5,11 +5,11 @@
 # ------------------------------------------------------------------------
 
 # 容器名
-export CONTAINER_NAME="gs-collection-${SUDO_USER:-$USER}"
+export CONTAINER_NAME="diff-foundry-${SUDO_USER:-$USER}"
 
 # 数据集根目录
 export DATASETS_DIR="/media/wzq/diffrobot1321/Datasets"
-# export DATASETS_DIR="/home/wzq/workspace/GS-Collection/datasets"
+# export DATASETS_DIR="/home/wzq/workspace/Diff-Foundry/datasets"
 
 # 数据集名称
 export DATASET_NAME="InteriorGS"

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TOOLS_DIR="$SCRIPT_DIR/../../tools/targets_generator"
+TOOLS_DIR="$SCRIPT_DIR/../../src/tools/targets_generator"
 
 MODE="$1"
 TASK_GROUPS_NUM="$2"

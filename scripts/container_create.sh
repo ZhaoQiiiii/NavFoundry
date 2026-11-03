@@ -2,14 +2,14 @@
 set -euo pipefail
 
 # ================= 配置项 =================
-IMAGE_NAME="gs-collection:latest"
-PROJECT_NAME="GS-Collection"
+IMAGE_NAME="diff-foundry:latest"
+PROJECT_NAME="Diff-Foundry"
 
 REAL_USER=${SUDO_USER:-$USER}
 REAL_HOME=$(getent passwd "$REAL_USER" | cut -d: -f6)
 REAL_UID=$(id -u "$REAL_USER")
 REAL_GID=$(id -g "$REAL_USER")
-CONTAINER_NAME="gs-collection-${REAL_USER}"
+CONTAINER_NAME="diff-foundry-${REAL_USER}"
 # =========================================
 
 echo "准备启动容器: $CONTAINER_NAME ..."
@@ -17,7 +17,7 @@ echo "  -> 运行身份: ${REAL_USER} (uid=${REAL_UID} gid=${REAL_GID})"
 
 # 1. 从脚本位置推导项目根目录
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(realpath "$SCRIPT_DIR/../..")"
+PROJECT_DIR="$(realpath "$SCRIPT_DIR/..")"
 
 # 2. 检查数据集目录是否存在
 DATASETS_DIR="${DATASETS_DIR:-}"

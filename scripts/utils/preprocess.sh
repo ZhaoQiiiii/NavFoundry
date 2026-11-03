@@ -10,7 +10,7 @@ DENOISE_SOR_NEIGHBORS="${DENOISE_SOR_NEIGHBORS:-20}"
 DENOISE_SOR_STD_RATIO="${DENOISE_SOR_STD_RATIO:-2.0}"
 
 # 项目路径推导
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SRC_DIR="$PROJECT_ROOT/src"
 DATASETS_DIR="${DATASETS_DIR:-$PROJECT_ROOT/datasets}"
 DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
@@ -24,7 +24,7 @@ exec > >(tee -a "$LOG_DIR/main.log") 2>&1
 
 # 工具路径
 GS_DENOISE="$SRC_DIR/tools/splat-transform_tools/gs_denoise.py"
-VOXELIZE_TOOL="$SRC_DIR/scripts/utils/splat-transform_tools.sh"
+VOXELIZE_TOOL="$PROJECT_ROOT/scripts/utils/splat-transform_tools.sh"
 VOXEL_OCTREE="$SRC_DIR/tools/splat-transform_tools/voxel_octree.py"
 
 PLY_BASE="${PLY_NAME%.ply}"
@@ -47,7 +47,7 @@ echo "====================================================="
 VENV_PY="$PROJECT_ROOT/.venv/bin/python"
 if [ ! -x "$VENV_PY" ]; then
     echo "错误：未找到虚拟环境！"
-    echo "创建方式：bash $PROJECT_ROOT/src/scripts/setup_venv.sh"
+    echo "创建方式：bash $PROJECT_ROOT/scripts/setup_venv.sh"
     exit 1
 fi
 

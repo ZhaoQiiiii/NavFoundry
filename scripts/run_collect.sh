@@ -25,5 +25,5 @@ docker exec -it "$CONTAINER_NAME" bash -c "
     export TARGETS_NUM="${TARGETS_NUM:-}"
     export MAX_SCENES_NUM=$MAX_SCENES_NUM
     export UNITY_ENABLED=$UNITY_ENABLED
-    cd /workspace/GS-Collection/src && bash scripts/utils/collect_dataset.sh
+    cd /workspace/Diff-Foundry && bash scripts/utils/collect_dataset.sh
 "

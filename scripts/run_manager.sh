@@ -37,11 +37,11 @@ if ! docker ps -q -f "name=^/${CONTAINER_NAME}$" | grep -q .; then
 fi
 
 # 容器内路径
-WS="/workspace/GS-Collection"
-STAGING="$WS/staging_data/$DATASET_NAME"
-UPLOAD="$WS/upload_data/$DATASET_NAME"
+WS="/workspace/Diff-Foundry"
+STAGING="$WS/data/staging/$DATASET_NAME"
+READY="$WS/data/ready/$DATASET_NAME"
 FINISHED="$STAGING/progress/finished_$TARGET_TYPE.txt"
-DM="$WS/src/scripts/utils/data_manager.sh"
+DM="$WS/scripts/utils/data_manager.sh"
 
 # 组装容器内命令
 DOCKER_CMD=(
@@ -57,18 +57,18 @@ case "$CMD" in
         DOCKER_CMD+=("bash $DM scan --dir $STAGING -t $TASK_GROUPS_NUM --target-type $TARGET_TYPE;")
         ;;
     move)
-        DOCKER_CMD+=("bash $DM move --source $STAGING --dest $UPLOAD --file $FINISHED -t $TASK_GROUPS_NUM --target-type $TARGET_TYPE --dataset-name $DATASET_NAME;")
+        DOCKER_CMD+=("bash $DM move --source $STAGING --dest $READY --file $FINISHED -t $TASK_GROUPS_NUM --target-type $TARGET_TYPE --dataset-name $DATASET_NAME;")
         ;;
     all)
-        DOCKER_CMD+=("bash $DM move --source $STAGING --dest $UPLOAD --file $FINISHED -t $TASK_GROUPS_NUM --target-type $TARGET_TYPE --dataset-name $DATASET_NAME;")
+        DOCKER_CMD+=("bash $DM move --source $STAGING --dest $READY --file $FINISHED -t $TASK_GROUPS_NUM --target-type $TARGET_TYPE --dataset-name $DATASET_NAME;")
         DOCKER_CMD+=(
-            "for scene_dir in $UPLOAD/*/$TARGET_TYPE; do"
+            "for scene_dir in $READY/*/$TARGET_TYPE; do"
             "  [ -d \"\$scene_dir\" ] || continue;"
             "  bash $DM enrich --scene_dir \"\$scene_dir\";"
             "done;"
         )
         DOCKER_CMD+=(
-            "for scene_dir in $UPLOAD/*/$TARGET_TYPE; do"
+            "for scene_dir in $READY/*/$TARGET_TYPE; do"
             "  [ -d \"\$scene_dir\" ] || continue;"
             "  bash $DM index --scene_dir \"\$scene_dir\";"
             "done;"
@@ -76,10 +76,10 @@ case "$CMD" in
         ;;
     check)
         if [ -n "$SCENE_NAME" ]; then
-            DOCKER_CMD+=("bash $DM check --scene_path $UPLOAD/$SCENE_NAME/$TARGET_TYPE;")
+            DOCKER_CMD+=("bash $DM check --scene_path $READY/$SCENE_NAME/$TARGET_TYPE;")
         else
             DOCKER_CMD+=(
-                "for scene_dir in $UPLOAD/*/$TARGET_TYPE; do"
+                "for scene_dir in $READY/*/$TARGET_TYPE; do"
                 "  [ -d \"\$scene_dir\" ] || continue;"
                 "  bash $DM check --scene_path \"\$scene_dir\";"
                 "done;"

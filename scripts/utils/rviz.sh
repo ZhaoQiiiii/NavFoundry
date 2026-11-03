@@ -1,6 +1,6 @@
 #!/bin/bash
 
-SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../src" && pwd)"
 
 PLANNER_WS="$SRC_DIR/ros_ws/planner"
 cd "$PLANNER_WS"
