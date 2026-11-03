@@ -1,6 +1,6 @@
 # src/tools/data_manager — 采集数据管理
 
-> 管理采集产出数据的组织、跟踪、索引与校验。由 `src/scripts/data_manager.sh` 统一调度
+> 管理采集产出数据的组织、跟踪、索引与校验。由 `scripts/data_manager.sh` 统一调度
 > (`scan|move|update|organize|index|check`)。
 
 ## 定位

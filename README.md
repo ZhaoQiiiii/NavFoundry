@@ -1,4 +1,4 @@
-# GS-Collection
+# Diff-Foundry
 
 A **3D Gaussian Splatting (3DGS) scene + ROS drone data-collection pipeline**.
 
@@ -6,7 +6,7 @@ It takes compressed Gaussian point-cloud indoor scenes (bullseye on InteriorGS d
 
 ## Overview
 
-GS-Collection is a full pipeline that turns a 3DGS scene into usable robot-navigation data:
+Diff-Foundry is a full pipeline that turns a 3DGS scene into usable robot-navigation data:
 
 1. **Preprocess** — decompress, denoise, and voxelize Gaussian point-cloud scenes; build occupancy maps.
 2. **Generate** — produce flight target points (discrete or continuous patterns) from the scene.
@@ -16,7 +16,7 @@ GS-Collection is a full pipeline that turns a 3DGS scene into usable robot-navig
 ## Features
 
 - **Two-container architecture** isolating incompatible runtime requirements:
-  - `gs-collection:latest` — ROS Noetic / Ubuntu 20.04 for collection, mapping, and planning.
+  - `diff-foundry:latest` — ROS Noetic / Ubuntu 20.04 for collection, mapping, and planning.
   - `splat-transform` — GPU point-cloud decompression/voxelization (requires `GLIBC_2.32`).
 - **GCOPTER planner** with MINCO waypoint optimization, A* front-end, and SFC (safe flight corridor) generation, supporting both discrete (point/object) and continuous (pattern/orbit) tasks.
 - **3DGS rendering at the drone pose** — 4 body-fixed cameras (front/back/left/right) at 640×480 @ 30 Hz, with a gimbal-stabilized mode for level horizons.
@@ -28,7 +28,7 @@ GS-Collection is a full pipeline that turns a 3DGS scene into usable robot-navig
 
 | Container | Base | Role |
 |-----------|------|------|
-| `gs-collection:latest` | Ubuntu 20.04 (focal) / ROS Noetic | Collection, mapping, planners |
+| `diff-foundry:latest` | Ubuntu 20.04 (focal) / ROS Noetic | Collection, mapping, planners |
 | `splat-transform` | Newer + GPU | Point-cloud decompress / voxelize only |
 
 > **Why two images**: `splat-transform`'s GPU Dawn native modules require `GLIBC_2.32`, while Ubuntu 20.04 is locked to `GLIBC_2.31`. Both images run as the host user to avoid file-permission issues.
@@ -36,11 +36,11 @@ GS-Collection is a full pipeline that turns a 3DGS scene into usable robot-navig
 ## Directory Structure
 
 ```
-GS-Collection/
-├── Dockerfiles/               # gs-collection & splat-transform images
+Diff-Foundry/
+├── Dockerfiles/               # diff-foundry & splat-transform images
 ├── .envs/                     # VLM connection templates (api / ssh)
+├── scripts/                   # Orchestration glue (run_*.sh, config.sh, utils/*.sh)
 ├── src/
-│   ├── scripts/               # Orchestration glue (run_*.sh, config.sh, utils/*.sh)
 │   ├── ros_ws/
 │   │   ├── planner/           # GCOPTER planner + shared sim stack
 │   │   └── ros_utils/         # Rendering / point-cloud / bridge / collection nodes
@@ -55,7 +55,7 @@ GS-Collection/
 
 ## Prerequisites
 
-- Docker + NVIDIA Container Toolkit (installed via `src/scripts/install_docker.sh`).
+- Docker + NVIDIA Container Toolkit (installed via `scripts/install_docker.sh`).
 - Host Python 3 with `uv` (for the host `.venv`).
 - (Optional) DashScope API key or a remote vLLM server for `enrich`.
 
@@ -63,14 +63,14 @@ GS-Collection/
 
 ```bash
 # 1. Install Docker + NVIDIA Container Toolkit
-./src/scripts/install_docker.sh
+./scripts/install_docker.sh
 
 # 2. Build the Docker images
-docker build -f Dockerfiles/Dockerfile -t gs-collection:latest .
+docker build -f Dockerfiles/Dockerfile.base -t diff-foundry:latest .
 docker build -f Dockerfiles/Dockerfile.splat-transform -t splat-transform .
 
 # 3. Create the host virtualenv (numpy / scipy / openai / Pillow)
-cd src/scripts && ./setup_venv.sh
+cd scripts && ./setup_venv.sh
 
 # 4. (Optional) Configure VLM inference for data enrichment
 cp .envs/example_api.env .envs/vllm.env   # cloud API, or
@@ -80,10 +80,10 @@ cp .envs/example_ssh.env .envs/vllm.env   # remote vLLM via SSH tunnel
 
 ## Usage
 
-All entry-point scripts source [`config.sh`](file:///home/wzq/workspace/GS-Collection/src/scripts/config.sh) for parameters. Run from `src/scripts/`:
+All entry-point scripts source [`config.sh`](file:///home/wzq/workspace/Diff-Foundry/scripts/config.sh) for parameters. Run from `scripts/`:
 
 ```bash
-cd src/scripts
+cd scripts
 
 # Build the ROS workspaces inside the container
 ./run_build.sh                  # or --clean / --rebuild
@@ -143,7 +143,7 @@ A unified GCOPTER planner covering both discrete and continuous tasks:
 
 ## Configuration
 
-Key parameters in [`config.sh`](file:///home/wzq/workspace/GS-Collection/src/scripts/config.sh):
+Key parameters in [`config.sh`](file:///home/wzq/workspace/Diff-Foundry/scripts/config.sh):
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
@@ -157,9 +157,9 @@ Key parameters in [`config.sh`](file:///home/wzq/workspace/GS-Collection/src/scr
 
 ## Data Output
 
-- Collected scenes land in `staging_data/<DATASET_NAME>/<scene>/<TARGET_TYPE>/<group#>/`.
-- On completion (or failure), scene names are recorded in `staging_data/<DATASET_NAME>/progress/{finished,failed}_<TARGET_TYPE>.txt`, making collection resumable.
-- Validated data moves to `upload_data/<DATASET_NAME>/<scene>/<TARGET_TYPE>/`.
+- Collected scenes land in `data/staging/<DATASET_NAME>/<scene>/<TARGET_TYPE>/<group#>/`.
+- On completion (or failure), scene names are recorded in `data/staging/<DATASET_NAME>/progress/{finished,failed}_<TARGET_TYPE>.txt`, making collection resumable.
+- Validated data moves to `data/ready/<DATASET_NAME>/<scene>/<TARGET_TYPE>/`.
 
 ## License
 
