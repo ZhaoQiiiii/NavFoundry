@@ -1,17 +1,15 @@
 #!/bin/bash
 
-SRC_DIR="$1" # 项目源码目录
-if [ -z "$SRC_DIR" ]; then
-    SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../src" && pwd)
-fi
-SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COLLECT_MODE="${2:-discrete}"  # 任务类型
-YAW_MODE="${3:-LOOK_FORWARD}"  # Yaw 模式
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+SCRIPTS_DIR="$PROJECT_ROOT/scripts"
+TEMP_DIR="$PROJECT_ROOT/temp"
+COLLECT_MODE="${1:-discrete}"  # 任务类型
+YAW_MODE="${2:-LOOK_FORWARD}"  # Yaw 模式
 
 max_timeout=60  # 超时时间 (s)
 SESSION_NAME="collect_group" # tmux 会话名
 
-LOG_DIR="${LOG_DIR:-$SRC_DIR/temp/logs}" # 日志目录
+LOG_DIR="${LOG_DIR:-$TEMP_DIR/logs}" # 日志目录
 mkdir -p "$LOG_DIR"
 
 SAVE_DONE_FILE="/tmp/save_done"
@@ -93,8 +91,8 @@ tmux kill-session -t "$SESSION_NAME" 2>/dev/null
 
 # 记录程序启动前 collect_data 目录中的文件夹列表
 PROGRAM_START_DIRS="/tmp/program_start_dirs.txt"
-if [ -d "$SRC_DIR/temp/collect_data" ]; then
-    find "$SRC_DIR/temp/collect_data" -maxdepth 1 -type d ! -path "$SRC_DIR/temp/collect_data" | sort > "$PROGRAM_START_DIRS"
+if [ -d "$TEMP_DIR/collect_data" ]; then
+    find "$TEMP_DIR/collect_data" -maxdepth 1 -type d ! -path "$TEMP_DIR/collect_data" | sort > "$PROGRAM_START_DIRS"
 else
     touch "$PROGRAM_START_DIRS"
 fi
@@ -102,17 +100,17 @@ echo "[$(date)] 已记录程序启动前的文件夹状态！"
 
 
 # 读取 scene.txt 和 task.txt 文件配置
-if [ ! -f "$SRC_DIR/temp/task.txt" ]; then
+if [ ! -f "$TEMP_DIR/task.txt" ]; then
     echo "[$(date)] 错误: task.txt 文件不存在！"
     exit 1
 fi
-SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt")
+SCENE_DIR=$(head -n 1 "$TEMP_DIR/scene.txt")
 
 # 检测 task.txt 是否有 #C 头行
 HAS_FACE_CENTER=false
 FACE_CENTER_ARGS=""
 DATA_OFFSET=1
-FIRST_LINE=$(head -n 1 "$SRC_DIR/temp/task.txt")
+FIRST_LINE=$(head -n 1 "$TEMP_DIR/task.txt")
 if [[ "$FIRST_LINE" == "#C"* ]]; then
     HAS_FACE_CENTER=true
     CX=$(echo "$FIRST_LINE" | awk '{print $2}')
@@ -122,16 +120,16 @@ if [[ "$FIRST_LINE" == "#C"* ]]; then
     DATA_OFFSET=2
 fi
 
-TASK_COUNT=$(wc -l < "$SRC_DIR/temp/task.txt") # 总行数 (含 #C)
+TASK_COUNT=$(wc -l < "$TEMP_DIR/task.txt") # 总行数 (含 #C)
 
 # 生成扰动文件 offset.txt
-export OFFSET_FILE="$SRC_DIR/temp/offset.txt"
-$SCRIPTS_DIR/utils/offset.sh "$SRC_DIR/temp/task.txt"
+export OFFSET_FILE="$TEMP_DIR/offset.txt"
+$SCRIPTS_DIR/utils/offset.sh "$TEMP_DIR/task.txt"
 
 declare -a TASK_CONFIGS
 line_num=$((DATA_OFFSET + 1))
 for ((i=1; i<=TASK_COUNT-DATA_OFFSET; i++)); do # 从 DATA_OFFSET+1 行开始 = 目标点
-    TASK_CONFIGS[$i]=$(sed -n "${line_num}p" "$SRC_DIR/temp/task.txt")
+    TASK_CONFIGS[$i]=$(sed -n "${line_num}p" "$TEMP_DIR/task.txt")
     ((line_num++))
 done
 
@@ -201,7 +199,7 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
     echo "[$(date)] 启动 Data Saver..."
     launch_tmux_window "$DATA_SAVER_TITLE" \
         "echo '=== $DATA_SAVER_TITLE 启动 (\$(date)) ===';
-         { $SCRIPTS_DIR/utils/data_saver.sh --keep-alive $SRC_DIR/temp/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
+         { $SCRIPTS_DIR/utils/data_saver.sh --keep-alive $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
          echo '=== $DATA_SAVER_TITLE 完成 (\$(date)) ===';
          sleep 1;"
     sleep 0.5
@@ -304,7 +302,7 @@ elif [ $TASK_COUNT -gt 1 ]; then
         "echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 等待旋转完成 (\$(date)) ===';
          while [ ! -f $PUB_YAW_DONE_FILE ]; do sleep 0.5; done;
          echo '=== 旋转完成，开始记录数据 (\$(date)) ===';
-         { $SCRIPTS_DIR/utils/data_saver.sh $SRC_DIR/temp/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
+         { $SCRIPTS_DIR/utils/data_saver.sh $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
          echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
          sleep 1;"
     sleep 0.5
@@ -343,9 +341,9 @@ elif [ $TASK_COUNT -gt 1 ]; then
             tmux kill-window -t "${SESSION_NAME}:${CYCLE_WIN2}" 2>/dev/null
 
             # 删除程序启动后创建的所有文件夹
-            if [ -d "$SRC_DIR/temp/collect_data" ] && [ -f "$PROGRAM_START_DIRS" ]; then
+            if [ -d "$TEMP_DIR/collect_data" ] && [ -f "$PROGRAM_START_DIRS" ]; then
                 CURRENT_ALL_DIRS="/tmp/current_all_dirs.txt"
-                find "$SRC_DIR/temp/collect_data" -maxdepth 1 -type d ! -path "$SRC_DIR/temp/collect_data" | sort > "$CURRENT_ALL_DIRS"
+                find "$TEMP_DIR/collect_data" -maxdepth 1 -type d ! -path "$TEMP_DIR/collect_data" | sort > "$CURRENT_ALL_DIRS"
 
                 PROGRAM_NEW_DIRS=$(comm -13 "$PROGRAM_START_DIRS" "$CURRENT_ALL_DIRS")
 

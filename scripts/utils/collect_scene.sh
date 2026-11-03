@@ -3,6 +3,7 @@
 # 参数配置
 SRC_DIR="$1"
 SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPTS_DIR/.." && pwd)"
 SCENE_DIR="$2"
 STAGING_DATA_DIR="$3"
 TARGET_TYPE="$4"
@@ -16,7 +17,7 @@ trap '' PIPE
 SIG_RECEIVED=false
 trap 'SIG_RECEIVED=true' SIGINT
 
-TEMP_DIR="$SRC_DIR/temp" # 临时文件目录
+TEMP_DIR="$PROJECT_ROOT/temp" # 临时文件目录
 rm -rf "$TEMP_DIR" && mkdir -p "$TEMP_DIR"
 
 TEMP_SAVE_DATA_DIR="$TEMP_DIR/collect_data" # 当前任务组数据保存目录 (临时)
@@ -175,7 +176,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             # 启动 collect_group.sh
             (
                 cd "$SRC_DIR" || exit 404
-                "$SCRIPTS_DIR/utils/collect_group.sh" "$SRC_DIR" "$COLLECT_MODE" "$YAW_MODE"
+                "$SCRIPTS_DIR/utils/collect_group.sh" "$COLLECT_MODE" "$YAW_MODE"
             )
 
             # 处理 collect_group.sh 退出码

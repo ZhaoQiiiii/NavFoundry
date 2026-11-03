@@ -1,14 +1,15 @@
 #!/bin/bash
 
 # 项目根目录
-SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../src" && pwd)"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+TEMP_DIR="$PROJECT_ROOT/temp"
 
 # 读取参数
 COLLECT_MODE=${1:-"discrete"}
 YAW_MODE=${2:-"LOOK_FORWARD"}
 
 # 从 task.txt 读取初始位置
-TASK_FILE="$SRC_DIR/temp/task.txt"
+TASK_FILE="$TEMP_DIR/task.txt"
 if [ ! -f "$TASK_FILE" ]; then
     echo "错误: task.txt 不存在 ($TASK_FILE)"
     exit 1
@@ -30,7 +31,7 @@ echo "初始姿态: x=$INIT_X, y=$INIT_Y, z=$INIT_Z, yaw=$INIT_YAW"
 echo "Yaw 模式: YAW_MODE=$YAW_MODE"
 
 # 连续任务: 从 offset.txt 读取统一扰动, 起点同步平移
-OFFSET_FILE="${OFFSET_FILE:-$SRC_DIR/temp/offset.txt}"
+OFFSET_FILE="${OFFSET_FILE:-$TEMP_DIR/offset.txt}"
 if [ "$COLLECT_MODE" = "continuous" ] && [ -f "$OFFSET_FILE" ]; then
     OFF_X=$(awk '{print $1}' "$OFFSET_FILE")
     OFF_Y=$(awk '{print $2}' "$OFFSET_FILE")
@@ -42,7 +43,7 @@ if [ "$COLLECT_MODE" = "continuous" ] && [ -f "$OFFSET_FILE" ]; then
 fi
 
 # 读取场景目录
-SCENE_DIR=$(head -n 1 "$SRC_DIR/temp/scene.txt" 2>/dev/null || echo "")
+SCENE_DIR=$(head -n 1 "$TEMP_DIR/scene.txt" 2>/dev/null || echo "")
 echo "场景目录: $SCENE_DIR"
 sleep 1
 

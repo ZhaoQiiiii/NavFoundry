@@ -16,7 +16,7 @@ bin/
 !.envs/example_*.env
 
 __pycache__/
-src/temp/
+temp/
 datasets/
 /data/
 logs/

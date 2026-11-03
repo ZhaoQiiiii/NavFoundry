@@ -60,7 +60,7 @@ There is **no test, lint, or CI setup** — verification is running the scripts 
 - `data/staging/<DATASET>/<scene>/<TARGET_TYPE>/<group#>/`; validated data moves to `data/ready/...`.
 - Progress tracked in `data/staging/<DATASET>/progress/{finished,failed}_<TARGET_TYPE>.txt`; collection skips finished/failed/partially-done scenes and resumes.
 - `collect_dataset.sh` exit codes are meaningful: 0 ok, 1 partial, 2 all-groups-failed, 3 planner crash, 4 target-gen fail, 99 user abort, 404 unknown. Only exit 2 is written to `failed_*` (handlers 3/4 have `record_failed_scene` commented out), so those scenes get retried.
-- Git-ignored artifacts: `src/temp/`, `datasets/`, `data/`, `logs/`, `build/`, `devel/`, `.catkin_tools/`, `.venv/`. Don't commit or expand them.
+- Git-ignored artifacts: `temp/`, `datasets/`, `data/`, `logs/`, `build/`, `devel/`, `.catkin_tools/`, `.venv/`. Don't commit or expand them.
 
 ## Conventions
 

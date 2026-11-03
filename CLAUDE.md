@@ -26,7 +26,7 @@ All real work runs inside the `diff-foundry:latest` container. Entry scripts cal
 - There is no test, lint, or CI setup. Verification is running the scripts above.
 - `run_generate.sh` is a TODO stub.
 - `run_build.sh --clean` only cleans (skips compilation); `--rebuild` cleans then builds; no flag builds without cleaning.
-- Logs go to `logs/{preprocessing,collection,building}/<YYYYmmdd_HHMMSS>/`.
+- Logs go to `logs/{preprocess,collect,build}/<YYYYmmdd_HHMMSS>/`.
 
 ## Architecture
 
@@ -46,7 +46,7 @@ All real work runs inside the `diff-foundry:latest` container. Entry scripts cal
    - Host `.venv/bin/python` runs `src/tools/splat-transform_tools/gs_denoise.py`.
    - Host `python3` runs `src/tools/splat-transform_tools/voxel_octree.py`, producing `3dgs.occ` and `3dgs_inflated.occ` with shared origin/dims/resolution. `--resolution 0.1 --inflate-radius 0.3` is hardcoded at `scripts/utils/preprocess.sh:139`; there is no `INFLATE_RADIUS` knob in `config.sh`.
 
-2. **Generate targets** — `src/tools/targets_generator/main.py` (invoked through `utils/targets_generator.sh`) reads `<scene>/labels.json` and the `.occ` maps, then writes `all_tasks.txt`, `prompts.txt`, `floor_plan_*.png/pickle` into `src/temp/collect_data/scene_plans/`. Only `point`, `object`, `orbit`, `pattern` are registered in `argparse`/`FACTORY`; the other `TARGET_TYPE` mode files are unreachable stubs. `labels.json` comes from the dataset, not from preprocessing.
+2. **Generate targets** — `src/tools/targets_generator/main.py` (invoked through `utils/targets_generator.sh`) reads `<scene>/labels.json` and the `.occ` maps, then writes `all_tasks.txt`, `prompts.txt`, `floor_plan_*.png/pickle` into `temp/collect_data/scene_plans/`. Only `point`, `object`, `orbit`, `pattern` are registered in `argparse`/`FACTORY`; the other `TARGET_TYPE` mode files are unreachable stubs. `labels.json` comes from the dataset, not from preprocessing.
 
 3. **Collect** — `collect_dataset.sh` iterates scenes → `collect_scene.sh` iterates task groups → `collect_group.sh` runs one execution in tmux windows (`ROS-Core`, `GCOPTER`, `Gsplat-Renderer`, `GSPC-Publiser`, `Rviz`, `Goal Sender`, `Data Saver`). Live loop:
    ```
@@ -86,7 +86,7 @@ data/ready/<DATASET>/<scene>/<TARGET_TYPE>/
 data/staging/<DATASET>/progress/{finished,failed}_<TARGET_TYPE>.txt
 ```
 
-Scenes listed in `finished_*` or `failed_*` are skipped; partially collected scenes resume from the highest existing group number. `collect_dataset.sh` exit codes: 0 ok, 1 partial, 2 all groups failed, 3 planner crash, 4 target-generation fail, 99 user abort, 404 unknown. Only exit 2 is written to `failed_*` (the 3/4 handlers have `record_failed_scene` commented out), so those scenes are retried. `src/temp/` is wiped at the start of every scene and is the hand-off between `collect_scene.sh`, `gcopter.sh`, `offset.sh`, and `goal_sender.sh` (`task.txt`, `scene.txt`, `offset.txt`).
+Scenes listed in `finished_*` or `failed_*` are skipped; partially collected scenes resume from the highest existing group number. `collect_dataset.sh` exit codes: 0 ok, 1 partial, 2 all groups failed, 3 planner crash, 4 target-generation fail, 99 user abort, 404 unknown. Only exit 2 is written to `failed_*` (the 3/4 handlers have `record_failed_scene` commented out), so those scenes are retried. `temp/` is wiped at the start of every scene and is the hand-off between `collect_scene.sh`, `gcopter.sh`, `offset.sh`, and `goal_sender.sh` (`task.txt`, `scene.txt`, `offset.txt`).
 
 ## Verified inconsistencies
 
