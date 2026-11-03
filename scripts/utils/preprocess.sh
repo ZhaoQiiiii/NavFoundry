@@ -17,7 +17,7 @@ DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
 LOGS_DIR="$PROJECT_ROOT/logs"
 
 # 创建运行日志目录
-LOG_DIR="$LOGS_DIR/preprocessing/$(date +%Y%m%d_%H%M%S)"
+LOG_DIR="$LOGS_DIR/preprocess/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
 export LOG_DIR
 exec > >(tee -a "$LOG_DIR/main.log") 2>&1

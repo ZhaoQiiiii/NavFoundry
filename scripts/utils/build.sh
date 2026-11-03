@@ -15,7 +15,7 @@ PLANNER_WS="$ROOT/ros_ws/planner"
 ROS_UTILS_WS="$ROOT/ros_ws/ros_utils"
 PROJECT_ROOT="$(cd "$ROOT/.." && pwd)"
 
-LOG_ROOT="$PROJECT_ROOT/logs/building"
+LOG_ROOT="$PROJECT_ROOT/logs/build"
 LOG_DIR="$LOG_ROOT/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
 echo "[info] Build logs → $LOG_DIR"

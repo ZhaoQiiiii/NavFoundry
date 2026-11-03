@@ -43,7 +43,7 @@ mkdir -p "$STAGING_DATA_DIR"
 mkdir -p "$READY_DIR"
 
 LOGS_DIR="$PROJECT_ROOT/logs"  # 日志保存目录
-LOG_DIR="$LOGS_DIR/collection/$(date +%Y%m%d_%H%M%S)"
+LOG_DIR="$LOGS_DIR/collect/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
 export LOG_DIR
 export PYTHONUNBUFFERED=1
