@@ -18,8 +18,7 @@ bin/
 __pycache__/
 src/temp/
 datasets/
-staging_data/
-upload_data/
+/data/
 logs/
 
 *.pt
