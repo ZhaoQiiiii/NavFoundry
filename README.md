@@ -37,7 +37,7 @@ Diff-Foundry is a full pipeline that turns a 3DGS scene into usable robot-naviga
 
 ```
 Diff-Foundry/
-├── Dockerfiles/               # diff-foundry & splat-transform images
+├── docker/                    # diff-foundry & splat-transform images
 ├── .envs/                     # VLM connection templates (api / ssh)
 ├── scripts/                   # Orchestration glue (run_*.sh, config.sh, utils/*.sh)
 ├── src/
@@ -86,8 +86,8 @@ git clone --recursive https://github.com/ZhaoQiiiii/Diff-Foundry.git
 ./scripts/install_docker.sh
 
 # 2. Build the Docker images
-docker build -f Dockerfiles/Dockerfile.base -t diff-foundry:latest .
-docker build -f Dockerfiles/Dockerfile.splat-transform -t splat-transform .
+docker build -f docker/Dockerfile.base -t diff-foundry:latest .
+docker build -f docker/Dockerfile.splat-transform -t splat-transform .
 
 # 3. Create the host virtualenv (numpy / scipy / openai / Pillow)
 cd scripts && ./setup_venv.sh

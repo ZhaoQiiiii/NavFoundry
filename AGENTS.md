@@ -10,8 +10,8 @@ Run from `scripts/` unless noted; the two `docker build` lines run from the repo
 
 ```bash
 ./install_docker.sh            # one-time: Docker + NVIDIA toolkit
-docker build -f Dockerfiles/Dockerfile.base -t diff-foundry:latest .   # repo root
-docker build -f Dockerfiles/Dockerfile.splat-transform -t splat-transform .
+docker build -f docker/Dockerfile.base -t diff-foundry:latest .   # repo root
+docker build -f docker/Dockerfile.splat-transform -t splat-transform .
 ./setup_venv.sh                # host .venv (numpy/scipy/openai/Pillow)
 ./run_build.sh [--clean|--rebuild] [all|gcopter|ros-utils]   # catkin build in container
 ./run_preprocess.sh [--clean]

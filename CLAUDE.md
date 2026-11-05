@@ -15,7 +15,7 @@ All real work runs inside the `diff-foundry:latest` container. Entry scripts cal
 | Purpose | Command |
 |---|---|
 | Install Docker + NVIDIA toolkit (once) | `./install_docker.sh` |
-| Build images (from repo root) | `docker build -f Dockerfiles/Dockerfile.base -t diff-foundry:latest .`<br>`docker build -f Dockerfiles/Dockerfile.splat-transform -t splat-transform .` |
+| Build images (from repo root) | `docker build -f docker/Dockerfile.base -t diff-foundry:latest .`<br>`docker build -f docker/Dockerfile.splat-transform -t splat-transform .` |
 | Create host `.venv` (numpy/scipy/openai/Pillow) | `./setup_venv.sh [--force]` |
 | Build catkin workspaces | `./run_build.sh [--clean\|--rebuild] [all\|gcopter\|ros-utils]` |
 | Preprocess scenes (script runs on host) | `./run_preprocess.sh [--clean]` |
@@ -92,7 +92,7 @@ Scenes listed in `finished_*` or `failed_*` are skipped; partially collected sce
 
 - `UNITY_ENABLED=True` makes `collect_group.sh:167` invoke `scripts/utils/ros_bridge.sh`, which does not exist; the actual bridge launcher is `scripts/utils/tcp.sh` (`ros_tcp_endpoint/endpoint.launch`).
 - `.envs/example_*.env` set `CONNECTION_MODE`, but `scripts/utils/data_manager.sh enrich` reads `MODE` (default `ssh`). An api env without `MODE` attempts an SSH tunnel.
-- `README.md`'s build command references `Dockerfiles/Dockerfile`; the actual file is `Dockerfiles/Dockerfile.base`.
+- `README.md`'s build command references `docker/Dockerfile`; the actual file is `docker/Dockerfile.base`.
 
 ## Where to read more
 
