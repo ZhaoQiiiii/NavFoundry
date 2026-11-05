@@ -44,7 +44,8 @@ Diff-Foundry/
 │   ├── ros_ws/
 │   │   ├── planner/           # GCOPTER planner + shared sim stack
 │   │   ├── ros_utils/         # Rendering / point-cloud / bridge / collection nodes
-│   │   └── Diff-Planner/      # Submodule: LiDAR localization + PX4 flight stack
+│   │   ├── GCOPTER/           # Submodule: upstream GCOPTER reference
+│   │   └── Diff-Planner/      # Submodule: LiDAR localization + UAV simulator
 │   └── tools/
 │       ├── splat-transform_tools/   # Decompress / denoise / voxelize
 │       ├── targets_generator/      # Flight target generation
@@ -60,9 +61,8 @@ Diff-Foundry/
 git clone https://github.com/ZhaoQiiiii/Diff-Foundry.git
 cd Diff-Foundry
 
-# src/ros_ws/Diff-Planner is a submodule that has its own nested submodules
-# (faster-lio, px4ctrl), so initialize recursively.
-git submodule update --init --recursive
+# src/ros_ws/Diff-Planner and src/ros_ws/GCOPTER are submodules
+git submodule update --init
 ```
 
 Or clone everything in one shot:
@@ -71,7 +71,7 @@ Or clone everything in one shot:
 git clone --recursive https://github.com/ZhaoQiiiii/Diff-Foundry.git
 ```
 
-> Without the recursive init, `src/ros_ws/Diff-Planner/src/realflight_modules/` stays empty and the Diff-Planner workspace will not build. Re-run `git submodule update --init --recursive` after pulling a change that bumps the submodule pointer.
+> None of the submodules carries nested submodules, so `--recursive` is optional. Re-run `git submodule update --init` after pulling a change that bumps a submodule pointer.
 
 ## Prerequisites
 
