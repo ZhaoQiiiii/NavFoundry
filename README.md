@@ -41,8 +41,7 @@ Diff-Foundry/
 ├── .envs/                     # VLM connection templates (api / ssh)
 ├── scripts/                   # Orchestration glue (run_*.sh, config.sh, utils/*.sh)
 ├── src/
-│   ├── GCOPTER/               # Submodule: catkin ws actually used for collection
-│   ├── planner/               # Legacy GCOPTER fork + OMPL RRT front-end
+│   ├── GCOPTER/               # Submodule: catkin ws used for collection
 │   ├── ros_utils/             # Rendering / point-cloud / bridge / collection nodes
 │   ├── Diff-Planner/          # Submodule: LiDAR localization + UAV simulator
 │   └── tools/
@@ -144,7 +143,7 @@ Configured via `TARGET_TYPE` in `config.sh`. Discrete tasks have independent tar
 
 ## ROS Workspaces
 
-### `planner/` — Planner workspace
+### `GCOPTER/` — Planner workspace
 
 A unified GCOPTER planner covering both discrete and continuous tasks:
 

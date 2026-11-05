@@ -60,27 +60,19 @@ All real work runs inside the `diff-foundry:latest` container. Entry scripts cal
 
 ### ROS workspaces
 
-`build.sh` builds two catkin workspaces: `src/GCOPTER/` (what collection uses) and `src/ros_utils/`. `src/planner/` is legacy — still present and buildable, but no script references it.
+`build.sh` builds two catkin workspaces: `src/GCOPTER/` (what collection uses) and `src/ros_utils/`.
 
-- `src/GCOPTER/` — submodule (`foundry` branch) rearranged into a catkin workspace root:
-  - `src/gcopter/` — upstream package. `global_planning.cpp` is the upstream demo (untouched); `collect_node.cpp` is the collection adapter: loads the `.occ`, owns the `INIT/WAIT_GOAL/PLAN/EXECUTE` FSM, calls upstream `sfc_gen::planPath` → `convexCover` → `shortCut` → `GCOPTER_PolytopeSFC::setup/optimize`, and publishes `/planning/pos_cmd`.
-  - `voxel_map.hpp` carries a local patch: `dilate(r<=0)` calls the added `computeSurf()`. Without it, loading the already-inflated `.occ` with `InflateRadius=0` leaves `surf` empty and the SFC has no obstacle constraint.
-  - `src/utils/` — copies of `quadrotor_msgs`, `uav_utils`, `pose_utils`, `so3_control`, `so3_quadrotor_simulator`, `odom_visualization`, `perception_utils`.
-  - `src/map_gen/mockamap` — upstream mock map package.
-  - Launch: `run_in_collect.launch` (8 args incl. `inflate_radius`) → `include/advanced_param_collect.xml` + `include/simulator.xml`. Driven by `scripts/utils/gcopter.sh`.
-  - Discrete tasks only: `/waypoint_list` is not implemented, so `collect_scene.sh` aborts on `pattern`/`orbit`/stubs.
-- `src/planner/` — legacy GCOPTER fork, all inside package `gcopter`:
-  - `gcopter_node.cpp` (15 lines) is only a shell: `Config` + `GcopterPlanner::init` + `ros::spin`.
-  - `gcopter_fsm.cpp` (269) — `INIT/WAIT_GOAL/PLAN/EXECUTE` FSM on a 100 Hz timer, loads the `.occ`, subscribes `/uav_actions`, `/waypoint_list`, odom, `/planning/yaw_cmd`, publishes `/planning/pos_cmd`, `/traj_done`, `/goal_abandoned` + rviz markers.
-  - `gcopter_planner.cpp` (490) — `planOnce` / `planOnceWaypt`, A* call, corridor, yaw construction.
-  - `gcopter_optimizer.cpp` (550) — `GcopterWayptS3`: MINCO_S3NU + L-BFGS with hard waypoint and optional SFC polytope constraints.
-  - `gcopter_traj_server.cpp` (290) — compiled into `gcopter_node` but not launched by any launch file; no script references it.
-  - Headers in `include/`: `sfc_gen.hpp` (`planPathAStar`, 0.1 m grid), `minco.hpp`, `gcopter.hpp` (`GCOPTER_PolytopeSFC`), `flatness.hpp`, `voxel_map.hpp`, `lbfgs.hpp`.
-  - Launch: `run_in_collect.launch` → `include/advanced_param_collect.xml` (node + params) + `include/simulator.xml` (`so3_control` + `so3_quadrotor_simulator`). Driven by `scripts/utils/gcopter.sh`, which pulls init pose from `temp/task.txt` and `occ_file` from `temp/scene.txt`.
-  - Shared sim stack under `planner/src/utils/`: `so3_control`, `so3_quadrotor_simulator`, `quadrotor_msgs`, `uav_utils`, `pose_utils`, `odom_visualization`, `perception_utils`.
+- `src/GCOPTER/` — submodule (`foundry` branch), a catkin workspace root. The package mirrors the former `src/planner`: 13 upstream GCOPTER algorithm headers (reformatted), plus 5 collection sources — this is the complete implementation, not a subset.
+  - `src/gcopter/src/` — `gcopter_node.cpp` (shell) + `gcopter_fsm.cpp` (`INIT/WAIT_GOAL/PLAN/EXECUTE` FSM, 100 Hz, `.occ` loading, `/uav_actions` + `/waypoint_list` + `/planning/yaw_cmd` subscriptions) + `gcopter_planner.cpp` (`planOnce` for single goals, `planOnceWaypt` for waypoint lists) + `gcopter_optimizer.cpp` (`GcopterWayptS3`: MINCO_S3NU + L-BFGS with hard waypoint constraints) + `gcopter_traj_server.cpp` (command/marker publishing) + `global_planning.cpp` (upstream demo, kept).
+  - `src/gcopter/include/` — algorithm headers in the package root (not under `include/gcopter/`); `sfc_gen.hpp` has both `planPath` (RRT\*) and `planPathAStar`; `voxel_map.hpp` has the `computeSurf()` patch so `dilate(0)` still yields a `surf` for SFC.
+  - `src/gcopter/include/misc/visualizer.hpp` — upstream demo's visualizer; its includes are rewritten to the package-root layout.
+  - `src/utils/` — sim stack: `so3_control`, `so3_quadrotor_simulator`, `quadrotor_msgs`, `uav_utils`, `pose_utils`, `odom_visualization`, `perception_utils`.
+  - `src/map_gen/mockamap` — only used by `global_planning.launch`.
+  - Targets: `gcopter_node` (collection) and `global_planning` (demo). Both build.
+  - Launch: `run_in_collect.launch` (8 args incl. `inflate_radius`) → `include/advanced_param_collect.xml` + `include/simulator.xml`, driven by `scripts/utils/gcopter.sh` (init pose from `temp/task.txt`, `occ_file` from `temp/scene.txt`).
+  - Discrete (`point`/`object`, single goal) and continuous (`pattern`/`orbit`, `/waypoint_list`) tasks are both supported. Note the planner rejects the **entire** waypoint list if any single waypoint falls in occupied space.
 - `src/ros_utils/` — catkin workspace whose packages live under `src/ros_utils/src/` (`build/`, `devel/` are git-ignored): `gsplat_renderer` (RGB/depth), `gspc_publisher` (`/mid360/points`), `data_collection` (`pub_goal.py`, `pub_yaw.py`, `data_saver.py`), `ROS-TCP-Endpoint` (Unity bridge). Launched by one script per node under `scripts/utils/` (`gsplat_renderer.sh`, `gspc_publisher.sh`, `goal_sender.sh`, `data_saver.sh`, `rviz.sh`), all from tmux windows in `collect_group.sh`.
 - `src/Diff-Planner/` is also a submodule (LiDAR localization + UAV simulator); it is not built by `build.sh`.
-- Both `GCOPTER` and `planner` define a package named `gcopter` — never source both `devel/setup.bash` files; the later one silently shadows the earlier.
 - Other key topics: `/waypoint_list`, `/planning/yaw_cmd`, `/traj_done`, `/goal_adjusted`, `/goal_abandoned`, `/target_reached`.
 
 ### Python environments — do not mix
