@@ -57,7 +57,7 @@ fi
 echo "膨胀占据图: $OCC_FILE"
 
 # 加载 workspace
-PLANNER_DEVEL="$SRC_DIR/ros_ws/planner/devel/setup.bash"
+PLANNER_DEVEL="$PROJECT_ROOT/src/GCOPTER/devel/setup.bash"
 if [ -f "$PLANNER_DEVEL" ]; then
     source "$PLANNER_DEVEL"
 else
@@ -72,4 +72,5 @@ roslaunch gcopter run_in_collect.launch \
     init_z:=$INIT_Z \
     init_yaw:=$INIT_YAW \
     yaw_mode:=$YAW_MODE \
+    inflate_radius:=0.0 \
     occ_file:=$OCC_FILE

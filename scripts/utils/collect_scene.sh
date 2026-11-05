@@ -120,10 +120,8 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             ORGANIZE_FILES_PER_GROUP=$TARGETS_IN_GROUP
             COLLECT_MODE="discrete"
         else
-            TARGET_FILES=$EXECUTIONS_NUM
-            TARGETS_IN_GROUP=$((DATA_LINES - 1))
-            ORGANIZE_FILES_PER_GROUP=$EXECUTIONS_NUM
-            COLLECT_MODE="continuous"
+            echo "错误: 连续任务 ($TARGET_TYPE) 尚未接入 GCOPTER 工作空间，请改用 planner"
+            exit 1
         fi
 
         # 循环执行直到当前任务组收集到足够文件
