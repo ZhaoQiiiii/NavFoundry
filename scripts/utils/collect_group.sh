@@ -7,7 +7,7 @@ COLLECT_MODE="${1:-discrete}"  # 任务类型
 YAW_MODE="${2:-LOOK_FORWARD}"  # Yaw 模式
 
 max_timeout=60  # 超时时间 (s)
-SESSION_NAME="collect_group" # tmux 会话名
+SESSION_NAME="diff-foundry" # tmux 会话名
 
 LOG_DIR="${LOG_DIR:-$TEMP_DIR/logs}" # 日志目录
 mkdir -p "$LOG_DIR"
@@ -27,6 +27,8 @@ launch_tmux_window() {
 
     if ! tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
         tmux new-session -d -s "$SESSION_NAME" -n "$WINDOW_NAME"
+        # 保持宿主机终端标题为 Diff-Foundry，不被 tmux 改写
+        tmux set-option -t "$SESSION_NAME" set-titles off 2>/dev/null
     else
         tmux new-window -d -t "$SESSION_NAME" -n "$WINDOW_NAME"
     fi
@@ -37,6 +39,21 @@ launch_tmux_window() {
     tmux send-keys -t "${SESSION_NAME}:${WINDOW_NAME}" "$FLAT"
 }
 
+
+# 关闭所有节点窗口，只保留一个占位窗口。
+# 宿主机 attach 的终端挂在会话上，直接 kill-session 会让它随每组结束而退出。
+reset_session_to_idle() {
+    tmux has-session -t "$SESSION_NAME" 2>/dev/null || return 0
+
+    local idle_id
+    idle_id=$(tmux new-window -d -t "$SESSION_NAME" -n "Idle" -P -F '#{window_id}' 2>/dev/null) || return 0
+
+    local wid
+    for wid in $(tmux list-windows -t "$SESSION_NAME" -F '#{window_id}' 2>/dev/null); do
+        [ "$wid" = "$idle_id" ] || tmux kill-window -t "$wid" 2>/dev/null
+    done
+    tmux send-keys -t "$idle_id" "clear; echo '===== 本组已结束，等待下一组 ====='" C-m
+}
 
 CLEANED_UP=false
 
@@ -67,8 +84,8 @@ cleanup() {
         fi
     fi
 
-    # 2. 关闭 tmux 会话
-    tmux kill-session -t "$SESSION_NAME" 2>/dev/null
+    # 2. 关闭所有节点窗口，保留会话（宿主机终端仍在 attach）
+    reset_session_to_idle
 
     rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE \
           /tmp/program_start_dirs.txt /tmp/current_all_dirs.txt
@@ -86,8 +103,8 @@ if ! command -v tmux &>/dev/null; then
     exit 1
 fi
 
-# 清理可能残留的旧会话
-tmux kill-session -t "$SESSION_NAME" 2>/dev/null
+# 清空可能残留的旧窗口（保留会话，宿主机终端不需要重新 attach）
+reset_session_to_idle
 
 # 记录程序启动前 collect_data 目录中的文件夹列表
 PROGRAM_START_DIRS="/tmp/program_start_dirs.txt"
@@ -145,7 +162,7 @@ done
 export ROS_MASTER_URI="http://localhost:${ROS_MASTER_PORT}"
 export ROS_IP="127.0.0.1"
 
-echo "[$(date)] 启动 ROS Core (端口: ${ROS_MASTER_PORT})..."
+echo "[$(date)] ROS Core (http://127.0.0.1:${ROS_MASTER_PORT})"
 launch_tmux_window "ROS-Core" \
     "echo '=== ROS Core 启动 (\$(date)) ===';
      . /opt/ros/noetic/setup.bash;
@@ -153,33 +170,33 @@ launch_tmux_window "ROS-Core" \
      roscore -p ${ROS_MASTER_PORT};
      echo '=== ROS Core 结束 (\$(date)) ===';"
 
-echo "[$(date)] 启动 Gcopter..."
+echo "[$(date)] 启动 Gcopter"
 launch_tmux_window "GCOPTER" \
     "echo '=== Gcopter 启动 (\$(date)) ===';
      script -q -c 'bash $SCRIPTS_DIR/utils/gcopter.sh $COLLECT_MODE $YAW_MODE 2>&1' /dev/null | tee -a $LOG_DIR/gcopter.log;
      echo '=== Gcopter 结束 (\$(date)) ===';"
 
 if [ "${UNITY_ENABLED:-False}" = "True" ]; then
-echo "[$(date)] 启动 ROS-Unity Bridge..."
+echo "[$(date)] 启动 ROS-Unity Bridge"
 launch_tmux_window "ROS-Unity Bridge" \
     "echo '=== ROS-Unity Bridge 启动 (\$(date)) ===';
      bash $SCRIPTS_DIR/utils/ros_bridge.sh 2>&1;
      echo '=== ROS-Unity Bridge 结束 (\$(date)) ===';"
 fi
 
-echo "[$(date)] 启动 Gsplat Renderer..."
+echo "[$(date)] 启动 Gsplat Renderer"
 launch_tmux_window "Gsplat-Renderer" \
     "echo '=== Gsplat Renderer 启动 (\$(date)) ===';
      bash $SCRIPTS_DIR/utils/gsplat_renderer.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gsplat_renderer.log;
      echo '=== Gsplat Renderer 结束 (\$(date)) ===';"
 
-echo "[$(date)] 启动 GSPC Publisher..."
+echo "[$(date)] 启动 GSPC Publisher"
 launch_tmux_window "GSPC-Publiser" \
     "echo '=== GSPC Publisher 启动 (\$(date)) ===';
      bash $SCRIPTS_DIR/utils/gspc_publisher.sh $SCENE_DIR "$SCENE_DIR/output/3dgs_denoised.ply" 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
      echo '=== GSPC Publisher 结束 (\$(date)) ===';"
 
-echo "[$(date)] 启动 Rviz..."
+echo "[$(date)] 启动 Rviz"
 launch_tmux_window "Rviz" \
     "echo '=== Rviz 启动 (\$(date)) ===';
      bash $SCRIPTS_DIR/utils/rviz.sh $COLLECT_MODE;
@@ -196,7 +213,7 @@ GOAL_SENDER_TITLE="Goal Sender"
 # --- 连续任务 --- 
 if [ "$COLLECT_MODE" = "continuous" ]; then
 
-    echo "[$(date)] 启动 Data Saver..."
+    echo "[$(date)] 启动 Data Saver"
     launch_tmux_window "$DATA_SAVER_TITLE" \
         "echo '=== $DATA_SAVER_TITLE 启动 (\$(date)) ===';
          { $SCRIPTS_DIR/utils/data_saver.sh --keep-alive $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
@@ -204,7 +221,7 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
          sleep 1;"
     sleep 0.5
 
-    echo "[$(date)] 启动 Goal Sender..."
+    echo "[$(date)] 启动 Goal Sender"
     launch_tmux_window "$GOAL_SENDER_TITLE" \
         "echo '=== $GOAL_SENDER_TITLE 启动 (\$(date)) ===';
          tail -n +$((DATA_OFFSET + 1)) $TASK_FILE | $SCRIPTS_DIR/utils/goal_sender.sh --multi $FACE_CENTER_ARGS && touch $PUB_GOAL_DONE_FILE;
@@ -281,7 +298,7 @@ elif [ $TASK_COUNT -gt 1 ]; then
     echo -e "[$(date)] 第 $cycle 轮"
 
     # 启动 Goal Sender
-    echo -e "[$(date)] 启动 $GOAL_SENDER_TITLE (第 $cycle 轮)..."
+    echo -e "[$(date)] 启动 $GOAL_SENDER_TITLE (第 $cycle 轮)"
     CYCLE_WIN1="Pub-${cycle}"
 
     PUB_COMMAND="$SCRIPTS_DIR/utils/goal_sender.sh ${TASK_CONFIG[@]} $FACE_CENTER_ARGS && \
@@ -296,7 +313,7 @@ elif [ $TASK_COUNT -gt 1 ]; then
     sleep 0.5
 
     # 启动 Data Saver
-    echo -e "[$(date)] 启动 $DATA_SAVER_TITLE (第 $cycle 轮)..."
+    echo -e "[$(date)] 启动 $DATA_SAVER_TITLE (第 $cycle 轮)"
     CYCLE_WIN2="Save-${cycle}"
     launch_tmux_window "$CYCLE_WIN2" \
         "echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 等待旋转完成 (\$(date)) ===';
