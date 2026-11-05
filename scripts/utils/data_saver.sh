@@ -59,7 +59,7 @@ if [ "$KEEP_ALIVE" = true ]; then
     echo "连续记录模式 (--keep-alive)"
 fi
 
-python3 "$(dirname "$0")/../../src/ros_ws/ros_utils/src/data_collection/data_saver.py" \
+python3 "$(dirname "$0")/../../src/ros_utils/src/data_collection/data_saver.py" \
     $KEEP_ALIVE_FLAG "$OUTPUT_DIR" "$IMAGE_DIR" "$DATA_FILE"
 
 

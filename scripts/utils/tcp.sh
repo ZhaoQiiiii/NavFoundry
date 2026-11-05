@@ -1,5 +1,5 @@
 #!/bin/bash
 
-cd ./ros_ws/ros_utils
+cd "$(dirname "${BASH_SOURCE[0]}")/../../src/ros_utils" || exit 1
 source devel/setup.bash
 roslaunch ros_tcp_endpoint endpoint.launch  
