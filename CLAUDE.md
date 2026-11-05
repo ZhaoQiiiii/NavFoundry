@@ -24,7 +24,7 @@ All real work runs inside the `diff-foundry:latest` container. Entry scripts cal
 | Shell into container | `./container_bash.sh` |
 
 - There is no test, lint, or CI setup. Verification is running the scripts above.
-- `run_generate.sh` is a TODO stub.
+- `run_generate.sh` exists, but target generation is actually driven from `collect_dataset.sh` → `collect_scene.sh` → `utils/targets_generator.sh`.
 - `run_build.sh --clean` only cleans (skips compilation); `--rebuild` cleans then builds; no flag builds without cleaning.
 - Logs go to `logs/{preprocess,collect,build}/<YYYYmmdd_HHMMSS>/`.
 
@@ -60,9 +60,28 @@ All real work runs inside the `diff-foundry:latest` container. Entry scripts cal
 
 ### ROS workspaces
 
-- `src/ros_ws/planner/` — GCOPTER. Entry `gcopter/src/gcopter_node.cpp`, FSM `gcopter_fsm.cpp`, optimizer `gcopter_optimizer.cpp`, launch `gcopter/launch/run_in_collect.launch`; shared sim stack under `planner/src/utils/` (`so3_control`, `so3_quadrotor_simulator`, `quadrotor_msgs`, ...).
-- `src/ros_ws/ros_utils/` — `gsplat_renderer` (RGB/depth), `gspc_publisher` (`/mid360/points`), `data_collection` (`pub_goal.py`, `pub_yaw.py`, `data_saver.py`), `ROS-TCP-Endpoint` (Unity bridge).
-- Other key topics: `/waypoint_list`, `/planning/yaw_cmd`, `/traj_done`, `/goal_adjusted`, `/target_reached`.
+`build.sh` builds two catkin workspaces: `src/GCOPTER/` (what collection uses) and `src/ros_utils/`. `src/planner/` is legacy — still present and buildable, but no script references it.
+
+- `src/GCOPTER/` — submodule (`foundry` branch) rearranged into a catkin workspace root:
+  - `src/gcopter/` — upstream package. `global_planning.cpp` is the upstream demo (untouched); `collect_node.cpp` is the collection adapter: loads the `.occ`, owns the `INIT/WAIT_GOAL/PLAN/EXECUTE` FSM, calls upstream `sfc_gen::planPath` → `convexCover` → `shortCut` → `GCOPTER_PolytopeSFC::setup/optimize`, and publishes `/planning/pos_cmd`.
+  - `voxel_map.hpp` carries a local patch: `dilate(r<=0)` calls the added `computeSurf()`. Without it, loading the already-inflated `.occ` with `InflateRadius=0` leaves `surf` empty and the SFC has no obstacle constraint.
+  - `src/utils/` — copies of `quadrotor_msgs`, `uav_utils`, `pose_utils`, `so3_control`, `so3_quadrotor_simulator`, `odom_visualization`, `perception_utils`.
+  - `src/map_gen/mockamap` — upstream mock map package.
+  - Launch: `run_in_collect.launch` (8 args incl. `inflate_radius`) → `include/advanced_param_collect.xml` + `include/simulator.xml`. Driven by `scripts/utils/gcopter.sh`.
+  - Discrete tasks only: `/waypoint_list` is not implemented, so `collect_scene.sh` aborts on `pattern`/`orbit`/stubs.
+- `src/planner/` — legacy GCOPTER fork, all inside package `gcopter`:
+  - `gcopter_node.cpp` (15 lines) is only a shell: `Config` + `GcopterPlanner::init` + `ros::spin`.
+  - `gcopter_fsm.cpp` (269) — `INIT/WAIT_GOAL/PLAN/EXECUTE` FSM on a 100 Hz timer, loads the `.occ`, subscribes `/uav_actions`, `/waypoint_list`, odom, `/planning/yaw_cmd`, publishes `/planning/pos_cmd`, `/traj_done`, `/goal_abandoned` + rviz markers.
+  - `gcopter_planner.cpp` (490) — `planOnce` / `planOnceWaypt`, A* call, corridor, yaw construction.
+  - `gcopter_optimizer.cpp` (550) — `GcopterWayptS3`: MINCO_S3NU + L-BFGS with hard waypoint and optional SFC polytope constraints.
+  - `gcopter_traj_server.cpp` (290) — compiled into `gcopter_node` but not launched by any launch file; no script references it.
+  - Headers in `include/`: `sfc_gen.hpp` (`planPathAStar`, 0.1 m grid), `minco.hpp`, `gcopter.hpp` (`GCOPTER_PolytopeSFC`), `flatness.hpp`, `voxel_map.hpp`, `lbfgs.hpp`.
+  - Launch: `run_in_collect.launch` → `include/advanced_param_collect.xml` (node + params) + `include/simulator.xml` (`so3_control` + `so3_quadrotor_simulator`). Driven by `scripts/utils/gcopter.sh`, which pulls init pose from `temp/task.txt` and `occ_file` from `temp/scene.txt`.
+  - Shared sim stack under `planner/src/utils/`: `so3_control`, `so3_quadrotor_simulator`, `quadrotor_msgs`, `uav_utils`, `pose_utils`, `odom_visualization`, `perception_utils`.
+- `src/ros_utils/` — catkin workspace whose packages live under `src/ros_utils/src/` (`build/`, `devel/` are git-ignored): `gsplat_renderer` (RGB/depth), `gspc_publisher` (`/mid360/points`), `data_collection` (`pub_goal.py`, `pub_yaw.py`, `data_saver.py`), `ROS-TCP-Endpoint` (Unity bridge). Launched by one script per node under `scripts/utils/` (`gsplat_renderer.sh`, `gspc_publisher.sh`, `goal_sender.sh`, `data_saver.sh`, `rviz.sh`), all from tmux windows in `collect_group.sh`.
+- `src/Diff-Planner/` is also a submodule (LiDAR localization + UAV simulator); it is not built by `build.sh`.
+- Both `GCOPTER` and `planner` define a package named `gcopter` — never source both `devel/setup.bash` files; the later one silently shadows the earlier.
+- Other key topics: `/waypoint_list`, `/planning/yaw_cmd`, `/traj_done`, `/goal_adjusted`, `/goal_abandoned`, `/target_reached`.
 
 ### Python environments — do not mix
 
@@ -76,7 +95,9 @@ All real work runs inside the `diff-foundry:latest` container. Entry scripts cal
 
 ### Configuration
 
-`scripts/config.sh` is the single parameter source. It exports everything and dispatches `${TARGET_TYPE}_params`; adding a `TARGET_TYPE` requires a matching function or sourcing aborts. `TARGET_SCENE_NAME=""` means all scenes (the default is one scene, so an unmatched name is a no-op). `DATASETS_DIR` points at an external drive; `container_create.sh` mounts it only if the directory exists, otherwise warns and skips.
+`scripts/config.sh` is the single parameter source. It exports everything and dispatches `${TARGET_TYPE}_params`; adding a `TARGET_TYPE` requires a matching function or sourcing aborts (the failed lookup does `exit 1`, so every entry script dies before doing anything). `config.sh` also validates `TASK_GROUPS_NUM`/`EXECUTIONS_NUM`/`MAX_SCENES_NUM`/`TARGETS_NUM` as non-negative integers.
+
+Tuned in `config.sh` today: `DATASETS_DIR` points at an external drive (`/media/...`), `TARGET_SCENE_NAME` defaults to **one** scene (`0001_839920`), `TARGET_TYPE=object`, `UNITY_ENABLED=True`, `MAX_SCENES_NUM=10`. All nine `*_params` functions currently set the same `TASK_GROUPS_NUM=10 EXECUTIONS_NUM=3` (discrete tasks add `TARGETS_NUM=5`). `TARGET_SCENE_NAME=""` means all scenes; because the default names a specific scene, an unmatched name silently collects nothing. `container_create.sh` mounts `DATASETS_DIR` only if the directory exists, otherwise warns and skips.
 
 ### Data layout and resumability
 
@@ -86,11 +107,11 @@ data/ready/<DATASET>/<scene>/<TARGET_TYPE>/
 data/staging/<DATASET>/progress/{finished,failed}_<TARGET_TYPE>.txt
 ```
 
-Scenes listed in `finished_*` or `failed_*` are skipped; partially collected scenes resume from the highest existing group number. `collect_dataset.sh` exit codes: 0 ok, 1 partial, 2 all groups failed, 3 planner crash, 4 target-generation fail, 99 user abort, 404 unknown. Only exit 2 is written to `failed_*` (the 3/4 handlers have `record_failed_scene` commented out), so those scenes are retried. `temp/` is wiped at the start of every scene and is the hand-off between `collect_scene.sh`, `gcopter.sh`, `offset.sh`, and `goal_sender.sh` (`task.txt`, `scene.txt`, `offset.txt`).
+Scenes listed in `finished_*` or `failed_*` are skipped; partially collected scenes resume from the highest existing group number (`collect_dataset.sh:162-171`), and only `TASK_GROUPS_NUM - EXISTING_GROUPS` groups are run. A scene counts toward `MAX_SCENES_NUM` only if it exits 0 or 1, so failures don't consume the budget. `UNITY_ENABLED=True` in `config.sh` hits the missing-script bug below on every group. `collect_dataset.sh` exit codes: 0 ok, 1 partial, 2 all groups failed, 3 planner crash, 4 target-generation fail, 99 user abort, 404 unknown. Only exit 2 is written to `failed_*` (the 3/4 handlers have `record_failed_scene` commented out), so those scenes are retried. `temp/` is wiped at the start of every scene and is the hand-off between `collect_scene.sh`, `gcopter.sh`, `offset.sh`, and `goal_sender.sh` (`task.txt`, `scene.txt`, `offset.txt`).
 
 ## Verified inconsistencies
 
-- `UNITY_ENABLED=True` makes `collect_group.sh:167` invoke `scripts/utils/ros_bridge.sh`, which does not exist; the actual bridge launcher is `scripts/utils/tcp.sh` (`ros_tcp_endpoint/endpoint.launch`).
+- `UNITY_ENABLED=True` makes `collect_group.sh:162-168` open a `ROS-Unity Bridge` tmux window running `scripts/utils/ros_bridge.sh` (line 166), which does not exist; the actual bridge launcher is `scripts/utils/tcp.sh` (`ros_tcp_endpoint/endpoint.launch`). `config.sh` ships this as `True`, so the window fails on every group.
 - `.envs/example_*.env` set `CONNECTION_MODE`, but `scripts/utils/data_manager.sh enrich` reads `MODE` (default `ssh`). An api env without `MODE` attempts an SSH tunnel.
 - `README.md`'s build command references `docker/Dockerfile`; the actual file is `docker/Dockerfile.base`.
 

@@ -41,11 +41,10 @@ Diff-Foundry/
 ├── .envs/                     # VLM connection templates (api / ssh)
 ├── scripts/                   # Orchestration glue (run_*.sh, config.sh, utils/*.sh)
 ├── src/
-│   ├── ros_ws/
-│   │   ├── planner/           # GCOPTER planner + shared sim stack
-│   │   ├── ros_utils/         # Rendering / point-cloud / bridge / collection nodes
-│   │   ├── GCOPTER/           # Submodule: upstream GCOPTER reference
-│   │   └── Diff-Planner/      # Submodule: LiDAR localization + UAV simulator
+│   ├── GCOPTER/               # Submodule: catkin ws actually used for collection
+│   ├── planner/               # Legacy GCOPTER fork + OMPL RRT front-end
+│   ├── ros_utils/             # Rendering / point-cloud / bridge / collection nodes
+│   ├── Diff-Planner/          # Submodule: LiDAR localization + UAV simulator
 │   └── tools/
 │       ├── splat-transform_tools/   # Decompress / denoise / voxelize
 │       ├── targets_generator/      # Flight target generation
@@ -61,7 +60,7 @@ Diff-Foundry/
 git clone https://github.com/ZhaoQiiiii/Diff-Foundry.git
 cd Diff-Foundry
 
-# src/ros_ws/Diff-Planner and src/ros_ws/GCOPTER are submodules
+# src/Diff-Planner and src/GCOPTER are submodules
 git submodule update --init
 ```
 
