@@ -1,3 +1,6 @@
 [submodule "src/ros_ws/Diff-Planner"]
 	path = src/ros_ws/Diff-Planner
 	url = https://github.com/ZhaoQiiiii/Diff-Planner.git
+[submodule "src/ros_ws/GCOPTER"]
+	path = src/ros_ws/GCOPTER
+	url = https://github.com/ZhaoQiiiii/GCOPTER.git
