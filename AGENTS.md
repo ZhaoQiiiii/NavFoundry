@@ -51,7 +51,7 @@ There is **no test, lint, or CI setup** — verification is running the scripts 
 
 - `scripts/` — orchestration. `config.sh` (params), `run_*.sh` (entry points), `utils/*.sh` (per-node launch: `collect_scene.sh`, `collect_group.sh`, `gcopter.sh`, `splat-transform_tools.sh`, ...).
 - `src/GCOPTER/` — **the workspace collection uses** (submodule, `foundry` branch): a catkin workspace with `src/gcopter` (collection node: A\* front-end, `GcopterWayptS3` MINCO optimizer, `/waypoint_list` for continuous tasks, FOV markers), `src/utils/` (sim stack: `so3_control`, `so3_quadrotor_simulator`, `quadrotor_msgs`, ...) and `src/map_gen` (`mockamap`, used only by the upstream demo). Both `gcopter_node` (collection) and `global_planning` (upstream demo) targets build. Supports both discrete (`point`/`object`) and continuous (`pattern`/`orbit`) tasks.
-- `src/ros_utils/` — `gsplat_renderer` (RGB/depth from PLY), `gspc_publisher` (`/mid360/points` from denoised PLY), `data_collection` (goal/yaw senders + `data_saver.py`), `ROS-TCP-Endpoint` (Unity bridge, `UNITY_ENABLED`).
+- `src/ros_utils/` — catkin workspace. Packages under `src/ros_utils/src/`: `gspc_publisher` (`/mid360/points` from denoised PLY), `ROS-TCP-Endpoint` (Unity bridge, `UNITY_ENABLED`). Plain `python3` script nodes under `src/ros_utils/scripts/`: `gsplat_renderer` (RGB/depth from PLY), `data_collection` (goal/yaw senders + `data_saver.py`).
 - `src/tools/` — standalone: `splat-transform_tools`, `targets_generator`, `data_manager`, `inference_client` (library, no CLI), `gs_metadata_generator` (independent annotation side-branch, not on the main path).
 - Key topics: `/uav_actions`, `/waypoint_list`, `/planning/pos_cmd`, `/drone_0_visual_slam/odom`.
 

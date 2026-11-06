@@ -6,21 +6,22 @@
 
 ```
 ros_utils/
-├── src/
-│   ├── gsplat_renderer/           ← 3DGS 高斯渲染（非 ROS 包，Python 直接跑）
-│   │   ├── gsplat_renderer_ros.py     在线 ROS 节点：按无人机位姿渲染 RGB 图像
-│   │   ├── gsplat_renderer_offline.py 离线渲染工具
-│   │   └── renderer_params.yaml       渲染参数（分辨率、相机内参等）
+├── src/                           ← catkin 源空间，只放 catkin 包
 │   ├── gspc_publisher/            ← 3DGS 点云发布器（catkin 包）
 │   │   ├── src/gspc_publisher_node.cpp 从 PLY 加载点云 + 局部 LiDAR 模拟
 │   │   └── launch/                     gspc_publisher.launch
-│   ├── data_collection/           ← 采集 IO 脚本（Python 直接跑）
-│   │   ├── pub_goal.py                发送目标点到 /uav_actions
-│   │   ├── pub_yaw.py                 发送偏航指令到 /planning/yaw_cmd
-│   │   └── data_saver.py              落盘：图像 + 轨迹数据
 │   └── ROS-TCP-Endpoint/          ← ROS ↔ Unity WebSocket 桥接（第三方 catkin 包）
 │       ├── src/ros_tcp_endpoint/       server.py + client.py
 │       └── launch/endpoint.launch
+├── scripts/                       ← 非 catkin 包的脚本节点（python3 直接跑）
+│   ├── gsplat_renderer/           ← 3DGS 高斯渲染
+│   │   ├── gsplat_renderer_ros.py     在线 ROS 节点：按无人机位姿渲染 RGB 图像
+│   │   ├── gsplat_renderer_offline.py 离线渲染工具
+│   │   └── renderer_params.yaml       渲染参数（分辨率、相机内参等）
+│   └── data_collection/           ← 采集 IO 脚本
+│       ├── pub_goal.py                发送目标点到 /uav_actions
+│       ├── pub_yaw.py                 发送偏航指令到 /planning/yaw_cmd
+│       └── data_saver.py              落盘：图像 + 轨迹数据
 ├── build/
 ├── devel/
 └── .catkin_tools/
