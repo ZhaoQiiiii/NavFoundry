@@ -5,6 +5,19 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/config.sh"
 
+# 启动门控：回车确认后才重建容器并开始采集
+echo -e "\n======================================================"
+echo "准备启动数据采集: dataset=$DATASET_NAME scene=${TARGET_SCENE_NAME:-<all>} type=$TARGET_TYPE"
+echo "注意: 会先强制重建容器 $CONTAINER_NAME"
+echo -e "======================================================"
+if [ -t 0 ]; then
+    echo
+    read -p "按回车键开始数据采集！" _ || true
+else
+    echo "非交互环境：跳过确认，直接启动"
+fi
+echo -e ""
+
 # 初始化 Docker 容器环境
 bash "$SCRIPT_DIR/container_create.sh"
 if [ $? -ne 0 ]; then
