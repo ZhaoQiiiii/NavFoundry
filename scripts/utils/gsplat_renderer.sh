@@ -1,6 +1,6 @@
 #!/bin/bash
 
-cd "$(dirname "${BASH_SOURCE[0]}")/../../src/ros_utils/src/gsplat_renderer/" || exit 1
+cd "$(dirname "${BASH_SOURCE[0]}")/../../src/ros_utils/scripts/gsplat_renderer/" || exit 1
 
 SCENE_DIR="$1"
 PLY_DIR="$SCENE_DIR/output/3dgs.ply"
