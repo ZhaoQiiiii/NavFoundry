@@ -43,7 +43,6 @@ ZeroFoundry/
 ├── src/
 │   ├── GCOPTER/               # Submodule: catkin ws used for collection
 │   ├── ros_utils/             # Rendering / point-cloud / bridge / collection nodes
-│   ├── Diff-Planner/          # Submodule: LiDAR localization + UAV simulator
 │   └── tools/
 │       ├── splat-transform_tools/   # Decompress / denoise / voxelize
 │       ├── targets_generator/      # Flight target generation
@@ -59,7 +58,7 @@ ZeroFoundry/
 git clone https://github.com/ZhaoQiiiii/ZeroFoundry.git
 cd ZeroFoundry
 
-# src/Diff-Planner and src/GCOPTER are submodules
+# src/GCOPTER is a submodule
 git submodule update --init
 ```
 
@@ -98,7 +97,7 @@ cp .envs/example_ssh.env .envs/vllm.env   # remote vLLM via SSH tunnel
 
 ## Usage
 
-All entry-point scripts source [`config.sh`](file:///home/wzq/workspace/Diff-Foundry/scripts/config.sh) for parameters. Run from `scripts/`:
+All entry-point scripts source [`config.sh`](file:///home/wzq/workspace/ZeroFoundry/scripts/config.sh) for parameters. Run from `scripts/`:
 
 ```bash
 cd scripts
@@ -161,7 +160,7 @@ A unified GCOPTER planner covering both discrete and continuous tasks:
 
 ## Configuration
 
-Key parameters in [`config.sh`](file:///home/wzq/workspace/Diff-Foundry/scripts/config.sh):
+Key parameters in [`config.sh`](file:///home/wzq/workspace/ZeroFoundry/scripts/config.sh):
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
