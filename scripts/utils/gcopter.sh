@@ -57,7 +57,7 @@ fi
 echo "膨胀占据图: $OCC_FILE"
 
 # 加载 workspace
-PLANNER_DEVEL="$PROJECT_ROOT/src/GCOPTER/devel/setup.bash"
+PLANNER_DEVEL="$PROJECT_ROOT/src/planner/GCOPTER/devel/setup.bash"
 if [ -f "$PLANNER_DEVEL" ]; then
     source "$PLANNER_DEVEL"
 else

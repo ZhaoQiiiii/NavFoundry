@@ -11,7 +11,7 @@ usage() {
 
 # 读取路径配置
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../src" && pwd)"
-PLANNER_WS="$ROOT/GCOPTER"
+PLANNER_WS="$ROOT/planner/GCOPTER"
 ROS_UTILS_WS="$ROOT/ros_utils"
 PROJECT_ROOT="$(cd "$ROOT/.." && pwd)"
 

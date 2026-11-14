@@ -48,7 +48,7 @@ DOCKER_CMD=(
 if [[ "$MODE" == "clean" || "$MODE" == "rebuild" ]]; then
     DOCKER_CMD+=(
         "echo '=== 清理编译产物 ===';"
-        "for ws in GCOPTER ros_utils; do"
+        "for ws in planner/GCOPTER ros_utils; do"
         "  echo \"[clean] \$ws ...\";"
         "  rm -rf /workspace/ZeroFoundry/src/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null;"
         "  echo '  -> cleaned.';"
