@@ -60,9 +60,9 @@ All real work runs inside the `zero-foundry:latest` container. Entry scripts cal
 
 ### ROS workspaces
 
-`build.sh` builds two catkin workspaces: `src/GCOPTER/` (what collection uses) and `src/ros_utils/`.
+`build.sh` builds two catkin workspaces: `src/planner/GCOPTER/` (what collection uses) and `src/ros_utils/`.
 
-- `src/GCOPTER/` — submodule (`foundry` branch), a catkin workspace root. The package mirrors the former `src/planner`: 13 upstream GCOPTER algorithm headers (reformatted), plus 5 collection sources — this is the complete implementation, not a subset.
+- `src/planner/GCOPTER/` — submodule (`inno` branch), a catkin workspace root. The package mirrors the former `src/planner`: 13 upstream GCOPTER algorithm headers (reformatted), plus 5 collection sources — this is the complete implementation, not a subset.
   - `src/gcopter/src/` — `gcopter_node.cpp` (shell) + `gcopter_fsm.cpp` (`INIT/WAIT_GOAL/PLAN/EXECUTE` FSM, 100 Hz, `.occ` loading, `/uav_actions` + `/waypoint_list` + `/planning/yaw_cmd` subscriptions) + `gcopter_planner.cpp` (`planOnce` for single goals, `planOnceWaypt` for waypoint lists) + `gcopter_optimizer.cpp` (`GcopterWayptS3`: MINCO_S3NU + L-BFGS with hard waypoint constraints) + `gcopter_traj_server.cpp` (command/marker publishing) + `global_planning.cpp` (upstream demo, kept).
   - `src/gcopter/include/` — algorithm headers in the package root (not under `include/gcopter/`); `sfc_gen.hpp` has both `planPath` (RRT\*) and `planPathAStar`; `voxel_map.hpp` has the `computeSurf()` patch so `dilate(0)` still yields a `surf` for SFC.
   - `src/gcopter/include/misc/visualizer.hpp` — upstream demo's visualizer; its includes are rewritten to the package-root layout.

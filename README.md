@@ -41,7 +41,7 @@ ZeroFoundry/
 ├── .envs/                     # VLM connection templates (api / ssh)
 ├── scripts/                   # Orchestration glue (run_*.sh, config.sh, utils/*.sh)
 ├── src/
-│   ├── GCOPTER/               # Submodule: catkin ws used for collection
+│   ├── planner/               # Submodules: GCOPTER (catkin ws) + SUPER
 │   ├── ros_utils/             # Rendering / point-cloud / bridge / collection nodes
 │   └── tools/
 │       ├── splat-transform_tools/   # Decompress / denoise / voxelize
@@ -58,7 +58,7 @@ ZeroFoundry/
 git clone https://github.com/ZhaoQiiiii/ZeroFoundry.git
 cd ZeroFoundry
 
-# src/GCOPTER is a submodule
+# src/planner/GCOPTER and src/planner/SUPER are submodules
 git submodule update --init
 ```
 
@@ -142,7 +142,7 @@ Configured via `TARGET_TYPE` in `config.sh`. Discrete tasks have independent tar
 
 ## ROS Workspaces
 
-### `GCOPTER/` — Planner workspace
+### `src/planner/GCOPTER/` — Planner workspace
 
 A unified GCOPTER planner covering both discrete and continuous tasks:
 
