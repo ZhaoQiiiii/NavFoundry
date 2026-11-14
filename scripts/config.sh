@@ -5,7 +5,7 @@
 # ------------------------------------------------------------------------
 
 # 容器名
-export CONTAINER_NAME="diff-foundry-${SUDO_USER:-$USER}"
+export CONTAINER_NAME="zero-foundry-${SUDO_USER:-$USER}"
 
 # 数据集根目录
 export DATASETS_DIR="/home/wzq/workspace/Diff-Foundry/scenes"

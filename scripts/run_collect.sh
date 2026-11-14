@@ -27,8 +27,8 @@ fi
 
 # 采集节点跑在容器内的 tmux 会话里；这里在宿主机弹一个终端接管该会话。
 # 会话由 collect_group.sh 创建，必须先等它出现再 attach，不能用固定 sleep。
-ATTACH_SESSION="diff-foundry"
-ATTACH_TERMINAL_TITLE="Diff-Foundry"
+ATTACH_SESSION="zero-foundry"
+ATTACH_TERMINAL_TITLE="ZeroFoundry"
 
 attach_session() {
     if [ -z "${DISPLAY:-}" ]; then
@@ -69,9 +69,9 @@ docker exec -it "$CONTAINER_NAME" bash -c "
     export TARGETS_NUM="${TARGETS_NUM:-}"
     export MAX_SCENES_NUM=$MAX_SCENES_NUM
     export UNITY_ENABLED=$UNITY_ENABLED
-    cd /workspace/Diff-Foundry && bash scripts/utils/collect_dataset.sh
+    cd /workspace/ZeroFoundry && bash scripts/utils/collect_dataset.sh
 "
 
-# 采集结束：关掉会话，宿主机那个 Diff-Foundry 终端随之退出
+# 采集结束：关掉会话，宿主机那个 ZeroFoundry 终端随之退出
 kill "$ATTACH_PID" 2>/dev/null
 docker exec "$CONTAINER_NAME" tmux kill-session -t "$ATTACH_SESSION" 2>/dev/null

@@ -7,7 +7,7 @@ COLLECT_MODE="${1:-discrete}"  # 任务类型
 YAW_MODE="${2:-LOOK_FORWARD}"  # Yaw 模式
 
 max_timeout=60  # 超时时间 (s)
-SESSION_NAME="diff-foundry" # tmux 会话名
+SESSION_NAME="zero-foundry" # tmux 会话名
 
 LOG_DIR="${LOG_DIR:-$TEMP_DIR/logs}" # 日志目录
 mkdir -p "$LOG_DIR"
@@ -27,7 +27,7 @@ launch_tmux_window() {
 
     if ! tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
         tmux new-session -d -s "$SESSION_NAME" -n "$WINDOW_NAME"
-        # 保持宿主机终端标题为 Diff-Foundry，不被 tmux 改写
+        # 保持宿主机终端标题为 ZeroFoundry，不被 tmux 改写
         tmux set-option -t "$SESSION_NAME" set-titles off 2>/dev/null
     else
         tmux new-window -d -t "$SESSION_NAME" -n "$WINDOW_NAME"

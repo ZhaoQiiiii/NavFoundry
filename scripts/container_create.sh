@@ -2,14 +2,14 @@
 set -euo pipefail
 
 # ================= 配置项 =================
-IMAGE_NAME="diff-foundry:latest"
-PROJECT_NAME="Diff-Foundry"
+IMAGE_NAME="zero-foundry:latest"
+PROJECT_NAME="ZeroFoundry"
 
 REAL_USER=${SUDO_USER:-$USER}
 REAL_HOME=$(getent passwd "$REAL_USER" | cut -d: -f6)
 REAL_UID=$(id -u "$REAL_USER")
 REAL_GID=$(id -g "$REAL_USER")
-CONTAINER_NAME="diff-foundry-${REAL_USER}"
+CONTAINER_NAME="zero-foundry-${REAL_USER}"
 # =========================================
 
 echo "准备启动容器: $CONTAINER_NAME ..."

@@ -8,7 +8,7 @@ usage() {
 
 MODE="build"  # build | clean | rebuild
 TARGET="all"  # all | gcopter | ros-utils
-CONTAINER_NAME="diff-foundry-${SUDO_USER:-$USER}"
+CONTAINER_NAME="zero-foundry-${SUDO_USER:-$USER}"
 
 case "${1:-}" in
     --clean)
@@ -50,7 +50,7 @@ if [[ "$MODE" == "clean" || "$MODE" == "rebuild" ]]; then
         "echo '=== 清理编译产物 ===';"
         "for ws in GCOPTER ros_utils; do"
         "  echo \"[clean] \$ws ...\";"
-        "  rm -rf /workspace/Diff-Foundry/src/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null;"
+        "  rm -rf /workspace/ZeroFoundry/src/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null;"
         "  echo '  -> cleaned.';"
         "done;"
     )
@@ -58,7 +58,7 @@ fi
 
 if [[ "$MODE" != "clean" ]]; then
     DOCKER_CMD+=(
-        "cd /workspace/Diff-Foundry;"
+        "cd /workspace/ZeroFoundry;"
         "bash scripts/utils/build.sh $TARGET;"
     )
 else

@@ -37,7 +37,7 @@ if ! docker ps -q -f "name=^/${CONTAINER_NAME}$" | grep -q .; then
 fi
 
 # 容器内路径
-WS="/workspace/Diff-Foundry"
+WS="/workspace/ZeroFoundry"
 STAGING="$WS/data/staging/$DATASET_NAME"
 READY="$WS/data/ready/$DATASET_NAME"
 FINISHED="$STAGING/progress/finished_$TARGET_TYPE.txt"
