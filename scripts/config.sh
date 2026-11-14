@@ -8,9 +8,9 @@
 export CONTAINER_NAME="zero-foundry-${SUDO_USER:-$USER}"
 
 # 数据集根目录
-export DATASETS_DIR="/home/wzq/workspace/Diff-Foundry/scenes"
+export DATASETS_DIR="/home/wzq/workspace/ZeroFoundry/scenes"
 # export DATASETS_DIR="/media/wzq/diffrobot1321/Datasets"
-# export DATASETS_DIR="/home/wzq/workspace/Diff-Foundry/datasets"
+# export DATASETS_DIR="/home/wzq/workspace/ZeroFoundry/datasets"
 
 # 数据集名称
 export DATASET_NAME="InteriorGS"
