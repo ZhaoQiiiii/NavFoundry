@@ -4,13 +4,13 @@
 
 ## Run everything in Docker
 
-All real work happens inside the `diff-foundry:latest` container. Entry scripts auto-create/attach the container via `container_create.sh` — don't run ROS nodes, catkin, or the tools on the host directly. Host is only used for `.venv` preprocessing steps (see below).
+All real work happens inside the `zero-foundry:latest` container. Entry scripts auto-create/attach the container via `container_create.sh` — don't run ROS nodes, catkin, or the tools on the host directly. Host is only used for `.venv` preprocessing steps (see below).
 
 Run from `scripts/` unless noted; the two `docker build` lines run from the repo root (all entry scripts source `config.sh` first):
 
 ```bash
 ./install_docker.sh            # one-time: Docker + NVIDIA toolkit
-docker build -f docker/Dockerfile.base -t diff-foundry:latest .   # repo root
+docker build -f docker/Dockerfile.base -t zero-foundry:latest .   # repo root
 docker build -f docker/Dockerfile.splat-transform -t splat-transform .
 ./setup_venv.sh                # host .venv (numpy/scipy/openai/Pillow)
 ./run_build.sh [--clean|--rebuild] [all|gcopter|ros-utils]   # catkin build in container
@@ -24,7 +24,7 @@ There is **no test, lint, or CI setup** — verification is running the scripts 
 
 ## Two-container hard constraint
 
-- `diff-foundry:latest` (Ubuntu 20.04 / ROS Noetic) does collection, mapping, planning.
+- `zero-foundry:latest` (Ubuntu 20.04 / ROS Noetic) does collection, mapping, planning.
 - `splat-transform` does GPU point-cloud decompress/voxelize only (its module needs `GLIBC_2.32`; focal is locked to 2.31). **Do not merge the images.**
 
 ## Python environments are split — do not mix

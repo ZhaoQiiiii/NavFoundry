@@ -1,4 +1,4 @@
-# Diff-Foundry
+# ZeroFoundry
 
 A **3D Gaussian Splatting (3DGS) scene + ROS drone data-collection pipeline**.
 
@@ -6,7 +6,7 @@ It takes compressed Gaussian point-cloud indoor scenes (bullseye on InteriorGS d
 
 ## Overview
 
-Diff-Foundry is a full pipeline that turns a 3DGS scene into usable robot-navigation data:
+ZeroFoundry is a full pipeline that turns a 3DGS scene into usable robot-navigation data:
 
 1. **Preprocess** — decompress, denoise, and voxelize Gaussian point-cloud scenes; build occupancy maps.
 2. **Generate** — produce flight target points (discrete or continuous patterns) from the scene.
@@ -16,7 +16,7 @@ Diff-Foundry is a full pipeline that turns a 3DGS scene into usable robot-naviga
 ## Features
 
 - **Two-container architecture** isolating incompatible runtime requirements:
-  - `diff-foundry:latest` — ROS Noetic / Ubuntu 20.04 for collection, mapping, and planning.
+  - `zero-foundry:latest` — ROS Noetic / Ubuntu 20.04 for collection, mapping, and planning.
   - `splat-transform` — GPU point-cloud decompression/voxelization (requires `GLIBC_2.32`).
 - **GCOPTER planner** with MINCO waypoint optimization, A* front-end, and SFC (safe flight corridor) generation, supporting both discrete (point/object) and continuous (pattern/orbit) tasks.
 - **3DGS rendering at the drone pose** — 4 body-fixed cameras (front/back/left/right) at 640×480 @ 30 Hz, with a gimbal-stabilized mode for level horizons.
@@ -28,7 +28,7 @@ Diff-Foundry is a full pipeline that turns a 3DGS scene into usable robot-naviga
 
 | Container | Base | Role |
 |-----------|------|------|
-| `diff-foundry:latest` | Ubuntu 20.04 (focal) / ROS Noetic | Collection, mapping, planners |
+| `zero-foundry:latest` | Ubuntu 20.04 (focal) / ROS Noetic | Collection, mapping, planners |
 | `splat-transform` | Newer + GPU | Point-cloud decompress / voxelize only |
 
 > **Why two images**: `splat-transform`'s GPU Dawn native modules require `GLIBC_2.32`, while Ubuntu 20.04 is locked to `GLIBC_2.31`. Both images run as the host user to avoid file-permission issues.
@@ -36,8 +36,8 @@ Diff-Foundry is a full pipeline that turns a 3DGS scene into usable robot-naviga
 ## Directory Structure
 
 ```
-Diff-Foundry/
-├── docker/                    # diff-foundry & splat-transform images
+ZeroFoundry/
+├── docker/                    # zero-foundry & splat-transform images
 ├── .envs/                     # VLM connection templates (api / ssh)
 ├── scripts/                   # Orchestration glue (run_*.sh, config.sh, utils/*.sh)
 ├── src/
@@ -56,8 +56,8 @@ Diff-Foundry/
 ## Get the Code
 
 ```bash
-git clone https://github.com/ZhaoQiiiii/Diff-Foundry.git
-cd Diff-Foundry
+git clone https://github.com/ZhaoQiiiii/ZeroFoundry.git
+cd ZeroFoundry
 
 # src/Diff-Planner and src/GCOPTER are submodules
 git submodule update --init
@@ -66,7 +66,7 @@ git submodule update --init
 Or clone everything in one shot:
 
 ```bash
-git clone --recursive https://github.com/ZhaoQiiiii/Diff-Foundry.git
+git clone --recursive https://github.com/ZhaoQiiiii/ZeroFoundry.git
 ```
 
 > None of the submodules carries nested submodules, so `--recursive` is optional. Re-run `git submodule update --init` after pulling a change that bumps a submodule pointer.
@@ -84,7 +84,7 @@ git clone --recursive https://github.com/ZhaoQiiiii/Diff-Foundry.git
 ./scripts/install_docker.sh
 
 # 2. Build the Docker images
-docker build -f docker/Dockerfile.base -t diff-foundry:latest .
+docker build -f docker/Dockerfile.base -t zero-foundry:latest .
 docker build -f docker/Dockerfile.splat-transform -t splat-transform .
 
 # 3. Create the host virtualenv (numpy / scipy / openai / Pillow)

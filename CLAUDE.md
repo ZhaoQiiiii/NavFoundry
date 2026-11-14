@@ -10,12 +10,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-All real work runs inside the `diff-foundry:latest` container. Entry scripts call `container_create.sh`, which **force-removes and recreates** the container `diff-foundry-${USER}` on every invocation, so only host-mounted paths (repo, `DATASETS_DIR`, `~/.ssh`) persist. Run from `scripts/` unless noted.
+All real work runs inside the `zero-foundry:latest` container. Entry scripts call `container_create.sh`, which **force-removes and recreates** the container `zero-foundry-${USER}` on every invocation, so only host-mounted paths (repo, `DATASETS_DIR`, `~/.ssh`) persist. Run from `scripts/` unless noted.
 
 | Purpose | Command |
 |---|---|
 | Install Docker + NVIDIA toolkit (once) | `./install_docker.sh` |
-| Build images (from repo root) | `docker build -f docker/Dockerfile.base -t diff-foundry:latest .`<br>`docker build -f docker/Dockerfile.splat-transform -t splat-transform .` |
+| Build images (from repo root) | `docker build -f docker/Dockerfile.base -t zero-foundry:latest .`<br>`docker build -f docker/Dockerfile.splat-transform -t splat-transform .` |
 | Create host `.venv` (numpy/scipy/openai/Pillow) | `./setup_venv.sh [--force]` |
 | Build catkin workspaces | `./run_build.sh [--clean\|--rebuild] [all\|gcopter\|ros-utils]` |
 | Preprocess scenes (script runs on host) | `./run_preprocess.sh [--clean]` |
@@ -34,7 +34,7 @@ All real work runs inside the `diff-foundry:latest` container. Entry scripts cal
 
 | Container | Base | Role |
 |---|---|---|
-| `diff-foundry:latest` | Ubuntu 20.04 / ROS Noetic | collection, mapping, planning |
+| `zero-foundry:latest` | Ubuntu 20.04 / ROS Noetic | collection, mapping, planning |
 | `splat-transform` | Ubuntu 22.04 + CUDA | PLY decompress / voxelize only |
 
 `splat-transform`'s GPU modules require `GLIBC_2.32`, while focal is pinned to 2.31. Do not merge the images.
