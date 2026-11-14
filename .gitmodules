@@ -1,6 +1,6 @@
-[submodule "src/Diff-Planner"]
-	path = src/Diff-Planner
-	url = https://github.com/ZhaoQiiiii/Diff-Planner.git
 [submodule "src/GCOPTER"]
 	path = src/GCOPTER
 	url = https://github.com/ZhaoQiiiii/GCOPTER.git
+[submodule "src/SUPER"]
+	path = src/SUPER
+	url = https://github.com/ZhaoQiiiii/SUPER.git
