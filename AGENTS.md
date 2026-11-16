@@ -6,14 +6,13 @@
 
 All real work happens inside the `zero-foundry:latest` container. Entry scripts auto-create/attach the container via `container_create.sh` — don't run ROS nodes, catkin, or the tools on the host directly. Host is only used for `.venv` preprocessing steps (see below).
 
-Run from `scripts/` unless noted; the two `docker build` lines run from the repo root (all entry scripts source `config.sh` first):
+Run everything below from `scripts/` (all entry scripts source `config.sh` first):
 
 ```bash
 ./install_docker.sh            # one-time: Docker + NVIDIA toolkit
-docker build -f docker/Dockerfile.base -t zero-foundry:latest .   # repo root
-docker build -f docker/Dockerfile.splat-transform -t splat-transform .
+./build_image.sh               # zero-foundry:latest + splat-transform:latest, skips existing (--force rebuilds)
 ./setup_venv.sh                # host .venv (numpy/scipy/openai/Pillow)
-./run_build.sh [--clean|--rebuild] [all|gcopter|ros-utils]   # catkin build in container
+./build_code.sh [--clean|--rebuild] [all|gcopter|ros-utils]   # catkin build in container
 ./run_preprocess.sh [--clean]
 ./run_collect.sh
 ./run_manager.sh [scan|move|all|check <scene>]               # default all
@@ -51,6 +50,7 @@ There is **no test, lint, or CI setup** — verification is running the scripts 
 
 - `scripts/` — orchestration. `config.sh` (params), `run_*.sh` (entry points), `utils/*.sh` (per-node launch: `collect_scene.sh`, `collect_group.sh`, `gcopter.sh`, `splat-transform_tools.sh`, ...).
 - `src/planner/GCOPTER/` — **the workspace collection uses** (submodule, `inno` branch): a catkin workspace with `src/gcopter` (collection node: A\* front-end, `GcopterWayptS3` MINCO optimizer, `/waypoint_list` for continuous tasks, FOV markers), `src/utils/` (sim stack: `so3_control`, `so3_quadrotor_simulator`, `quadrotor_msgs`, ...) and `src/map_gen` (`mockamap`, used only by the upstream demo). Both `gcopter_node` (collection) and `global_planning` (upstream demo) targets build. Supports both discrete (`point`/`object`) and continuous (`pattern`/`orbit`) tasks.
+- `src/planner/SUPER/` — submodule (`inno` branch), the SUPER planner upstream. Catkin workspace root (`src/CMakeLists.txt`) with packages under `src/`: `super_planner`, `mars_uav_sim`, `rog_map`, `mission_planner`. **Not built by `build_code.sh`** — reference code only.
 - `src/ros_utils/` — catkin workspace. Packages under `src/ros_utils/src/`: `gspc_publisher` (`/mid360/points` from denoised PLY), `ROS-TCP-Endpoint` (Unity bridge, `UNITY_ENABLED`). Plain `python3` script nodes under `src/ros_utils/scripts/`: `gsplat_renderer` (RGB/depth from PLY), `data_collection` (goal/yaw senders + `data_saver.py`).
 - `src/tools/` — standalone: `splat-transform_tools`, `targets_generator`, `data_manager`, `inference_client` (library, no CLI), `gs_metadata_generator` (independent annotation side-branch, not on the main path).
 - Key topics: `/uav_actions`, `/waypoint_list`, `/planning/pos_cmd`, `/drone_0_visual_slam/odom`.
@@ -68,4 +68,4 @@ There is **no test, lint, or CI setup** — verification is running the scripts 
 - Commit messages are emoji-prefixed conventional commits (`✨ feat:`, `🐛 fix:`, `🎨 style:`, `🔧 chore:`). Active work is on feature branches (e.g. `gcopter-super`), not `main`.
 - `.envs/vllm.env` holds credentials and is git-ignored; only `example_*.env` templates are tracked. Never commit secrets.
 - `data_manager.sh enrich` reads `.envs/vllm.env`: `MODE=ssh` opens an SSH tunnel to a self-hosted vLLM, `MODE=api` calls the cloud endpoint directly. A missing env file silently skips enrichment.
-- `run_build.sh --clean` cleans only (skips compilation); `--rebuild` cleans then builds; no flag builds without cleaning.
+- `build_code.sh --clean` cleans only (skips compilation); `--rebuild` cleans then builds; no flag builds without cleaning.

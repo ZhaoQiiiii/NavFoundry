@@ -15,9 +15,9 @@ All real work runs inside the `zero-foundry:latest` container. Entry scripts cal
 | Purpose | Command |
 |---|---|
 | Install Docker + NVIDIA toolkit (once) | `./install_docker.sh` |
-| Build images (from repo root) | `docker build -f docker/Dockerfile.base -t zero-foundry:latest .`<br>`docker build -f docker/Dockerfile.splat-transform -t splat-transform .` |
+| Build images (`zero-foundry:latest` + `splat-transform:latest`) | `./build_image.sh [base\|splat-transform\|all] [--force]` |
 | Create host `.venv` (numpy/scipy/openai/Pillow) | `./setup_venv.sh [--force]` |
-| Build catkin workspaces | `./run_build.sh [--clean\|--rebuild] [all\|gcopter\|ros-utils]` |
+| Build catkin workspaces | `./build_code.sh [--clean\|--rebuild] [all\|gcopter\|ros-utils]` |
 | Preprocess scenes (script runs on host) | `./run_preprocess.sh [--clean]` |
 | Collect data | `./run_collect.sh` |
 | Manage collected data | `./run_manager.sh [scan\|move\|all\|check <scene>]` |
@@ -25,7 +25,7 @@ All real work runs inside the `zero-foundry:latest` container. Entry scripts cal
 
 - There is no test, lint, or CI setup. Verification is running the scripts above.
 - `run_generate.sh` exists, but target generation is actually driven from `collect_dataset.sh` → `collect_scene.sh` → `utils/targets_generator.sh`.
-- `run_build.sh --clean` only cleans (skips compilation); `--rebuild` cleans then builds; no flag builds without cleaning.
+- `build_code.sh --clean` only cleans (skips compilation); `--rebuild` cleans then builds; no flag builds without cleaning.
 - Logs go to `logs/{preprocess,collect,build}/<YYYYmmdd_HHMMSS>/`.
 
 ## Architecture
@@ -60,7 +60,7 @@ All real work runs inside the `zero-foundry:latest` container. Entry scripts cal
 
 ### ROS workspaces
 
-`build.sh` builds two catkin workspaces: `src/planner/GCOPTER/` (what collection uses) and `src/ros_utils/`.
+`build_code.sh` builds two catkin workspaces: `src/planner/GCOPTER/` (what collection uses) and `src/ros_utils/`.
 
 - `src/planner/GCOPTER/` — submodule (`inno` branch), a catkin workspace root. The package mirrors the former `src/planner`: 13 upstream GCOPTER algorithm headers (reformatted), plus 5 collection sources — this is the complete implementation, not a subset.
   - `src/gcopter/src/` — `gcopter_node.cpp` (shell) + `gcopter_fsm.cpp` (`INIT/WAIT_GOAL/PLAN/EXECUTE` FSM, 100 Hz, `.occ` loading, `/uav_actions` + `/waypoint_list` + `/planning/yaw_cmd` subscriptions) + `gcopter_planner.cpp` (`planOnce` for single goals, `planOnceWaypt` for waypoint lists) + `gcopter_optimizer.cpp` (`GcopterWayptS3`: MINCO_S3NU + L-BFGS with hard waypoint constraints) + `gcopter_traj_server.cpp` (command/marker publishing) + `global_planning.cpp` (upstream demo, kept).
@@ -71,6 +71,7 @@ All real work runs inside the `zero-foundry:latest` container. Entry scripts cal
   - Targets: `gcopter_node` (collection) and `global_planning` (demo). Both build.
   - Launch: `run_in_collect.launch` (8 args incl. `inflate_radius`) → `include/advanced_param_collect.xml` + `include/simulator.xml`, driven by `scripts/utils/gcopter.sh` (init pose from `temp/task.txt`, `occ_file` from `temp/scene.txt`).
   - Discrete (`point`/`object`, single goal) and continuous (`pattern`/`orbit`, `/waypoint_list`) tasks are both supported. Note the planner rejects the **entire** waypoint list if any single waypoint falls in occupied space.
+- `src/planner/SUPER/` — submodule (`inno` branch), the SUPER planner upstream. Catkin workspace root (`src/CMakeLists.txt`) with packages under `src/`: `super_planner`, `mars_uav_sim`, `rog_map`, `mission_planner`. **Not built by `build_code.sh`** — reference code only.
 - `src/ros_utils/` — catkin workspace (`build/`, `devel/` are git-ignored). Catkin packages live under `src/ros_utils/src/`: `gspc_publisher` (`/mid360/points`), `ROS-TCP-Endpoint` (Unity bridge). Script nodes (no `package.xml`, run with `python3`) live under `src/ros_utils/scripts/`: `gsplat_renderer` (RGB/depth), `data_collection` (`pub_goal.py`, `pub_yaw.py`, `data_saver.py`). Launched by one script per node under `scripts/utils/` (`gsplat_renderer.sh`, `gspc_publisher.sh`, `goal_sender.sh`, `data_saver.sh`, `rviz.sh`), all from tmux windows in `collect_group.sh`.
 - Other key topics: `/waypoint_list`, `/planning/yaw_cmd`, `/traj_done`, `/goal_adjusted`, `/goal_abandoned`, `/target_reached`.
 
@@ -104,7 +105,6 @@ Scenes listed in `finished_*` or `failed_*` are skipped; partially collected sce
 
 - `UNITY_ENABLED=True` makes `collect_group.sh:162-168` open a `ROS-Unity Bridge` tmux window running `scripts/utils/ros_bridge.sh` (line 166), which does not exist; the actual bridge launcher is `scripts/utils/tcp.sh` (`ros_tcp_endpoint/endpoint.launch`). `config.sh` ships this as `True`, so the window fails on every group.
 - `.envs/example_*.env` set `CONNECTION_MODE`, but `scripts/utils/data_manager.sh enrich` reads `MODE` (default `ssh`). An api env without `MODE` attempts an SSH tunnel.
-- `README.md`'s build command references `docker/Dockerfile`; the actual file is `docker/Dockerfile.base`.
 
 ## Where to read more
 

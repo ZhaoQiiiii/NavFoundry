@@ -58,7 +58,7 @@ ZeroFoundry/
 git clone https://github.com/ZhaoQiiiii/ZeroFoundry.git
 cd ZeroFoundry
 
-# src/planner/GCOPTER and src/planner/SUPER are submodules
+# src/planner/GCOPTER and src/planner/SUPER are submodules, both tracking the `inno` branch
 git submodule update --init
 ```
 
@@ -68,7 +68,7 @@ Or clone everything in one shot:
 git clone --recursive https://github.com/ZhaoQiiiii/ZeroFoundry.git
 ```
 
-> None of the submodules carries nested submodules, so `--recursive` is optional. Re-run `git submodule update --init` after pulling a change that bumps a submodule pointer.
+> None of the submodules carries nested submodules, so `--recursive` is optional. Re-run `git submodule update --init` after pulling a change that bumps a submodule pointer. Both entries declare `branch = inno` in `.gitmodules`; use `git submodule update --init --remote` to follow the newest `inno` tip instead of the recorded commit.
 
 ## Prerequisites
 
@@ -82,9 +82,8 @@ git clone --recursive https://github.com/ZhaoQiiiii/ZeroFoundry.git
 # 1. Install Docker + NVIDIA Container Toolkit
 ./scripts/install_docker.sh
 
-# 2. Build the Docker images
-docker build -f docker/Dockerfile.base -t zero-foundry:latest .
-docker build -f docker/Dockerfile.splat-transform -t splat-transform .
+# 2. Build the Docker images (zero-foundry:latest + splat-transform:latest)
+./scripts/build_image.sh          # base | splat-transform | all, --force to rebuild
 
 # 3. Create the host virtualenv (numpy / scipy / openai / Pillow)
 cd scripts && ./setup_venv.sh
@@ -103,7 +102,7 @@ All entry-point scripts source [`config.sh`](file:///home/wzq/workspace/ZeroFoun
 cd scripts
 
 # Build the ROS workspaces inside the container
-./run_build.sh                  # or --clean / --rebuild
+./build_code.sh                  # or --clean / --rebuild
 
 # Preprocess 3DGS scenes (decompress → denoise → voxelize → occupancy map)
 ./run_preprocess.sh
