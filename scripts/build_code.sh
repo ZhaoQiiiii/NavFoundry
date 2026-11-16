@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: run_build.sh [--clean | --rebuild] [all|gcopter|ros-utils]" >&2
+    echo "Usage: build_code.sh [--clean | --rebuild] [all|gcopter|ros-utils]" >&2
     exit 1
 }
 
