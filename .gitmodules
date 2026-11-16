@@ -1,6 +1,8 @@
 [submodule "src/GCOPTER"]
 	path = src/planner/GCOPTER
 	url = https://github.com/ZhaoQiiiii/GCOPTER.git
+	branch = inno
 [submodule "src/SUPER"]
 	path = src/planner/SUPER
 	url = https://github.com/ZhaoQiiiii/SUPER.git
+	branch = inno
