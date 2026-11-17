@@ -143,7 +143,20 @@ for count in {1..50}; do xdpyinfo >/dev/null 2>&1 && break; sleep 0.1; done
 xdpyinfo >/dev/null 2>&1 || fail "X11 启动失败，详见 $STATE/xserver.log"
 /opt/VirtualGL/bin/vglrun -d egl glxinfo -B > "$STATE/opengl.log" 2>&1 || fail "VirtualGL/EGL 不可用，详见 $STATE/opengl.log"
 grep -q 'OpenGL vendor string: NVIDIA' "$STATE/opengl.log" || fail "未检测到 NVIDIA OpenGL 渲染器"
-launch wm openbox
+# 保留默认窗口管理快捷键，仅让 RViz 主窗口适配远程分辨率
+/opt/remote-desktop/bin/python - "$STATE/openbox.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+ns = 'http://openbox.org/3.4/rc'
+ET.register_namespace('', ns)
+tree = ET.parse('/etc/xdg/openbox/rc.xml')
+apps = tree.getroot().find('{' + ns + '}applications')
+if apps is None:
+    apps = ET.SubElement(tree.getroot(), '{' + ns + '}applications')
+app = ET.SubElement(apps, '{' + ns + '}application', {'class': 'rviz', 'type': 'normal'})
+ET.SubElement(app, '{' + ns + '}maximized').text = 'yes'
+tree.write(sys.argv[1], encoding='utf-8', xml_declaration=True)
+PY
+launch wm openbox --config-file "$STATE/openbox.xml"
 # 强制安全参数，避免凭据文件或继承环境关闭认证/切换视频传输
 launch stream /opt/remote-desktop/bin/selkies \
     --addr 0.0.0.0 --port "$REMOTE_HTTPS_PORT" --mode webrtc --enable-dual-mode false \

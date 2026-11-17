@@ -45,6 +45,7 @@ VISUALIZATION_MODE=webrtc ./run_collect.sh
 - 浏览器关闭不停止采集，重新打开地址即可恢复。
 - 每组结束会关闭 RViz，下一组再打开；桌面和串流保持运行。
 - 采集结束后串流保留，可显式 stop。重启容器后需重新 start。
+- 异常断电或强制关闭后，旧 X11 socket/lock 可能残留，start 会拒绝接管。确认没有运行中的任务后，可通过采集入口重建容器，或更换 REMOTE_DISPLAY；不要直接删除不明来源的显示锁。
 - 无 TTY 运行时，向 run_collect.sh 发 SIGINT/SIGTERM/HUP 会先将 SIGINT 转发到容器内采集进程组，等待清理；超时后强制结束残余进程。外层分别返回 130/143/143。SIGKILL 无法捕获，仍需人工检查容器内任务。
 - 状态、Xauthority 和日志在容器 `/tmp/zero-foundry-remote-<uid>/`，不在会被清空的项目 temp/。
 - 查看 `stream.log`、`xserver.log`、`opengl.log`、`encoder.log` 定位问题；日志不包含认证密码。
