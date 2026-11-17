@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/config.sh"
+
 # ================= 配置项 =================
 IMAGE_NAME="zero-foundry:latest"
 PROJECT_NAME="ZeroFoundry"
@@ -30,11 +33,22 @@ fi
 
 # 3. 允许 X11 转发
 echo "  -> 配置显示权限 (xhost)..."
-if command -v xhost >/dev/null 2>&1; then
-    xhost +local: > /dev/null
-else
-    echo "  警告: 未找到 xhost，GUI 程序可能无法显示"
-fi
+DISPLAY_OPTS=()
+case "$VISUALIZATION_MODE" in
+    local)
+        if command -v xhost >/dev/null 2>&1; then
+            xhost +local: >/dev/null || { echo "错误: 无法访问本地 X11，请检查 DISPLAY 或使用 webrtc/off 模式" >&2; exit 1; }
+        else
+            echo "警告: 未找到 xhost，GUI 程序可能无法显示" >&2
+        fi
+        DISPLAY_OPTS+=(-e "DISPLAY=${DISPLAY:-:0}" -v /tmp/.X11-unix:/tmp/.X11-unix:rw)
+        ;;
+    webrtc) DISPLAY_OPTS+=(-e "DISPLAY=$REMOTE_DISPLAY") ;;
+    off) DISPLAY_OPTS+=(-e DISPLAY=) ;;
+esac
+for key in VISUALIZATION_MODE REMOTE_DISPLAY REMOTE_WIDTH REMOTE_HEIGHT REMOTE_FPS REMOTE_ENCODER REMOTE_HTTPS_PORT REMOTE_ICE_PORT_MIN REMOTE_ICE_PORT_MAX REMOTE_ENV_FILE; do
+    DISPLAY_OPTS+=(-e "$key=${!key}")
+done
 
 # 4. 清理旧容器
 if [ "$(docker ps -aq -f name=^/${CONTAINER_NAME}$)" ]; then
@@ -56,11 +70,10 @@ docker run -it -d \
     -e "HOME=/home/${REAL_USER}" \
     -e "USER=${REAL_USER}" \
     -e "NVIDIA_DRIVER_CAPABILITIES=all" \
-    -e "DISPLAY=${DISPLAY:-:0}" \
+    "${DISPLAY_OPTS[@]}" \
     -e "QT_X11_NO_MITSHM=1" \
     -e "NO_AT_BRIDGE=1" \
     -e "MPLBACKEND=Agg" \
-    -v "/tmp/.X11-unix:/tmp/.X11-unix:rw" \
     -v "/etc/localtime:/etc/localtime:ro" \
     -v "/etc/passwd:/etc/passwd:ro" \
     -v "/etc/group:/etc/group:ro" \

@@ -15,6 +15,8 @@ ZeroFoundry is a full pipeline that turns a 3DGS scene into usable robot-navigat
 
 ## Features
 
+For browser-based RViz interaction on a headless NVIDIA server, see the [WebRTC deployment guide](docs/remote-rviz-webrtc.md) and [compatibility results](docs/remote-desktop-compatibility.md).
+
 - **Two-container architecture** isolating incompatible runtime requirements:
   - `zero-foundry:latest` — ROS Noetic / Ubuntu 20.04 for collection, mapping, and planning.
   - `splat-transform` — GPU point-cloud decompression/voxelization (requires `GLIBC_2.32`).

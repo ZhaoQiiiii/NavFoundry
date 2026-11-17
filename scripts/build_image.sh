@@ -75,7 +75,7 @@ build_image() {
     echo "==> Dockerfile $DOCKERFILES_DIR/$dockerfile"
     echo "==> 代理 ${HTTP_PROXY_ARG:-（不使用）}"
 
-    # 两个 Dockerfile 都没有从上下文 COPY 文件，上下文用 docker/ 即可，
+    # Dockerfile 及远程桌面依赖锁文件均在 docker/，仅使用该目录作为上下文，
     # 避免把整个仓库（含 .git、子模块）打包给 daemon。
     (
         cd "$DOCKERFILES_DIR"

@@ -35,8 +35,24 @@ launch_tmux_window() {
 
     sleep 0.5
 
+    # tmux server 可能早于本组创建，显式同步显示与实际 ROS Master 环境
+    local env_key
+    for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE REMOTE_DISPLAY ROS_MASTER_URI ROS_IP; do
+        if [[ -v "$env_key" ]]; then
+            tmux set-environment -t "$SESSION_NAME" "$env_key" "${!env_key}"
+        fi
+    done
+    # 新窗口在 set-environment 前已创建，其 shell 需要显式 export
+    local exports=""
+    for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE REMOTE_DISPLAY ROS_MASTER_URI ROS_IP; do
+        if [[ -v "$env_key" ]]; then
+            printf -v exports '%sexport %s=%q; ' "$exports" "$env_key" "${!env_key}"
+        fi
+    done
+
     local FLAT="${COMMANDS//$'\n'/ }"$'\n'
-    tmux send-keys -t "${SESSION_NAME}:${WINDOW_NAME}" "$FLAT"
+    tmux send-keys -l -t "${SESSION_NAME}:${WINDOW_NAME}" "${exports}${FLAT%$'\n'}"
+    tmux send-keys -t "${SESSION_NAME}:${WINDOW_NAME}" Enter
 }
 
 
@@ -196,11 +212,13 @@ launch_tmux_window "GSPC-Publiser" \
      bash $SCRIPTS_DIR/utils/gspc_publisher.sh $SCENE_DIR "$SCENE_DIR/output/3dgs_denoised.ply" 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
      echo '=== GSPC Publisher 结束 (\$(date)) ===';"
 
+if [ "${VISUALIZATION_MODE:-local}" != off ]; then
 echo "[$(date)] 启动 Rviz"
 launch_tmux_window "Rviz" \
     "echo '=== Rviz 启动 (\$(date)) ===';
      bash $SCRIPTS_DIR/utils/rviz.sh $COLLECT_MODE;
      echo '=== Rviz 结束 (\$(date)) ===';"
+fi
 
 
 echo "[$(date)] 开始执行循环任务！"

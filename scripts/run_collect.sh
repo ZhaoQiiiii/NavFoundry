@@ -25,12 +25,21 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
+# 服务器显示会话独立常驻，不随任务组清理
+if [ "$VISUALIZATION_MODE" = webrtc ]; then
+    bash "$SCRIPT_DIR/run_remote.sh" start || exit 1
+fi
+
 # 采集节点跑在容器内的 tmux 会话里；这里在宿主机弹一个终端接管该会话。
 # 会话由 collect_group.sh 创建，必须先等它出现再 attach，不能用固定 sleep。
 ATTACH_SESSION="zero-foundry"
 ATTACH_TERMINAL_TITLE="ZeroFoundry"
 
 attach_session() {
+    if [ "$VISUALIZATION_MODE" != local ]; then
+        echo "[attach] 服务器模式，查看日志可手动接管: docker exec -it $CONTAINER_NAME tmux attach-session -t $ATTACH_SESSION"
+        return 0
+    fi
     if [ -z "${DISPLAY:-}" ]; then
         echo "[attach] 无 DISPLAY，跳过弹窗；手动接管: docker exec -it $CONTAINER_NAME tmux attach-session -t $ATTACH_SESSION"
         return 0
@@ -57,7 +66,17 @@ attach_session &
 ATTACH_PID=$!
 
 # 在容器内启动采集流程
-docker exec -it "$CONTAINER_NAME" bash -c "
+EXEC_OPTS=(-i)
+if [ -t 0 ] && [ -t 1 ]; then EXEC_OPTS+=(-t); fi
+SIGNAL_EXIT_CODE=""
+interrupt_collection() {
+    SIGNAL_EXIT_CODE="$1"
+    docker exec "$CONTAINER_NAME" bash /workspace/ZeroFoundry/scripts/utils/collect_session.sh stop
+}
+trap 'interrupt_collection 130' INT
+trap 'interrupt_collection 143' TERM HUP
+exec 3<&0
+docker exec "${EXEC_OPTS[@]}" "$CONTAINER_NAME" bash -c "
     source /opt/ros/noetic/setup.bash
     source /opt/diffrobot/bin/activate
     export DATASETS_DIR='$DATASETS_DIR'
@@ -69,9 +88,19 @@ docker exec -it "$CONTAINER_NAME" bash -c "
     export TARGETS_NUM="${TARGETS_NUM:-}"
     export MAX_SCENES_NUM=$MAX_SCENES_NUM
     export UNITY_ENABLED=$UNITY_ENABLED
-    cd /workspace/ZeroFoundry && bash scripts/utils/collect_dataset.sh
-"
+    cd /workspace/ZeroFoundry && exec bash scripts/utils/collect_session.sh start
+" <&3 &
+COLLECT_PID=$!
+COLLECT_EXIT_CODE=0
+while true; do
+    wait "$COLLECT_PID"
+    COLLECT_EXIT_CODE=$?
+    kill -0 "$COLLECT_PID" 2>/dev/null || break
+done
+exec 3<&-
+trap - INT TERM HUP
 
 # 采集结束：关掉会话，宿主机那个 ZeroFoundry 终端随之退出
 kill "$ATTACH_PID" 2>/dev/null
 docker exec "$CONTAINER_NAME" tmux kill-session -t "$ATTACH_SESSION" 2>/dev/null
+exit "${SIGNAL_EXIT_CODE:-$COLLECT_EXIT_CODE}"
