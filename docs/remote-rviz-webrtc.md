@@ -26,10 +26,12 @@ chmod 600 ../.envs/webrtc-key.pem
 设置 config.sh 中的数据集和目标场景；仅使用 RViz 时将 UNITY_ENABLED 设置为 False。远程参数支持环境覆盖：
 
 ```bash
-VISUALIZATION_MODE=webrtc ./run_collect.sh
+./run_collect.sh --remote
 ```
 
 容器创建后启动专用显示和串流，输出 HTTPS 地址。浏览器打开地址、通过 HTTP Basic Auth 登录，即可使用 RViz。若交互终端提示按回车开始采集，确认后启动 ROS；此前桌面可能只有背景。
+
+`--remote` 等价于 `VISUALIZATION_MODE=webrtc`，优先于已有环境中的显示模式；不带参数时继续遵循 config.sh 和环境变量。首次使用仍需完成认证和证书配置。`./run_collect.sh --help` 可查看用法。
 
 ## 控制与恢复
 

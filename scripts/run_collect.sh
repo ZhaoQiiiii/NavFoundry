@@ -1,22 +1,23 @@
 #!/bin/bash
 set -uo pipefail
 
+# 命令行参数优先于配置文件默认值，解析完成后再进行任何容器操作
+usage() {
+    echo "用法: run_collect.sh [--remote] [--help]"
+    echo "  --remote   在服务器运行 RViz，通过 WebRTC 提供浏览器可视化和交互"
+    echo "  --help     显示帮助"
+}
+for arg in "$@"; do
+    case "$arg" in
+        --remote) export VISUALIZATION_MODE=webrtc ;;
+        --help|-h) usage; exit 0 ;;
+        *) echo "错误: 未知参数 $arg" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
 # 加载参数
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/config.sh"
-
-# 启动门控：回车确认后才重建容器并开始采集
-echo -e "\n======================================================"
-echo "准备启动数据采集: dataset=$DATASET_NAME scene=${TARGET_SCENE_NAME:-<all>} type=$TARGET_TYPE"
-echo "注意: 会先强制重建容器 $CONTAINER_NAME"
-echo -e "======================================================"
-if [ -t 0 ]; then
-    echo
-    read -p "按回车键开始数据采集！" _ || true
-else
-    echo "非交互环境：跳过确认，直接启动"
-fi
-echo -e ""
 
 # 初始化 Docker 容器环境
 bash "$SCRIPT_DIR/container_create.sh"
@@ -29,6 +30,14 @@ fi
 if [ "$VISUALIZATION_MODE" = webrtc ]; then
     bash "$SCRIPT_DIR/run_remote.sh" start || exit 1
 fi
+
+# 容器就绪后回车确认，才开始采集
+if [ -t 0 ]; then
+    read -p "按回车键开始数据采集！" _ || true
+else
+    echo "非交互环境：跳过确认，直接启动"
+fi
+echo -e ""
 
 # 采集节点跑在容器内的 tmux 会话里；这里在宿主机弹一个终端接管该会话。
 # 会话由 collect_group.sh 创建，必须先等它出现再 attach，不能用固定 sleep。
