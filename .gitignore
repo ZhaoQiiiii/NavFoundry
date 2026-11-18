@@ -25,4 +25,5 @@ logs/
 *.pth
 
 plans/
-scenes/
+scenes/*
+!scenes/.gitkeep
