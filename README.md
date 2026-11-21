@@ -15,8 +15,6 @@ ZeroFoundry is a full pipeline that turns a 3DGS scene into usable robot-navigat
 
 ## Features
 
-For browser-based RViz interaction on a headless NVIDIA server, see the [WebRTC deployment guide](docs/remote-rviz-webrtc.md) and [compatibility results](docs/remote-desktop-compatibility.md).
-
 - **Two-container architecture** isolating incompatible runtime requirements:
   - `zero-foundry:latest` — ROS Noetic / Ubuntu 20.04 for collection, mapping, and planning.
   - `splat-transform` — GPU point-cloud decompression/voxelization (requires `GLIBC_2.32`).
@@ -85,10 +83,10 @@ git clone --recursive https://github.com/ZhaoQiiiii/ZeroFoundry.git
 ./scripts/install_docker.sh
 
 # 2. Build the Docker images (zero-foundry:latest + splat-transform:latest)
-./scripts/build_image.sh          # base | splat-transform | all, --force to rebuild
+./scripts/utils/build_image.sh    # base | splat-transform | all, --force to rebuild, --no-proxy to skip proxy
 
 # 3. Create the host virtualenv (numpy / scipy / openai / Pillow)
-cd scripts && ./setup_venv.sh
+./scripts/utils/setup_venv.sh
 
 # 4. (Optional) Configure VLM inference for data enrichment
 cp .envs/example_api.env .envs/vllm.env   # cloud API, or
@@ -104,7 +102,9 @@ All entry-point scripts source [`config.sh`](file:///home/wzq/workspace/ZeroFoun
 cd scripts
 
 # Build the ROS workspaces inside the container
-./build_code.sh                  # or --clean / --rebuild
+./utils/build_code.sh            # or --clean / --rebuild
+# or one-shot: .venv + images + catkin
+./build.sh
 
 # Preprocess 3DGS scenes (decompress → denoise → voxelize → occupancy map)
 ./run_preprocess.sh
@@ -116,7 +116,7 @@ cd scripts
 ./run_manager.sh                # default: all
 ```
 
-Container lifecycle is handled automatically by `container_create.sh` / `container_bash.sh` — no manual container start required.
+Container lifecycle is handled automatically by `scripts/utils/container_create.sh` / `scripts/utils/container_bash.sh` — no manual container start required.
 
 ### The collection data flow
 

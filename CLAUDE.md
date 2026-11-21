@@ -10,18 +10,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-All real work runs inside the `zero-foundry:latest` container. Entry scripts call `container_create.sh`, which **force-removes and recreates** the container `zero-foundry-${USER}` on every invocation, so only host-mounted paths (repo, `DATASETS_DIR`, `~/.ssh`) persist. Run from `scripts/` unless noted.
+All real work runs inside the `zero-foundry:latest` container. Entry scripts call `utils/container_create.sh`, which **force-removes and recreates** the container `zero-foundry-${USER}` on every invocation, so only host-mounted paths (repo, `DATASETS_DIR`, `~/.ssh`) persist. It refuses to rebuild while the collection tmux session `zero-foundry` is alive or when `zero-foundry:latest` is missing. Run from `scripts/` unless noted.
 
 | Purpose | Command |
 |---|---|
 | Install Docker + NVIDIA toolkit (once) | `./install_docker.sh` |
-| Build images (`zero-foundry:latest` + `splat-transform:latest`) | `./build_image.sh [base\|splat-transform\|all] [--force]` |
-| Create host `.venv` (numpy/scipy/openai/Pillow) | `./setup_venv.sh [--force]` |
-| Build catkin workspaces | `./build_code.sh [--clean\|--rebuild] [all\|gcopter\|ros-utils]` |
+| Build everything (`.venv` + images + catkin) | `./build.sh` |
+| Build images (`zero-foundry:latest` + `splat-transform:latest`) | `./utils/build_image.sh [base\|splat-transform\|all] [--force] [--no-proxy]` |
+| Create host `.venv` (numpy/scipy/openai/Pillow) | `./utils/setup_venv.sh [--force]` |
+| Build catkin workspaces | `./utils/build_code.sh [--clean\|--rebuild] [all\|gcopter\|ros-utils]` |
 | Preprocess scenes (script runs on host) | `./run_preprocess.sh [--clean]` |
 | Collect data | `./run_collect.sh` |
 | Manage collected data | `./run_manager.sh [scan\|move\|all\|check <scene>]` |
-| Shell into container | `./container_bash.sh` |
+| Shell into container | `./utils/container_bash.sh` |
 
 - There is no test, lint, or CI setup. Verification is running the scripts above.
 - `run_generate.sh` exists, but target generation is actually driven from `collect_dataset.sh` → `collect_scene.sh` → `utils/targets_generator.sh`.
@@ -69,10 +70,10 @@ All real work runs inside the `zero-foundry:latest` container. Entry scripts cal
   - `src/utils/` — sim stack: `so3_control`, `so3_quadrotor_simulator`, `quadrotor_msgs`, `uav_utils`, `pose_utils`, `odom_visualization`, `perception_utils`.
   - `src/map_gen/mockamap` — only used by `global_planning.launch`.
   - Targets: `gcopter_node` (collection) and `global_planning` (demo). Both build.
-  - Launch: `run_in_collect.launch` (8 args incl. `inflate_radius`) → `include/advanced_param_collect.xml` + `include/simulator.xml`, driven by `scripts/utils/gcopter.sh` (init pose from `temp/task.txt`, `occ_file` from `temp/scene.txt`).
+  - Launch: `run_in_collect.launch` (8 args incl. `inflate_radius`) → `include/advanced_param_collect.xml` + `include/simulator.xml`, driven by `scripts/runtime/gcopter.sh` (init pose from `temp/task.txt`, `occ_file` from `temp/scene.txt`).
   - Discrete (`point`/`object`, single goal) and continuous (`pattern`/`orbit`, `/waypoint_list`) tasks are both supported. Note the planner rejects the **entire** waypoint list if any single waypoint falls in occupied space.
 - `src/planner/SUPER/` — submodule (`inno` branch), the SUPER planner upstream. Catkin workspace root (`src/CMakeLists.txt`) with packages under `src/`: `super_planner`, `mars_uav_sim`, `rog_map`, `mission_planner`. **Not built by `build_code.sh`** — reference code only.
-- `src/ros_utils/` — catkin workspace (`build/`, `devel/` are git-ignored). Catkin packages live under `src/ros_utils/src/`: `gspc_publisher` (`/mid360/points`), `ROS-TCP-Endpoint` (Unity bridge). Script nodes (no `package.xml`, run with `python3`) live under `src/ros_utils/scripts/`: `gsplat_renderer` (RGB/depth), `data_collection` (`pub_goal.py`, `pub_yaw.py`, `data_saver.py`). Launched by one script per node under `scripts/utils/` (`gsplat_renderer.sh`, `gspc_publisher.sh`, `goal_sender.sh`, `data_saver.sh`, `rviz.sh`), all from tmux windows in `collect_group.sh`.
+- `src/ros_utils/` — catkin workspace (`build/`, `devel/` are git-ignored). Catkin packages live under `src/ros_utils/src/`: `gspc_publisher` (`/mid360/points`), `ROS-TCP-Endpoint` (Unity bridge). Script nodes (no `package.xml`, run with `python3`) live under `src/ros_utils/scripts/`: `gsplat_renderer` (RGB/depth), `data_collection` (`pub_goal.py`, `pub_yaw.py`, `data_saver.py`). Launched by one script per node under `scripts/runtime/` (`gsplat_renderer.sh`, `gspc_publisher.sh`, `goal_sender.sh`, `data_saver.sh`, `rviz.sh`), all from tmux windows in `collect_group.sh`.
 - Other key topics: `/waypoint_list`, `/planning/yaw_cmd`, `/traj_done`, `/goal_adjusted`, `/goal_abandoned`, `/target_reached`.
 
 ### Python environments — do not mix
@@ -99,11 +100,10 @@ data/ready/<DATASET>/<scene>/<TARGET_TYPE>/
 data/staging/<DATASET>/progress/{finished,failed}_<TARGET_TYPE>.txt
 ```
 
-Scenes listed in `finished_*` or `failed_*` are skipped; partially collected scenes resume from the highest existing group number (`collect_dataset.sh:162-171`), and only `TASK_GROUPS_NUM - EXISTING_GROUPS` groups are run. A scene counts toward `MAX_SCENES_NUM` only if it exits 0 or 1, so failures don't consume the budget. `UNITY_ENABLED=True` in `config.sh` hits the missing-script bug below on every group. `collect_dataset.sh` exit codes: 0 ok, 1 partial, 2 all groups failed, 3 planner crash, 4 target-generation fail, 99 user abort, 404 unknown. Only exit 2 is written to `failed_*` (the 3/4 handlers have `record_failed_scene` commented out), so those scenes are retried. `temp/` is wiped at the start of every scene and is the hand-off between `collect_scene.sh`, `gcopter.sh`, `offset.sh`, and `goal_sender.sh` (`task.txt`, `scene.txt`, `offset.txt`).
+Scenes listed in `finished_*` or `failed_*` are skipped; partially collected scenes resume from the highest existing group number (`collect_dataset.sh:162-171`), and only `TASK_GROUPS_NUM - EXISTING_GROUPS` groups are run. A scene counts toward `MAX_SCENES_NUM` only if it exits 0 or 1, so failures don't consume the budget. `UNITY_ENABLED=True` launches the Unity bridge via `scripts/runtime/tcp.sh`. `collect_dataset.sh` exit codes: 0 ok, 1 partial, 2 all groups failed, 3 planner crash, 4 target-generation fail, 99 user abort, 404 unknown. Only exit 2 is written to `failed_*` (the 3/4 handlers have `record_failed_scene` commented out), so those scenes are retried. `temp/` is wiped at the start of every scene and is the hand-off between `collect_scene.sh`, `gcopter.sh`, `offset.sh`, and `goal_sender.sh` (`task.txt`, `scene.txt`, `offset.txt`).
 
 ## Verified inconsistencies
 
-- `UNITY_ENABLED=True` makes `collect_group.sh:162-168` open a `ROS-Unity Bridge` tmux window running `scripts/utils/ros_bridge.sh` (line 166), which does not exist; the actual bridge launcher is `scripts/utils/tcp.sh` (`ros_tcp_endpoint/endpoint.launch`). `config.sh` ships this as `True`, so the window fails on every group.
 - `.envs/example_*.env` set `CONNECTION_MODE`, but `scripts/utils/data_manager.sh enrich` reads `MODE` (default `ssh`). An api env without `MODE` attempts an SSH tunnel.
 
 ## Where to read more

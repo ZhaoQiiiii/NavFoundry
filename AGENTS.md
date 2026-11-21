@@ -4,19 +4,20 @@
 
 ## Run everything in Docker
 
-All real work happens inside the `zero-foundry:latest` container. Entry scripts auto-create/attach the container via `container_create.sh` — don't run ROS nodes, catkin, or the tools on the host directly. Host is only used for `.venv` preprocessing steps (see below).
+All real work happens inside the `zero-foundry:latest` container. Entry scripts auto-create/attach the container via `utils/container_create.sh` — don't run ROS nodes, catkin, or the tools on the host directly. It refuses to recreate the container while the `zero-foundry` tmux session (the collection run) is alive, or when the base image is missing. Host is only used for `.venv` preprocessing steps (see below).
 
 Run everything below from `scripts/` (all entry scripts source `config.sh` first):
 
 ```bash
 ./install_docker.sh            # one-time: Docker + NVIDIA toolkit
-./build_image.sh               # zero-foundry:latest + splat-transform:latest, skips existing (--force rebuilds)
-./setup_venv.sh                # host .venv (numpy/scipy/openai/Pillow)
-./build_code.sh [--clean|--rebuild] [all|gcopter|ros-utils]   # catkin build in container
+./build.sh                     # one-shot: .venv + images + catkin build
+./utils/build_image.sh         # zero-foundry:latest + splat-transform:latest, skips existing (--force rebuilds, --no-proxy skips proxy)
+./utils/setup_venv.sh          # host .venv (numpy/scipy/openai/Pillow)
+./utils/build_code.sh [--clean|--rebuild] [all|gcopter|ros-utils]   # catkin build in container
 ./run_preprocess.sh [--clean]
 ./run_collect.sh
 ./run_manager.sh [scan|move|all|check <scene>]               # default all
-./container_bash.sh            # shell into the container
+./utils/container_bash.sh      # shell into the container
 ```
 
 There is **no test, lint, or CI setup** — verification is running the scripts above. `run_generate.sh` is a stub (TODO).
@@ -48,7 +49,7 @@ There is **no test, lint, or CI setup** — verification is running the scripts 
 
 ## Layout
 
-- `scripts/` — orchestration. `config.sh` (params), `run_*.sh` (entry points), `utils/*.sh` (per-node launch: `collect_scene.sh`, `collect_group.sh`, `gcopter.sh`, `splat-transform_tools.sh`, ...).
+- `scripts/` — orchestration. `config.sh` (params), `run_*.sh` (entry points), `utils/*.sh` (pipeline/tooling: `collect_scene.sh`, `collect_group.sh`, `splat-transform_tools.sh`, ...), `runtime/*.sh` (per-node launch: `gcopter.sh`, `gsplat_renderer.sh`, `goal_sender.sh`, ...).
 - `src/planner/GCOPTER/` — **the workspace collection uses** (submodule, `inno` branch): a catkin workspace with `src/gcopter` (collection node: A\* front-end, `GcopterWayptS3` MINCO optimizer, `/waypoint_list` for continuous tasks, FOV markers), `src/utils/` (sim stack: `so3_control`, `so3_quadrotor_simulator`, `quadrotor_msgs`, ...) and `src/map_gen` (`mockamap`, used only by the upstream demo). Both `gcopter_node` (collection) and `global_planning` (upstream demo) targets build. Supports both discrete (`point`/`object`) and continuous (`pattern`/`orbit`) tasks.
 - `src/planner/SUPER/` — submodule (`inno` branch), the SUPER planner upstream. Catkin workspace root (`src/CMakeLists.txt`) with packages under `src/`: `super_planner`, `mars_uav_sim`, `rog_map`, `mission_planner`. **Not built by `build_code.sh`** — reference code only.
 - `src/ros_utils/` — catkin workspace. Packages under `src/ros_utils/src/`: `gspc_publisher` (`/mid360/points` from denoised PLY), `ROS-TCP-Endpoint` (Unity bridge, `UNITY_ENABLED`). Plain `python3` script nodes under `src/ros_utils/scripts/`: `gsplat_renderer` (RGB/depth from PLY), `data_collection` (goal/yaw senders + `data_saver.py`).
