@@ -41,7 +41,7 @@ os.execvp("bash", ["bash", sys.argv[2] + "/scripts/utils/collect_dataset.sh"])
             fi
             if alive; then kill -KILL -- "-$pid" 2>/dev/null || true; fi
         fi
-        # 采集节点在 tmux 中，不属于脚本进程组；保留 WebRTC 常驻服务
+        # 采集节点在 tmux 中，不属于脚本进程组
         tmux kill-session -t zero-foundry 2>/dev/null || true
         rm -f "$STATE/process"
         ;;

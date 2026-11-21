@@ -204,31 +204,6 @@ ENV NVIDIA_DRIVER_CAPABILITIES=graphics,display,compute,utility
 ENV DISABLE_ROS1_EOL_WARNINGS=1
 ENV CCACHE_MAXSIZE=10G
 
-# 独立远程桌面环境：不改 ROS / diffrobot 的 Python 与系统图形库
-COPY remote-desktop-requirements.txt /tmp/remote-desktop-requirements.txt
-RUN (unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; \
-  apt-get update && apt-get install -y --no-install-recommends \
-  xvfb xauth x11-utils mesa-utils openbox openssl util-linux \
-  libxtst6 libxfixes3 libxdamage1 libxcomposite1 libxrandr2 libpulse0 \
-  meson ninja-build pkg-config bison libxkbcommon-dev) && \
-  mkdir -p /tmp/remote-build && cd /tmp/remote-build && \
-  curl -fL --connect-timeout 20 --max-time 180 --retry 3 --retry-connrefused https://xkbcommon.org/download/libxkbcommon-1.6.0.tar.xz -o xkb.tar.xz && \
-  echo '0edc14eccdd391514458bc5f5a4b99863ed2d651e4dd761a90abf4f46ef99c2b  xkb.tar.xz' | sha256sum -c - && \
-  tar xf xkb.tar.xz && \
-  meson setup xkb-build libxkbcommon-1.6.0 --prefix=/opt/remote-native \
-    -Denable-x11=false -Denable-wayland=false -Denable-docs=false -Denable-tools=false && \
-  ninja -C xkb-build install && \
-  curl -fL --connect-timeout 20 --max-time 180 --retry 3 --retry-connrefused https://github.com/VirtualGL/virtualgl/releases/download/3.1.4/virtualgl_3.1.4_amd64.deb -o virtualgl.deb && \
-  echo '02edc6b599571c385389af1a006f07a70c298e1d97c580a9bfd4b39d835c51e6  virtualgl.deb' | sha256sum -c - && \
-  dpkg -i virtualgl.deb && \
-  uv venv --python 3.11.18 /opt/remote-desktop && \
-  uv pip install --python /opt/remote-desktop/bin/python -r /tmp/remote-desktop-requirements.txt && \
-  curl -fL --connect-timeout 20 --max-time 180 --retry 3 --retry-connrefused https://github.com/selkies-project/selkies/releases/download/2.2.1/selkies-2.2.1-py3-none-any.whl -o selkies-2.2.1-py3-none-any.whl && \
-  echo '18503b5c1491a04194f0a45fa10c547ffe5b4a24f33496ce5d56e97370a6a3cd  selkies-2.2.1-py3-none-any.whl' | sha256sum -c - && \
-  uv pip install --no-deps --python /opt/remote-desktop/bin/python selkies-2.2.1-py3-none-any.whl && \
-  LD_LIBRARY_PATH=/opt/remote-native/lib/x86_64-linux-gnu /opt/remote-desktop/bin/python -c 'import pixelflux, pcmflux' && \
-  rm -rf /tmp/remote-build /tmp/remote-desktop-requirements.txt /var/lib/apt/lists/*
-
 WORKDIR /workspace
 CMD ["/bin/bash"]
 

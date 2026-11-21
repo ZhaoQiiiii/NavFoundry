@@ -3,13 +3,11 @@ set -uo pipefail
 
 # 命令行参数优先于配置文件默认值，解析完成后再进行任何容器操作
 usage() {
-    echo "用法: run_collect.sh [--remote] [--help]"
-    echo "  --remote   在服务器运行 RViz，通过 WebRTC 提供浏览器可视化和交互"
+    echo "用法: run_collect.sh [--help]"
     echo "  --help     显示帮助"
 }
 for arg in "$@"; do
     case "$arg" in
-        --remote) export VISUALIZATION_MODE=webrtc ;;
         --help|-h) usage; exit 0 ;;
         *) echo "错误: 未知参数 $arg" >&2; usage >&2; exit 2 ;;
     esac
@@ -20,15 +18,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/config.sh"
 
 # 初始化 Docker 容器环境
-bash "$SCRIPT_DIR/container_create.sh"
+bash "$SCRIPT_DIR/utils/container_create.sh"
 if [ $? -ne 0 ]; then
     echo -e "容器创建失败，请检查 Docker 状态！"
     exit 1
-fi
-
-# 服务器显示会话独立常驻，不随任务组清理
-if [ "$VISUALIZATION_MODE" = webrtc ]; then
-    bash "$SCRIPT_DIR/run_remote.sh" start || exit 1
 fi
 
 # 容器就绪后回车确认，才开始采集
@@ -46,7 +39,7 @@ ATTACH_TERMINAL_TITLE="ZeroFoundry"
 
 attach_session() {
     if [ "$VISUALIZATION_MODE" != local ]; then
-        echo "[attach] 服务器模式，查看日志可手动接管: docker exec -it $CONTAINER_NAME tmux attach-session -t $ATTACH_SESSION"
+        echo "[attach] 显示模式 $VISUALIZATION_MODE，跳过弹窗；手动接管: docker exec -it $CONTAINER_NAME tmux attach-session -t $ATTACH_SESSION"
         return 0
     fi
     if [ -z "${DISPLAY:-}" ]; then

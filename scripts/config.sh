@@ -7,19 +7,12 @@
 # 容器名
 export CONTAINER_NAME="zero-foundry-${SUDO_USER:-$USER}"
 
-# 可视化：保留本地默认行为，服务器通过环境变量切换
+# 可视化：local 显示 RViz，off 不启动 RViz
 export VISUALIZATION_MODE="${VISUALIZATION_MODE:-local}"
-export REMOTE_DISPLAY="${REMOTE_DISPLAY:-:99}"
-export REMOTE_WIDTH="${REMOTE_WIDTH:-1280}"
-export REMOTE_HEIGHT="${REMOTE_HEIGHT:-720}"
-export REMOTE_FPS="${REMOTE_FPS:-30}"
-export REMOTE_ENCODER="${REMOTE_ENCODER:-auto}"
-export REMOTE_HTTPS_PORT="${REMOTE_HTTPS_PORT:-8443}"
-export REMOTE_ICE_PORT_MIN="${REMOTE_ICE_PORT_MIN:-50000}"
-export REMOTE_ICE_PORT_MAX="${REMOTE_ICE_PORT_MAX:-50100}"
-export REMOTE_ENV_FILE="${REMOTE_ENV_FILE:-.envs/webrtc.env}"
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/utils/remote_config.sh"
-validate_remote_config || return 1
+case "$VISUALIZATION_MODE" in
+    local|off) ;;
+    *) echo "错误: VISUALIZATION_MODE 必须是 local/off" >&2; return 1 ;;
+esac
 
 # 数据集根目录
 export DATASETS_DIR="/home/wzq/workspace/ZeroFoundry/scenes"
