@@ -35,7 +35,7 @@ ros_utils/
 - 订阅 `/drone_0_visual_slam/odom` 获取无人机位姿
 - 发布 `/camera0_gsplat/image/rgb`（前视 raw）、`/camera0_gsplat/image/rgb/compressed`（压缩）等多视角图像，遵循 image_transport 基话题 + 传输后缀命名约定
 - 支持第一人称（FPV）和第三人称（chase）视角
-- 由 `scripts/utils/gsplat_renderer.sh` 启动
+- 由 `scripts/runtime/gsplat_renderer.sh` 启动
 
 ### gspc_publisher — 点云发布
 
@@ -43,7 +43,7 @@ ros_utils/
 - 发布 `/mid360/points`（PointCloud2），供规划器避障
 - **局部 LiDAR 模拟**：以无人机为中心，半径 = `max_ray_length`（4m），裁剪出局部点云
 - 使用 `leafPickFirst` 替代 VoxelGrid 质心降采样，避免体素偏移
-- 由 `scripts/utils/gspc_publisher.sh` 启动
+- 由 `scripts/runtime/gspc_publisher.sh` 启动
 
 ### data_collection — 采集 IO
 
@@ -57,7 +57,7 @@ ros_utils/
 
 ### ROS-TCP-Endpoint — Unity 桥接
 
-第三方包，通过 WebSocket 将 ROS 话题桥接到 Unity 端做第三人称可视化。由 `scripts/utils/tcp.sh` 启动（仅在 `UNITY_ENABLED=true` 时）。
+第三方包，通过 WebSocket 将 ROS 话题桥接到 Unity 端做第三人称可视化。由 `scripts/runtime/tcp.sh` 启动（仅在 `UNITY_ENABLED=true` 时）。
 
 ## 在采集流程中的角色
 

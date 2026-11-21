@@ -33,7 +33,7 @@ source "$SCRIPT_DIR/config.sh"
 # 确保容器存在
 if ! docker ps -q -f "name=^/${CONTAINER_NAME}$" | grep -q .; then
     echo "容器 ${CONTAINER_NAME} 未运行, 正在创建..."
-    bash "$SCRIPT_DIR/container_create.sh"
+    bash "$SCRIPT_DIR/utils/container_create.sh"
 fi
 
 # 容器内路径

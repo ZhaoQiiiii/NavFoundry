@@ -47,7 +47,7 @@ echo "====================================================="
 VENV_PY="$PROJECT_ROOT/.venv/bin/python"
 if [ ! -x "$VENV_PY" ]; then
     echo "错误：未找到虚拟环境！"
-    echo "创建方式：bash $PROJECT_ROOT/scripts/setup_venv.sh"
+    echo "创建方式：bash $PROJECT_ROOT/scripts/utils/setup_venv.sh"
     exit 1
 fi
 

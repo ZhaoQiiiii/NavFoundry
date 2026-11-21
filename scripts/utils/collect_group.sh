@@ -37,14 +37,14 @@ launch_tmux_window() {
 
     # tmux server 可能早于本组创建，显式同步显示与实际 ROS Master 环境
     local env_key
-    for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE REMOTE_DISPLAY ROS_MASTER_URI ROS_IP; do
+    for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP; do
         if [[ -v "$env_key" ]]; then
             tmux set-environment -t "$SESSION_NAME" "$env_key" "${!env_key}"
         fi
     done
     # 新窗口在 set-environment 前已创建，其 shell 需要显式 export
     local exports=""
-    for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE REMOTE_DISPLAY ROS_MASTER_URI ROS_IP; do
+    for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP; do
         if [[ -v "$env_key" ]]; then
             printf -v exports '%sexport %s=%q; ' "$exports" "$env_key" "${!env_key}"
         fi
@@ -189,34 +189,34 @@ launch_tmux_window "ROS-Core" \
 echo "[$(date)] 启动 Gcopter"
 launch_tmux_window "GCOPTER" \
     "echo '=== Gcopter 启动 (\$(date)) ===';
-     script -q -c 'bash $SCRIPTS_DIR/utils/gcopter.sh $COLLECT_MODE $YAW_MODE 2>&1' /dev/null | tee -a $LOG_DIR/gcopter.log;
+     script -q -c 'bash $SCRIPTS_DIR/runtime/gcopter.sh $COLLECT_MODE $YAW_MODE 2>&1' /dev/null | tee -a $LOG_DIR/gcopter.log;
      echo '=== Gcopter 结束 (\$(date)) ===';"
 
 if [ "${UNITY_ENABLED:-False}" = "True" ]; then
 echo "[$(date)] 启动 ROS-Unity Bridge"
 launch_tmux_window "ROS-Unity Bridge" \
     "echo '=== ROS-Unity Bridge 启动 (\$(date)) ===';
-     bash $SCRIPTS_DIR/utils/ros_bridge.sh 2>&1;
+     bash $SCRIPTS_DIR/runtime/tcp.sh 2>&1;
      echo '=== ROS-Unity Bridge 结束 (\$(date)) ===';"
 fi
 
 echo "[$(date)] 启动 Gsplat Renderer"
 launch_tmux_window "Gsplat-Renderer" \
     "echo '=== Gsplat Renderer 启动 (\$(date)) ===';
-     bash $SCRIPTS_DIR/utils/gsplat_renderer.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gsplat_renderer.log;
+     bash $SCRIPTS_DIR/runtime/gsplat_renderer.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gsplat_renderer.log;
      echo '=== Gsplat Renderer 结束 (\$(date)) ===';"
 
 echo "[$(date)] 启动 GSPC Publisher"
 launch_tmux_window "GSPC-Publiser" \
     "echo '=== GSPC Publisher 启动 (\$(date)) ===';
-     bash $SCRIPTS_DIR/utils/gspc_publisher.sh $SCENE_DIR "$SCENE_DIR/output/3dgs_denoised.ply" 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
+     bash $SCRIPTS_DIR/runtime/gspc_publisher.sh $SCENE_DIR "$SCENE_DIR/output/3dgs_denoised.ply" 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
      echo '=== GSPC Publisher 结束 (\$(date)) ===';"
 
 if [ "${VISUALIZATION_MODE:-local}" != off ]; then
 echo "[$(date)] 启动 Rviz"
 launch_tmux_window "Rviz" \
     "echo '=== Rviz 启动 (\$(date)) ===';
-     bash $SCRIPTS_DIR/utils/rviz.sh $COLLECT_MODE;
+     bash $SCRIPTS_DIR/runtime/rviz.sh $COLLECT_MODE;
      echo '=== Rviz 结束 (\$(date)) ===';"
 fi
 
@@ -234,7 +234,7 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
     echo "[$(date)] 启动 Data Saver"
     launch_tmux_window "$DATA_SAVER_TITLE" \
         "echo '=== $DATA_SAVER_TITLE 启动 (\$(date)) ===';
-         { $SCRIPTS_DIR/utils/data_saver.sh --keep-alive $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
+         { $SCRIPTS_DIR/runtime/data_saver.sh --keep-alive $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
          echo '=== $DATA_SAVER_TITLE 完成 (\$(date)) ===';
          sleep 1;"
     sleep 0.5
@@ -242,7 +242,7 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
     echo "[$(date)] 启动 Goal Sender"
     launch_tmux_window "$GOAL_SENDER_TITLE" \
         "echo '=== $GOAL_SENDER_TITLE 启动 (\$(date)) ===';
-         tail -n +$((DATA_OFFSET + 1)) $TASK_FILE | $SCRIPTS_DIR/utils/goal_sender.sh --multi $FACE_CENTER_ARGS && touch $PUB_GOAL_DONE_FILE;
+         tail -n +$((DATA_OFFSET + 1)) $TASK_FILE | $SCRIPTS_DIR/runtime/goal_sender.sh --multi $FACE_CENTER_ARGS && touch $PUB_GOAL_DONE_FILE;
          echo '=== $GOAL_SENDER_TITLE 完成 (\$(date)) ===';
          sleep 2;"
     sleep 0.5
@@ -319,7 +319,7 @@ elif [ $TASK_COUNT -gt 1 ]; then
     echo -e "[$(date)] 启动 $GOAL_SENDER_TITLE (第 $cycle 轮)"
     CYCLE_WIN1="Pub-${cycle}"
 
-    PUB_COMMAND="$SCRIPTS_DIR/utils/goal_sender.sh ${TASK_CONFIG[@]} $FACE_CENTER_ARGS && \
+    PUB_COMMAND="$SCRIPTS_DIR/runtime/goal_sender.sh ${TASK_CONFIG[@]} $FACE_CENTER_ARGS && \
     echo '[$(date)] 已到达目标点' && \
     touch $PUB_GOAL_DONE_FILE"
 
@@ -337,7 +337,7 @@ elif [ $TASK_COUNT -gt 1 ]; then
         "echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 等待旋转完成 (\$(date)) ===';
          while [ ! -f $PUB_YAW_DONE_FILE ]; do sleep 0.5; done;
          echo '=== 旋转完成，开始记录数据 (\$(date)) ===';
-         { $SCRIPTS_DIR/utils/data_saver.sh $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
+         { $SCRIPTS_DIR/runtime/data_saver.sh $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
          echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
          sleep 1;"
     sleep 0.5
