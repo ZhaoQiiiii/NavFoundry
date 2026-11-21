@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 用法: 
-# - bash scripts/setup_venv.sh
-# - bash scripts/setup_venv.sh --force
+# 用法:
+# - bash scripts/utils/setup_venv.sh
+# - bash scripts/utils/setup_venv.sh --force
 
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 VENV_DIR="$PROJECT_ROOT/.venv"
 PIP_MIRROR="https://pypi.tuna.tsinghua.edu.cn/simple"
 
@@ -28,8 +28,17 @@ if [[ "${1:-}" == "--force" && -d "$VENV_DIR" ]]; then
     rm -rf "$VENV_DIR"
 fi
 
-echo "[info] 创建虚拟环境: $VENV_DIR (Python 3.10)"
-uv venv --python "$(command -v python3)" "$VENV_DIR"
+if [ -d "$VENV_DIR" ] && [ ! -x "$VENV_DIR/bin/python" ]; then
+    echo "[error] $VENV_DIR 已存在但不是有效虚拟环境，请加 --force 删除重建" >&2
+    exit 1
+fi
+
+if [ -x "$VENV_DIR/bin/python" ]; then
+    echo "[info] 复用已有虚拟环境: $VENV_DIR"
+else
+    echo "[info] 创建虚拟环境: $VENV_DIR (解释器: $(command -v python3))"
+    uv venv --python "$(command -v python3)" "$VENV_DIR"
+fi
 
 echo "[info] 安装依赖 (镜像: $PIP_MIRROR)"
 VIRTUAL_ENV="$VENV_DIR" uv pip install \

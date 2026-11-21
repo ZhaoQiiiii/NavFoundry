@@ -1,22 +1,75 @@
-#!/usr/bin/env bash
+#!/bin/bash
 set -euo pipefail
 
-# 读取编译模式
-DEFAULT_TARGET="all"  # all | gcopter | ros-utils
-TARGET="${1:-$DEFAULT_TARGET}"
-
 usage() {
-    echo "Usage: bash scripts/utils/build.sh [all|gcopter|ros-utils]" >&2
+    echo "Usage: build_code.sh [--clean | --rebuild] [all|gcopter|ros-utils]" >&2
+    exit 1
 }
 
-# 读取路径配置
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../src" && pwd)"
+MODE="build"  # build | clean | rebuild
+TARGET="all"  # all | gcopter | ros-utils
+CONTAINER_NAME="zero-foundry-${SUDO_USER:-$USER}"
+
+case "${1:-}" in
+    --clean)
+        MODE="clean"
+        TARGET="${2:-all}"
+        ;;
+    --rebuild)
+        MODE="rebuild"
+        TARGET="${2:-all}"
+        ;;
+    --help|-h)
+        usage
+        ;;
+    "")
+        # 无参数：默认编译全部
+        ;;
+    -*)
+        echo "错误: 未知参数 '${1:-}'" >&2
+        usage
+        ;;
+    *)
+        # 直接传编译目标
+        TARGET="$1"
+        ;;
+esac
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# 强制重建容器
+bash "$SCRIPT_DIR/container_create.sh"
+
+if [[ "$MODE" == "clean" || "$MODE" == "rebuild" ]]; then
+    echo "[info] 清理编译产物"
+    docker exec -it "$CONTAINER_NAME" bash -c "
+        for ws in planner/GCOPTER ros_utils; do
+            echo \"[clean] \$ws ...\"
+            rm -rf /workspace/ZeroFoundry/src/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null
+            echo '  -> cleaned.'
+        done
+    "
+fi
+
+if [[ "$MODE" == "clean" ]]; then
+    echo "[info] --clean: 仅清理，跳过编译"
+    exit 0
+fi
+
+# 容器内的 catkin 编译逻辑
+BUILD_SCRIPT="$(cat <<'BUILD_EOF'
+set -euo pipefail
+
+source /opt/ros/noetic/setup.bash
+source /opt/diffrobot/bin/activate
+
+TARGET="${1:-all}"  # all | gcopter | ros-utils
+PROJECT_ROOT="/workspace/ZeroFoundry"
+ROOT="$PROJECT_ROOT/src"
 PLANNER_WS="$ROOT/planner/GCOPTER"
 ROS_UTILS_WS="$ROOT/ros_utils"
-PROJECT_ROOT="$(cd "$ROOT/.." && pwd)"
 
-LOG_ROOT="$PROJECT_ROOT/logs/build"
-LOG_DIR="$LOG_ROOT/$(date +%Y%m%d_%H%M%S)"
+LOG_DIR="$PROJECT_ROOT/logs/build/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
 echo "[info] Build logs → $LOG_DIR"
 
@@ -51,7 +104,6 @@ CMAKE_ARGS=(
 
 NPROC="$(nproc)"
 CATKIN_JOBS="-j${NPROC} -p${NPROC}"
-
 
 enable_env_cache() {
     local ws="$1"
@@ -100,7 +152,11 @@ case "$TARGET" in
         build_ros_utils
         ;;
     *)
-        usage
+        echo "Usage: build_code.sh [all|gcopter|ros-utils]" >&2
         exit 1
         ;;
 esac
+BUILD_EOF
+)"
+
+docker exec -it "$CONTAINER_NAME" bash -c "$BUILD_SCRIPT" build_code "$TARGET"
