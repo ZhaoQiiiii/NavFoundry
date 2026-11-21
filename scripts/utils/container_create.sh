@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/config.sh"
+source "$SCRIPT_DIR/../config.sh"
 
 # ================= 配置项 =================
 IMAGE_NAME="zero-foundry:latest"
@@ -20,7 +20,7 @@ echo "  -> 运行身份: ${REAL_USER} (uid=${REAL_UID} gid=${REAL_GID})"
 
 # 1. 从脚本位置推导项目根目录
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(realpath "$SCRIPT_DIR/..")"
+PROJECT_DIR="$(realpath "$SCRIPT_DIR/../..")"
 
 # 2. 检查数据集目录是否存在
 DATASETS_DIR="${DATASETS_DIR:-}"
@@ -37,26 +37,34 @@ DISPLAY_OPTS=()
 case "$VISUALIZATION_MODE" in
     local)
         if command -v xhost >/dev/null 2>&1; then
-            xhost +local: >/dev/null || { echo "错误: 无法访问本地 X11，请检查 DISPLAY 或使用 webrtc/off 模式" >&2; exit 1; }
+            xhost +local: >/dev/null || { echo "错误: 无法访问本地 X11，请检查 DISPLAY 或使用 off 模式" >&2; exit 1; }
         else
             echo "警告: 未找到 xhost，GUI 程序可能无法显示" >&2
         fi
         DISPLAY_OPTS+=(-e "DISPLAY=${DISPLAY:-:0}" -v /tmp/.X11-unix:/tmp/.X11-unix:rw)
         ;;
-    webrtc) DISPLAY_OPTS+=(-e "DISPLAY=$REMOTE_DISPLAY") ;;
     off) DISPLAY_OPTS+=(-e DISPLAY=) ;;
 esac
-for key in VISUALIZATION_MODE REMOTE_DISPLAY REMOTE_WIDTH REMOTE_HEIGHT REMOTE_FPS REMOTE_ENCODER REMOTE_HTTPS_PORT REMOTE_ICE_PORT_MIN REMOTE_ICE_PORT_MAX REMOTE_ENV_FILE; do
-    DISPLAY_OPTS+=(-e "$key=${!key}")
-done
+DISPLAY_OPTS+=(-e "VISUALIZATION_MODE=$VISUALIZATION_MODE")
 
-# 4. 清理旧容器
+# 4. 前置检查：基础镜像必须存在（缺失时不要先删掉旧容器）
+if ! docker image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
+    echo "错误: 镜像 $IMAGE_NAME 不存在，请先执行 scripts/utils/build_image.sh" >&2
+    exit 1
+fi
+
+# 5. 清理旧容器（采集中禁止重建）
 if [ "$(docker ps -aq -f name=^/${CONTAINER_NAME}$)" ]; then
+    if docker exec "${CONTAINER_NAME}" tmux has-session -t zero-foundry 2>/dev/null; then
+        echo "错误: 采集会话 zero-foundry 仍在运行，拒绝重建容器" >&2
+        echo "      请先停止采集；若会话已僵死: docker exec ${CONTAINER_NAME} tmux kill-session -t zero-foundry" >&2
+        exit 1
+    fi
     echo "  -> 发现同名旧容器，正在清理..."
     docker rm -f "${CONTAINER_NAME}" > /dev/null
 fi
 
-# 5. 后台启动新容器
+# 6. 后台启动新容器
 echo "  -> 正在创建新容器..."
 DOCKER_GID=$(getent group docker | cut -d: -f3)
 
@@ -86,7 +94,7 @@ docker run -it -d \
 
 echo "  -> 新容器已在后台运行！"
 
-# 6. 为用户创建 home 目录并初始化环境
+# 7. 为用户创建 home 目录并初始化环境
 echo "  -> 初始化用户环境..."
 docker exec -u 0 "${CONTAINER_NAME}" bash -c "
     USER_NAME='${REAL_USER}'
@@ -108,5 +116,5 @@ docker exec -u 0 "${CONTAINER_NAME}" bash -c "
     chown -R \${USER_UID}:\${USER_GID} \${USER_HOME}
 "
 
-echo "  -> 使用 ./container_bash.sh 进入容器"
+echo "  -> 使用 ./utils/container_bash.sh 进入容器"
 echo
