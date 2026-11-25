@@ -60,7 +60,11 @@ fi
 BUILD_SCRIPT="$(cat <<'BUILD_EOF'
 set -euo pipefail
 
+# ROS Noetic 的 profile.d/10.roslaunch.sh 直接引用未定义的 ROS_MASTER_URI，
+# nounset 下 source setup.bash 会致命退出，故仅在 source 期间关闭 -u
+set +u
 source /opt/ros/noetic/setup.bash
+set -u
 source /opt/diffrobot/bin/activate
 
 TARGET="${1:-all}"  # all | gcopter | ros-utils
