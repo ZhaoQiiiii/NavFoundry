@@ -1,4 +1,4 @@
-# src/tools/gs_metadata_generator — 3DGS 语义元数据 / 标注生成
+# runtime/tools/gs_metadata_generator — 3DGS 语义元数据 / 标注生成
 
 > 围绕高斯场景做**语义元数据与实例分割标注**的支线工具集。体量最大、依赖较重(视觉大模型),相对独立于采集主链路。
 

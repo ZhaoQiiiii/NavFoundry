@@ -1,4 +1,4 @@
-# src/tools/splat-transform_tools — 点云加工(预处理核心)
+# runtime/tools/splat-transform_tools — 点云加工(预处理核心)
 
 > 把压缩的 3DGS 点云加工成可采集/建图的形式,对应 `run_preprocess` 的四阶段。
 > 由 `scripts/preprocess.sh` 与 `scripts/splat-transform_tools.sh` 调度。

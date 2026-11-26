@@ -1,4 +1,4 @@
-# src/tools/targets_generator — 飞行目标点生成
+# runtime/tools/targets_generator — 飞行目标点生成
 
 > 为不同飞行模式生成目标点序列,供采集时驱动无人机。由 `scripts/utils/targets_generator.sh` 调度。
 
