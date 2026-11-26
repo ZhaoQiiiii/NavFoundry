@@ -11,7 +11,7 @@ DENOISE_SOR_STD_RATIO="${DENOISE_SOR_STD_RATIO:-2.0}"
 
 # 项目路径推导
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SRC_DIR="$PROJECT_ROOT/src"
+SRC_DIR="$PROJECT_ROOT/runtime"
 DATASETS_DIR="${DATASETS_DIR:-$PROJECT_ROOT/datasets}"
 DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
 LOGS_DIR="$PROJECT_ROOT/logs"
@@ -26,6 +26,7 @@ exec > >(tee -a "$LOG_DIR/main.log") 2>&1
 GS_DENOISE="$SRC_DIR/tools/splat-transform_tools/gs_denoise.py"
 VOXELIZE_TOOL="$PROJECT_ROOT/scripts/utils/splat-transform_tools.sh"
 VOXEL_OCTREE="$SRC_DIR/tools/splat-transform_tools/voxel_octree.py"
+PLY_TO_PCD="$SRC_DIR/tools/splat-transform_tools/ply_to_pcd.py"
 
 PLY_BASE="${PLY_NAME%.ply}"
 export PYTHONUNBUFFERED=1
@@ -143,6 +144,22 @@ while read -r SCENE_DIR; do
         fi
     else
         echo "跳过 (无 voxel.json)" | tee -a "$LOG_DIR/mapping.log"
+    fi
+
+    # ---- 阶段 5: PCD（SUPER 的 marsim LiDAR 渲染输入）----
+    PCD_FILE="$OUTPUT_DIR/${PLY_BASE}.pcd"
+    echo -n "[$SCENE_NAME] PCD 转换 ... "
+    echo "===== $SCENE_NAME =====" >> "$LOG_DIR/pcd.log"
+    if [ -f "$PCD_FILE" ]; then
+        echo "跳过 (已存在)" | tee -a "$LOG_DIR/pcd.log"
+    elif [ -f "$DENOISED_PLY" ]; then
+        if "$VENV_PY" "$PLY_TO_PCD" --ply "$DENOISED_PLY" --out "$PCD_FILE" --voxel 0.05 >> "$LOG_DIR/pcd.log" 2>&1; then
+            echo "完成"
+        else
+            echo "失败"
+        fi
+    else
+        echo "跳过 (无 denoised PLY)" | tee -a "$LOG_DIR/pcd.log"
     fi
 
     TOTAL=$((TOTAL + 1))

@@ -35,7 +35,7 @@ fi
 
 # 路径配置
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"  # 项目根目录
-SRC_DIR="$PROJECT_ROOT/src"  # 源代码目录
+SRC_DIR="$PROJECT_ROOT/runtime"  # 源代码目录
 SCRIPTS_DIR="$PROJECT_ROOT/scripts"  # 流水线脚本目录
 STAGING_DATA_DIR="$PROJECT_ROOT/data/staging" # 导航数据暂存目录
 READY_DIR="$PROJECT_ROOT/data/ready"  # 已验证待交付场景保存目录

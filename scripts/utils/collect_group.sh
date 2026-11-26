@@ -73,6 +73,27 @@ reset_session_to_idle() {
 
 CLEANED_UP=false
 
+# SUPER 存活检测：rosnode list 可能瞬时失败（master 忙、节点重启中），单次结果不足以
+# 判定节点死亡。连续 SUPERVISOR_LIVENESS_LIMIT 次检测不到才认为真的崩溃。
+SUPER_LIVENESS_LIMIT=5
+super_liveness_failures=0
+
+# 返回 0: 存活；1: 本次未检测到（未达上限）；2: 连续失败达到上限，判定崩溃
+super_liveness_state() {
+    local listing
+    listing=$(rosnode list 2>&1)
+    if [ $? -eq 0 ] && grep -q "super_fsm" <<<"$listing" && grep -q "perfect_tracking" <<<"$listing"; then
+        super_liveness_failures=0
+        return 0
+    fi
+    super_liveness_failures=$((super_liveness_failures + 1))
+    echo "[$(date)] SUPER 节点检测失败 (${super_liveness_failures}/${SUPER_LIVENESS_LIMIT}): $(echo "$listing" | head -n 1)" >&2
+    if [ $super_liveness_failures -ge $SUPER_LIVENESS_LIMIT ]; then
+        return 2
+    fi
+    return 1
+}
+
 # 清理函数
 cleanup() {
     if [ "$CLEANED_UP" = true ]; then return; fi
@@ -186,37 +207,31 @@ launch_tmux_window "ROS-Core" \
      roscore -p ${ROS_MASTER_PORT};
      echo '=== ROS Core 结束 (\$(date)) ===';"
 
-echo "[$(date)] 启动 Gcopter"
-launch_tmux_window "GCOPTER" \
-    "echo '=== Gcopter 启动 (\$(date)) ===';
-     script -q -c 'bash $SCRIPTS_DIR/runtime/gcopter.sh $COLLECT_MODE $YAW_MODE 2>&1' /dev/null | tee -a $LOG_DIR/gcopter.log;
-     echo '=== Gcopter 结束 (\$(date)) ===';"
+echo "[$(date)] 启动 SUPER"
+launch_tmux_window "SUPER" \
+    "echo '=== SUPER 启动 (\$(date)) ===';
+     script -q -c 'bash $SCRIPTS_DIR/runtime/run_super.sh $COLLECT_MODE 2>&1' /dev/null | tee -a $LOG_DIR/super.log;
+     echo '=== SUPER 结束 (\$(date)) ===';"
 
 if [ "${UNITY_ENABLED:-False}" = "True" ]; then
 echo "[$(date)] 启动 ROS-Unity Bridge"
 launch_tmux_window "ROS-Unity Bridge" \
     "echo '=== ROS-Unity Bridge 启动 (\$(date)) ===';
-     bash $SCRIPTS_DIR/runtime/tcp.sh 2>&1;
+     bash $SCRIPTS_DIR/runtime/run_tcp.sh 2>&1;
      echo '=== ROS-Unity Bridge 结束 (\$(date)) ===';"
 fi
 
 echo "[$(date)] 启动 Gsplat Renderer"
 launch_tmux_window "Gsplat-Renderer" \
     "echo '=== Gsplat Renderer 启动 (\$(date)) ===';
-     bash $SCRIPTS_DIR/runtime/gsplat_renderer.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gsplat_renderer.log;
+     bash $SCRIPTS_DIR/runtime/run_gsplat_render.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gsplat_renderer.log;
      echo '=== Gsplat Renderer 结束 (\$(date)) ===';"
-
-echo "[$(date)] 启动 GSPC Publisher"
-launch_tmux_window "GSPC-Publiser" \
-    "echo '=== GSPC Publisher 启动 (\$(date)) ===';
-     bash $SCRIPTS_DIR/runtime/gspc_publisher.sh $SCENE_DIR "$SCENE_DIR/output/3dgs_denoised.ply" 2>&1 | tee -a $LOG_DIR/gspc_publisher.log;
-     echo '=== GSPC Publisher 结束 (\$(date)) ===';"
 
 if [ "${VISUALIZATION_MODE:-local}" != off ]; then
 echo "[$(date)] 启动 Rviz"
 launch_tmux_window "Rviz" \
     "echo '=== Rviz 启动 (\$(date)) ===';
-     bash $SCRIPTS_DIR/runtime/rviz.sh $COLLECT_MODE;
+     bash $SCRIPTS_DIR/runtime/run_rviz.sh $COLLECT_MODE;
      echo '=== Rviz 结束 (\$(date)) ===';"
 fi
 
@@ -234,7 +249,7 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
     echo "[$(date)] 启动 Data Saver"
     launch_tmux_window "$DATA_SAVER_TITLE" \
         "echo '=== $DATA_SAVER_TITLE 启动 (\$(date)) ===';
-         { $SCRIPTS_DIR/runtime/data_saver.sh --keep-alive $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
+         { $SCRIPTS_DIR/runtime/run_data_saver.sh --keep-alive $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
          echo '=== $DATA_SAVER_TITLE 完成 (\$(date)) ===';
          sleep 1;"
     sleep 0.5
@@ -242,13 +257,14 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
     echo "[$(date)] 启动 Goal Sender"
     launch_tmux_window "$GOAL_SENDER_TITLE" \
         "echo '=== $GOAL_SENDER_TITLE 启动 (\$(date)) ===';
-         tail -n +$((DATA_OFFSET + 1)) $TASK_FILE | $SCRIPTS_DIR/runtime/goal_sender.sh --multi $FACE_CENTER_ARGS && touch $PUB_GOAL_DONE_FILE;
+         tail -n +$((DATA_OFFSET + 1)) $TASK_FILE | $SCRIPTS_DIR/runtime/run_goal_sender.sh --multi $FACE_CENTER_ARGS && touch $PUB_GOAL_DONE_FILE;
          echo '=== $GOAL_SENDER_TITLE 完成 (\$(date)) ===';
          sleep 2;"
     sleep 0.5
 
     timeout_counter=0
     task_stuck=false
+    super_liveness_failures=0
 
     # 等待 Goal Sender 完成
     while [ ! -f $PUB_GOAL_DONE_FILE ]; do
@@ -256,8 +272,9 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
         timeout_counter=$((timeout_counter + 1))
         echo -e "[$(date)] $GOAL_SENDER_TITLE ⏳ (${timeout_counter}/${max_timeout}s)"
 
-        if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
-            echo "[$(date)] GCOPTER 节点已崩溃或未注册，提前终止！"
+        super_liveness_state
+        if [ $? -eq 2 ]; then
+            echo "[$(date)] SUPER 规划器/仿真器已崩溃或未注册，提前终止！"
             task_stuck=true
             break
         fi
@@ -319,7 +336,7 @@ elif [ $TASK_COUNT -gt 1 ]; then
     echo -e "[$(date)] 启动 $GOAL_SENDER_TITLE (第 $cycle 轮)"
     CYCLE_WIN1="Pub-${cycle}"
 
-    PUB_COMMAND="$SCRIPTS_DIR/runtime/goal_sender.sh ${TASK_CONFIG[@]} $FACE_CENTER_ARGS && \
+    PUB_COMMAND="$SCRIPTS_DIR/runtime/run_goal_sender.sh ${TASK_CONFIG[@]} $FACE_CENTER_ARGS && \
     echo '[$(date)] 已到达目标点' && \
     touch $PUB_GOAL_DONE_FILE"
 
@@ -337,13 +354,14 @@ elif [ $TASK_COUNT -gt 1 ]; then
         "echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 等待旋转完成 (\$(date)) ===';
          while [ ! -f $PUB_YAW_DONE_FILE ]; do sleep 0.5; done;
          echo '=== 旋转完成，开始记录数据 (\$(date)) ===';
-         { $SCRIPTS_DIR/runtime/data_saver.sh $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
+         { $SCRIPTS_DIR/runtime/run_data_saver.sh $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
          echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
          sleep 1;"
     sleep 0.5
 
     timeout_counter=0
     task_stuck=false
+    super_liveness_failures=0
 
 
     # 检查 Goal Sender 和 Data Saver 终端是否运行完成
@@ -362,8 +380,9 @@ elif [ $TASK_COUNT -gt 1 ]; then
         echo -e "[$(date)] $GOAL_SENDER_TITLE $pub_status | $DATA_SAVER_TITLE $save_status (${timeout_counter}/${max_timeout}s)"
 
         # 检查规划器节点是否正常运行
-        if ! rosnode list 2>/dev/null | grep -q "gcopter_node"; then
-            echo "[$(date)] GCOPTER 节点已崩溃或未注册，提前终止当前轮次"
+        super_liveness_state
+        if [ $? -eq 2 ]; then
+            echo "[$(date)] SUPER 规划器/仿真器已崩溃或未注册，提前终止当前轮次"
             exit 3
         fi
 

@@ -32,10 +32,10 @@ class DataSaver:
         self.keep_alive = "--keep-alive" in sys.argv
         self.record_depth = True  # 启用深度图保存
 
-        self.capture_fps = 30  # pipeline 主时钟 (Hz)，匹配渲染器发布频率
+        self.capture_fps = 15  # pipeline 主时钟 (Hz)，匹配渲染器发布频率
         self.capture_period = 1.0 / self.capture_fps
 
-        self.image_fps = 10  # 图像保存频率 (Hz)
+        self.image_fps = 15  # 图像保存频率 (Hz)，与渲染帧率一致（每帧保存）
         self.video_fps = 24  # 视频帧率 (Hz)
         self.video_resolution = "720p"  # "480p" / "720p" / "1080p" / "2K" / "4K"
         self.video_crf = 17  # 视频 CRF 质量参数
@@ -45,7 +45,7 @@ class DataSaver:
         self.max_extra_frames = 5  # 达到目标点后所保存的图像帧数
         self.reached_delay = 0.5  # 收到信号后延迟多久才开始记录额外帧 (秒)
         self.output_dir = output_dir
-        self.odom_topic = "/drone_0_visual_slam/odom"
+        self.odom_topic = "/super/sim/lidar_slam/odom"
 
         self.recording = False
         self.start_recording_time = None
@@ -53,23 +53,14 @@ class DataSaver:
 
         self.cam_names = {
             "camera0": "前",
-            "camera1": "后",
-            "camera2": "左",
-            "camera3": "右",
         }
         self.last_capture_stamps = {
             "camera0": 0.0,
-            "camera1": 0.0,
-            "camera2": 0.0,
-            "camera3": 0.0,
         }
         self.frame_counters = {
             "camera0": 0,
-            "camera1": 0,
-            "camera2": 0,
-            "camera3": 0,
         }
-        self.image_save_interval = self.capture_fps // self.image_fps  # 3
+        self.image_save_interval = self.capture_fps // self.image_fps  # 1（每帧保存）
 
         self.lock = threading.Lock()
         self.data_file = data_file
@@ -84,23 +75,20 @@ class DataSaver:
         self.extra_frame_timer = None
 
         # RGB Camera
-        self.rgb_topic_suffix = "_gsplat/image/rgb"
+        self.rgb_topic_template = "/gsplat_render/{cam}/color/image"
         self.rgb_encoding: Literal["Image", "Compressed"] = "Image"
         self.image_dir = image_dir
 
         os.makedirs(self.image_dir, exist_ok=True)
-        self.image_counters = {"camera0": 0, "camera1": 0, "camera2": 0, "camera3": 0}
+        self.image_counters = {"camera0": 0}
         self.camera_dirs = {
             "camera0": os.path.join(self.image_dir, "front"),
-            "camera1": os.path.join(self.image_dir, "back"),
-            "camera2": os.path.join(self.image_dir, "left"),
-            "camera3": os.path.join(self.image_dir, "right"),
         }
         for camera_dir in self.camera_dirs.values():
             os.makedirs(camera_dir, exist_ok=True)
 
         # Depth Camera
-        self.depth_topic_suffix = "_gsplat/image/depth"
+        self.depth_topic_template = "/gsplat_render/{cam}/depth/image"
         self.depth_encoding: Literal["Image", "Compressed"] = "Image"
         self.depth_dir = os.path.join(os.path.dirname(image_dir), "depth_images")
 
@@ -108,15 +96,9 @@ class DataSaver:
             os.makedirs(self.depth_dir, exist_ok=True)
             self.depth_counters = {
                 "camera0": 0,
-                "camera1": 0,
-                "camera2": 0,
-                "camera3": 0,
             }
             self.depth_camera_dirs = {
                 "camera0": os.path.join(self.depth_dir, "front"),
-                "camera1": os.path.join(self.depth_dir, "back"),
-                "camera2": os.path.join(self.depth_dir, "left"),
-                "camera3": os.path.join(self.depth_dir, "right"),
             }
             for depth_camera_dir in self.depth_camera_dirs.values():
                 os.makedirs(depth_camera_dir, exist_ok=True)
@@ -125,9 +107,6 @@ class DataSaver:
         self.record_video = True
         self.video_cameras = {
             "camera0": True,  # 前
-            "camera1": False,  # 后
-            "camera2": False,  # 左
-            "camera3": False,  # 右
         }
         self.video_dir = os.path.join(os.path.dirname(image_dir), "videos")
         self.video_procs = {}
@@ -151,11 +130,13 @@ class DataSaver:
 
         for cam_id in self.cam_names.keys():
             rgb_encoding = Image if self.rgb_encoding == "Image" else CompressedImage
-            color_sub = message_filters.Subscriber(f"/{cam_id}{self.rgb_topic_suffix}", rgb_encoding)
+            color_sub = message_filters.Subscriber(
+                self.rgb_topic_template.format(cam=cam_id), rgb_encoding)
 
             if self.record_depth:
                 depth_encoding = Image if self.rgb_encoding == "Image" else CompressedImage
-                depth_sub = message_filters.Subscriber(f"/{cam_id}{self.depth_topic_suffix}", depth_encoding)
+                depth_sub = message_filters.Subscriber(
+                    self.depth_topic_template.format(cam=cam_id), depth_encoding)
                 subscribers = [color_sub, depth_sub, odom_sub]
             else:
                 subscribers = [color_sub, odom_sub]
@@ -171,9 +152,9 @@ class DataSaver:
 
         with open(self.target_file, "w") as f:
             f.write("目标点ID,时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W\n")
-        rospy.Subscriber("/uav_actions", PoseStamped, self.goal_callback)
-        rospy.Subscriber("/goal_adjusted", PoseStamped, self.goal_callback)
-        rospy.Subscriber("/waypoint_list", Path, self.waypoint_list_callback)
+        rospy.Subscriber("/goal_pos", PoseStamped, self.goal_callback)
+        rospy.Subscriber("/super/fsm/goal_adjusted", PoseStamped, self.goal_callback)
+        rospy.Subscriber("/goals_list", Path, self.waypoint_list_callback)
         rospy.Subscriber("/target_reached", Bool, self.reached_callback)
 
         # 打印信息
@@ -381,7 +362,7 @@ class DataSaver:
         )
 
     def goal_callback(self, target):
-        """单目标模式: /uav_actions 或 /goal_adjusted 触发"""
+        """单目标模式: /goal_pos 或 /super/fsm/goal_adjusted 触发"""
         self.record_targets(
             [
                 {
@@ -393,7 +374,7 @@ class DataSaver:
         )
 
     def waypoint_list_callback(self, msg):
-        """连续模式: 收到 /waypoint_list (nav_msgs/Path) → 记录全部航点并开始录制"""
+        """连续模式: 收到 /goals_list (nav_msgs/Path) → 记录全部航点并开始录制"""
         targets = [
             {
                 "position": pose.pose.position,
@@ -402,7 +383,7 @@ class DataSaver:
             for pose in msg.poses
         ]
         if not targets:
-            rospy.logwarn("收到空 /waypoint_list, 忽略")
+            rospy.logwarn("收到空 /goals_list, 忽略")
             return
         self.record_targets(targets, msg.header.stamp.to_sec())
 

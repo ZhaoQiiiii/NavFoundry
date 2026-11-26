@@ -5,8 +5,8 @@ import sys
 
 import rospy
 import tf.transformations
+from geometry_msgs.msg import QuaternionStamped
 from nav_msgs.msg import Odometry
-from std_msgs.msg import Float64
 
 
 def normalize_angle(angle):
@@ -46,8 +46,12 @@ def main():
     target_x = float(sys.argv[1])
     target_y = float(sys.argv[2])
 
-    odom_topic = sys.argv[3] if len(sys.argv) > 3 else "/drone_0_visual_slam/odom"
+    odom_topic = sys.argv[3] if len(sys.argv) > 3 else "/super/sim/lidar_slam/odom"
     yaw_threshold = float(sys.argv[4]) if len(sys.argv) > 4 else 0.05  # rad (~2.86°)
+    # SUPER 把 /goal_yaw 当作带超时（goal_yaw_timeout_s）的实时参考：过期即保持当前
+    # 朝向。因此必须持续发布，单次发布在转向完成前就会失效、冻结在半路。
+    publish_period = 0.1  # s, 10 Hz
+    rotate_timeout = 15.0  # s, 超过即判定转向失败（正常 180° 约 2~3 s）
 
     rospy.init_node("pub_yaw", anonymous=True, disable_signals=True)
 
@@ -104,17 +108,29 @@ def main():
         math.degrees(target_heading),
     )
 
-    # 4. 发布 yaw 指令
-    pub = rospy.Publisher("/planning/yaw_cmd", Float64, queue_size=1, latch=True)
-    pub.publish(Float64(data=target_heading))
-    rospy.sleep(0.2)
+    # 4. 发布 yaw 参考（SUPER 的朝向参考话题），由下面的循环持续刷新
+    quat = tf.transformations.quaternion_from_euler(0, 0, target_heading)
+    pub = rospy.Publisher("/goal_yaw", QuaternionStamped, queue_size=1, latch=True)
+
+    def publish_yaw():
+        yaw_msg = QuaternionStamped()
+        yaw_msg.header.stamp = rospy.Time.now()
+        yaw_msg.header.frame_id = "world"
+        yaw_msg.quaternion.x = quat[0]
+        yaw_msg.quaternion.y = quat[1]
+        yaw_msg.quaternion.z = quat[2]
+        yaw_msg.quaternion.w = quat[3]
+        pub.publish(yaw_msg)
+
+    publish_yaw()
     rospy.loginfo(
-        "已发送原地旋转指令: heading=%.4f rad (%.1f°) → /planning/yaw_cmd",
+        "已开始原地旋转: heading=%.4f rad (%.1f°) → /goal_yaw (%.0f Hz 持续发布)",
         target_heading,
         math.degrees(target_heading),
+        1.0 / publish_period,
     )
 
-    # 5. 持续监控 odom，等待 yaw 收敛
+    # 5. 持续发布 yaw 参考并监控 odom，直到 yaw 收敛
     rospy.loginfo("等待无人机完成原地旋转 (阈值 %.3f rad)...", yaw_threshold)
 
     state = {"current_yaw": current_yaw, "stable_start": None}
@@ -123,9 +139,15 @@ def main():
     sub = rospy.Subscriber(odom_topic, Odometry, yaw_odom_callback(state), queue_size=1)
 
     rate = rospy.Rate(20)
-    last_log = rospy.Time.now()
+    rotate_start = rospy.Time.now()
+    last_pub = rotate_start
+    last_log = rotate_start
 
     while not rospy.is_shutdown():
+        if (rospy.Time.now() - last_pub).to_sec() >= publish_period:
+            publish_yaw()
+            last_pub = rospy.Time.now()
+
         yaw_err = abs(normalize_angle(target_heading - state["current_yaw"]))
 
         if yaw_err < yaw_threshold:
@@ -148,6 +170,15 @@ def main():
                 math.degrees(yaw_err),
             )
             last_log = rospy.Time.now()
+
+        if (rospy.Time.now() - rotate_start).to_sec() > rotate_timeout:
+            rospy.logerr(
+                "原地旋转超时 (%.0fs)，yaw_err=%.4f rad (%.1f°)，放弃本次采集",
+                rotate_timeout,
+                yaw_err,
+                math.degrees(yaw_err),
+            )
+            sys.exit(1)
 
         rate.sleep()
 

@@ -16,7 +16,7 @@ fi
 
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TOOLS_DIR="$SCRIPT_DIR/../../src/tools/splat-transform_tools"
+TOOLS_DIR="$SCRIPT_DIR/../../runtime/tools/splat-transform_tools"
 
 
 case "${1:-}" in

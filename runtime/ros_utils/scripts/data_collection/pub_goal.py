@@ -70,13 +70,13 @@ class GoalSender:
         """FSM 轨迹执行完毕"""
         if msg.data:
             self.fsm_signals["traj_done"] = True
-            rospy.loginfo("收到 /traj_done 信号 (FSM 轨迹执行完毕)!")
+            rospy.loginfo("收到 /super/fsm/traj_done 信号 (FSM 轨迹执行完毕)!")
 
     def goal_abandoned_callback(self, msg: Bool):
         """FSM 放弃当前目标"""
         if msg.data:
             self.fsm_signals["goal_abandoned"] = True
-            rospy.logwarn("收到 /goal_abandoned 信号 (FSM 放弃当前目标)!")
+            rospy.logwarn("收到 /super/fsm/goal_abandoned 信号 (FSM 放弃当前目标)!")
 
     def goal_adjusted_callback(self, msg: PoseStamped):
         """FSM 因障碍物调整目标点 → 更新判定坐标，重置 traj_done"""
@@ -113,12 +113,12 @@ class GoalSender:
     def _setup_and_publish(self):
         # Subscribers
         rospy.Subscriber(self.odom_topic, Odometry, self.odom_callback, queue_size=1)
-        rospy.Subscriber("/traj_done", Bool, self.traj_done_callback, queue_size=1)
-        rospy.Subscriber("/goal_abandoned", Bool, self.goal_abandoned_callback, queue_size=1)
-        rospy.Subscriber("/goal_adjusted", PoseStamped, self.goal_adjusted_callback, queue_size=1)
+        rospy.Subscriber("/super/fsm/traj_done", Bool, self.traj_done_callback, queue_size=1)
+        rospy.Subscriber("/super/fsm/goal_abandoned", Bool, self.goal_abandoned_callback, queue_size=1)
+        rospy.Subscriber("/super/fsm/goal_adjusted", PoseStamped, self.goal_adjusted_callback, queue_size=1)
 
         # Publisher
-        pub = rospy.Publisher("/uav_actions", PoseStamped, queue_size=1, latch=True)
+        pub = rospy.Publisher("/goal_pos", PoseStamped, queue_size=1, latch=True)
 
         goal = PoseStamped()
         goal.header.stamp = rospy.Time.now()
@@ -211,7 +211,7 @@ def random_target_mode():
         help="统一偏移文件 (offset.txt), 存在则读偏移, 否则偏移=0",
     )
     parser.add_argument("--yaw", type=float, default=0.0, help="目标姿态角度 (默认: 0.0)")
-    parser.add_argument("--odom_topic", type=str, default="/drone_0_visual_slam/odom")
+    parser.add_argument("--odom_topic", type=str, default="/super/sim/lidar_slam/odom")
     parser.add_argument("--dist_threshold", type=float, default=0.3)
     parser.add_argument("--vel_threshold", type=float, default=0.1)
     parser.add_argument("--hold_time", type=float, default=0.5)
@@ -258,7 +258,7 @@ def exact_target_mode():
     tz = float(sys.argv[3])
     yaw = float(sys.argv[4])
 
-    odom_topic = sys.argv[5] if len(sys.argv) > 5 else "/drone_0_visual_slam/odom"
+    odom_topic = sys.argv[5] if len(sys.argv) > 5 else "/super/sim/lidar_slam/odom"
     dist_threshold = float(sys.argv[6]) if len(sys.argv) > 6 else 0.3
     vel_threshold = float(sys.argv[7]) if len(sys.argv) > 7 else 0.1
     hold_time = float(sys.argv[8]) if len(sys.argv) > 8 else 0.5
@@ -278,7 +278,7 @@ def _parse_face_center_from_argv():
 
 
 def multi_mode():
-    """多目标模式: 一次发布全量航点 → /waypoint_list + /traj_start_trigger → 等最后一个点到达"""
+    """多目标模式: 一次发布全量航点 → /goals_list + /traj_start_trigger → 等最后一个点到达"""
     rospy.init_node("goal_sender", anonymous=True, disable_signals=True)
 
     # 先读取所有原始航点
@@ -344,28 +344,54 @@ def multi_mode():
         pose.pose.orientation.w = q[3]
         path_msg.poses.append(pose)
 
-    # 2. 发布 /waypoint_list (latch)
-    path_pub = rospy.Publisher("/waypoint_list", Path, queue_size=1, latch=True)
+    # 2. 发布 /goals_list (latch)
+    path_pub = rospy.Publisher("/goals_list", Path, queue_size=1, latch=True)
     path_pub.publish(path_msg)
-    rospy.loginfo("已发布 %d 个航点到 /waypoint_list", len(targets))
+    rospy.loginfo("已发布 %d 个航点到 /goals_list", len(targets))
     rospy.sleep(0.3)
 
-    # 3. 发布 /traj_start_trigger
-    trigger_pub = rospy.Publisher("/traj_start_trigger", PoseStamped, queue_size=1, latch=True)
-    trigger_msg = PoseStamped()
-    trigger_msg.header.frame_id = "world"
-    trigger_msg.header.stamp = rospy.Time.now()
-    trigger_pub.publish(trigger_msg)
-    rospy.loginfo("已发送 /traj_start_trigger")
-
-    # 4. 只等最后一个航点到达（不重新 init_node，复用已初始化的节点）
+    # 3. 逐个发送目标：接近当前航点后再发下一个
+    odom_topic = "/super/sim/lidar_slam/odom"
     last = targets[-1]
-    odom_topic = "/drone_0_visual_slam/odom"
     gs = GoalSender(last[0], last[1], last[2], last[3], odom_topic, 0.3, 0.1, 0.5, face_center=fc)
     rospy.Subscriber(odom_topic, Odometry, gs.odom_callback, queue_size=1)
-    rospy.Subscriber("/traj_done", Bool, gs.traj_done_callback, queue_size=1)
-    rospy.Subscriber("/goal_abandoned", Bool, gs.goal_abandoned_callback, queue_size=1)
-    rospy.Subscriber("/goal_adjusted", PoseStamped, gs.goal_adjusted_callback, queue_size=1)
+    rospy.Subscriber("/super/fsm/traj_done", Bool, gs.traj_done_callback, queue_size=1)
+    rospy.Subscriber("/super/fsm/goal_abandoned", Bool, gs.goal_abandoned_callback, queue_size=1)
+    rospy.Subscriber("/super/fsm/goal_adjusted", PoseStamped, gs.goal_adjusted_callback, queue_size=1)
+
+    goal_pub = rospy.Publisher("/goal_pos", PoseStamped, queue_size=1, latch=True)
+    SWITCH_DIS = 0.3
+    sequence = {"idx": 0}
+
+    def publish_waypoint(idx):
+        tx, ty, tz, yaw_val = targets[idx]
+        goal = PoseStamped()
+        goal.header.stamp = rospy.Time.now()
+        goal.header.frame_id = "world"
+        goal.pose.position.x = tx
+        goal.pose.position.y = ty
+        goal.pose.position.z = tz
+        q = tf.transformations.quaternion_from_euler(0, 0, yaw_val)
+        goal.pose.orientation.x = q[0]
+        goal.pose.orientation.y = q[1]
+        goal.pose.orientation.z = q[2]
+        goal.pose.orientation.w = q[3]
+        gs.fsm_signals["traj_done"] = False
+        goal_pub.publish(goal)
+        rospy.loginfo("发送航点 %d/%d: (%.3f, %.3f, %.3f)", idx + 1, len(targets), tx, ty, tz)
+
+    def odom_sequence_callback(msg):
+        if sequence["idx"] >= len(targets) - 1:
+            return
+        p = msg.pose.pose.position
+        tx, ty, tz, _ = targets[sequence["idx"]]
+        distance = math.sqrt((p.x - tx) ** 2 + (p.y - ty) ** 2 + (p.z - tz) ** 2)
+        if distance < SWITCH_DIS:
+            sequence["idx"] += 1
+            publish_waypoint(sequence["idx"])
+
+    publish_waypoint(0)
+    rospy.Subscriber(odom_topic, Odometry, odom_sequence_callback, queue_size=1)
     gs.publish_face_center(True)
     rospy.sleep(0.5)
     gs.wait()

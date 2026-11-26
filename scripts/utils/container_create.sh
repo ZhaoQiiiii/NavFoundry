@@ -49,7 +49,7 @@ DISPLAY_OPTS+=(-e "VISUALIZATION_MODE=$VISUALIZATION_MODE")
 
 # 4. 前置检查：基础镜像必须存在（缺失时不要先删掉旧容器）
 if ! docker image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
-    echo "错误: 镜像 $IMAGE_NAME 不存在，请先执行 scripts/utils/build_image.sh" >&2
+    echo "错误: 镜像 $IMAGE_NAME 不存在，请先执行 scripts/build_docker.sh" >&2
     exit 1
 fi
 
@@ -68,6 +68,8 @@ fi
 echo "  -> 正在创建新容器..."
 DOCKER_GID=$(getent group docker | cut -d: -f3)
 
+# 仓库按 /workspace 与宿主真实路径各挂一份：容器内调用 docker 的工具（如 RoboKit
+# GsplatRender）需要宿主可解析的 -v 源路径。
 docker run -it -d \
     --gpus all \
     --name "${CONTAINER_NAME}" \
@@ -77,6 +79,7 @@ docker run -it -d \
     --group-add ${DOCKER_GID} \
     -e "HOME=/home/${REAL_USER}" \
     -e "USER=${REAL_USER}" \
+    -e "ZF_HOST_PROJECT_DIR=${PROJECT_DIR}" \
     -e "NVIDIA_DRIVER_CAPABILITIES=all" \
     "${DISPLAY_OPTS[@]}" \
     -e "QT_X11_NO_MITSHM=1" \
@@ -87,6 +90,7 @@ docker run -it -d \
     -v "/etc/group:/etc/group:ro" \
     -v "${REAL_HOME}/.ssh:/home/${REAL_USER}/.ssh:rw" \
     -v "${PROJECT_DIR}:/workspace/${PROJECT_NAME}:rw" \
+    -v "${PROJECT_DIR}:${PROJECT_DIR}:rw" \
     ${DATASETS_VOLUME_OPT} \
     -v /var/run/docker.sock:/var/run/docker.sock \
     "${IMAGE_NAME}" \

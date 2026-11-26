@@ -46,6 +46,7 @@ VIRTUAL_ENV="$VENV_DIR" uv pip install \
     numpy==2.2.6 \
     scipy==1.15.3 \
     "openai>=1.0" \
-    "Pillow>=9.0"
+    "Pillow>=9.0" \
+    plyfile
 
 echo "[done] 虚拟环境已成功创建！"

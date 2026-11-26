@@ -15,7 +15,7 @@
 # - bash data_manager.sh check --scene_path "$READY_SCENES_DIR/0001_839920"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TOOLS_DIR="$SCRIPT_DIR/../../src/tools/data_manager"
+TOOLS_DIR="$SCRIPT_DIR/../../runtime/tools/data_manager"
 
 case "${1:-}" in
     scan)

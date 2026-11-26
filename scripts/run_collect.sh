@@ -80,7 +80,7 @@ trap 'interrupt_collection 143' TERM HUP
 exec 3<&0
 docker exec "${EXEC_OPTS[@]}" "$CONTAINER_NAME" bash -c "
     source /opt/ros/noetic/setup.bash
-    source /opt/diffrobot/bin/activate
+    source /opt/zero-foundry/bin/activate
     export DATASETS_DIR='$DATASETS_DIR'
     export DATASET_NAME='$DATASET_NAME'
     export TARGET_SCENE_NAME='${TARGET_SCENE_NAME:-}'

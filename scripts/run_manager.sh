@@ -45,7 +45,7 @@ DM="$WS/scripts/utils/data_manager.sh"
 
 # 组装容器内命令
 DOCKER_CMD=(
-    "source /opt/diffrobot/bin/activate;"
+    "source /opt/zero-foundry/bin/activate;"
     "export DATASET_NAME='$DATASET_NAME';"
     "export TARGET_TYPE='$TARGET_TYPE';"
     "export TASK_GROUPS_NUM=$TASK_GROUPS_NUM;"

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-cd "$(dirname "${BASH_SOURCE[0]}")/../../src/ros_utils" || exit 1
+cd "$(dirname "${BASH_SOURCE[0]}")/../../runtime/ros_utils" || exit 1
 source devel/setup.bash
 
 SCENE_DIR=$1
