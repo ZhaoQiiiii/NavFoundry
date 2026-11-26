@@ -1,16 +1,25 @@
 #!/bin/bash
+# build_docker.sh — 构建 ZeroFoundry 的两个 Docker 镜像。
+#
+# 用法: bash scripts/build_docker.sh [base|splat-transform|all] [--force] [--no-proxy]
+#
+#   base             只构建 Dockerfile.base（zero-foundry:latest）
+#   splat-transform  只构建 Dockerfile.splat-transform（splat-transform:latest）
+#   all / 缺省       两个都构建
+#   --force, -f      已存在的镜像也重建
+#   --no-proxy       直连构建，不使用代理
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(realpath "$SCRIPT_DIR/../..")"
+REPO_ROOT="$(realpath "$SCRIPT_DIR/..")"
 DOCKERFILES_DIR="$REPO_ROOT/docker"
 
 BASE_IMAGE="zero-foundry:latest"
 SPLAT_IMAGE="splat-transform:latest"
 
 usage() {
-    echo "Usage: build_image.sh [base|splat-transform|all] [--force] [--no-proxy]" >&2
-    exit 1
+    sed -n '/^# 用法:/,/^#   --no-proxy/p' "$0" | sed 's/^# \{0,1\}//'
+    exit "${1:-1}"
 }
 
 FORCE=0
@@ -22,7 +31,7 @@ for arg in "$@"; do
         all) TARGETS=(base splat-transform) ;;
         --force|-f) FORCE=1 ;;
         --no-proxy) NO_PROXY_FLAG=1 ;;
-        --help|-h) usage ;;
+        --help|-h) usage 0 ;;
         *) echo "错误: 未知参数 '$arg'" >&2; usage ;;
     esac
 done
