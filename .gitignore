@@ -28,5 +28,3 @@ plans/
 scenes/*
 !scenes/.gitkeep
 
-# GCOPTER upstream demo assets (paper PDF + GIFs), kept locally only
-runtime/planner/GCOPTER/misc/
