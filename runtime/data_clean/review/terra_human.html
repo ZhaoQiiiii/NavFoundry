@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terra 混合密度复看 · 人标对照</title>
+<style>
+:root{--bg:#f5f6fa;--paper:#fff;--text:#202c3b;--muted:#617087;--line:#dce2ea;--accent:#246a66;--bad:#ba4d34;--good:#28765b}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.7 system-ui,-apple-system,"PingFang SC",sans-serif}main{max-width:1510px;margin:auto;padding:30px 28px 64px}h1{font-size:28px;margin:0 0 5px;letter-spacing:-.5px}h2{font-size:19px;margin:0 0 12px}h3{font-size:16px;margin:0 0 8px}p{margin:0 0 12px}a{color:var(--accent)}button,input,select{font:inherit}button,select,input{border:1px solid var(--line);border-radius:7px;padding:8px 12px;background:#fff;color:inherit}button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.35;cursor:default}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #68a8a1;outline-offset:2px}.muted{color:var(--muted)}.small{font-size:13px}.metrics{display:flex;gap:14px;margin:22px 0}.metric{flex:1;padding:14px 20px;background:var(--paper);border:1px solid var(--line);border-radius:10px}.metric strong{font-size:27px;margin-right:9px;font-weight:650}.filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:18px}.filters label{display:grid;gap:4px;color:var(--muted);font-size:13px}.filters input{min-width:240px}.workspace{display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px}.list{max-height:calc(100vh - 120px);overflow:auto;position:sticky;top:15px;align-self:start;display:grid;gap:8px}.sample{display:block;text-align:left;width:100%;padding:12px 13px;background:#fff;overflow-wrap:anywhere}.sample[aria-current=true]{border-color:var(--accent);box-shadow:inset 3px 0 var(--accent);background:#eef6f4}.sample strong{display:block}.sample small{display:block;color:var(--muted);font-size:11px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--good)}.dot.problem{background:var(--bad)}.navigator{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:14px}.navigator div{display:flex;gap:8px}.reader{min-width:0}.panels{display:grid;grid-template-columns:minmax(320px, .94fr) minmax(350px,1.06fr);gap:18px;align-items:start}.card{padding:20px;background:#fff;border:1px solid var(--line);border-radius:10px;min-width:0}.video-side{position:sticky;top:16px}.video-side video{display:block;width:100%;background:#101820;border-radius:6px;max-height:46vh}.video-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:9px;font-size:13px}.badge{font-weight:650;color:var(--good)}.badge.problem{color:var(--bad)}.human{margin-top:18px;border-top:1px solid var(--line);padding-top:16px}.human p{white-space:pre-wrap}.instruction{padding:13px 15px;background:#f0f5f5;border-left:3px solid var(--accent);font-size:16px;white-space:pre-wrap}.prompt-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.sentence{border-top:1px solid #edf0f4;padding:12px 0;display:grid;grid-template-columns:26px minmax(0,1fr);gap:6px}.sentence .num{font:12px/2 ui-monospace,monospace;color:#8994a4}.zh{font-size:16px;line-height:1.85;white-space:pre-wrap;margin:0}.en{font-size:13px;line-height:1.75;color:var(--muted);margin-top:7px;white-space:pre-wrap;overflow-wrap:anywhere}.prompt-card:not(.bilingual) .en{display:none}details{margin-top:14px}summary{cursor:pointer;color:var(--accent)}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.8 system-ui}.id{overflow-wrap:anywhere;font:12px/1.6 ui-monospace,monospace}.empty{padding:32px;text-align:center;color:var(--muted)}.note{font-size:13px;color:var(--muted);margin-top:12px}.footer-links{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px}.mobile-list{display:none}@media(min-width:1500px){.panels{grid-template-columns:1fr 1.12fr}}@media(max-width:1100px){.workspace{grid-template-columns:190px minmax(0,1fr)}.panels{grid-template-columns:1fr}.video-side{position:static}.video-side video{max-height:42vh}}@media(max-width:650px){main{padding:18px 14px}.metrics{gap:7px}.metric{padding:10px}.metric strong{font-size:22px;display:block}.workspace{display:block}.list{display:none}.mobile-list{display:block;width:100%;margin-bottom:12px}.filters>*{flex:1}.filters input{min-width:0;width:100%}.card{padding:15px}.navigator{align-items:start}.navigator button{padding:7px 9px}h1{font-size:23px}}
+@media(max-width:650px){.filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.filters label{min-width:0}.filters button{grid-column:span 2}.prompt-top{flex-wrap:wrap}}
+.review-views{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.review-views button[aria-pressed=true]{background:#eef6f4;color:var(--accent);border-color:var(--accent)}
+.auto-group>summary{font-weight:650}
+.auto-result{border-top:1px solid var(--line);margin:0;padding:9px 0;overflow-wrap:anywhere}
+.auto-result p{margin:8px 0}
+.auto-result pre{max-height:360px;overflow:auto}
+.auto-evidence{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
+.auto-evidence button{padding:2px 8px;font-size:13px}
+.version-filter{min-width:0;max-width:260px}
+.version-filter select{width:100%}
+@media(max-width:650px){.filters select{width:100%;min-width:0}}
+</style></head><body><main>
+<header><h1>Terra 混合密度复看，逐条对照人标</h1><p class="muted">只看这一版。先选要看的分组，再对照同一条视频的人标原话、Terra 观察与生成 Prompt。</p><a href="prompt_human.html?version=archive%3Aterra_visual">返回完整版本页</a> · <a href="https://ucno6p0c7gsx.feishu.cn/wiki/D6lKwgwByiSfXAkxbxicLvYMnyc">飞书报告</a>
+<div class="card" style="margin-top:18px"><strong>两项单列，不计入本次画面筛查比较</strong><p><b>不跟随指令：</b>当前尚不能稳定复现原标注人的完整判定标准。这版也未逐项核对长 Prompt；明确左右、对象错误仍可以验证，不能说所有指令判断都做不到。</p><p><b>初始图像不对：</b>交接包只有成片首帧，缺少真正的图生视频输入图，参考图一致性无法核验；首帧与文字描述是否一致是另一项检查。</p><span class="muted small">原标签完整保留。仅有这两项的76条不算正常负例；混合标签保留其他原因。未检出不等于确认正常，候选不等于已确认异常。</span></div>
+</header>
+<div class="metrics" id="metrics"></div>
+<div class="filters"><label>对照范围<select id="compare-scope"><option value="remaining_problem">人标其他具体问题 · 18条</option><option value="new_findings">人标正常，但Terra提出疑点 · 11条</option><option value="human_normal">人标正常 · 265条</option><option value="excluded_only">仅涉及两项排除原因 · 76条</option><option value="missing_reason">人标没写原因 · 1条</option><option value="all">全部360条</option></select></label>
+<label>人工结论<select id="status"><option value="all">全部视频</option><option value="problem">人标有问题</option><option value="ok">人标正常</option></select></label>
+<label class="version-filter">标注版本<select id="model-version" disabled><option value="all">全部版本</option></select></label>
+<label>任务<select id="task"><option value="all">全部任务</option></select></label>
+<label>人标原因<select id="reason"><option value="all">全部原因</option></select></label>
+<label>查找<input id="search" type="search" placeholder="视频编号、指令或 Prompt"></label>
+<button id="clear" type="button">清除筛选</button>
+</div>
+<p id="count" class="muted small" role="status">正在读取原始 Prompt 和人工标注…</p>
+<select id="mobile-list" class="mobile-list" aria-label="选择视频"></select>
+<div class="workspace"><nav id="list" class="list" aria-label="视频列表"></nav><section id="reader" class="reader"></section></div>
+</main><script src="prompt_human_models.js"></script><script>
+(() => {
+  'use strict';
+  const $=id=>document.getElementById(id), params=new URLSearchParams(location.search); params.set('version','archive:terra_visual');
+  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
+  let rows=[],filtered=[],selected=params.get('sample'),bilingual=params.get('english')==='1';
+  let modelView=params.get('view')!=='prompt';
+  let showReaderView;
+  const statusLabel=h=>({ok:'正常',problem:'有问题',uncertain:'不确定',unreviewed:'未标注'}[h.status]||'未标注');
+  const reasons=h=>[...(h.issue_labels||[]),h.custom_reason?'自由填写：'+h.custom_reason:'',h.notes?'备注：'+h.notes:''].filter(Boolean);
+  const link=(label,url)=>{const a=make('a',label);a.href=url;return a};
+  function updateURL(){
+    const p=new URLSearchParams();p.set('cohort',$('compare-scope').value);
+    for(const id of ['status','task','reason'])if($(id).value!=='all')p.set(id,$(id).value);
+    if($('search').value)p.set('q',$('search').value);
+    if(selected)p.set('sample',selected);
+    if(bilingual)p.set('english','1');
+    const version=$('model-version').value;
+    if(version!=='all')p.set('version',version);
+    if(modelView||version!=='all')p.set('view',modelView?'auto':'prompt');
+    history.replaceState(null,'','?'+p);
+  }
+  function choose(sid){selected=sid;renderList();renderReader();updateURL();}
+  function renderList(){
+    $('list').replaceChildren();$('mobile-list').replaceChildren();
+    for(const [i,r] of filtered.entries()){
+      const b=make('button',undefined,'sample');b.type='button';b.setAttribute('aria-current',String(r.sample_id===selected));
+      const title=make('strong');title.append(make('span',undefined,'dot '+r.human.status),document.createTextNode((i+1)+'. '+r.human.task_name));
+      b.append(title,make('span',statusLabel(r.human)+(reasons(r.human).length?' · '+reasons(r.human).join('；'):''),'small'),make('small',r.sample_id));
+      b.onclick=()=>choose(r.sample_id);$('list').append(b);
+      $('mobile-list').add(new Option((i+1)+'. '+r.human.task_name+' · '+r.sample_id.slice(-12),r.sample_id));
+    }
+    $('mobile-list').value=selected||'';
+    const active=$('list').querySelector('[aria-current=true]');
+    if(active)$('list').scrollTop=Math.max(0,active.offsetTop-$('list').offsetTop-80);
+  }
+  function renderReader(){
+    showReaderView=undefined;
+    const previous=$('reader').querySelector('video');if(previous){previous.pause();previous.removeAttribute('src');previous.load();}
+    $('reader').replaceChildren();const r=filtered.find(r=>r.sample_id===selected);
+    if(!r){$('reader').append(make('p','没有符合条件的视频。','empty'));return;}
+    const i=filtered.indexOf(r),nav=make('div',undefined,'navigator'),navButtons=make('div');
+    const prev=make('button','← 上一条'),next=make('button','下一条 →');prev.disabled=i===0;next.disabled=i===filtered.length-1;
+    prev.onclick=()=>choose(filtered[i-1].sample_id);next.onclick=()=>choose(filtered[i+1].sample_id);
+    navButtons.append(prev,next);nav.append(make('strong',(i+1)+' / '+filtered.length+' · '+r.human.task_name),navButtons);
+    const panels=make('div',undefined,'panels'),left=make('section',undefined,'card video-side');
+    const right=make('section',undefined,'card');
+    const prompt=make('div',undefined,'prompt-card'+(bilingual?' bilingual':''));
+    const automatic=make('div',undefined,'automatic');
+    const views=make('div',undefined,'review-views');
+    const showPrompt=make('button','生成 Prompt'),showAutomatic=make('button','自动标注');
+    let displayedVersion;
+    function showView(showModels){
+      modelView=showModels;
+      prompt.hidden=showModels;
+      automatic.hidden=!showModels;
+      showPrompt.setAttribute('aria-pressed',String(!showModels));
+      showAutomatic.setAttribute('aria-pressed',String(showModels));
+      const version=$('model-version').value;
+      if(showModels&&displayedVersion!==version){
+        displayedVersion=version;
+        window.renderPromptHumanModels(automatic,r,video,version);
+      }
+      updateURL();
+    }
+    showPrompt.onclick=()=>showView(false);
+    showAutomatic.onclick=()=>showView(true);
+    views.append(showPrompt,showAutomatic);
+    right.append(views,prompt,automatic);
+    left.append(make('h2','原视频'));const video=make('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.src=r.video_url;if(r.poster_url)video.poster=r.poster_url;
+    const tools=make('div',undefined,'video-tools');const restart=make('button','回到开头');restart.onclick=()=>{video.currentTime=0};
+    const speed=make('select');speed.setAttribute('aria-label','播放速度');for(const v of [.25,.5,1])speed.add(new Option(v+' 倍速',String(v)));speed.value='1';speed.onchange=()=>{video.playbackRate=Number(speed.value)};
+    tools.append(restart,speed);left.append(video,tools,make('p',r.sample_id,'id muted'));
+    const human=make('div',undefined,'human');human.append(make('h3','当时的人工标注'),make('p',statusLabel(r.human),'badge '+r.human.status));
+    if(reasons(r.human).length)for(const reason of reasons(r.human))human.append(make('p',reason));else human.append(make('p','没有填写问题原因。','muted small'));
+    human.append(make('h3','原来的短指令'),make('p',r.instruction,'instruction'));
+    human.append(make('p','人标原话保留。没有详细备注的，不补猜测。','note'));
+    const links=make('div',undefined,'footer-links');links.append(link('看原始生成报告','h3_original/report.html?sample='+encodeURIComponent(r.sample_id)));
+    human.append(links);left.append(human);
+    const top=make('div',undefined,'prompt-top'),toggle=make('button',bilingual?'只看中文':'中英对照');top.append(make('h2','生成时的长 Prompt · 中文'),toggle);
+    toggle.onclick=()=>{bilingual=!bilingual;prompt.classList.toggle('bilingual',bilingual);toggle.textContent=bilingual?'只看中文':'中英对照';updateURL()};prompt.append(top);
+    if(r.translation){
+      prompt.append(make('p','逐句翻译，保留原文的方向、顺序、数值和声音要求。译文不代表视频实际做到。','muted small'));
+      for(const s of r.translation.segments){const row=make('div',undefined,'sentence'),text=make('div');text.append(make('p',s.zh,'zh'),make('p',s.en,'en'));row.append(make('span',String(s.id+1).padStart(2,'0'),'num'),text);prompt.append(row);}
+    }else{prompt.append(make('p','这条译文还未完成，先查看英文原文。','note'));}
+    const original=make('details');original.append(make('summary','完整英文原文'),make('pre',r.prompt));prompt.append(original);
+    const source=make('details');source.append(make('summary','来源说明'),make('p','交接包 manifest.jsonl 中的 video_prompt；视频封面是成片首帧，不是图生视频输入图。','small muted'),make('p','Prompt ID：'+r.prompt_id,'id'));if(r.translation)source.append(make('p','辅助译文：'+r.translation.model+'；原文与译文按摘要绑定。','small muted'));prompt.append(source);
+    panels.append(left,right);$('reader').append(nav,panels);
+    showReaderView=showView;
+    showView(modelView);
+  }
+  function filter(){
+    const q=$('search').value.toLowerCase().trim();
+    filtered=rows.filter(r=>($('compare-scope').value==='all'||r.compare_group===$('compare-scope').value||($('compare-scope').value==='new_findings'&&r.compare_group==='human_normal'&&r.terra_status!=='ok'))&&($('status').value==='all'||r.human.status===$('status').value)&&($('task').value==='all'||r.human.task===$('task').value)&&($('reason').value==='all'||r.human.issue_types.includes($('reason').value)||($('reason').value==='__custom'&&r.human.custom_reason)||($('reason').value==='__missing'&&r.human.status==='problem'&&!r.human.issue_types.length&&!r.human.custom_reason&&!r.human.notes))&&(!q||(r.sample_id+' '+r.instruction+' '+r.prompt+' '+(r.translation?.segments.map(s=>s.zh).join(' ')||'')+' '+reasons(r.human).join(' ')).toLowerCase().includes(q)));
+    if(!filtered.some(r=>r.sample_id===selected))selected=filtered[0]?.sample_id;
+    $('count').textContent='当前 '+filtered.length+' 条 / 全部 '+rows.length+' 条';renderList();renderReader();updateURL();
+  }
+  const promptData=fetch('prompt_human.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('数据暂时无法读取，请刷新重试');return r.json()});
+  Promise.all([promptData,window.loadPromptHumanVersions(),fetch('terra_human_summary.json').then(r=>r.json())]).then(([data,versionGroups,comparison])=>{
+ for(const r of data.rows){const x=comparison.samples[r.sample_id];r.compare_group=x.group;r.terra_status=x.status;}
+ if([...$('compare-scope').options].some(o=>o.value===params.get('cohort')))$('compare-scope').value=params.get('cohort');
+ $('compare-scope').onchange=filter;
+    rows=data.rows;for(const [n,label] of [[rows.length,'条视频'],[rows.filter(r=>r.human.status==='problem').length,'人标有问题'],[rows.filter(r=>r.human.status==='ok').length,'人标正常']]){const c=make('div',undefined,'metric');c.append(make('strong',n),make('span',label,'muted'));$('metrics').append(c)}
+    for(const [id,name] of new Map(rows.map(r=>[r.human.task,r.human.task_name])))$('task').add(new Option(name,id));
+    for(const r of data.reasons)$('reason').add(new Option(r.label,r.id));
+    for(const id of ['status','task','reason']){if([...$(id).options].some(o=>o.value===params.get(id)))$(id).value=params.get(id);$(id).onchange=filter;}
+    $('search').value=params.get('q')||'';$('search').oninput=filter;$('mobile-list').onchange=()=>choose($('mobile-list').value);
+    const versionSelect=$('model-version');
+    for(const [title,source,versions] of versionGroups){
+      if(!versions.length)continue;
+      const group=document.createElement('optgroup');
+      group.label=title;
+      for(const [id,name] of versions)if(source==='archive'&&id==='terra_visual')group.append(new Option(name,source+':'+id));
+      versionSelect.append(group);
+    }
+    versionSelect.disabled=true;
+    if([...versionSelect.options].some(option=>option.value===params.get('version'))){
+      versionSelect.value=params.get('version');
+      if(!params.has('view'))modelView=true;
+    }
+    versionSelect.onchange=()=>{
+      modelView=true;
+      if(showReaderView)showReaderView(true);
+      else updateURL();
+    };
+    $('clear').onclick=()=>{for(const id of ['status','task','reason'])$(id).value='all';$('compare-scope').value='all';$('search').value='';filter();};
+    filter();window.promptHumanReady=true;
+  }).catch(e=>{$('count').textContent=e.message});
+})();
+</script></body></html>

@@ -1,0 +1,5 @@
+schema_version: workflow-profile-1
+workflow: video_to_review
+description: 接入 → 预处理 → 对齐 → 标注 → 切分 → 冻结复核包
+runtime_config: ../runtime.local.json
+stages: [register, quality, duplicates, analysis, source_pose, vipe, qwen, semantic_gate, segments, publish]

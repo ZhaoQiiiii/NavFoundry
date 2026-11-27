@@ -1,0 +1,45 @@
+import json
+import pytest
+from common.storage.local import atomic_json
+from drone_pipeline.tasks.evaluation.dataset_statistics.batch_report import summarize
+from drone_pipeline.workflows.web_video_to_dataset import batch
+
+
+def test_batch_report_does_not_count_pending_as_completed(tmp_path):
+    atomic_json(tmp_path/'plan.json',{'root':str(tmp_path)})
+    atomic_json(tmp_path/'jobs.json',{'jobs':[{'name':'source','root':str(tmp_path/'group'),'run_id':'missing','input_count':40}]})
+    report=summarize(tmp_path/'plan.json')
+    assert report['input_samples']==40 and report['published_samples']==0
+    assert report['all_validated'] is False
+
+
+def test_cached_tartan_source_crc_checked_without_network(tmp_path):
+    import zlib
+    from drone_pipeline.tasks.acquisition.web_video_ingest import tartan_archive as a
+    name='E/P000/image_lcam_front/000001_lcam_front.png';p=tmp_path/name;p.parent.mkdir(parents=True);p.write_bytes(b'raw')
+    row=[0]*17;row[4]=0;row[7]=zlib.crc32(b'raw');row[8]=row[9]=3
+    archive={'entries':{name:row},'url':'https://example.org/archive.zip','etag':'v1','size':100,'last_modified':None}
+    class NeverNetwork:
+        def get(self,*args):raise AssertionError('cache must not redownload')
+    assert a.fetch_member(NeverNetwork(),archive,name,tmp_path)['bytes']==3
+    p.write_bytes(b'bad')
+    with pytest.raises(ValueError,match='INTEGRITY'):a.fetch_member(NeverNetwork(),archive,name,tmp_path)
+
+
+def test_failed_published_verification_is_not_success(tmp_path,monkeypatch):
+    from drone_pipeline.workflows.web_video_to_dataset import workflow
+    from common.storage.local import sha256
+    cfg=tmp_path/'config.json';atomic_json(cfg,{})
+    atomic_json(tmp_path/'runs/test/publication.json',{})
+    monkeypatch.setattr(workflow,'verify',lambda *a,**k:{'full_plan_complete':False,'file_verification':False})
+    assert batch.run_group({'root':str(tmp_path),'run_id':'test','config':str(cfg),'config_sha256':sha256(cfg)}) is False
+
+
+def test_unknown_dataset_does_not_report_an_empty_batch_as_success(tmp_path, monkeypatch):
+    import sys
+    atomic_json(tmp_path/'plan.json', {'root':str(tmp_path)})
+    atomic_json(tmp_path/'jobs.json', {'jobs':[{'name':'auair'}]})
+    monkeypatch.setattr(sys, 'argv', ['batch', 'run', '--plan', str(tmp_path/'plan.json'), '--dataset', 'typo'])
+    with pytest.raises(SystemExit) as error: batch.main()
+    assert error.value.code == 2
+    assert not (tmp_path/'batch_summary.json').exists()

@@ -1,0 +1,70 @@
+{
+  "schema_version": "framework-validation-1",
+  "report_date": "2026-10-23",
+  "scope": "small_sample_real_runs_and_isolated_regression_not_training_acceptance",
+  "framework_version": "framework-1.0.0",
+  "model_runtime_version": "video-curation-1.2.1",
+  "video": {
+    "run_id": "be5208d3-627c-4d84-9806-95a894d7a28a",
+    "namespace": "wfzf_framework_video_v2_20261022",
+    "dataset_version": "review_7dd06db6df09b6ec0e1cb2f6c650afb7",
+    "manifest_sha256": "545c8dab6decfcf8ff4a2b6ba2a3ba95d57a2e19e6e600cfbad603346fc690af",
+    "executed_code_sha256": "25c397b2ea0d790958c683ff609c65e9431908a872d18f2bf81851e22212d99a",
+    "independent_rechecked_at": "2026-10-23T01:28:09.888662+00:00",
+    "samples": 10,
+    "qwen_windows_called": 13,
+    "qwen_windows_parsed": 13,
+    "qwen_model": "Qwen/Qwen3.5-9B",
+    "qwen_revision": "local-sha256:c61139684903e3f3eec54c99b06e59c656c83d532be704d56de04120f7b766f6",
+    "vipe_windows_attempted": 11,
+    "vipe_windows_valid": 9,
+    "vipe_commit": "8c9f36144e08d8f8c8cf60d20ad70c100d9cff07",
+    "semantic_decisions": {"consistent": 3, "inconsistent": 2, "uncertain": 8},
+    "trace_frames_checked": 30,
+    "lineage_stage_runs_checked": 10,
+    "pending_events": 0,
+    "full_plan_complete": true,
+    "same_frozen_export_twice": true,
+    "real_human_reviews": 0,
+    "training_eligible": false,
+    "new_generation_this_iteration": false
+  },
+  "ros_bev": {
+    "run_id": "95e624a9-e574-415d-9859-e21e8816909b",
+    "namespace": "wfzf_framework_mine_v1_20261022",
+    "manifest_sha256": "46d60e2da0bd0b3aecc0b1bcd81548b67523dcd798c80c82fcdc82492474ef6c",
+    "frames": 48,
+    "ray_chunks": 2,
+    "files_verified": 60,
+    "live_lineage_verified": true,
+    "poc_success": true,
+    "training_eligible": false
+  },
+  "regression": {
+    "h20_video_and_base": {"passed": 227, "failed": 0, "seconds": 20.99},
+    "h20_ros_and_delivery": {"passed": 36, "failed": 0, "skipped": 1, "seconds": 102.54},
+    "total_passed": 263,
+    "total_skipped": 1,
+    "skip_reason": "optional_Ray_comparison_environment_switch_disabled_separate_real_Ray_run_recorded",
+    "github_actions": "consult_current_workflow_status_separate_clean_environment_validation"
+  },
+  "browser": {
+    "passed": true,
+    "sample_id": "bypassing_objects_958d87e80a7f",
+    "frames": [0, 96, 191],
+    "source_pts_seconds": [0, 4, 7.958333],
+    "pose_present": [true, true, true],
+    "video_played": true,
+    "review_writes": 0,
+    "javascript_errors": []
+  },
+  "unexecuted": [
+    "real_shared_MaaS_vision_endpoint_integration",
+    "new_MiniMax_generation_in_this_iteration",
+    "TOS_upload",
+    "real_action_and_safety_ground_truth",
+    "precise_RGB_ROS_synchronization",
+    "training_export_and_training",
+    "production_multi_tenant_permissions"
+  ]
+}

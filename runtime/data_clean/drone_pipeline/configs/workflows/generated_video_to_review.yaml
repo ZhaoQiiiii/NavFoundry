@@ -1,0 +1,5 @@
+schema_version: workflow-profile-1
+workflow: generated_video_to_review
+description: 物体筛选、任务规划、Prompt、生成 → 统一视频复核流程
+runtime_config: ../generation.local.json
+stages: [register, quality, duplicates, analysis, source_pose, vipe, qwen, semantic_gate, segments, publish]

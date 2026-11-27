@@ -1,0 +1,62 @@
+{
+  "title": "普通素材变化 · 配置模板",
+  "sources": [
+    {
+      "id": "my_asset",
+      "label": "我的素材",
+      "path": "/absolute/path/to/civilian_art_video.mp4",
+      "description": "the ordinary visual-art subject in the reference images",
+      "preserve": "the same subject structure, composition and source rendering style",
+      "preserve_zh": "主体结构、构图及原画风"
+    }
+  ],
+  "generation": {
+    "model": "minimax-h3-pro5000-1-dynamic",
+    "seed": 2026110610,
+    "num_frames": 73,
+    "fps": 24,
+    "width": 768,
+    "height": 432,
+    "steps": 4
+  },
+  "motion_instruction": "Keep the camera fixed. Only subtle display-stand rotation is allowed. ",
+  "material": [
+    {
+      "id": "dark_gray",
+      "label": "深灰哑光涂装",
+      "text": "Change only the entire aircraft painted surface to a uniform dark grey matte finish; preserve all existing geometry and the original background"
+    }
+  ],
+  "background": [
+    {
+      "id": "sea",
+      "label": "展示台后方换成海面",
+      "text": "Replace only the distant backdrop behind the display stand with a calm open sea and pale horizon; keep the foreground aircraft and stand in their original colours"
+    }
+  ],
+  "lighting": [
+    {
+      "id": "soft_rain",
+      "label": "阴天柔光，背景有细雨",
+      "text": "Use stable soft overcast daylight and a light fine rain in the background; keep the aircraft outline and original painted colours recognizable. No sudden exposure transition"
+    }
+  ],
+  "imaging": [
+    {
+      "id": "blur",
+      "label": "轻度模糊"
+    },
+    {
+      "id": "compression",
+      "label": "压缩失真"
+    },
+    {
+      "id": "noise",
+      "label": "成像噪声"
+    },
+    {
+      "id": "low_resolution",
+      "label": "低分辨率后恢复原尺寸"
+    }
+  ]
+}

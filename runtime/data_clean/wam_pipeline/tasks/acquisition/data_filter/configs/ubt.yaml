@@ -1,0 +1,56 @@
+# ubt: per-part source datasets checked directly. Range bounds migrated from the
+# former data_convert limit blocks (tol removed). eef_pose/qvel/effort not
+# checked (pose or unbounded). obs gripper is 7-dim rich state, only pos bounded.
+ontology: ubt
+length_keys:
+  - /observations/eef_pose/left_eef
+  - /observations/qpos/left_arm
+checks:
+  /observations/qpos/left_arm:
+    names: [L_shoulder_pitch, L_shoulder_roll, L_shoulder_yaw, L_elbow_roll, L_elbow_yaw, L_wrist_pitch, L_wrist_roll]
+    min: [rad(-2.83), rad(-1.86), rad(-2.92), rad(-2.60), rad(-2.88), rad(-1.57), rad(-1.98)]
+    max: [rad(2.83), rad(0.08), rad(2.92), rad(0.02), rad(2.88), rad(1.60), rad(1.98)]
+  /observations/qpos/right_arm:
+    names: [R_shoulder_pitch, R_shoulder_roll, R_shoulder_yaw, R_elbow_roll, R_elbow_yaw, R_wrist_pitch, R_wrist_roll]
+    min: [rad(-2.83), rad(-1.86), rad(-2.92), rad(-2.60), rad(-2.88), rad(-1.60), rad(-1.98)]
+    max: [rad(2.83), rad(0.08), rad(2.92), rad(0.02), rad(2.88), rad(1.57), rad(1.98)]
+  /observations/gripper/left_gripper:
+    names: [pos]
+    min: [0]
+    max: [0.05]
+  /observations/gripper/right_gripper:
+    names: [pos]
+    min: [0]
+    max: [0.05]
+  /observations/qpos/waist:
+    names: [waist_yaw]
+    min: [rad(-2.80)]
+    max: [rad(2.80)]
+  /observations/qpos/leg:
+    names: [leg_0, leg_1, leg_2]
+    min: [-.inf, -.inf, -.inf,]
+    max: [.inf, .inf, .inf]
+  /actions/qpos/waist:
+    names: [waist_yaw]
+    min: [rad(-2.80)]
+    max: [rad(2.80)]
+  /actions/qpos/leg:
+    names: [leg_0, leg_1, leg_2]
+    min: [-.inf, -.inf, -.inf,]
+    max: [.inf, .inf, .inf]
+  /actions/qpos/left_arm:
+    names: [L_shoulder_pitch, L_shoulder_roll, L_shoulder_yaw, L_elbow_roll, L_elbow_yaw, L_wrist_pitch, L_wrist_roll]
+    min: [rad(-2.83), rad(-1.86), rad(-2.92), rad(-2.60), rad(-2.88), rad(-1.57), rad(-1.98)]
+    max: [rad(2.83), rad(0.08), rad(2.92), rad(0.02), rad(2.88), rad(1.60), rad(1.98)]
+  /actions/qpos/right_arm:
+    names: [R_shoulder_pitch, R_shoulder_roll, R_shoulder_yaw, R_elbow_roll, R_elbow_yaw, R_wrist_pitch, R_wrist_roll]
+    min: [rad(-2.83), rad(-1.86), rad(-2.92), rad(-2.60), rad(-2.88), rad(-1.60), rad(-1.98)]
+    max: [rad(2.83), rad(0.08), rad(2.92), rad(0.02), rad(2.88), rad(1.57), rad(1.98)]
+  /actions/gripper/left_gripper:
+    names: [pos]
+    min: [0]
+    max: [0.05]
+  /actions/gripper/right_gripper:
+    names: [pos]
+    min: [0]
+    max: [0.05]

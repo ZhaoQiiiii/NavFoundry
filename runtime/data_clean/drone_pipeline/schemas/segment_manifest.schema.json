@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "segment_manifest",
+  "oneOf": [
+    {
+      "title": "segment_manifest",
+      "type": "object",
+      "required": [
+        "schema_version",
+        "segment_id",
+        "episode_id",
+        "start_ns",
+        "end_ns",
+        "segmentation_operator",
+        "run_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "segment_id": {
+          "type": "string"
+        },
+        "episode_id": {
+          "type": "string"
+        },
+        "start_ns": {
+          "type": "integer"
+        },
+        "end_ns": {
+          "type": "integer"
+        },
+        "segmentation_operator": {
+          "type": "string"
+        },
+        "run_id": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "segments"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "pattern": "^video-curation-"
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "segment_id",
+              "sample_id",
+              "episode_id",
+              "start_frame",
+              "end_frame_exclusive",
+              "mapping",
+              "media",
+              "training_eligible"
+            ],
+            "properties": {
+              "segment_id": {
+                "type": "string"
+              },
+              "sample_id": {
+                "type": "string"
+              },
+              "episode_id": {
+                "type": "string"
+              },
+              "start_frame": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end_frame_exclusive": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "mapping": {
+                "type": "string"
+              },
+              "media": {
+                "type": "string"
+              },
+              "training_eligible": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

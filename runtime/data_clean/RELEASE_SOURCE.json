@@ -1,0 +1,3197 @@
+{
+  "files": [
+    {
+      "path": ".github/workflows/cpu-tests.yml",
+      "sha256": "f54c7e32397ce4c33b1aa9e62df3fc872343e9ae565bd9b5b6883960519a17de",
+      "bytes": 1685
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "d9f20c66700021b194b303ab3a18405fbb69f8be4b3cf5dc320ff794df276444",
+      "bytes": 382
+    },
+    {
+      "path": "AGENTS.md",
+      "sha256": "7d2152c62afb6af155e4f00d9746eaecd4454dd088c5325c083441aa052bcbac",
+      "bytes": 1714
+    },
+    {
+      "path": "Dockerfile",
+      "sha256": "3d63c06036ce4c553e8edccc3efa2bc4b2a91b635de3202ead2cca6805c8c408",
+      "bytes": 699
+    },
+    {
+      "path": "README.md",
+      "sha256": "2b48b4f6e33ae90b31dc9ca17b56096bce9aad628e815bda9d619a94600e7e71",
+      "bytes": 9182
+    },
+    {
+      "path": "RELEASE_SOURCE.json",
+      "sha256": "caf5b6f6624caf87748429ad31deb275f28ee6de0b84600fbb4b35eaab88423d",
+      "bytes": 77558
+    },
+    {
+      "path": "common/__init__.py",
+      "sha256": "daaa4d77ce94d44c928fa23bfef027f99c1f40c87a3c7ae701db42f2e9040586",
+      "bytes": 331
+    },
+    {
+      "path": "common/contracts/__init__.py",
+      "sha256": "6faf1d55aeabfc48e8faf4c89c8c5f596b4d013d6f6f70664faee9f97638612c",
+      "bytes": 2441
+    },
+    {
+      "path": "common/contracts/manifest.py",
+      "sha256": "ea06bca9cd0ee0a68f551de2773b9d59db6a863e39d41c7b062341a19bf44323",
+      "bytes": 540
+    },
+    {
+      "path": "common/core/__init__.py",
+      "sha256": "0542f70ee6b8b325361d7a31b63f54d7ade1c1e9f1464aced372abf5beae842d",
+      "bytes": 141
+    },
+    {
+      "path": "common/core/base_task.py",
+      "sha256": "21b899fe11ccd29cff90aff4390b7f9f0a1d79325957dafd030c73bd9ba87c7c",
+      "bytes": 13945
+    },
+    {
+      "path": "common/core/base_workflow.py",
+      "sha256": "bc8bd1b165fcbf0fcf2d54510d075b51486b39b59111c871de5f6e10754dc8f3",
+      "bytes": 4163
+    },
+    {
+      "path": "common/core/registry.py",
+      "sha256": "127393eb2f0bd97e741deb53691cf3cdceedecd334fb97e764e71d5f665a7028",
+      "bytes": 1296
+    },
+    {
+      "path": "common/data_io/__init__.py",
+      "sha256": "df2169989cbee0a1c28fe0196be83709dd059e23edebc5aab8ac77691990bd8c",
+      "bytes": 196
+    },
+    {
+      "path": "common/data_io/data_loader.py",
+      "sha256": "36a347caabf6ff6cf46d6eb6d859a8b1e3c3ca046eb2a8b576211136fda47eea",
+      "bytes": 110
+    },
+    {
+      "path": "common/data_io/data_saver.py",
+      "sha256": "c4810d6ddc44f784c22b10f01159ba77daf4970d2b96f3d4408d23c64005c1c0",
+      "bytes": 109
+    },
+    {
+      "path": "common/data_io/layout.py",
+      "sha256": "0b325f09b82b7a829b5ba538ca7d315ce75d900c4009332a3df695151e1fb26b",
+      "bytes": 105
+    },
+    {
+      "path": "common/inference/__init__.py",
+      "sha256": "45986d8386960cc540c848a01c1778a604f2d50b443477fe916903a1e032d729",
+      "bytes": 138
+    },
+    {
+      "path": "common/inference/codex_cli.py",
+      "sha256": "f6e7d8937895e16e5fec37be03189fabb2682919d7f049102a9fe79840f2782f",
+      "bytes": 5365
+    },
+    {
+      "path": "common/inference/gateway.py",
+      "sha256": "6320f8e6ce8a827a857a97247bd5bf3b94d1503bb9a78621f401fb946650756d",
+      "bytes": 8114
+    },
+    {
+      "path": "common/io/__init__.py",
+      "sha256": "dc305326365bc245cca581d6efa369b977e8c2956b94fe5ecc528628a6b0f0bd",
+      "bytes": 331
+    },
+    {
+      "path": "common/io/data_loader.py",
+      "sha256": "8b7d81dd436102476caa52295cf5bd39dfb92a567823130a98138643f4c8de98",
+      "bytes": 11033
+    },
+    {
+      "path": "common/io/data_saver.py",
+      "sha256": "1424a81e580a85feb9206168bbb09ee0ed28b455dde414215d551dc05487fc59",
+      "bytes": 6689
+    },
+    {
+      "path": "common/io/layout.py",
+      "sha256": "c03c4c673da92d80269534e651c4535165048e4801a0cd6b4ce01ef66a431c7c",
+      "bytes": 3297
+    },
+    {
+      "path": "common/io/video.py",
+      "sha256": "122e504c3a6936c1b5de0bb3a30bae8ed9d0601947d88a1456b0aa3ff0e31798",
+      "bytes": 2420
+    },
+    {
+      "path": "common/lineage/__init__.py",
+      "sha256": "ca21cbf1cbf5aa3d46dafde12441de8439bd48e7b3549ee6a938061149cc4e4f",
+      "bytes": 72
+    },
+    {
+      "path": "common/lineage/client.py",
+      "sha256": "ca28cabae8ee7a1c3c3dafad01fce96937f53adfa4c725a90f5badf51b62d29a",
+      "bytes": 18229
+    },
+    {
+      "path": "common/lineage/naming.py",
+      "sha256": "a3120b7751e4cdca4910040411bfe98de518255367bce415c50ec24c91d7774c",
+      "bytes": 5396
+    },
+    {
+      "path": "common/logger.py",
+      "sha256": "5431116ba1125b8f42f012aaa35b013c0277b5ae21e152c9ecd71fbca24ba563",
+      "bytes": 108
+    },
+    {
+      "path": "common/parallel/__init__.py",
+      "sha256": "b3846fc533c726d0f0bb9b5446c5f95df6f874bb96805045f877f78be95eb6f2",
+      "bytes": 121
+    },
+    {
+      "path": "common/parallel/worker_utils.py",
+      "sha256": "9924c97cc5e5b56e4ef80be33e9e72d1385e68bff2b7900df168ed78470ac48e",
+      "bytes": 4084
+    },
+    {
+      "path": "common/storage/__init__.py",
+      "sha256": "815a03e076a465fd73b7b9a77d52024185a1db8ccce0df8105eae171a1d881ae",
+      "bytes": 62
+    },
+    {
+      "path": "common/storage/local.py",
+      "sha256": "e08b7459a40ff3657464482eae828ea1b03da8e74dcc701653b4abb79c1cf86d",
+      "bytes": 4177
+    },
+    {
+      "path": "common/storage/objects.py",
+      "sha256": "ec38b2898fa5bb8a8910f588f7fb38a5c33a461c8b7b7cae30e0c409ad3ddd8c",
+      "bytes": 5771
+    },
+    {
+      "path": "common/storage/secret_scan.py",
+      "sha256": "5cb3002b0431d1cb3d3485f7b011675d9cad879f4c5610227371c7bb7495bb0d",
+      "bytes": 1750
+    },
+    {
+      "path": "common/utils/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "common/utils/logger.py",
+      "sha256": "32b4addc38a3cbdfef92f0af3e420a45fe4aa3ba2d84c2dbe4531c87d656a1ec",
+      "bytes": 11371
+    },
+    {
+      "path": "common/utils/timing.py",
+      "sha256": "918df16357183ee3b29d57db19bda8707b477081104d1879188653773eecbc74",
+      "bytes": 5012
+    },
+    {
+      "path": "core/__init__.py",
+      "sha256": "8d0e7751868be024d5167dee515f2fa738c0a76b288de18c49dd101ca5570b3a",
+      "bytes": 129
+    },
+    {
+      "path": "core/base_task.py",
+      "sha256": "891c8f52aa6f122a02ac6f8cecf524f678113348bec25619f77eeeee061b0532",
+      "bytes": 192
+    },
+    {
+      "path": "core/base_workflow.py",
+      "sha256": "192e9a195bf2c507d61ec77ce8e098980a876c60b309e246919ec7c4f8a7e8a3",
+      "bytes": 196
+    },
+    {
+      "path": "deploy/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "deploy/acceptance.py",
+      "sha256": "730a07c59d761e2d295e3e2c74926aea86f2453e36e58edc104c16feb950399a",
+      "bytes": 9941
+    },
+    {
+      "path": "deploy/check_marquez.cjs",
+      "sha256": "7660ded41b7389d094d0de7e5b23e72a9e7c36b564b574e164a5a0415d2a9035",
+      "bytes": 3641
+    },
+    {
+      "path": "deploy/check_review.cjs",
+      "sha256": "482836912604660750b7cfc9f3c1388c5ed6c533ddccf21443e90345c691934c",
+      "bytes": 2066
+    },
+    {
+      "path": "deploy/compose.yaml",
+      "sha256": "069308dfbf86a0a714e47a0432dd2f9285f35a5e679d416fae155e2e54b920e5",
+      "bytes": 1263
+    },
+    {
+      "path": "deploy/drone-lineage-review.service",
+      "sha256": "5ec12c66f29136f4bb983af0d410135db0a724d5d070b61dbbd91daf7b469cd4",
+      "bytes": 414
+    },
+    {
+      "path": "deploy/environment.py",
+      "sha256": "1347184d66ef6a4c6268ac88a92f066055b520363c7b3a8c81295df4a5bac2df",
+      "bytes": 2283
+    },
+    {
+      "path": "deploy/fetch_web.py",
+      "sha256": "72c7e993c5914e068a6a1ba10118e28fb973d54caf740ced3b732871138a28af",
+      "bytes": 4282
+    },
+    {
+      "path": "deploy/lan_readonly.py",
+      "sha256": "48f4bea422286e211ec0f1ee7383444fd7acc6ed64e387a04fe0efe3eafbb27d",
+      "bytes": 7592
+    },
+    {
+      "path": "deploy/marquez-evidence-routes.json",
+      "sha256": "146505f044798f85e327884e58420eacae66020b15b3078581b6a98879b7f149",
+      "bytes": 223
+    },
+    {
+      "path": "deploy/marquez-evidence-view.js",
+      "sha256": "36eade8202834d8b1eef76ff1ac94700acc9c6d84f39de4fe00816b644a1206b",
+      "bytes": 1862
+    },
+    {
+      "path": "deploy/marquez.yaml",
+      "sha256": "ce388c92e99a0b8af045ad0ed74d10027f3ff7cdf7b47e35fb5bbb7b8468fd15",
+      "bytes": 417
+    },
+    {
+      "path": "deploy/models/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "deploy/models/gpu_runtime.py",
+      "sha256": "83cafa8ed79811e128889b91560c1e19bd46dec153edcc81951e2c8ab77339f3",
+      "bytes": 4790
+    },
+    {
+      "path": "deploy/models/pi3_runtime.py",
+      "sha256": "6a7ffe544163457d8bad6f2f147c033bc9980c6640148907679ef75e3c0e7688",
+      "bytes": 3287
+    },
+    {
+      "path": "deploy/models/pi3x_worker.py",
+      "sha256": "8dd6e342a0896c830580925f0aec9858ad8fa1f489516b025b835183aa304bf9",
+      "bytes": 6111
+    },
+    {
+      "path": "deploy/models/qwen_worker.py",
+      "sha256": "b9a928f869d537437abd2246be014d9589c87603ed0246e0834b3122c2dfd775",
+      "bytes": 4634
+    },
+    {
+      "path": "deploy/nginx.conf",
+      "sha256": "9b3821a79d492e234ed791a62b406262d12cae767540182df37b23b148fc7d18",
+      "bytes": 369
+    },
+    {
+      "path": "deploy/setup.py",
+      "sha256": "0944ea62fbaa42b93c7b3ea774152ef1c74505106ac97c035c53e3b98202be5f",
+      "bytes": 910
+    },
+    {
+      "path": "drone_pipeline/README.md",
+      "sha256": "d05f4974c8a4c5b203fe8e50a3604e13b78865189c07dd64cb03a56d46cb10de",
+      "bytes": 14010
+    },
+    {
+      "path": "drone_pipeline/TUTORIAL.zh-CN.md",
+      "sha256": "11015e98ecb46560cd3e9e74fb754c9e307c8f963c641310b2b7c58dbb0bf249",
+      "bytes": 35784
+    },
+    {
+      "path": "drone_pipeline/__init__.py",
+      "sha256": "212bdbdfc009283d17e05d748a2d2a74bec2a39d824369b258753313977c3299",
+      "bytes": 102
+    },
+    {
+      "path": "drone_pipeline/cli.py",
+      "sha256": "35518b8278ee945cfd7aa19fef5f42d127b1eadcf63e38c840b68d97ce4f6dd7",
+      "bytes": 3965
+    },
+    {
+      "path": "drone_pipeline/config.py",
+      "sha256": "bcc37e2f6f4d1686ed0d1a2f27f2423defd4bbbbd1684447b2eaddd893c0499c",
+      "bytes": 4669
+    },
+    {
+      "path": "drone_pipeline/configs/architecture.json",
+      "sha256": "8f7680d8e8e7817fbc3b53b57c5354f62d4f6de93abb99d7f28b1284f6407103",
+      "bytes": 51153
+    },
+    {
+      "path": "drone_pipeline/configs/h20_review.yaml",
+      "sha256": "bd011f015e7f3685bddda3647863dc352c365d3f623f9f7ad6a78089788b3d6c",
+      "bytes": 507
+    },
+    {
+      "path": "drone_pipeline/configs/runtime.example.json",
+      "sha256": "dc56e000e6f486404e4ebd56cfef2275bc60e3dcc9963c6482236c24068c659d",
+      "bytes": 1124
+    },
+    {
+      "path": "drone_pipeline/configs/sources/README.md",
+      "sha256": "070d810044f55028584fcc96249c24194f770e48e9bbe6aab6acf46e06f5be44",
+      "bytes": 796
+    },
+    {
+      "path": "drone_pipeline/configs/tasks/asset_variations.example.json",
+      "sha256": "eee318137a7fcb04aefdb0d884e99cdcc05f3efff1fece5f64fc83bfe26ce70b",
+      "bytes": 1838
+    },
+    {
+      "path": "drone_pipeline/configs/tasks/background_studio.example.json",
+      "sha256": "2b38f8bbfa45d236361f282120ec35bd4f982c887444fb094f77032650ba9a63",
+      "bytes": 393
+    },
+    {
+      "path": "drone_pipeline/configs/tasks/background_vlm.example.json",
+      "sha256": "1017274321ed952abc64fad8ad7e57700e7c92a2fcc9fc60badc9d61495ceeb3",
+      "bytes": 960
+    },
+    {
+      "path": "drone_pipeline/configs/tasks/camera_pose.example.yaml",
+      "sha256": "4a6c9f42047bc77ed216885e753bcd1845acb110fe4625604eed61aa6f2516b2",
+      "bytes": 447
+    },
+    {
+      "path": "drone_pipeline/configs/tasks/civilian_flight_variations.example.json",
+      "sha256": "d5994b5a5d9de1529960691471bda3a24280786eff85c6017addcf138544707c",
+      "bytes": 2410
+    },
+    {
+      "path": "drone_pipeline/configs/tasks/feedback_criteria.v2.json",
+      "sha256": "e30c34ac75c31bb335531d60b425ceef768bbb711cf9dc2d55e52d4725555995",
+      "bytes": 877
+    },
+    {
+      "path": "drone_pipeline/configs/tasks/game_art_variations.json",
+      "sha256": "69e3d564dde5d4e2d0bd9ca982ec718952b195a1d611464966f379efea82dcf1",
+      "bytes": 3290
+    },
+    {
+      "path": "drone_pipeline/configs/tasks/generated_badcases.v1.json",
+      "sha256": "73bd4ec061b5c7a7336536c97c64bb357a69a4018afa26b445ff845e9cfd441a",
+      "bytes": 344
+    },
+    {
+      "path": "drone_pipeline/configs/tasks/generated_badcases.v2.json",
+      "sha256": "ccc1c26bd3cee7f881d31ba32be8debe2abfb0e170fda310c345faf37f59f2d6",
+      "bytes": 442
+    },
+    {
+      "path": "drone_pipeline/configs/tasks/generated_badcases.v4.json",
+      "sha256": "8fa27fdda2237b2ad43f9a08fe551ca562202aa62fbed767ab8b06292693d3d1",
+      "bytes": 551
+    },
+    {
+      "path": "drone_pipeline/configs/tasks/shared_qwen.example.yaml",
+      "sha256": "1f20c3be0f00b21407563a4ba3b51226ac1731c52fc6e9173c4656dc8ea1f07d",
+      "bytes": 966
+    },
+    {
+      "path": "drone_pipeline/configs/tasks/visual_criteria.v1.json",
+      "sha256": "8a54315b7b753b9cc6f627d54b865ed152a093d7a06597a42a85fc89d870d7cc",
+      "bytes": 773
+    },
+    {
+      "path": "drone_pipeline/configs/workflows/caption_multisource.plan.example.json",
+      "sha256": "ea46b5ea24283eb3ae26abb82aecd844077ed47a9cb61bda1803ff297ca785ef",
+      "bytes": 683
+    },
+    {
+      "path": "drone_pipeline/configs/workflows/generated_video_to_review.yaml",
+      "sha256": "9005be57d10fa4484565083e6ccf5ebf3368a249634d585ce0d423910c63558e",
+      "bytes": 309
+    },
+    {
+      "path": "drone_pipeline/configs/workflows/mine_rosbag_to_review.yaml",
+      "sha256": "ab8eb6e3069c7fdc955a51e4cb984978bb5b7440cfda3d345f7c57a8cc2485db",
+      "bytes": 185
+    },
+    {
+      "path": "drone_pipeline/configs/workflows/video_to_review.yaml",
+      "sha256": "ca38a430caf6279dd8b86b318461b031f62f9823cd2d3c82a68ed143240aad7b",
+      "bytes": 295
+    },
+    {
+      "path": "drone_pipeline/deploy/acceptance.py",
+      "sha256": "9d2665d818be8f46dd53dff030c3dd7f04927830aab028aa74acfe7cf2ce79e8",
+      "bytes": 158
+    },
+    {
+      "path": "drone_pipeline/deploy/check_marquez.cjs",
+      "sha256": "7660ded41b7389d094d0de7e5b23e72a9e7c36b564b574e164a5a0415d2a9035",
+      "bytes": 3641
+    },
+    {
+      "path": "drone_pipeline/deploy/check_review.cjs",
+      "sha256": "482836912604660750b7cfc9f3c1388c5ed6c533ddccf21443e90345c691934c",
+      "bytes": 2066
+    },
+    {
+      "path": "drone_pipeline/deploy/compose.yaml",
+      "sha256": "069308dfbf86a0a714e47a0432dd2f9285f35a5e679d416fae155e2e54b920e5",
+      "bytes": 1263
+    },
+    {
+      "path": "drone_pipeline/deploy/drone-lineage-review.service",
+      "sha256": "5ec12c66f29136f4bb983af0d410135db0a724d5d070b61dbbd91daf7b469cd4",
+      "bytes": 414
+    },
+    {
+      "path": "drone_pipeline/deploy/environment.py",
+      "sha256": "77be539ba54b161014b1cc631a160cf9586fe9b2367f5e882363273291e3f5f0",
+      "bytes": 159
+    },
+    {
+      "path": "drone_pipeline/deploy/fetch_web.py",
+      "sha256": "c5b1d312754a96a2a1a92ba37829a3ba440c38d78bd283bd1a741b84e7bee375",
+      "bytes": 157
+    },
+    {
+      "path": "drone_pipeline/deploy/marquez.yaml",
+      "sha256": "ce388c92e99a0b8af045ad0ed74d10027f3ff7cdf7b47e35fb5bbb7b8468fd15",
+      "bytes": 417
+    },
+    {
+      "path": "drone_pipeline/deploy/nginx.conf",
+      "sha256": "9b3821a79d492e234ed791a62b406262d12cae767540182df37b23b148fc7d18",
+      "bytes": 369
+    },
+    {
+      "path": "drone_pipeline/deploy/setup.py",
+      "sha256": "4e2f71818e547f17639ab0da1594c5e9b85739e2db2864fa9f38371b7446776b",
+      "bytes": 153
+    },
+    {
+      "path": "drone_pipeline/framework/__init__.py",
+      "sha256": "94900848efeea7879642fb161c41b3879edcfb5d48669393d38b8d50979d6e30",
+      "bytes": 114
+    },
+    {
+      "path": "drone_pipeline/framework/__main__.py",
+      "sha256": "eea668802e42e23b87b224cf713971b9515be0066be07242bfe168c1f2e8ccf0",
+      "bytes": 3638
+    },
+    {
+      "path": "drone_pipeline/framework/architecture.py",
+      "sha256": "b89134f556fcc0cb0e7797997e1822acf4e5a72901f07b554e62b1b1eaed939a",
+      "bytes": 6308
+    },
+    {
+      "path": "drone_pipeline/framework/catalog.py",
+      "sha256": "eaf819b22b614f015a3a174ebb57b261797181501bee7ff773961c437189954e",
+      "bytes": 3174
+    },
+    {
+      "path": "drone_pipeline/framework/config.py",
+      "sha256": "e5ded1b7fc756906ddd427a90bec233a4734c846250310b263b4f53b97b21306",
+      "bytes": 2360
+    },
+    {
+      "path": "drone_pipeline/framework/prepare_runtime.py",
+      "sha256": "561c578f799573093cef9f22207ac79f92965b1229ab7e33acb5a9366b112a8f",
+      "bytes": 1686
+    },
+    {
+      "path": "drone_pipeline/multisource/GENERATED_VIDEO.zh-CN.md",
+      "sha256": "bfa7d2ebf081b19a8b691f371caf52fb7b145aaadf657fa757da16460a4efc4d",
+      "bytes": 5520
+    },
+    {
+      "path": "drone_pipeline/multisource/__init__.py",
+      "sha256": "d09f1b0b1275aa4f7eddc075198917b7cbda55cdf87baca55e375e6c31cfa5c6",
+      "bytes": 80
+    },
+    {
+      "path": "drone_pipeline/multisource/auair_import.py",
+      "sha256": "beb0684df3be1abb0032c9b267c2d09e32a55bf8916f6925970a16e193f1824c",
+      "bytes": 7577
+    },
+    {
+      "path": "drone_pipeline/multisource/cli.py",
+      "sha256": "09d57641740263509ca2d2bd50630f57193b95641564920dba8162636f62649f",
+      "bytes": 999
+    },
+    {
+      "path": "drone_pipeline/multisource/contracts.py",
+      "sha256": "ff5c01060f2083d1dffd3624e7b5d2e157be7dcb60142c0ca6e7665815528f01",
+      "bytes": 1734
+    },
+    {
+      "path": "drone_pipeline/multisource/generated_review.html",
+      "sha256": "f1c95eb2bbef8e3e2c3a1826a543245c2d81951ef10129e5a0cacb781d19f269",
+      "bytes": 17158
+    },
+    {
+      "path": "drone_pipeline/multisource/generated_review_server.py",
+      "sha256": "929b78766dca5f56c6ba43e3a494a5fbf6fb3135aa6c02fbbe90e82a8b42d2c8",
+      "bytes": 6066
+    },
+    {
+      "path": "drone_pipeline/multisource/generated_video.py",
+      "sha256": "a2f398e0a1b78d3596b379706485ae14678987d9094b66232df464dc931da847",
+      "bytes": 26465
+    },
+    {
+      "path": "drone_pipeline/multisource/labelme_import.py",
+      "sha256": "601f3a3f85dd427fabae1d0498e7f203413666899899e900d357b5b963f0b3f8",
+      "bytes": 11552
+    },
+    {
+      "path": "drone_pipeline/multisource/operators.py",
+      "sha256": "67d49f9db1d95dcc60b02b6540e43eff447bb57a9d14a593c7ccb8a024bc6345",
+      "bytes": 18982
+    },
+    {
+      "path": "drone_pipeline/multisource/spatialvid.py",
+      "sha256": "d366bb1fa6c65ad016ce746d050e5b08651603aeb5f39faa37a6583edf96b6a5",
+      "bytes": 10761
+    },
+    {
+      "path": "drone_pipeline/multisource/workflow.py",
+      "sha256": "dba8b2d613ea11ccbd9f46faca0e59782536699b75f740a30af24a623463dc0d",
+      "bytes": 15201
+    },
+    {
+      "path": "drone_pipeline/nav_generation/README.md",
+      "sha256": "6eaf0b1b54bc2887fa313eb0df0e46ede8ed2ac8a09a3e0fe6a9bfd86be2a136",
+      "bytes": 6645
+    },
+    {
+      "path": "drone_pipeline/nav_generation/__init__.py",
+      "sha256": "ed1cc982dfc5ee9451411d8edeb4628585e66bba6e375168ce25d88fb77b7587",
+      "bytes": 116
+    },
+    {
+      "path": "drone_pipeline/nav_generation/bootstrap.py",
+      "sha256": "2fa0c3b4d10139d940c57ad07cc4ea5986887b4d1b39f0a8ccb8979bbce2ee9e",
+      "bytes": 2176
+    },
+    {
+      "path": "drone_pipeline/nav_generation/maas_v2v.py",
+      "sha256": "d139c20d0d9715a056f29cceab62c3e92d40e278c8baea8a2d26d08e4630fb86",
+      "bytes": 8269
+    },
+    {
+      "path": "drone_pipeline/nav_generation/pipeline.py",
+      "sha256": "7ec2acde07666d6bcf6f3b05154b0a4e8ebda6924dff9638d4b631d44d8ef6af",
+      "bytes": 24488
+    },
+    {
+      "path": "drone_pipeline/nav_generation/runtime.py",
+      "sha256": "3d8e73cd9d77688f853cfc26e33d4264709c94a7fd02a12dcd40b1b6023faf2b",
+      "bytes": 7133
+    },
+    {
+      "path": "drone_pipeline/nav_generation/vendor.py",
+      "sha256": "d2df7da99894071f543be6efba29ff733ed5d8b7d07af2da12080e3fd215ebdd",
+      "bytes": 2005
+    },
+    {
+      "path": "drone_pipeline/nav_generation/vendor/nav_t2v_source_20261022.provenance.json",
+      "sha256": "ad7b610dbbcb991c6bb9e1c56ddbf2d1de701a878107ec4b27b6f1a104918488",
+      "bytes": 264156
+    },
+    {
+      "path": "drone_pipeline/nav_generation/vendor/nav_t2v_source_20261022.zip",
+      "sha256": "51ceb59b3667f4ffae63bda71bebf5809ea9cd3092d83bc77c52ed116ecbaf81",
+      "bytes": 6155912
+    },
+    {
+      "path": "drone_pipeline/requirements.h20.lock.txt",
+      "sha256": "6b3a8ba397379b63b714e26248d2d2955cb71fd71fa48a7f22876cf7af210299",
+      "bytes": 769
+    },
+    {
+      "path": "drone_pipeline/requirements.txt",
+      "sha256": "07f009910b2340431ec9d25d8d64c00b2084c70e20f372d6103d468fea9307ea",
+      "bytes": 353
+    },
+    {
+      "path": "drone_pipeline/review_server.py",
+      "sha256": "50feefe4524e490dcbbd79f41f97ef06a6e000f3c04a698c4fa176f08f6d564d",
+      "bytes": 10015
+    },
+    {
+      "path": "drone_pipeline/schemas/asset_manifest.schema.json",
+      "sha256": "dda3d0d259900ed0c2a4dd7152920851deb27383ecb7c278da10702422c8a64a",
+      "bytes": 2410
+    },
+    {
+      "path": "drone_pipeline/schemas/dataset_manifest.schema.json",
+      "sha256": "cdfd1755bc4fbdb4e9308e7f58ac3f82293ad49339a899934ef1dc4f72567f3d",
+      "bytes": 3707
+    },
+    {
+      "path": "drone_pipeline/schemas/drone-dataset-v1.json",
+      "sha256": "cadfaf9555013bbc3ed7377a9268c5b40b5b06cb8a68a22985334b35b31045e1",
+      "bytes": 584
+    },
+    {
+      "path": "drone_pipeline/schemas/drone-dataset-v2.b19f798a2fb519d06509d5ecb53d382735da4f25738177c76651d7717c64f8a1.json",
+      "sha256": "b19f798a2fb519d06509d5ecb53d382735da4f25738177c76651d7717c64f8a1",
+      "bytes": 511
+    },
+    {
+      "path": "drone_pipeline/schemas/drone-run-v1.json",
+      "sha256": "2502232b1a74cef9e70f483fda0222b97bfe057e32707c65399613e192e75509",
+      "bytes": 937
+    },
+    {
+      "path": "drone_pipeline/schemas/drone-run-v2.4713c310ce42c3432fa34aa58b895dc4ccb9be0c9943315779414d8af30dbd2f.json",
+      "sha256": "4713c310ce42c3432fa34aa58b895dc4ccb9be0c9943315779414d8af30dbd2f",
+      "bytes": 805
+    },
+    {
+      "path": "drone_pipeline/schemas/episode_manifest.schema.json",
+      "sha256": "16953c2a7aba9cd03e29cf9083caab0c65176538c2b20b36061a704118e5f4bf",
+      "bytes": 2411
+    },
+    {
+      "path": "drone_pipeline/schemas/generation_manifest.schema.json",
+      "sha256": "987490e4f471c69ff41d2c2551a88d9b58479b143f685cf2dad30f2fd92f0906",
+      "bytes": 1930
+    },
+    {
+      "path": "drone_pipeline/schemas/segment_manifest.schema.json",
+      "sha256": "de649658241bdd8980735f5ebb47b1c08d082bce18df76da7fcc2ee6af4c93eb",
+      "bytes": 2230
+    },
+    {
+      "path": "drone_pipeline/tasks/__init__.py",
+      "sha256": "1f41d6dd308ac415124c7178b56508d7a28513c717e0054e66c7349e974b3bfb",
+      "bytes": 67
+    },
+    {
+      "path": "drone_pipeline/tasks/acquisition/__init__.py",
+      "sha256": "26e20232d5d0120ed07b702f045b7c427103663f0c7f74d8e508eca2988c5573",
+      "bytes": 247
+    },
+    {
+      "path": "drone_pipeline/tasks/acquisition/real/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/tasks/acquisition/real/rosbag_ingest/__init__.py",
+      "sha256": "1c9d59922ba6a3c37555641f55f062c923de16f9ac7002bf72f2fbd17047b702",
+      "bytes": 6430
+    },
+    {
+      "path": "drone_pipeline/tasks/acquisition/synthetic/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/tasks/acquisition/synthetic/model_video_ingest/__init__.py",
+      "sha256": "ec1643b5ec02807569216ee45aa7d830e81ae3c3a53bfd692a46434ed4f4cc47",
+      "bytes": 1868
+    },
+    {
+      "path": "drone_pipeline/tasks/acquisition/synthetic/model_video_ingest/report_import.py",
+      "sha256": "ee6b59459de1fb8444052a70eeaba66debb592565dc8bc68c33a023b0454a92f",
+      "bytes": 4595
+    },
+    {
+      "path": "drone_pipeline/tasks/acquisition/web_video_ingest/__init__.py",
+      "sha256": "a4ef34fc72970ec67292fed58d592e33044eef158e527babff09fb5941c0635d",
+      "bytes": 73
+    },
+    {
+      "path": "drone_pipeline/tasks/acquisition/web_video_ingest/auair_archive.py",
+      "sha256": "a38c543febc7b7497c312394a4db075e9aa5f187b4d6de89cf8fbaaabc06e9a9",
+      "bytes": 6951
+    },
+    {
+      "path": "drone_pipeline/tasks/acquisition/web_video_ingest/sample_sets.py",
+      "sha256": "fc9c0d707a05ae8f041b6b1d952358f3877bd87cb28572271ac41b393eef4555",
+      "bytes": 11804
+    },
+    {
+      "path": "drone_pipeline/tasks/acquisition/web_video_ingest/sekai.py",
+      "sha256": "b799f57afa3fb14519159776eef1f6995d3e584c08d9b1ebb3336eb7e8c6969b",
+      "bytes": 7549
+    },
+    {
+      "path": "drone_pipeline/tasks/acquisition/web_video_ingest/spatial_archive.py",
+      "sha256": "538f93c9643ce625e63a9964792753e753741ceb6be8d77b7007b28d5252b196",
+      "bytes": 10484
+    },
+    {
+      "path": "drone_pipeline/tasks/acquisition/web_video_ingest/spatial_http.py",
+      "sha256": "3140125e0e9463582d837a615fc618a0a9bf8d1435bf5001963482f13b80f7d7",
+      "bytes": 8417
+    },
+    {
+      "path": "drone_pipeline/tasks/acquisition/web_video_ingest/tartan_archive.py",
+      "sha256": "4c0e2f741b56a35052d2898738e4bb2da642758234a98f61efb1ea28307d96c5",
+      "bytes": 7061
+    },
+    {
+      "path": "drone_pipeline/tasks/alignment/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/tasks/alignment/camera_pose_estimate/__init__.py",
+      "sha256": "c264aa854be869a9b8e13365ca5ed4e5da898a09e16c678edb85d3b57a2c707b",
+      "bytes": 993
+    },
+    {
+      "path": "drone_pipeline/tasks/alignment/camera_pose_estimate/pi3.py",
+      "sha256": "4e3c6f9c1b490b9a9c943e8658df4b227a034e5ca6cc26a61413591adff15013",
+      "bytes": 9507
+    },
+    {
+      "path": "drone_pipeline/tasks/alignment/camera_pose_estimate/shared.py",
+      "sha256": "45ba24864c70a099f1343b2ed60e98b3c8dc47f2eaf1996c4d54a626f4976cce",
+      "bytes": 4257
+    },
+    {
+      "path": "drone_pipeline/tasks/alignment/camera_pose_estimate/vipe.py",
+      "sha256": "1ab0e2d85ae7827f5aeac24a21497b8a3e21724b82e96dd055e88e13ebf7e839",
+      "bytes": 4708
+    },
+    {
+      "path": "drone_pipeline/tasks/alignment/camera_pose_estimate/vipe_entry.py",
+      "sha256": "06e1efcf53c3c63c7667b975b956460bb42a725ffb714cf50278ddc761c8d1d4",
+      "bytes": 1023
+    },
+    {
+      "path": "drone_pipeline/tasks/alignment/pose_align/__init__.py",
+      "sha256": "ee2ff4d718e922d7c6af02ee71454d15a2beda68402c2982472f84bc1c17a9e3",
+      "bytes": 3004
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/task_annotate/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/task_annotate/semantic_gate.py",
+      "sha256": "279136300ced646bdba13b8acd52574758ed0eaee2aced18ad21f8344c39b459",
+      "bytes": 8179
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/__init__.py",
+      "sha256": "b66d40fbab6586c3db0675e97744b9f51bf7b212b5258686247e63ddd9c76016",
+      "bytes": 23339
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/background_studio.py",
+      "sha256": "70d01dbe3be63bd250065b0d1a48422f7b3c89d3d85dccb3564d65a3a9b285d7",
+      "bytes": 5316
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/badcase_evidence.py",
+      "sha256": "e217df9f318e040e72cdcd1978fdd8ae53d314a5d13f52b134edf15c79a30ccc",
+      "bytes": 7181
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/badcase_specialists.py",
+      "sha256": "d3b2451dc461b9abba31a912b811a3fc705299bba6f92bd228bce8959dff68ca",
+      "bytes": 13456
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/dense_review.py",
+      "sha256": "94cd9c3f2c8f0542fdf1480a55ccb5ba71c6f6ea74dcd07dbfb2dec29866ee1c",
+      "bytes": 4812
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/dense_review_normalize.py",
+      "sha256": "5d9e6db4ae740301cfabb2c554e8833b089cc98ba12710211c49f0ce605fd7fa",
+      "bytes": 2406
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/dense_review_windows.py",
+      "sha256": "ef8ec0144e41256d69c5f5cf7da06083545fbc7284813695bea59aa589cd8440",
+      "bytes": 2430
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/feedback_criteria.py",
+      "sha256": "46dfd903472c1ce0fcac5ea17317041db60e57776629d9b60b7fb8038ffafa7f",
+      "bytes": 8154
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/feedback_temporal.py",
+      "sha256": "cfb6e920aec47d5446a72f13e17bc9c5c69a22d68304460ed8501c2d7f724f7a",
+      "bytes": 5111
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/lingbot_caption.py",
+      "sha256": "013ec5fb41ce2d0ab2b81c20e5a2fe3d8e7548408f50c90dcd0f2cf2fee3e83d",
+      "bytes": 5403
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/local_screening.py",
+      "sha256": "3300a8d728bab5063b498500503173f3e861b77964e75c9208acae87ef2103b6",
+      "bytes": 11635
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/physical_screening.py",
+      "sha256": "d76b52d9c5841cfe80ec0aafe59b542e6659cc14084dd2df4033257a3653248e",
+      "bytes": 8682
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/prompt_video_screening.py",
+      "sha256": "21c65a93600b74f605b775b18cf6f3c9e68c34a7220e78143910e71e2bec938e",
+      "bytes": 8606
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/prompts/lingbot_colleague_reference.provenance.json",
+      "sha256": "60a8ca52f1bfb75e17e4284b4b903ab95d960587d601f9cf4a696e2300f8c917",
+      "bytes": 602
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/prompts/lingbot_colleague_reference.txt",
+      "sha256": "374f8d9aba0d65fe98c25c69cfedbff92e398e8745e8b35ba11e2d54a08c08f1",
+      "bytes": 11913
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/scene_caption.py",
+      "sha256": "b7e4d5ffa7268dd6ede49e71dd954ad69fdb42403c2f048aea8d1994bce9500f",
+      "bytes": 4741
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/visual_audit.py",
+      "sha256": "818f4ab0f5600d486105997d91ecc5f4657340347c40dc1f9997adbaf0700541",
+      "bytes": 7791
+    },
+    {
+      "path": "drone_pipeline/tasks/annotation/vlm_caption/visual_criteria.py",
+      "sha256": "e75d3004530ce4214a0bd72d16b083f3f07cc196dba409201fce04f23f6c4e2e",
+      "bytes": 13245
+    },
+    {
+      "path": "drone_pipeline/tasks/base.py",
+      "sha256": "72d7aa04836af9c7588220247e1ef6bd1a82d96b2e6edfd9f8698fbf7012e1b9",
+      "bytes": 771
+    },
+    {
+      "path": "drone_pipeline/tasks/conversion/__init__.py",
+      "sha256": "59828d04e5506586736d97e0b38faa1c912ee80bbcc6251c24abfddb8427e389",
+      "bytes": 241
+    },
+    {
+      "path": "drone_pipeline/tasks/conversion/dataset_export/__init__.py",
+      "sha256": "14d0f29e768acaa0d0c06975434ff259baec07de0d42cbf3709b51d86ccdfb8b",
+      "bytes": 6239
+    },
+    {
+      "path": "drone_pipeline/tasks/conversion/dataset_export/media_bundle.py",
+      "sha256": "3ffd0bbfbd30686f04b569eaf98a9ca57c672f08a8480b4064d111b4d96155e9",
+      "bytes": 4903
+    },
+    {
+      "path": "drone_pipeline/tasks/conversion/rosbag_to_bev/__init__.py",
+      "sha256": "65527132fc155f23445b8d07341da75c53250d202887aafa02a877ba48408f47",
+      "bytes": 3015
+    },
+    {
+      "path": "drone_pipeline/tasks/delivery.py",
+      "sha256": "04fb8d90ec9626fd331883b24003468ac24c0eea6b96278f82e2f903e933e694",
+      "bytes": 12926
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/__init__.py",
+      "sha256": "43ff13f47dc8f0d02ef7c4d26d30693bc0863aa48e572ccf1486b3276ba3cd92",
+      "bytes": 252
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/__init__.py",
+      "sha256": "6b9b1a89f493bc12de2da6d34fed22b613495271292c9382edf969bc00f4608f",
+      "bytes": 4193
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/assistant_visual.py",
+      "sha256": "906f8a7e6472d9242ea636e8c69fb01e4997f893a24151970a989150ed50dd23",
+      "bytes": 9986
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/batch_report.py",
+      "sha256": "154aad4f67344d0ba72d8d8369c3e3e656b789ef8c160967ab59d404260b731d",
+      "bytes": 4878
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_book.py",
+      "sha256": "b39fd46dbb040ca30dfc09f285950521fc5a83a5bbfb6f1642369a8ca0d812f3",
+      "bytes": 7766
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_criteria.py",
+      "sha256": "72192afe5f80c63abc72bd843748ec0f52b7eed9a35ee98ffd7ba6b97ddab520",
+      "bytes": 1511
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_diagnosis.py",
+      "sha256": "63bb6d143518fbb583670f0bed2a8c997d8bf73979a6b2c281e8cc048fb74b8b",
+      "bytes": 7831
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_history.py",
+      "sha256": "73ba8023bacd3dcdc93d18cc613fd3acea3445ec527f5cc0d603c906217013a7",
+      "bytes": 6325
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_reparse.py",
+      "sha256": "43186bbeaf90c23d6ddbfc53349bb8b3debf3061720b3a14805a7bfbf8c18e55",
+      "bytes": 4660
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_review.py",
+      "sha256": "35b6e80242360c2e371b10f29bb72b34764c0e0cb359b67b6e558f9bd4060267",
+      "bytes": 16975
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_scope.py",
+      "sha256": "a9ad02115153c90b80fda908e8bfe454af7f1095768b1e748b1d320a2a9b8de9",
+      "bytes": 10492
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/human_feedback_comparison.py",
+      "sha256": "41557b19c3c31163e62e5316dca215a09678f75b379b0c168df4c69dd14ef323",
+      "bytes": 10821
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/local_execution_audit.py",
+      "sha256": "18ab18791afe2fc0a1977fb59884d27237f9230fe70407694ccfaf0f564b5440",
+      "bytes": 6953
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/local_review_export.py",
+      "sha256": "354954d508557c1171e60916cde221783aba40dc59f0058d3d25d9c9230b249c",
+      "bytes": 1659
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/local_screening.py",
+      "sha256": "9c079e03b46cdaf74bdef21aa89e3d01fed97871050414ddb6c36831a4070414",
+      "bytes": 6262
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/model_experiment.py",
+      "sha256": "d3484ce7290fda172ec7cd88b005af878390916e72cadcd4cf94a6cbe147e6dd",
+      "bytes": 8010
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/prompt_screening_human.py",
+      "sha256": "db28ac0e8d6f6fb8502819c83ed1031df1444bcbebf89f7059d67e48252decf8",
+      "bytes": 10595
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/prompt_video_screening.py",
+      "sha256": "450f15f660ad35eb0e1037e72b7c22bfa6a56f4ab4458272710e386ace96b3f0",
+      "bytes": 1337
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/r2v_quality.py",
+      "sha256": "9c3ad74626500b66002484772e3c558d2f903323363cf5329b873ecaefe5ddb0",
+      "bytes": 16643
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/recover_dense_native.py",
+      "sha256": "b48de7ab97dd352ea77224de55aefcbf35c1d445fd1965ace2febeb7ca7e0034",
+      "bytes": 4244
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/scene_variations.py",
+      "sha256": "8b0bbe009880e0b3d089772b62c4df5a8bbe84fb410f5a31cb1c28de321dbd78",
+      "bytes": 11278
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/screening_comparison.py",
+      "sha256": "b5171e76d9f765e58ee59cf2143e7883605c17d4ca7bbec17090f86c8e45edd9",
+      "bytes": 7010
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/verify_dense_review.py",
+      "sha256": "2a2b2253941ea1f68b5cf9bc6234315bd83f11af2d3871a7280a3d460eba0d0d",
+      "bytes": 5967
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/dataset_statistics/visual_criteria.py",
+      "sha256": "a3f22c94765230c851359242d1eb3277c6921746eb18f83c02d1c383e7052afa",
+      "bytes": 3369
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/manifest_validate/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/manifest_validate/rosbag.py",
+      "sha256": "f2a35fa0ae373ceef00ddc431241fca0ec7b1ee1223e388c8fb155a0329a79a4",
+      "bytes": 11635
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/manifest_validate/video.py",
+      "sha256": "450ef9f1be8ac304c658e044df7df227d29a3c23e3ab86282962eaa867ff802f",
+      "bytes": 13160
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/multimodal_consistency/__init__.py",
+      "sha256": "057d07407c61cc116d08b3278fe90ed1b86d3e81e799a87d003407f79cc5bffb",
+      "bytes": 5291
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/multimodal_consistency/badcase_specialists.py",
+      "sha256": "728e234c30da71c754c648512cea0d26599a0b2eac204b5f28f858453114cd6c",
+      "bytes": 5245
+    },
+    {
+      "path": "drone_pipeline/tasks/evaluation/multimodal_consistency/physical_screening.py",
+      "sha256": "2e6d1ba9609b36eb37aed2aed569dff14cfa5d6a90d9250a5b6fec97a38810ec",
+      "bytes": 4439
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/__init__.py",
+      "sha256": "81e9da08ba9888d2719f212eca2553a1b9bf4b738c138e919b80d7720e04de0f",
+      "bytes": 265
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/clean/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/clean/video_deduplicate/__init__.py",
+      "sha256": "fe5e3bcd8453d5889d7a722ddffc312cf99e51e144d90ca5de74e9fc56993543",
+      "bytes": 1470
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/filter/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/filter/dense_review_evidence.py",
+      "sha256": "d078928211e1f8ddafdccff0d06e9771f37ead8bf544457c8b9bed9299ea01d5",
+      "bytes": 3155
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/filter/local_evidence.py",
+      "sha256": "59227d6503304311a2904e0073e3c5402df394c44133ce838a1124ea2cb95ee4",
+      "bytes": 12873
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/filter/media_quality_filter/__init__.py",
+      "sha256": "9d43b81f42f25a221badd1e4737c02042b1c1090921a448c310f395b6aace153",
+      "bytes": 6153
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/filter/prompt_video_evidence.py",
+      "sha256": "af075cadcf87245c3113a272ca7c4fdde9cfd327b37e5a58b827602837e5d10f",
+      "bytes": 7828
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/filter/temporal_evidence.py",
+      "sha256": "791a3b360b1e526f43297bf2818f597c294733de6d930f1e7f7108e02804477f",
+      "bytes": 1064
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/prepare_analysis/__init__.py",
+      "sha256": "74878f1b9710f86cfec13b98d416b48e3f3301f861a44fdc7348017d88a6dc8c",
+      "bytes": 6399
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/standardize/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/standardize/r2v_reference.py",
+      "sha256": "7eb33e9121d8a08f97e0f3dc1f598f4654a721f3e0a98b2ce9c77123986a085d",
+      "bytes": 5015
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/standardize/sensor_standardize/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/standardize/sensor_standardize/rosbag.py",
+      "sha256": "4917f152e9df176229ed7716d78da95705192aff1f7d3ccb5e401b28583ff4e5",
+      "bytes": 5437
+    },
+    {
+      "path": "drone_pipeline/tasks/processing/standardize/video_effect.py",
+      "sha256": "f694966bc89cf2190e03ec892acc9965c82df8be304fca4d07cd6af45c5e98c9",
+      "bytes": 3296
+    },
+    {
+      "path": "drone_pipeline/tasks/registry.py",
+      "sha256": "bc21d5932c97661f887edef866c919c7475e0baafe2bd9dd7c88f0d9e46b792e",
+      "bytes": 4043
+    },
+    {
+      "path": "drone_pipeline/tasks/ros_reader.py",
+      "sha256": "30414a67a45582acd5f7b6b27b827b72be119576b1945ff5cb05c2d488fd2c3f",
+      "bytes": 2250
+    },
+    {
+      "path": "drone_pipeline/tasks/segmentation/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/tasks/segmentation/fixed_clip/__init__.py",
+      "sha256": "348fa30bf79e916345152471c42da45236569e39c12c70d51020ecdad51bb372",
+      "bytes": 3962
+    },
+    {
+      "path": "drone_pipeline/tutorial_assets/marquez_graph.png",
+      "sha256": "4feb3da7f781b376b57d23e740e79799ab4212f7e7d7c0c67ad0c493bb40acb5",
+      "bytes": 58412
+    },
+    {
+      "path": "drone_pipeline/tutorial_assets/review_page.png",
+      "sha256": "5225c4258aabefb18c9744cf0dc939ab066606da872b6fb4bc63d08b5a91381d",
+      "bytes": 360115
+    },
+    {
+      "path": "drone_pipeline/tutorial_assets/source_dataset.png",
+      "sha256": "3680d321191a885312d47c1f2dbf483b872ffbecbbed48fbc8bd1f732884affd",
+      "bytes": 80781
+    },
+    {
+      "path": "drone_pipeline/unified.py",
+      "sha256": "f0e185efae4592e3bd4de66d9b590122f1c92e5608f8bdff8e92fc2285af03f0",
+      "bytes": 21453
+    },
+    {
+      "path": "drone_pipeline/unified_cli.py",
+      "sha256": "53d7dc2e40df1d841ff9fd97abd1315a1f9e286821177c3cafdb493c57996e41",
+      "bytes": 1419
+    },
+    {
+      "path": "drone_pipeline/video_curation/README.zh-CN.md",
+      "sha256": "0c3d7f65aa61db6e57e7ef927d852698e0822a124a3e863552bfe263fe82f881",
+      "bytes": 18270
+    },
+    {
+      "path": "drone_pipeline/video_curation/__init__.py",
+      "sha256": "84c9a45f9229bd4e09e48591b250f6f0e17e18e83ca8a27a4271967f5184d097",
+      "bytes": 122
+    },
+    {
+      "path": "drone_pipeline/video_curation/__main__.py",
+      "sha256": "6cec83658aa256775846f3c27887a2de75092121bcefeec9956e523294cb7336",
+      "bytes": 2824
+    },
+    {
+      "path": "drone_pipeline/video_curation/acceptance.py",
+      "sha256": "dd5fc63a4c6324ce804dcf563597672250500134648fdfceac67e359ed4f7a1a",
+      "bytes": 2785
+    },
+    {
+      "path": "drone_pipeline/video_curation/browser_check.cjs",
+      "sha256": "1ec8e5d405ba9dc8a153074095b418440b2402bd317c87d2498d43d5c9b392de",
+      "bytes": 3504
+    },
+    {
+      "path": "drone_pipeline/video_curation/download_vipe_weights.py",
+      "sha256": "eda95e39ed972faeef2d120b7650a2fe358311f28dac9d586f017a567b1b8783",
+      "bytes": 2551
+    },
+    {
+      "path": "drone_pipeline/video_curation/gpu_runtime.py",
+      "sha256": "d732fcba22410ca0abcd81641414b8cef6eb68289611ea539d13827ddaf48c5b",
+      "bytes": 196
+    },
+    {
+      "path": "drone_pipeline/video_curation/gpu_smoke.py",
+      "sha256": "635d930c5375461b10b2cc82f5b9b4ec0fe7cc7f1ba26d0bdcfd0b6bca290040",
+      "bytes": 1574
+    },
+    {
+      "path": "drone_pipeline/video_curation/index.html",
+      "sha256": "96e24490a444dd4554b1a37019c73d44ce70d8dce352ece77b534a91b074911d",
+      "bytes": 28957
+    },
+    {
+      "path": "drone_pipeline/video_curation/manage.py",
+      "sha256": "a29e50e9d512eba726e4f0dc84a4e79c48f96737799c5ef628288b12fe2820fb",
+      "bytes": 1269
+    },
+    {
+      "path": "drone_pipeline/video_curation/media.py",
+      "sha256": "84d0732320474544ff202f17de9527222db813536e02dd4794200cbf8db6d489",
+      "bytes": 369
+    },
+    {
+      "path": "drone_pipeline/video_curation/models.py",
+      "sha256": "c93c88779f9650c64ff7d4ac2e7bcde7d5916d20024660be967f05f8291510cd",
+      "bytes": 338
+    },
+    {
+      "path": "drone_pipeline/video_curation/prepare_gpu.py",
+      "sha256": "1ea2e34e6a21e226f85f51a19e3c2d1c5af2b304b78450b8a0b9d67c51c2bcf1",
+      "bytes": 2607
+    },
+    {
+      "path": "drone_pipeline/video_curation/prepare_h20.py",
+      "sha256": "1a69fd9a6c4ada478331776c71db5472d520bae88b17f28654a729e1f18b888c",
+      "bytes": 2320
+    },
+    {
+      "path": "drone_pipeline/video_curation/qwen_worker.py",
+      "sha256": "7caa5ea3575be6ea5e178fc26dd349b7776f0d7bea1c8584b93f4cbe5a52c30a",
+      "bytes": 196
+    },
+    {
+      "path": "drone_pipeline/video_curation/rescreen.py",
+      "sha256": "1798920cc158fe507267cabdf4d7ce79f76accd089e5fc400340b14b772c41c1",
+      "bytes": 145
+    },
+    {
+      "path": "drone_pipeline/video_curation/semantic_gate.py",
+      "sha256": "17e2b5c8a2a267d611e2153c079fcd4773ab9e34a203bc6d0f26cddd1698fc68",
+      "bytes": 230
+    },
+    {
+      "path": "drone_pipeline/video_curation/server.py",
+      "sha256": "63dec82aed55b43af53084987fddd82d25faedeb92bcb97ce099f8f634e95305",
+      "bytes": 184
+    },
+    {
+      "path": "drone_pipeline/video_curation/test_curation.py",
+      "sha256": "e35d3a58b3d266a56e0900b72ec8582018a1e775cd4becb91e915e9649e77e38",
+      "bytes": 14681
+    },
+    {
+      "path": "drone_pipeline/video_curation/test_semantic_gate.py",
+      "sha256": "bd368d45698e2b5b81dd43dd49dd259a0225acfa83c92ae7be04d4f1858ccd79",
+      "bytes": 5596
+    },
+    {
+      "path": "drone_pipeline/video_curation/test_stage_order.py",
+      "sha256": "311fbf427e7f7c75735e7040ff92c93bedd0b2373fb38468716b83bc22f89e95",
+      "bytes": 8134
+    },
+    {
+      "path": "drone_pipeline/video_curation/vipe_entry.py",
+      "sha256": "e13bdf0d67fe46342f1ee79f8ad777455e5aed0877312a49f6f21719228b65b8",
+      "bytes": 783
+    },
+    {
+      "path": "drone_pipeline/video_curation/vipe_smoke.py",
+      "sha256": "cb8e8113f76d4592ef6ac0520f628ebe10f180f4e5dffb3bfc422d7bd7d4ad32",
+      "bytes": 1985
+    },
+    {
+      "path": "drone_pipeline/video_curation/workflow.py",
+      "sha256": "7f8e903eadd32ad1e94c1d5f6a39736a5e754740deb64fdb3ee49fdcf4111510",
+      "bytes": 225
+    },
+    {
+      "path": "drone_pipeline/voxel_exact.py",
+      "sha256": "47659a6afbe9bea20d876b5fde006b5dbede086d29e2f770a7f3c317a94ab3b1",
+      "bytes": 2151
+    },
+    {
+      "path": "drone_pipeline/workflows/__init__.py",
+      "sha256": "d0744321e21dd31cad00ab4e31abc4062eab7a210cb77394f9dc279ea1462975",
+      "bytes": 60
+    },
+    {
+      "path": "drone_pipeline/workflows/generated_video_to_review/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/workflows/generated_video_to_review/__main__.py",
+      "sha256": "aeb79f0959fb71e0f21377201d5cecb57a1f38389cd92da061c6c0b71d7b5955",
+      "bytes": 184
+    },
+    {
+      "path": "drone_pipeline/workflows/generated_video_to_review/background_studio.py",
+      "sha256": "ca8d4e624bdb39a730f61667c185d4386313d998e5593e6beb7e7019e0f5c66f",
+      "bytes": 11472
+    },
+    {
+      "path": "drone_pipeline/workflows/generated_video_to_review/r2v_quality.py",
+      "sha256": "878a905568be4d34b473a577a47233eed3a395a904f2dbac586c961844e6b6a7",
+      "bytes": 16510
+    },
+    {
+      "path": "drone_pipeline/workflows/generated_video_to_review/scene_variations.py",
+      "sha256": "930b73dbdca9e3613bee6b611246e8c4a7cf158b17b2a71ba0ceb9da29005035",
+      "bytes": 19290
+    },
+    {
+      "path": "drone_pipeline/workflows/mine_rosbag_to_dataset/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/workflows/mine_rosbag_to_dataset/workflow.py",
+      "sha256": "db7def14a2933c19d18ae4a759995808e0ce8e85ae43194d905eab5dbf8cf672",
+      "bytes": 16806
+    },
+    {
+      "path": "drone_pipeline/workflows/mine_rosbag_to_review.py",
+      "sha256": "0fa73d643fecb4daccae62f2afd3f7d930fad4296cfa2cc7e0fa1461011c4ecc",
+      "bytes": 227
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/__main__.py",
+      "sha256": "2ed9b5d15ad64764f3c111fd7083256d55f6f3560d187bba592ccccbae7d072b",
+      "bytes": 5000
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/badcase_specialists.py",
+      "sha256": "14b69ed77b78881b72960a6a9ab8cd2c9387cc6edb11a31c993a3e117b608543",
+      "bytes": 21171
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/batch.py",
+      "sha256": "ca2f8f13f67b963f8218bc671a1120031d3bbbb34c6b0903e48799d045f79324",
+      "bytes": 6979
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/caption_comparison.py",
+      "sha256": "2b0fbbc34a81a390acef8539d2ffe9aee96a49fd14cc4dd8909f5b2ea00d0e5a",
+      "bytes": 13963
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/dense_review.py",
+      "sha256": "f1f603663ea802430404b0f612a97b0a547151ececcf087a7c70ff26db12671e",
+      "bytes": 22013
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/feedback_regression.py",
+      "sha256": "094a64baa6ddd0b5097b684773ffd5277e0fd1c083a53bc863962f5e88625d19",
+      "bytes": 17480
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/full_replay.py",
+      "sha256": "876c9782b551c2f23e4a591892d2d6235f9c14164ce33c3000def141aed860eb",
+      "bytes": 8061
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/local_screening.py",
+      "sha256": "01e60d11090017809a604819873976fe3c135694678aa0350e99c33d2d791fc5",
+      "bytes": 25982
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/manual.py",
+      "sha256": "19e9adc802bbf6bf6a25fb3aa501d82b203eaca752e29d80eab914fe238d7c60",
+      "bytes": 11352
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/parallel_prompt_screening.py",
+      "sha256": "edbd7fc1e5e53fb56610c7e6bf3c2d6258e802ae41e233230d4dec2834396a71",
+      "bytes": 4880
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/physical_screening.py",
+      "sha256": "949d120cdd1f0be8047a465c4d8389dbc73f7cb112032817b126cb96ff5550e1",
+      "bytes": 9053
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/prompt_video_screening.py",
+      "sha256": "dc2f21285e159ce9b2f11cb6af03db23877b357ab1014ed6c965fa2c4480664e",
+      "bytes": 13033
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/rescreen.py",
+      "sha256": "b7b5cb46e18b8e3fce20f4efdadb1e534146d7dab7d253cd1f2c2a87cbe8d75a",
+      "bytes": 4473
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/stages.py",
+      "sha256": "953a07cfc560d1683c4a610ceeec002f8e02ab68b2c9d89ab661381468b38595",
+      "bytes": 1795
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/visual_criteria.py",
+      "sha256": "8a93469f1639d097c004d392327d9ad519d99c2faf78b30e64944f62ce1a8511",
+      "bytes": 18976
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/whole_video_screening.py",
+      "sha256": "cb72a6721f3a750d0b96341ade28557ac78a30f31fe7c25970f997027494c6f7",
+      "bytes": 11999
+    },
+    {
+      "path": "drone_pipeline/workflows/web_video_to_dataset/workflow.py",
+      "sha256": "a0cc73e5bd4e9c2ae6cc0a3989b125f486f379169a8a088a77a29d634d3a37d4",
+      "bytes": 25968
+    },
+    {
+      "path": "drone_pipeline/wyl_full_chain.py",
+      "sha256": "46e7faad896fb2f4c79354a6fbb8ad19d11f3bb879f684100dde92fa6bef3e9c",
+      "bytes": 2031
+    },
+    {
+      "path": "drone_pipeline/wyl_pipeline.py",
+      "sha256": "8c3f72924196140913b8f321e3bad8b056546cdb9d2ccf9cb5bfce89b794a5ed",
+      "bytes": 40516
+    },
+    {
+      "path": "drone_pipeline/wyl_review_server.py",
+      "sha256": "390e5174bde8b07403d5f9ce61418a3c5c4ac25e0feab8ebc0989f7d0c5f091f",
+      "bytes": 15138
+    },
+    {
+      "path": "drone_pipeline/wyl_timeline.py",
+      "sha256": "93fae6cae2fd2efdc35e0e1e542595773da79db15aed621fef9ebe3e65979d0e",
+      "bytes": 29913
+    },
+    {
+      "path": "drone_pipeline/wyl_vendor/fastlio_bev/__init__.py",
+      "sha256": "e69e11f39da6efef4412640bd6eefc630c6305f4eea1416332c661c2c66f4d0f",
+      "bytes": 75
+    },
+    {
+      "path": "drone_pipeline/wyl_vendor/fastlio_bev/camera.py",
+      "sha256": "046454e35270017c57ad1b9e6c27488d603bce45c26b0843c7372a1db3ce4422",
+      "bytes": 8546
+    },
+    {
+      "path": "drone_pipeline/wyl_vendor/fastlio_bev/cli.py",
+      "sha256": "74911021d3d6d4c9079cd9379fbab954fd9ee3f97110a32c19430993632a5ba4",
+      "bytes": 12096
+    },
+    {
+      "path": "drone_pipeline/wyl_vendor/fastlio_bev/colors.py",
+      "sha256": "ccb9a1e87ae27ff5f8ab9dace40c7017ea0680e68b5b00ccf66e92ca1e2c1a34",
+      "bytes": 7911
+    },
+    {
+      "path": "drone_pipeline/wyl_vendor/fastlio_bev/geometry.py",
+      "sha256": "c4fa4ea373fa4ff38cd35b4d1d1f5071a23e92921eec82c5a5c7add77c6aa11f",
+      "bytes": 2929
+    },
+    {
+      "path": "drone_pipeline/wyl_vendor/fastlio_bev/global_top.py",
+      "sha256": "4a100fcffcb90594d20efadea5e894a35962161a9ec884068b088b4fa69f140b",
+      "bytes": 6679
+    },
+    {
+      "path": "drone_pipeline/wyl_vendor/fastlio_bev/pointcloud.py",
+      "sha256": "75aebd2d70272ab437e4ed8612a9c56f9d49c2b4ac01d618d8e4d9f5ead7a442",
+      "bytes": 2501
+    },
+    {
+      "path": "drone_pipeline/wyl_vendor/fastlio_bev/raster.py",
+      "sha256": "556d0870b31eb7f44156245df8a000d8bd4f46c4d0eb08e17eaebef367aba8df",
+      "bytes": 9612
+    },
+    {
+      "path": "drone_pipeline/wyl_vendor/fastlio_bev/rendering.py",
+      "sha256": "44b7dd7d9cf23f13170d9d62a439398b56d2506f2e426060781d63a6e51eac71",
+      "bytes": 6848
+    },
+    {
+      "path": "drone_pipeline/wyl_vendor/fastlio_bev/sampling.py",
+      "sha256": "06f67f382c6e8a41a0303b257b7ee3e6b40a1867c2693bfa3942477897814003",
+      "bytes": 2692
+    },
+    {
+      "path": "handbook/ARCHITECTURE.md",
+      "sha256": "07ec0da9336304990111761601e82e87573df9a6122f73067926b174d611dd06",
+      "bytes": 34362
+    },
+    {
+      "path": "handbook/ASSET_VARIATIONS.md",
+      "sha256": "9d48b7f2ac006ab792df635471ddfae9eaa8686d66765218d88986c13506278d",
+      "bytes": 4964
+    },
+    {
+      "path": "handbook/ASSISTANT_VISUAL_REVIEW.md",
+      "sha256": "942c5bb9637dd62ab3f0fb89b2f3dfb2279ebb627b847339dce168cb2483a251",
+      "bytes": 2613
+    },
+    {
+      "path": "handbook/BACKGROUND_STUDIO.md",
+      "sha256": "2b83460c4606c5b4223eb018d1e40569b566533cb5c630607d34b547acc5555c",
+      "bytes": 7886
+    },
+    {
+      "path": "handbook/BACKGROUND_STUDIO_HANDOFF.md",
+      "sha256": "eb0901da133d6eb908c8acd3c78047f09e6c73bef8675a9a652d25244df32159",
+      "bytes": 5584
+    },
+    {
+      "path": "handbook/BADCASE_RECHECK.md",
+      "sha256": "fd142af4c2a215c7c9b923a7410351738a496195f7d3199d03bd4f07b24599c0",
+      "bytes": 2457
+    },
+    {
+      "path": "handbook/BADCASE_SPECIALISTS.md",
+      "sha256": "4caa0698c8ec3ee1e2e22f788b7a9f4f42d97edd68f4a114d3879ec1d5e1882d",
+      "bytes": 16018
+    },
+    {
+      "path": "handbook/CAPTION_BATCH.md",
+      "sha256": "33d3138e0c002395051afcedf35dffc941c4134a2629784777a2e515b34654dc",
+      "bytes": 8300
+    },
+    {
+      "path": "handbook/CAPTION_SCREENING_COMPARISON.md",
+      "sha256": "6180ef6f57dbd8b34adc170da24f0994e3e0347b3b7ffcc8323daf066d093a15",
+      "bytes": 7081
+    },
+    {
+      "path": "handbook/CURRENT_CODE_FRAMEWORK.md",
+      "sha256": "3e05e03eb2d24ecce5068c9a64be8751871cb6496bfa76d187f3fb4a843b70b3",
+      "bytes": 20587
+    },
+    {
+      "path": "handbook/DISPLAY_EVIDENCE.md",
+      "sha256": "0bfc06da23d9bccdfc0799c0fe1106abca0d8b4a8f6f4c2ed007606dc5d72502",
+      "bytes": 3397
+    },
+    {
+      "path": "handbook/FEEDBACK_SCREENING.md",
+      "sha256": "0acc1991636bca23481409d37f6eff33430a111145eb02467ee21a6ca6cd0d4c",
+      "bytes": 9975
+    },
+    {
+      "path": "handbook/FRAMEWORK.md",
+      "sha256": "e9ded17628ce2845669481a1d2bff0779977f7ebef5626b2fee7dbc4abe91bc2",
+      "bytes": 12367
+    },
+    {
+      "path": "handbook/FULL_REPLAY.md",
+      "sha256": "3b9bf03fddac0c9df7a0d4683d46f7bde273e53338427626c85af498e2b390be",
+      "bytes": 3394
+    },
+    {
+      "path": "handbook/GAME_ART_HANDOFF.md",
+      "sha256": "a471146b76e223ff774c7712c4de0767844a4df11d8ef2cd402a94dcff907bd9",
+      "bytes": 1819
+    },
+    {
+      "path": "handbook/GENERATED_VIDEO_AUDIT.md",
+      "sha256": "9f1b02fc0ada9642e74ca986705c23332e513164178ad3dedf53ff0d234b6b75",
+      "bytes": 2753
+    },
+    {
+      "path": "handbook/INTERNAL_REPORT_VALIDATION.md",
+      "sha256": "d22140341f71c632b552abe908ac4483839132c461e7ce851605bfa7e015fc79",
+      "bytes": 1566
+    },
+    {
+      "path": "handbook/LOCAL_EVIDENCE_EXPERIMENT.md",
+      "sha256": "a78a44889887259ba0d1dadcb39c2dae1941f8f1447127924833c8d6ea1dce15",
+      "bytes": 10487
+    },
+    {
+      "path": "handbook/LOCAL_EVIDENCE_PILOT_20261030.md",
+      "sha256": "35e1099ecf85c0defe95b4cec2eadd7467abe778ecb1c6817528cd990596b235",
+      "bytes": 10089
+    },
+    {
+      "path": "handbook/MANUAL_STAGES.md",
+      "sha256": "31eb9ce4691a4c69d482cfe4cc9af9c6c2cf01656b1468d6ede4b147f16efe4a",
+      "bytes": 17443
+    },
+    {
+      "path": "handbook/OPERATOR_POC.md",
+      "sha256": "ccbf9cacc5a35d86fcba198f2881789fbaf4127af0c2e2f0c347914994f223f7",
+      "bytes": 7738
+    },
+    {
+      "path": "handbook/PHYSICAL_SCREENING.md",
+      "sha256": "0824dc6c55f02c9f87ee0701e23b054310382929a0a98738f4576a54a2e7a19b",
+      "bytes": 7211
+    },
+    {
+      "path": "handbook/PROMPT_HUMAN_REVIEW.md",
+      "sha256": "5b82eee03adf6b5bdc5b176720cf09670279a4f89d8eecee7e46271dd764cee8",
+      "bytes": 2077
+    },
+    {
+      "path": "handbook/PROMPT_VIDEO_SCREENING.md",
+      "sha256": "150805429b89acf4663f70b748184bfa25fb1f4d5fa54975283f62e00f330556",
+      "bytes": 11285
+    },
+    {
+      "path": "handbook/QWEN35_4B_SCREENING.md",
+      "sha256": "b22214e246778708d1d652dace6cd1b886788e7c18f09a35718348395450f917",
+      "bytes": 4272
+    },
+    {
+      "path": "handbook/R2V_QUALITY.md",
+      "sha256": "bf9afa474d8c1520a7f79bca50234581eba998c84b8bf87e277dd56a19706623",
+      "bytes": 20335
+    },
+    {
+      "path": "handbook/READABLE_LINEAGE.md",
+      "sha256": "d2985fa12dbabdc7a5d8c06c62f35f92920d1915ce7964fa9661311a86e43049",
+      "bytes": 2791
+    },
+    {
+      "path": "handbook/READ_CODE.md",
+      "sha256": "4b946f6a0e14b3c159d5ad16fcebb2a3c7ff2cdb2643b9c0dacd4776e7b11ab3",
+      "bytes": 7857
+    },
+    {
+      "path": "handbook/SAMPLING_POLICY.md",
+      "sha256": "851415a05360d30969d07c52b384c29cbc8ad48b32e29f68d7f058c9666922a9",
+      "bytes": 5274
+    },
+    {
+      "path": "handbook/SEKAI_DEMO.md",
+      "sha256": "364dbbdb1bbfa05118eeb13a42528531d443d6e8631b6f98e35eabfce928f43f",
+      "bytes": 6887
+    },
+    {
+      "path": "handbook/SPATIALVID_BENCHMARK.md",
+      "sha256": "216d4bd4b3aa58c86e502db10a3f50740eae931b078a0a623ab2f172caf8d7e9",
+      "bytes": 7582
+    },
+    {
+      "path": "handbook/TIMING.md",
+      "sha256": "216f9fa35d706c9763827eeed7ffcd6143c3e31ad8316d42fd847a02296c3cb6",
+      "bytes": 3808
+    },
+    {
+      "path": "handbook/VALIDATION.md",
+      "sha256": "e42c5ae5c0c7c85ada55a3faac7e724b7eb6ebf588a4ff63620763cd1b78b635",
+      "bytes": 9533
+    },
+    {
+      "path": "handbook/VIDEO360_SCREENING_RETROSPECTIVE_20261103.md",
+      "sha256": "743bc481c0d6e8e2635b2eb810da23f34b7a9429659211bc4c9108c4b88abe00",
+      "bytes": 28850
+    },
+    {
+      "path": "handbook/VISUAL_CRITERIA_EXPERIMENT.md",
+      "sha256": "0756c35c11d1d0d02b157a2c9c16c3e81eeedbbd46aae337b4dc558507f5d306",
+      "bytes": 4229
+    },
+    {
+      "path": "handbook/assets/code-architecture.png",
+      "sha256": "1bf8d91a649f8b2ee429ddb10d21e18db1a6da53190366168121bc303848ac57",
+      "bytes": 221884
+    },
+    {
+      "path": "handbook/caption_batch_runtime_versions.txt",
+      "sha256": "42df2b6fcac9477f040360043e58a139885a7055d67ebc97cee5248764f84ce0",
+      "bytes": 225
+    },
+    {
+      "path": "handbook/caption_multisource_20261026.results.json",
+      "sha256": "779c16929e947c2557150630b7152db435ba5b0ac6420d4d4c7e1f187b24dde5",
+      "bytes": 8375
+    },
+    {
+      "path": "handbook/evidence/framework-validation.json",
+      "sha256": "1d00ec5f02261a9ccb63562ae4e778f389e50c9dcaf29b5526febc9bd80e7380",
+      "bytes": 2789
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "e9f81c9b154b243fbaddee2593968166a4898d4ad824e3bb6927762cd37773bb",
+      "bytes": 2853
+    },
+    {
+      "path": "review/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "review/annotation_comparison.html",
+      "sha256": "a70c2e504c9d492e1c7b9f8d3036d5d02b7b53867192cabe152482d72d1a0587",
+      "bytes": 22364
+    },
+    {
+      "path": "review/annotation_comparison.py",
+      "sha256": "31c795fd65e5abaa719f1412e81afb8e6fe1c45dfa8a7b36411bfaab7bd2328a",
+      "bytes": 3311
+    },
+    {
+      "path": "review/architecture.html",
+      "sha256": "11e3754ce34280c8da8ed6adb507de95293b623a060bab3e4e123c88a828aaf2",
+      "bytes": 21339
+    },
+    {
+      "path": "review/background_studio.html",
+      "sha256": "ded86f6cc812d03631447cea62dbffafd8da7ffa88a86cbfdaa8dfe3b39dbf3a",
+      "bytes": 17870
+    },
+    {
+      "path": "review/background_studio.py",
+      "sha256": "0474a316c2adae8e0336a4d94240c6dfdde3f4e84a11cb8ba8655b75da91c572",
+      "bytes": 15357
+    },
+    {
+      "path": "review/collection.py",
+      "sha256": "a7fa6ce38177b0b9ac9e7dbcdc8b0613dceddc8222b358926812a9f112d25b17",
+      "bytes": 8140
+    },
+    {
+      "path": "review/dense_review.html",
+      "sha256": "4f4e4f45d2155b838e99594504fa917fa8dcc56df6717c65511e04673014f14c",
+      "bytes": 10247
+    },
+    {
+      "path": "review/dense_review.py",
+      "sha256": "de6f0624399da932fc8ca4e12d13482f3f2d9cef06804a9e83ac0d4ec86ec7ac",
+      "bytes": 5218
+    },
+    {
+      "path": "review/feedback_book.css",
+      "sha256": "fce5db3e5c3a8bade7908c70188f7aab8b3418509c182f4a442fa132c1a89cf8",
+      "bytes": 2258
+    },
+    {
+      "path": "review/feedback_book.js",
+      "sha256": "834a995e1b8abf9d917b1395fbc193b8e432bfb4cb8915b1935d87c2d404d9b0",
+      "bytes": 4880
+    },
+    {
+      "path": "review/feedback_review.html",
+      "sha256": "260da8ea222bb980fcdb531bcbfbcfe67940eb8130634a47d85d9119410494a0",
+      "bytes": 8295
+    },
+    {
+      "path": "review/feedback_review.js",
+      "sha256": "93debf4189b7d62080882b0c5a998a1bf6e4ae482c348b4d7e1a0b70001819d2",
+      "bytes": 15493
+    },
+    {
+      "path": "review/index.html",
+      "sha256": "97c06892cb42a49e0eed104a4821f89f510b2a2042239e4191d4a24342d52cc9",
+      "bytes": 32929
+    },
+    {
+      "path": "review/intermediates.html",
+      "sha256": "b1c07e6041b0637c2450c6bb41f9cddeb3cd4d81586f8b5b05759aadb8f28099",
+      "bytes": 22762
+    },
+    {
+      "path": "review/lineage.html",
+      "sha256": "c2561bf83fea41da184865234473164aa5b855e1fcdd62e36f60d211a98b1feb",
+      "bytes": 8370
+    },
+    {
+      "path": "review/local_evidence.html",
+      "sha256": "a714b4007bac4288f9771dea08e13b98e9da1862e789971d9d668a3d02fd9cd7",
+      "bytes": 21357
+    },
+    {
+      "path": "review/manual.html",
+      "sha256": "ded86b288a7f52bcb0c61268c0f6471a6e6a5f53a80a3839a4ec9e7e9b65bf42",
+      "bytes": 50188
+    },
+    {
+      "path": "review/manual_preview.py",
+      "sha256": "412f7b2269f7fec7d68f9aa772e78f772fcdd86289c11df66d784c7bc4ad8110",
+      "bytes": 2299
+    },
+    {
+      "path": "review/original_live_review.js",
+      "sha256": "b0d168352f02d5e973fcc7ca73518616b15f71828f5dfbef4beb094ef27a0d10",
+      "bytes": 13514
+    },
+    {
+      "path": "review/overview.html",
+      "sha256": "f80dedee31ad7aec3da355083b3695ba41b9a05216a5a20ad4214268bcae26fd",
+      "bytes": 24767
+    },
+    {
+      "path": "review/physical_screening.html",
+      "sha256": "11c2e6ad136f810617e3ac3884cc526dff7ff8ccb14c7c6d372613eb5f35329a",
+      "bytes": 17648
+    },
+    {
+      "path": "review/presentation.py",
+      "sha256": "28a5e004f4bc3d3f3261765987411e5b987b756923089b8008801cc4c5f505a0",
+      "bytes": 11326
+    },
+    {
+      "path": "review/prompt_human.html",
+      "sha256": "8f2ff55cae3e2f01100b35e036104698f5ff85ef2412568f6b4c07504620f27b",
+      "bytes": 16921
+    },
+    {
+      "path": "review/prompt_human_models.js",
+      "sha256": "e93467b0aa13108d98e673ff8bc6077d6a2d13eca0d0300954bd472e497e9870",
+      "bytes": 9102
+    },
+    {
+      "path": "review/prompt_screening_human.html",
+      "sha256": "66101d0a1f4713c4a0b50e3167c8cf4e92cd84185a476d8bb986b918e9fe9ac8",
+      "bytes": 32387
+    },
+    {
+      "path": "review/prompt_screening_human.py",
+      "sha256": "f18e244a9d739cd2c38a2ff511674a5e426e6effd653712f66ce6c035a596399",
+      "bytes": 2293
+    },
+    {
+      "path": "review/prompt_screening_live.html",
+      "sha256": "debc9b2b8b69aa702c231240339da9084550733a6ddc52f4d018b9dc14fb9b6a",
+      "bytes": 6959
+    },
+    {
+      "path": "review/prompt_screening_monitor.py",
+      "sha256": "54b2903932c8983fcb10b066849b983ef5aa65388b4392bc24502c7aa014a017",
+      "bytes": 5485
+    },
+    {
+      "path": "review/prompt_screening_results.html",
+      "sha256": "717ac2f2997a26aa64416aa7043bbf7d7312bc6d2f80577abe557e7aadbfa939",
+      "bytes": 23262
+    },
+    {
+      "path": "review/prompt_screening_results.py",
+      "sha256": "6cd2a00da8325db184313ef2f3bc626e6e1309a3b1861c6ffd5b9b07c85da540",
+      "bytes": 8351
+    },
+    {
+      "path": "review/publish_original_live.py",
+      "sha256": "81cfd945d4b78e7c2ae95ddac72981ce416249a60747f82ee6e33c7e9fa70d21",
+      "bytes": 4239
+    },
+    {
+      "path": "review/publish_prompt_human.py",
+      "sha256": "3aef5ef30dc8896b19372ab35121bd6d96a186f6f2ad5ec50dd66fc4af81ecc1",
+      "bytes": 12348
+    },
+    {
+      "path": "review/r2v_quality.html",
+      "sha256": "628c8fb3427559de666b0666965cf55666fa3aac2020a6d9220521d10b87825b",
+      "bytes": 29792
+    },
+    {
+      "path": "review/r2v_quality.py",
+      "sha256": "0a3f8113343f816b0c2aac4256c28e1ec7a479d4f2b28d32c81b616bec247c37",
+      "bytes": 12806
+    },
+    {
+      "path": "review/recipes.py",
+      "sha256": "e6ec6451fd6a2ab7713f06fb5b678f92d3afabe07df1aff5f2a64e62265c8b1f",
+      "bytes": 2965
+    },
+    {
+      "path": "review/results.html",
+      "sha256": "6ce0d44e6729d32d919ed34d1dffb041d428456c723e425f72b95d1a71f4e047",
+      "bytes": 35100
+    },
+    {
+      "path": "review/server.py",
+      "sha256": "c39d45e254cf862f31ef3177fa1b1f3eb848e64c1ff0ea6d579bb644137f996b",
+      "bytes": 15715
+    },
+    {
+      "path": "review/service.py",
+      "sha256": "36dccc45a525414481576649d017415612c014e31845176c0ceb7b8b0bf2011a",
+      "bytes": 6764
+    },
+    {
+      "path": "review/specialists.html",
+      "sha256": "e52f43ea9f278a96f81000f7cf37916dd697b536735f2e5b82916be4d6f80719",
+      "bytes": 20622
+    },
+    {
+      "path": "review/specialists.py",
+      "sha256": "7db3964773ba066763a5e1cc16f064e354ee42bd637f8c9ec49b0f8feedbb5ab",
+      "bytes": 3898
+    },
+    {
+      "path": "review/static_server.py",
+      "sha256": "d211c23b485decb5e5c1610dcfca4e6d27b910a2161f13e0d7b02f0a8235cef2",
+      "bytes": 8611
+    },
+    {
+      "path": "review/terra_human.html",
+      "sha256": "25ab1fcc9a6bfc9deb6e0359c8a70aa1b6e4710d5420b8f734e4b605e37e7fd6",
+      "bytes": 18883
+    },
+    {
+      "path": "review/terra_luna_compare.js",
+      "sha256": "bcbfdf86d24887005828667b6d690f80a481e1d924b4c7aadfb1333df4af491f",
+      "bytes": 9488
+    },
+    {
+      "path": "review/timing.html",
+      "sha256": "9bb2bcc4b8359d49ea1bd25bf3de21ddc68896117b0ffcdb5f2697320d62f3db",
+      "bytes": 13225
+    },
+    {
+      "path": "review/translate_generation_prompts.py",
+      "sha256": "ec37a4049f92f343540a49be54c491b0056fe6252d9a4e35c9b0c6d8434fe8cc",
+      "bytes": 8247
+    },
+    {
+      "path": "review/visual_audit.py",
+      "sha256": "f8a6f0f060bc689da3f9488b35293cfc1130c81c6e3a5ec3e6e02c33061b8981",
+      "bytes": 2381
+    },
+    {
+      "path": "review/visual_criteria.html",
+      "sha256": "fe2740c5fe0a720fbb8ae738c5a49b275f07adb8237f5fdafa52ce4a8203decf",
+      "bytes": 11953
+    },
+    {
+      "path": "scripts/build_feedback_book.sh",
+      "sha256": "b3ff9d9c408fecd511cf9ac4ccde6d6eff91c0d2d482f90df293b352a27511e3",
+      "bytes": 245
+    },
+    {
+      "path": "scripts/build_feedback_review.sh",
+      "sha256": "815914106520a63bb3f380311d078ca823dbf1a1faf889c9c60cdc1571f86cd4",
+      "bytes": 172
+    },
+    {
+      "path": "scripts/build_feedback_scope.sh",
+      "sha256": "01128a3ea4288daf34252efff3d8221092d3ee0eb1d7d4150685c997fb642088",
+      "bytes": 270
+    },
+    {
+      "path": "scripts/compare_human_feedback.sh",
+      "sha256": "507fdc7615e9e8c02f4d80eb4e2c68e4aeeea79fd16f393bed791a60df705013",
+      "bytes": 260
+    },
+    {
+      "path": "scripts/evaluate_screening_versions.sh",
+      "sha256": "7c69803ac695de1eff608752b1c803e52d206bf6fe54170f029ad98ee89ce800",
+      "bytes": 262
+    },
+    {
+      "path": "scripts/export_architecture_docs.py",
+      "sha256": "896e82d1a75facc8d891246235c6c3b2b6742ee462138b5dd92e32b91aa3f954",
+      "bytes": 6381
+    },
+    {
+      "path": "scripts/export_private_repository.py",
+      "sha256": "022997a31f2e310cae42d7657194589358ca4c31bf95d43f231e56e3b1deca79",
+      "bytes": 2392
+    },
+    {
+      "path": "scripts/export_timing.py",
+      "sha256": "bee53ae4e5f65e0f24ade016e5c20c68e2fd5907e02a80c69187180d357a62d1",
+      "bytes": 2746
+    },
+    {
+      "path": "scripts/feedback_batch_controller.py",
+      "sha256": "d1eadada6f10ad64a7cd83e62abdc929d54bf99e6e5528fa71c00f002d791e01",
+      "bytes": 2824
+    },
+    {
+      "path": "scripts/import_video_report.sh",
+      "sha256": "8f8fd6d0b2d93b954da695b7d6cd65102c7d5ad47ffcfd3161bc99fa7d39f751",
+      "bytes": 266
+    },
+    {
+      "path": "scripts/local_screening_controller.py",
+      "sha256": "9cc5e0df1a40a1f055c3a92d89068810c9d1c192ab1b8122eb045554567f7bdf",
+      "bytes": 2880
+    },
+    {
+      "path": "scripts/manual_stage_smoke.py",
+      "sha256": "092d624a6353bea8181193cb3da0e3becca90a896ce6b73bf6e3a7586f19ea71",
+      "bytes": 3170
+    },
+    {
+      "path": "scripts/model_experiment_controller.py",
+      "sha256": "57072b0a58b37e1a3a6c926d5ad04a20a3b060fb7d58c7fde8bb4fb96c139bcd",
+      "bytes": 2663
+    },
+    {
+      "path": "scripts/package_vendor.py",
+      "sha256": "93b5ddd2e816ee39191cb85af46a948ea6960774398dcdce008a91c02d88bebf",
+      "bytes": 1753
+    },
+    {
+      "path": "scripts/prepare_asset_variations.py",
+      "sha256": "9a15081d148fa7911233e26f2d1d7f49eb428bb093eb669660f5bc4407bc634b",
+      "bytes": 6015
+    },
+    {
+      "path": "scripts/prepare_game_art.py",
+      "sha256": "cbbb23041fa286082e09330b8e00aa8aab5bf5a7a1a5186f511e5235a6af56f0",
+      "bytes": 4981
+    },
+    {
+      "path": "scripts/prepare_local_reference_pilot.py",
+      "sha256": "c81b6d3966f92615a34c3720cf0a2c7c13467edea09c769c2c8adbcf8374abc6",
+      "bytes": 5784
+    },
+    {
+      "path": "scripts/prepare_pi3_demo.py",
+      "sha256": "4db08613a6ba35795b874d6dc361e02153765c8b4c59fb5c6ad0cc166efbde00",
+      "bytes": 2121
+    },
+    {
+      "path": "scripts/prepare_samples.sh",
+      "sha256": "b2b0286050b94b9e3f9a59aafd3ee3a1a8db13bd55327a9f6a2342eb711fad6c",
+      "bytes": 374
+    },
+    {
+      "path": "scripts/reparse_feedback.sh",
+      "sha256": "f95cb48640cca2069fe255396613abc4bacfb9dea4f447f2f82cee8bcb438806",
+      "bytes": 263
+    },
+    {
+      "path": "scripts/report_badcase_specialists.py",
+      "sha256": "f4f62cfa436ced9d9251cc6d634fcf2742fa0564c5e1796e65877dd39feda60e",
+      "bytes": 5941
+    },
+    {
+      "path": "scripts/run_asset_variations.sh",
+      "sha256": "a79562bfcf74d600e62f82c6f1334e77573d77d78c8c2bab16ed78f5fd74780a",
+      "bytes": 1005
+    },
+    {
+      "path": "scripts/run_background_studio.sh",
+      "sha256": "a151f51f8883ae5f33b1747b0b7535cef85ee83060064618b12b1ffd8f0f4035",
+      "bytes": 223
+    },
+    {
+      "path": "scripts/run_badcase_specialists.sh",
+      "sha256": "5f378c6cff9f3c0ea0a7024f622c95bdacf45547902bf71c43b9cc2db360c83f",
+      "bytes": 261
+    },
+    {
+      "path": "scripts/run_batch.sh",
+      "sha256": "60746966354ddc9a3fb87fa7326ebdd012e334170c48895688542dd878e430fb",
+      "bytes": 374
+    },
+    {
+      "path": "scripts/run_caption_comparison.sh",
+      "sha256": "db44decacc1435b704b97a331facea142b0597c5ea79b015fb27257a343a7c62",
+      "bytes": 263
+    },
+    {
+      "path": "scripts/run_feedback_regression.sh",
+      "sha256": "885f07290d1c093ffd2735f0174af83a55b069b732253989384646f9515ca2e2",
+      "bytes": 362
+    },
+    {
+      "path": "scripts/run_feedback_screening.sh",
+      "sha256": "a6c0d4b7d57c992052f976bd4c8b4eafbc5da724909dda91afe6f606a82b867d",
+      "bytes": 345
+    },
+    {
+      "path": "scripts/run_full_replay.sh",
+      "sha256": "b36a97167f4a2820d80e55b3bed8e389715ea88c74f2aa536fecf799bf280a29",
+      "bytes": 352
+    },
+    {
+      "path": "scripts/run_local_screening.sh",
+      "sha256": "d8b866d8566b41b18c910dfc960adb97bd2c3cb6ed76d232133978665b0109cf",
+      "bytes": 167
+    },
+    {
+      "path": "scripts/run_physical_screening.sh",
+      "sha256": "07f4eaaa97abb85365991577f9727177c288ea49c6bcf595e6c28ec38e00331a",
+      "bytes": 263
+    },
+    {
+      "path": "scripts/run_prompt_video_screening.sh",
+      "sha256": "dcf3a1f8b98e73c7fa0379ff6d89a2065e65461bbd1733b46684035fa2ad5566",
+      "bytes": 256
+    },
+    {
+      "path": "scripts/run_r2v_quality.sh",
+      "sha256": "ed36ca0ca68adde45b6ce32f9cb606542e85c34b2e4d79d6b95e04de4e6ef212",
+      "bytes": 1436
+    },
+    {
+      "path": "scripts/run_stage.sh",
+      "sha256": "eccc91895c450fe453c265225fe6e038ee6b47000295b9a70b5510b9db2421ed",
+      "bytes": 364
+    },
+    {
+      "path": "scripts/run_visual_criteria.sh",
+      "sha256": "c5f91d057f53b0af99d7f0a65ffdcf32d672a2da61a9ac7b5f43e8a6c40cf9ed",
+      "bytes": 251
+    },
+    {
+      "path": "scripts/serve_collection.sh",
+      "sha256": "0957048aede9174139a44c79b45da24c97948f795b6a5d612ddc10483ad2af44",
+      "bytes": 333
+    },
+    {
+      "path": "scripts/serve_results.sh",
+      "sha256": "0e40026e91e05733ab20b5b2305f1bd04f1ed67f9746e91f08b4d38d60fcda98",
+      "bytes": 370
+    },
+    {
+      "path": "scripts/summarize_batch.sh",
+      "sha256": "fa9a3152a1f58bda11652fbf9e92a341d1ff8c9ca88c3b70abf3d2594a800e9a",
+      "bytes": 388
+    },
+    {
+      "path": "scripts/summarize_visual_audit.py",
+      "sha256": "f8ad44dd1ae3e9cec5a027017249f33cef3c7b1ddd341abe9ffe034f65d8c083",
+      "bytes": 5971
+    },
+    {
+      "path": "tests/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "tests/architecture_browser.cjs",
+      "sha256": "1771bb6f348b847fe678a991cf35c65c5dc2a22e41a3ff844f4423b69a30d027",
+      "bytes": 3150
+    },
+    {
+      "path": "tests/conftest.py",
+      "sha256": "6bccbcfe8190e082e8e048c9d7f7c257ec555cd2d816cbe655d2a273d9d4b2d5",
+      "bytes": 1642
+    },
+    {
+      "path": "tests/framework_browser.cjs",
+      "sha256": "e80b2c28e27804b226945b01a882a3bc535223a0b6ee3d3446865d00b16971f6",
+      "bytes": 2719
+    },
+    {
+      "path": "tests/intermediates_smoke.cjs",
+      "sha256": "ca4e971d76d8ae1a9a81217b24ec9c91bd95ad8661de41abddbaac4c03572ffb",
+      "bytes": 3938
+    },
+    {
+      "path": "tests/manual_browser.cjs",
+      "sha256": "a312a2acb0e6d0c22b3bf86d1ac903e500cf3bc8c29790e6905270a1ce86a3e6",
+      "bytes": 3068
+    },
+    {
+      "path": "tests/mocks.py",
+      "sha256": "35f95342c4ffeec2b6a5ff6c152bab21140bd5916a5ccdf46bf65fdf4526308e",
+      "bytes": 10439
+    },
+    {
+      "path": "tests/nav_generation_browser.cjs",
+      "sha256": "ebd76ee36fa67bd9e2b1a20eb85ccb896edc260d2b5682cc4bf8d58ccd296b8b",
+      "bytes": 3090
+    },
+    {
+      "path": "tests/overview_browser.cjs",
+      "sha256": "b5ab32b6da1f5a841320edd344e88340be87da581c5b8b3ffa99bea0f4add870",
+      "bytes": 2809
+    },
+    {
+      "path": "tests/prompt_screening_human_browser.cjs",
+      "sha256": "16fa6022105231a46015ce26a2b6d2ca8ad2986ab575a77e2e275036cc1bb168",
+      "bytes": 6391
+    },
+    {
+      "path": "tests/prompt_screening_results_browser.cjs",
+      "sha256": "20ee284d8a58b9fbfe6680f154cca1de5851ae5ed98ca6a83e01469f1f09db0d",
+      "bytes": 4854
+    },
+    {
+      "path": "tests/test_acquisition_data_convert.py",
+      "sha256": "b49a09364916566cb5b07e0e69a3fef434133875b3ee018a0be5ec02f14eeafc",
+      "bytes": 3923
+    },
+    {
+      "path": "tests/test_architecture.py",
+      "sha256": "8f6cc2cabb0b9fe69100f63ca6d0cf21fb80fc28d6059f1601cec78e23d5e044",
+      "bytes": 2754
+    },
+    {
+      "path": "tests/test_asset_variations.py",
+      "sha256": "578d6d5a763519a6244dab0df71fbaefa181091d4f4d336fab5a4701d44117c2",
+      "bytes": 3742
+    },
+    {
+      "path": "tests/test_assistant_visual.py",
+      "sha256": "0ac162e3c4f1364f949249b2605e4f87464f539d7900dde13a429ee3287847b9",
+      "bytes": 2394
+    },
+    {
+      "path": "tests/test_auair_import.py",
+      "sha256": "de69cb63ac95641c32e13e12794d9f256eae5e951e8a21f0a2125d50b8ba22b0",
+      "bytes": 3691
+    },
+    {
+      "path": "tests/test_background_studio.py",
+      "sha256": "a650c58db22328dfdc558082eb03d261d316474c0a1ff5dd533ec464df616c65",
+      "bytes": 11618
+    },
+    {
+      "path": "tests/test_background_vlm.py",
+      "sha256": "e2eb7d6d38932687b342b42f6c7bd7455a34ea3be5454a851588461fbca4e22b",
+      "bytes": 2939
+    },
+    {
+      "path": "tests/test_badcase_evidence.py",
+      "sha256": "7e1b69efc026cc853d459511d315e709d6e9d39aa81248a1333a9051df9a2ade",
+      "bytes": 5291
+    },
+    {
+      "path": "tests/test_badcase_specialists.py",
+      "sha256": "7402ea9918c189dd070f4bdf417b25a1a2db9eb58bc7c0a66e3ae002dd91c1ca",
+      "bytes": 5822
+    },
+    {
+      "path": "tests/test_base_task.py",
+      "sha256": "262cecc65b26e58eb0bb560feb581f072f7a22ef7825181f342ff64e22b281d7",
+      "bytes": 13653
+    },
+    {
+      "path": "tests/test_base_workflow.py",
+      "sha256": "5eb0231fb3ba3e62093e366c67bfea4ff077de87ace9dd06906608ebbc258ccb",
+      "bytes": 9637
+    },
+    {
+      "path": "tests/test_batch_evidence.py",
+      "sha256": "3f2760037adcff566ecb0e40473758ec7a79dff82df30991ef470342a1e7754e",
+      "bytes": 2472
+    },
+    {
+      "path": "tests/test_caption.py",
+      "sha256": "37b6864ce74c2ceaecb330c4a2f8fb48b91bf4a40fa7264c56438ea4b58e7239",
+      "bytes": 16964
+    },
+    {
+      "path": "tests/test_caption_comparison.py",
+      "sha256": "9ed0f6b90c01cd3f5e1e146b453aad6723fcb024525223d5f66f1831748e879f",
+      "bytes": 2687
+    },
+    {
+      "path": "tests/test_caption_paragraph.py",
+      "sha256": "40d21e66eaa7c633bd2f3790780ef690265ce214209ac519741f9fb83fafbf01",
+      "bytes": 3526
+    },
+    {
+      "path": "tests/test_collection_versions.py",
+      "sha256": "229b899cc23c50fc681c05820b807f675fcbd6cba9bf838c81f1ed3dad8fa1cd",
+      "bytes": 1092
+    },
+    {
+      "path": "tests/test_contact_sheet_transport.py",
+      "sha256": "532b8a3555d6079980f9622a5831d07f04e3a69e7f2f6ccecbee0a7524400dc8",
+      "bytes": 1826
+    },
+    {
+      "path": "tests/test_data_loader.py",
+      "sha256": "5cf0f2bdd24a1ce1f424b6a31ee181352913a7b50fb5fff5efc38b1cd6db9ef7",
+      "bytes": 13195
+    },
+    {
+      "path": "tests/test_data_saver.py",
+      "sha256": "e462fa4a154230e003f28055b6f26cd9e69561983813fbeb57040a9365a57a26",
+      "bytes": 6608
+    },
+    {
+      "path": "tests/test_dense_review.py",
+      "sha256": "01ef57e4084348be3e27b846b94f6b10f4e4e3ee8f06163b43895678f17d7a94",
+      "bytes": 2888
+    },
+    {
+      "path": "tests/test_drone_delivery.py",
+      "sha256": "03b0b051742b8d886bfe9a8ed1646b2b5e031ccbd03cff3d6e7e5d3f96aa200e",
+      "bytes": 15969
+    },
+    {
+      "path": "tests/test_drone_lineage.py",
+      "sha256": "fe6a0e783c31f3eafaba8ed6f5a7b9b0320434f3cc0a83001dd169506f062525",
+      "bytes": 11040
+    },
+    {
+      "path": "tests/test_feedback_book.py",
+      "sha256": "1df9a0e61d298d4367ae383dd61097f8d21ba4d0912a46a41b2bfd32452bc700",
+      "bytes": 1892
+    },
+    {
+      "path": "tests/test_feedback_regression.py",
+      "sha256": "52f38c5c0c6f2ec7d762d847fee625cf94fd36d7726a9269cebdcd42dbde9caa",
+      "bytes": 2985
+    },
+    {
+      "path": "tests/test_feedback_review.py",
+      "sha256": "d3d4aeb1d21def4b1d00a57fe2659b4ee8d509ab554080e67ed33b582b716851",
+      "bytes": 6724
+    },
+    {
+      "path": "tests/test_feedback_scope.py",
+      "sha256": "31e267973369926e172a990e29467dff11e47f05d684d1827f07fc61ec3aefa5",
+      "bytes": 1196
+    },
+    {
+      "path": "tests/test_framework.py",
+      "sha256": "d1cf6f24b52f50e07dc8cff1e2ad0f9ad5a8786e504ec903de188dc410df571b",
+      "bytes": 5036
+    },
+    {
+      "path": "tests/test_full_replay.py",
+      "sha256": "aa653cbb4effd7b5e3b4b48f269e9cd0755fabdeb7f5862cd536ec817fa90dc5",
+      "bytes": 1621
+    },
+    {
+      "path": "tests/test_game_art.py",
+      "sha256": "8ddc4323cdcc464255fc0c6e4461418b2578dc396077677eaf2c5513978c32b7",
+      "bytes": 6039
+    },
+    {
+      "path": "tests/test_generated_video_import.py",
+      "sha256": "81b4ac59044d3a809661330d64faa240b71bdd052529d7200d2d6fc0501accaa",
+      "bytes": 5520
+    },
+    {
+      "path": "tests/test_human_feedback_comparison.py",
+      "sha256": "f2585fd6f9f98f3908a2d2e6ebaf057000527e9b5b7bd239fd3901f3576805f6",
+      "bytes": 5078
+    },
+    {
+      "path": "tests/test_labelme_import.py",
+      "sha256": "988053d4f0e1eeb680ec2a6481e849671998ce82b3e160cac5359f246a5959b6",
+      "bytes": 8446
+    },
+    {
+      "path": "tests/test_lan_readonly.py",
+      "sha256": "ab501008cf1d94aeffd44d952f6c87a7575b6626369603f5c2e9848e770387a9",
+      "bytes": 5070
+    },
+    {
+      "path": "tests/test_layout.py",
+      "sha256": "03986bce619693506bf631b6ae4befc4e1e70374e501e760525ead93cd452b80",
+      "bytes": 613
+    },
+    {
+      "path": "tests/test_lineage_naming.py",
+      "sha256": "c066ba6cb2511e085532a3444b96b225208fd0401b8c0bc88bd0196e1dfaa883",
+      "bytes": 4684
+    },
+    {
+      "path": "tests/test_lineage_protocol.py",
+      "sha256": "1b276cf8cee8de01e28ed3f2023792ec2ec62915d59daf6af1b96e4ed1ffc62c",
+      "bytes": 8246
+    },
+    {
+      "path": "tests/test_local_execution_audit.py",
+      "sha256": "ff70e917c22b0602843425aa00b5e5a748cd8ab5044ea21ad89023922eacd762",
+      "bytes": 2839
+    },
+    {
+      "path": "tests/test_local_review_export.py",
+      "sha256": "393c50c49df3d835f96ae696585a40eb87185a9c98d74d6e2226d01fab326454",
+      "bytes": 1490
+    },
+    {
+      "path": "tests/test_local_review_server.py",
+      "sha256": "5d8ab9f10ecf32f61bc16d430228a831332c9e1d59455625947bab4cadfbd78e",
+      "bytes": 2504
+    },
+    {
+      "path": "tests/test_local_screening.py",
+      "sha256": "71c38849f99a4eea0933710475ce24ae615506f0aff99ea7c4184d6f36171660",
+      "bytes": 9758
+    },
+    {
+      "path": "tests/test_logger.py",
+      "sha256": "5d176390f7a7179b607c3ca6ae194702e704ca43db04660572b5e9de4ede6de8",
+      "bytes": 4085
+    },
+    {
+      "path": "tests/test_manual_preview.py",
+      "sha256": "0766713efd4bddb3d20ca7efb410d6f8830c6ac8360f084af0bece1b2799e3b1",
+      "bytes": 4565
+    },
+    {
+      "path": "tests/test_manual_stages.py",
+      "sha256": "a9f6eb19e64170900d38f4ef128cae5f44e939c42a509756af49ba2dbb767e5b",
+      "bytes": 9580
+    },
+    {
+      "path": "tests/test_marquez_evidence_routes.cjs",
+      "sha256": "a6526f416f0eaa30733002b77e8a92c703252de0a20dfd22f14944f74c7863b5",
+      "bytes": 2030
+    },
+    {
+      "path": "tests/test_model_experiment.py",
+      "sha256": "f889d066c2095b3ec754bb7618093d7b0d5847bc269d1049b45f0853c5b2eefc",
+      "bytes": 2412
+    },
+    {
+      "path": "tests/test_native_sequence_policy.py",
+      "sha256": "36c51a300719c7bffe8faa130c36964be02f67327bcf6af15610673095467f6c",
+      "bytes": 1468
+    },
+    {
+      "path": "tests/test_nav_generation.py",
+      "sha256": "9bb52d4b1fd1a64eb2edece4b07a96066bff41550a6ede51d6f1b7d654faa3c3",
+      "bytes": 10869
+    },
+    {
+      "path": "tests/test_operator.py",
+      "sha256": "a8433cdd55507a31df7b048e8cf19f6c71f007fbc55f653ef66dff35e02b93b5",
+      "bytes": 7269
+    },
+    {
+      "path": "tests/test_operator_poc.py",
+      "sha256": "3ae6f7d46f780c2bc76fe923c20c2d6207cd46737cc3082ece7cfde9d55287d9",
+      "bytes": 1305
+    },
+    {
+      "path": "tests/test_parallel_prompt_screening.py",
+      "sha256": "ec6055924cc968f8519c9178521cb5e064db99431340cff65e515b74c28d0b80",
+      "bytes": 1826
+    },
+    {
+      "path": "tests/test_physical_screening.py",
+      "sha256": "baafb489f0d5cf5718a7b0e646686411abbf0698adf5cf1561e398e539d024f4",
+      "bytes": 1761
+    },
+    {
+      "path": "tests/test_pi3_adapter.py",
+      "sha256": "4207c33082c8ca7c43df6d3cf0a914fd7550816e9a7e55edcabd612507ce707f",
+      "bytes": 3197
+    },
+    {
+      "path": "tests/test_pi3x_worker.py",
+      "sha256": "22de67c3d752e7a997a7d14eafc24f7393863936323426628c3e04699d293b81",
+      "bytes": 2332
+    },
+    {
+      "path": "tests/test_pose_align.py",
+      "sha256": "7e9790f14968872d8f172e5514e2b7b10d7b3a49b12c3692ba2f45e76bb8fd26",
+      "bytes": 3939
+    },
+    {
+      "path": "tests/test_pose_to_txt.py",
+      "sha256": "c0c0160286d32302a9be61ac7064077384bc7e3d1517bdab69bb96940ce57bad",
+      "bytes": 2688
+    },
+    {
+      "path": "tests/test_presentation.py",
+      "sha256": "7459d4c49a7f22c04f4166cbd48758300d5dc2a7ae96a41c0f491f84b306b49c",
+      "bytes": 5658
+    },
+    {
+      "path": "tests/test_prompt_screening_human.py",
+      "sha256": "061fe8e4dceda8b614328594416496054382da3584d96471abf4099f94a55e03",
+      "bytes": 5016
+    },
+    {
+      "path": "tests/test_prompt_screening_results.py",
+      "sha256": "1a816cb0ece17c99187883a5eb3419e0f69a715d28439eae4e5ac41d7df89083",
+      "bytes": 4404
+    },
+    {
+      "path": "tests/test_prompt_video_screening.py",
+      "sha256": "6178131b8ce9a39734dd9daa21e15265e438a9297fa61df674a52a36d81a9472",
+      "bytes": 5291
+    },
+    {
+      "path": "tests/test_r2v_quality.py",
+      "sha256": "abf83a6796d9ce4940723cab6f8c17334fe8ebf407ddabc4c7c097e53eafe56e",
+      "bytes": 9615
+    },
+    {
+      "path": "tests/test_report_import.py",
+      "sha256": "f1ea18c2c1cc6eb9fca21a60ad6841136e00883ed7cb0b63cabfee2497384210",
+      "bytes": 3041
+    },
+    {
+      "path": "tests/test_reported_screening_cases.py",
+      "sha256": "dd66b549c90052fe0ee4b9db4b6fba517edd559c441708b73d378230e1d11585",
+      "bytes": 1081
+    },
+    {
+      "path": "tests/test_scene_variations.py",
+      "sha256": "8abd15446eb643afd19bc3f83cbd7acb8dc3f729d7cbcb3b39f1d0f8e4b99988",
+      "bytes": 2509
+    },
+    {
+      "path": "tests/test_screening_comparison.py",
+      "sha256": "1c29ae04fa74e74af86b2c56e11a8335346d94f1232e9be9b953ea70e9d347d8",
+      "bytes": 1883
+    },
+    {
+      "path": "tests/test_segmentation.py",
+      "sha256": "f4d83882dc76382d8a97f0b32bbec6c1a007b21a89d42e00efd63de57ea3f04e",
+      "bytes": 8310
+    },
+    {
+      "path": "tests/test_sekai_source.py",
+      "sha256": "06cf8bdea55a698f9163c88475bfcf3330fa58d49bb9a759f3a815f583ba43dd",
+      "bytes": 1846
+    },
+    {
+      "path": "tests/test_shared_inference.py",
+      "sha256": "d48c5ec1c50038a499a49596346e8d1308b6dff2f6e3f3860db47cbf9c3ae43e",
+      "bytes": 4666
+    },
+    {
+      "path": "tests/test_spatialvid_adapter.py",
+      "sha256": "b15e2c6a57080d34c115fef97df45b30f9b2acaee6ca06e9d595a834a5dc70bf",
+      "bytes": 11992
+    },
+    {
+      "path": "tests/test_specialist_visual_review.py",
+      "sha256": "b93a0ebced7b5df0a92c0d8e004a64668accdc2faf6e4a9c8db2412a113d670d",
+      "bytes": 2948
+    },
+    {
+      "path": "tests/test_static_review.py",
+      "sha256": "e831e844707a59d2960db6c18f92eba8fab80cfbb51b580ab8f8f53b0b1db9f4",
+      "bytes": 581
+    },
+    {
+      "path": "tests/test_timing.py",
+      "sha256": "7862351a9473b698d64dbfb06f9a97b2f9aa1e7fc803a6099862f4d7da02377a",
+      "bytes": 1765
+    },
+    {
+      "path": "tests/test_unified.py",
+      "sha256": "d4353bf2127ee7d97a6245824505affe9bc7701da54327500366ef84590b9419",
+      "bytes": 4112
+    },
+    {
+      "path": "tests/test_video_curation_runtime.py",
+      "sha256": "60671080ce6a07612ab0fd7614cd2b0a3d3c3a43ece9a6f8be2b42930a3adae3",
+      "bytes": 4449
+    },
+    {
+      "path": "tests/test_vipe.py",
+      "sha256": "ebbf0df7887b4afbecfa79f496f8333f6d4b8c676f786c90d8417e3656dfbc5a",
+      "bytes": 6948
+    },
+    {
+      "path": "tests/test_visual_audit.py",
+      "sha256": "02682e9f82557ad4b2d3ca78abe5d04e50b2140cb2e4821cbc400e2d87dae35d",
+      "bytes": 5582
+    },
+    {
+      "path": "tests/test_visual_criteria.py",
+      "sha256": "f173236471ceee51e64848579abbdc5f56b61c29af0e08d7de57dae0ab56da78",
+      "bytes": 5259
+    },
+    {
+      "path": "tests/test_whole_video_screening.py",
+      "sha256": "a74d7c1fc615b1b8a7d78059af37525e70eaf9c451ea5e2f213ef19e15417c6e",
+      "bytes": 2440
+    },
+    {
+      "path": "tests/test_worker_restart.py",
+      "sha256": "f8eb844c3166859edb70631f491cbc16f2dfa0ffcf71f3a8c834855646ccc9b6",
+      "bytes": 5839
+    },
+    {
+      "path": "tests/test_workflow.py",
+      "sha256": "f1d639b81847bad3984db75e6e4750e1c1cfa2ef4ff211cd4828d02a1adf6f6b",
+      "bytes": 6888
+    },
+    {
+      "path": "tests/test_wyl_adapter.py",
+      "sha256": "d9f6d83da7ef5e778acea7a761ecdbb8801040fcdfe562b3183a156f553dac99",
+      "bytes": 6912
+    },
+    {
+      "path": "tests/test_wyl_dense.py",
+      "sha256": "acafdd8c2a1291a7566fc7cea69d35bbe32a12e62173b561263aa5c65b6159c6",
+      "bytes": 8796
+    },
+    {
+      "path": "tests/test_wyl_timeline.py",
+      "sha256": "064f29025b95e237f621e129172f807a7aedc825657cd25453cd4128fc9351ff",
+      "bytes": 10861
+    },
+    {
+      "path": "tests/timing_browser.cjs",
+      "sha256": "fc7da0fb9216cbc963dc1128f0d3a933f7b8f988583d0f2467f89e9ae52e20f6",
+      "bytes": 1981
+    },
+    {
+      "path": "tests/video_curation_browser_fixture.py",
+      "sha256": "645874dce4dc15d9a62859d3b99a7f94426b8a9f09b704e47e38e78e9c8d37ae",
+      "bytes": 1048
+    },
+    {
+      "path": "tests/video_curation_browser_write.cjs",
+      "sha256": "6315ad50d802b7dbd49d55679b5a532dac35ea4a40cde384147d12ce704ecc09",
+      "bytes": 1958
+    },
+    {
+      "path": "tests/video_curation_gpu_browser.cjs",
+      "sha256": "e6d48e2da638dd1c5cad95041f06866a35ed3e950a53e646ed15599e0529d8e4",
+      "bytes": 2576
+    },
+    {
+      "path": "tests/video_curation_release_audit.py",
+      "sha256": "98cff5a8e5500af79a6c1d884bdb74ecab3f27fb2df5fe3a30ed63a9dc7043b9",
+      "bytes": 4307
+    },
+    {
+      "path": "tests/vipe/smoke_test_camera_pose.sh",
+      "sha256": "a38af9671d661caa6b962e634e7f72286bfb2fed1232dc80154ad3a89137fb86",
+      "bytes": 1373
+    },
+    {
+      "path": "tests/vipe/stress_test_vipe_memory.py",
+      "sha256": "04441620775c2cc8d0c6cde49f40522a0cb16ab4d9c547aa5ad079fd0f646dd1",
+      "bytes": 24209
+    },
+    {
+      "path": "tests/vipe/test_scale_classify.py",
+      "sha256": "180578f66ee0ffd675c1d6e60972030cbfa5807d7732020fbc6b8d5e61eae833",
+      "bytes": 947
+    },
+    {
+      "path": "tests/wam/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "tests/wam/mocks.py",
+      "sha256": "1e223b37e2359cac677a923c68cd2dfcf1d34c19fe8fcf7203c47a57c8c51f23",
+      "bytes": 2720
+    },
+    {
+      "path": "tests/wam/test_base_task.py",
+      "sha256": "4a843dc178b524a2c656cf7c0071678056e20a694888721a523652e743f1b9d5",
+      "bytes": 5187
+    },
+    {
+      "path": "tests/wam/test_base_workflow.py",
+      "sha256": "ce9e032799f7d0c5f0b29f3edc4552fb54c0e51f9b4d5566c555811982750cc7",
+      "bytes": 1575
+    },
+    {
+      "path": "tests/wam/test_common_imports.py",
+      "sha256": "9b4f200d2124a7240db771e2d4906b94f06b28170ccfcb6acd0b87cbb70849ba",
+      "bytes": 762
+    },
+    {
+      "path": "tests/wam/test_data_loader.py",
+      "sha256": "5a819a371f966d0bb23512f26ef826e12cb4e6554a12655aa13271c6a4c224ef",
+      "bytes": 7315
+    },
+    {
+      "path": "tests/wam/test_data_saver.py",
+      "sha256": "e9b2aebc452658bae5b53867b1dd3f9e700ad39d06e4b45bc828fafc47ea4ab1",
+      "bytes": 5490
+    },
+    {
+      "path": "tests/wam/test_dc_hdf5_copy.py",
+      "sha256": "c659940759ab381a5e26f4fbeebcc4ab97e67dfe4cc5f7a18d7f8d211a1f9b75",
+      "bytes": 7390
+    },
+    {
+      "path": "tests/wam/test_dc_task.py",
+      "sha256": "18a26c65af9c1a2984367a3b7db1b95b8ece0daa9ef4b1e0df5cb3fdb05371d0",
+      "bytes": 5932
+    },
+    {
+      "path": "tests/wam/test_dc_video.py",
+      "sha256": "ea9ecfb595ecf65d3400a58bdf8e74a053b6a43748d971e1860e52b71f6d5b82",
+      "bytes": 3534
+    },
+    {
+      "path": "tests/wam/test_df_configs.py",
+      "sha256": "bcf6d656b914d61b9d2fd39eaeab78bc1efad74a3062b1876332daa46e11154a",
+      "bytes": 2820
+    },
+    {
+      "path": "tests/wam/test_df_dim_match.py",
+      "sha256": "afc306183d77284dc98736ebc0c796c229df7ec7029bbbe5c1c3d474b28b7595",
+      "bytes": 2626
+    },
+    {
+      "path": "tests/wam/test_df_limits.py",
+      "sha256": "9bc74be7e0b241d73dc6ae276cff152a7c7f10c7bf5af2ca2b9f4247b75fb33b",
+      "bytes": 9755
+    },
+    {
+      "path": "tests/wam/test_df_task.py",
+      "sha256": "1d9b161eebcdb3d0803877a9334fe196e362b5df80976a21099f901ed2d76ec2",
+      "bytes": 10608
+    },
+    {
+      "path": "tests/wam/test_layout.py",
+      "sha256": "eeb85cb6e557d37241a2bf02736273b1ac951018c8cdf7cd06779ba5e768f389",
+      "bytes": 2065
+    },
+    {
+      "path": "wam_pipeline/__init__.py",
+      "sha256": "027a31cf3ffa6e2198b1985608fefeb6f5af1df76206d2d9b179b46f75d7f0c1",
+      "bytes": 571
+    },
+    {
+      "path": "wam_pipeline/common/__init__.py",
+      "sha256": "f8c55922cee4d714e8184ef90252a1b79849f447157976737edffda3ff6395b5",
+      "bytes": 749
+    },
+    {
+      "path": "wam_pipeline/common/data_io/__init__.py",
+      "sha256": "7305e16b85995c472cc00946326e43f988864feb8e6e30622673084caa5fc705",
+      "bytes": 299
+    },
+    {
+      "path": "wam_pipeline/common/data_io/data_loader.py",
+      "sha256": "6e3d9f74a7cb47a597a9ece32767a713b6088c935c6a60e151d14b432f4d91ba",
+      "bytes": 10349
+    },
+    {
+      "path": "wam_pipeline/common/data_io/data_saver.py",
+      "sha256": "967752eb4e32fec953ffab61f6a90bfb91f30ccb0e65d4da8f1ad380019416cc",
+      "bytes": 6640
+    },
+    {
+      "path": "wam_pipeline/common/data_io/layout.py",
+      "sha256": "0f0690a3a8e3532aa5913936271c2e8c66ec884d3c0ca4ea3953bed36fba083e",
+      "bytes": 4644
+    },
+    {
+      "path": "wam_pipeline/configs/__init__.py",
+      "sha256": "f396018bfac9f73b6ea8bf7523dc4171b3882b91a76ed7fd6c6522a7302c3e16",
+      "bytes": 302
+    },
+    {
+      "path": "wam_pipeline/configs/example/format_convert.py",
+      "sha256": "84a07efe5912d13c3e95695297eea733c02bce28cd6734d0c1ebb7ed9aabfb30",
+      "bytes": 2708
+    },
+    {
+      "path": "wam_pipeline/configs/wam_config.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "wam_pipeline/core/__init__.py",
+      "sha256": "2be1b56714395c80a333f02be45dc82d86c27d34133cb04e30b7b783a47b1603",
+      "bytes": 222
+    },
+    {
+      "path": "wam_pipeline/core/base_task.py",
+      "sha256": "6d3973ac9e544c5d1a21253714cf4b99550ea27c8f8e8145bb44f26bb21b1f49",
+      "bytes": 14803
+    },
+    {
+      "path": "wam_pipeline/core/base_workflow.py",
+      "sha256": "b596d8ae5bcd734d7393c25aa86adeb77dbd4ae65cdde4d9cff0312b79383ba9",
+      "bytes": 4271
+    },
+    {
+      "path": "wam_pipeline/scripts/run_wam_workflow.sh",
+      "sha256": "ed20683075bb099a5affb9b3e82ef766316fc0f6dc090c70178e29b3417c905f",
+      "bytes": 3738
+    },
+    {
+      "path": "wam_pipeline/tasks/__init__.py",
+      "sha256": "c957c8a3a63101929a8afd96852445fa5a56e91ae25f5dce5a43cefbafde4d69",
+      "bytes": 232
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/__init__.py",
+      "sha256": "6e442c796bc86b54be3fbc9c00c4a0701e6e0d8ccbd6be88149bc5f9e241e3b2",
+      "bytes": 287
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_convert/__init__.py",
+      "sha256": "88391f15e3fdc13739201359e9d3e915f056b86bdf0373aafc37d7609f6f05a8",
+      "bytes": 219
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_convert/task_format_convert.py",
+      "sha256": "bb3eb0b9069807eeb1f4c26d47d0d019dc7f6494dbf407c012c5f73bc7bb0891",
+      "bytes": 3532
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_convert/utils/__init__.py",
+      "sha256": "719051b730a65cac359045fe93833b112a5a8c30f55bc8515a9d2be2e42bc111",
+      "bytes": 171
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_convert/utils/hdf5_copy.py",
+      "sha256": "0c859795b962def18042923e5a5a38be9819d5b4e6f84cc18aaa9384050c36e9",
+      "bytes": 4444
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_convert/utils/video.py",
+      "sha256": "27dff19008eb0a064388cea48d1bdba3ddae51bf43b2f3df194f78e4494d014e",
+      "bytes": 3412
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_filter/__init__.py",
+      "sha256": "0ed9596091e1cf2b3688ce65b7d49a441dfe3f3db3e562bf7e6696d35012905c",
+      "bytes": 719
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_filter/configs/agilex.yaml",
+      "sha256": "54cc8ec2d045e21e2f6ced7912e52c6ba344a0a674d9165e2a072d20cf2e5b16",
+      "bytes": 3877
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_filter/configs/ti5.yaml",
+      "sha256": "448aa61f497730dd5c377eee32c944b4e43c085d188716255038fb4b55dc6e39",
+      "bytes": 2122
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_filter/configs/ubt.yaml",
+      "sha256": "392e508879eb867dc1effc775f8e448676f693193f1e331f9e350e4a0a9386ef",
+      "bytes": 2401
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_filter/configs/umi.yaml",
+      "sha256": "741166ddc6f4c3d3324a00d18e3edd3c4048aea31965dd79ad7113d18486db3a",
+      "bytes": 450
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_filter/task_data_filter.py",
+      "sha256": "6781c7d5186723af30274916f70e111204ff836bcb6c2103a428b4595ed13506",
+      "bytes": 4927
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_filter/utils/__init__.py",
+      "sha256": "54cf9ac21b139d7b34ab2838937384b1092571950bae0d0479e40b12c3b436ea",
+      "bytes": 62
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_filter/utils/dim_match.py",
+      "sha256": "10281bce45dc1ec85c01823d8a1b52df540ff77f07be719160221eec39bccbf6",
+      "bytes": 1969
+    },
+    {
+      "path": "wam_pipeline/tasks/acquisition/data_filter/utils/limits.py",
+      "sha256": "5d97ab0752dfb95ebdfadc021dc67bb8f146d4717f98daea04d1e11d49870890",
+      "bytes": 9996
+    },
+    {
+      "path": "wam_pipeline/workflows/__init__.py",
+      "sha256": "95312ee78586db0077ea99b65047bca2de68cce2093bc720ee9d688b254d0f83",
+      "bytes": 159
+    },
+    {
+      "path": "wam_pipeline/workflows/wam_workflow.py",
+      "sha256": "288c541a3615fa791b1f9e71bf2900fd3e9f6495f828bde1f0eafba9024a9273",
+      "bytes": 3474
+    },
+    {
+      "path": "wm_pipeline/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "wm_pipeline/configs/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "wm_pipeline/configs/example/camera_pose.py",
+      "sha256": "c2d63bca199cc1d59c8d34b48db010a0568b7d2729972df031c93d09532f4a41",
+      "bytes": 3507
+    },
+    {
+      "path": "wm_pipeline/configs/example/camera_pose_long_video.py",
+      "sha256": "0031aeccb7556fbfad9002f7f5d0baeddbcef34f5431e5632647633cb5765a90",
+      "bytes": 1937
+    },
+    {
+      "path": "wm_pipeline/configs/example/locomotion_caption.py",
+      "sha256": "a2e85affb809692814b391c9456fa9a4872b58336f4d7eccfddb4c658dd8c586",
+      "bytes": 3309
+    },
+    {
+      "path": "wm_pipeline/configs/example/manipulation_caption.py",
+      "sha256": "cd1b66c137b3b6d2b6bc14dccee45572520cb6756fe8b23c19bc1f7322fdc85f",
+      "bytes": 2600
+    },
+    {
+      "path": "wm_pipeline/configs/example/segmentation.py",
+      "sha256": "fccf0a30a35a3a5c94b70616b267ada625df681eb027467460765050b00cb7b6",
+      "bytes": 823
+    },
+    {
+      "path": "wm_pipeline/configs/wm_config.py",
+      "sha256": "0e3637dce22f5862d6847fc14019b049f00b75938531fd950d5865310bc1365f",
+      "bytes": 2468
+    },
+    {
+      "path": "wm_pipeline/scripts/run_data_convert.sh",
+      "sha256": "1fea58f9e6ea47a75b8caa06be9f3506a1ff0663bae9af7ab421d1f1e959b73b",
+      "bytes": 366
+    },
+    {
+      "path": "wm_pipeline/scripts/run_wm_workflow.sh",
+      "sha256": "37bca1dcdd08e0c3fee43c57341bd81d6ef30408cd2042c52b2772b8940c8689",
+      "bytes": 282
+    },
+    {
+      "path": "wm_pipeline/tasks/__init__.py",
+      "sha256": "0fdb3e882c2db8d8a1c693c7589a21aa51b3e33576be8afa063b1fcc241bd416",
+      "bytes": 461
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/__init__.py",
+      "sha256": "c36d33c87cfe9c63178a4915066e7443fbc343da611d6ea0d99354d6a19eea97",
+      "bytes": 459
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/conversion/__init__.py",
+      "sha256": "3bb3d3c619706078e42267284484642bc6e37b70cd0d88a16e321fcf52a62598",
+      "bytes": 1001
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/conversion/archive_discovery.py",
+      "sha256": "ab9a9d9dd1e77aad69ec32ee1d19d19ea345daeddfb05fadaa1cfdc74a5df648",
+      "bytes": 2673
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/conversion/collectors.py",
+      "sha256": "e16672e289836afa3c77c37d965b2f89affbc8f43b9211dcf72889891b16960f",
+      "bytes": 2624
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/conversion/converter.py",
+      "sha256": "64640af8a826e8d5b6f72f31510d4d76391ec703740afad60d92ee5190754759",
+      "bytes": 4221
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/conversion/manifest.py",
+      "sha256": "c88a27d9eef50596508ba61639b47964e35721a390a11dbcd419c7143667f902",
+      "bytes": 844
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/conversion/manifest_rows.py",
+      "sha256": "7833dd41c531526ee43867abd6f97cfe8cbd7a8861740f94ba9b69a54f7903a7",
+      "bytes": 967
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/conversion/output_staging.py",
+      "sha256": "1e7f55bb2df2fea52741a60c00bdab0a29b21f71544746623ee40c322fa413e0",
+      "bytes": 1796
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/conversion/paths.py",
+      "sha256": "1962e9cea21e52047d14f1708a1e539c558beb16029602ae42d47411b785d699",
+      "bytes": 3107
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/data_convert.py",
+      "sha256": "4ab13b2ccdc7414c5fcfabd6103da7d7b88fcc3bbc95d8d14d23c0988f377554",
+      "bytes": 8230
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/dataset/data_config.py",
+      "sha256": "1a38cd1589416e7ba1a9a838d06066381e864846a7c8b3b0e872ac3d3eb43627",
+      "bytes": 5655
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/extract_utils/__init__.py",
+      "sha256": "4b97259369524ec8c1c5ec3c5892af838e752b367c7cf51db339f9d3c15850de",
+      "bytes": 526
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/extract_utils/archive_extract.py",
+      "sha256": "58f3db0d5c9f6b676ac352dbf22a5b1f7276c515fe69910cf2c20c05a5c7ac82",
+      "bytes": 660
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/extract_utils/tar_extract.py",
+      "sha256": "f546c414821f0798ab8caeed7eb465a0d6a3dfb23e7fb3565008b49ba3a83415",
+      "bytes": 547
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/extract_utils/zip_extract.py",
+      "sha256": "d690914571a4c782072d995660a6ec7b6187255ab3fcfc43f7150cea701040e3",
+      "bytes": 658
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/format_utils/__init__.py",
+      "sha256": "add24cccea40339656ac8bf43aa22b3b0fc7233cc755f8c2ab072458004cacc7",
+      "bytes": 1108
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/format_utils/constants.py",
+      "sha256": "02685413f9a245b15d01d8d2418bb7ebe375e7468dcfb5b6e9336c090170839a",
+      "bytes": 287
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/format_utils/hdf5_format.py",
+      "sha256": "e78941438b9be18aacea2f792c260257ffae9fa1518c11ad641804943b25fb5f",
+      "bytes": 2671
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/format_utils/mcap_format.py",
+      "sha256": "f1046a16d1e88e5f824e52319f1d00ead593706a936ef4f8e2ceaf664e50aa76",
+      "bytes": 7262
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/format_utils/mp4_format.py",
+      "sha256": "f8412ef3bd1341af022509befb52ea1fb85e1973f8d1baca62fdab74afc89c11",
+      "bytes": 6641
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/data_convert/format_utils/pose_format.py",
+      "sha256": "94cd5e16921e42ac36539787b94f0fcf25a5cfd5ddedc9b4e4dc4caed03baa2c",
+      "bytes": 22205
+    },
+    {
+      "path": "wm_pipeline/tasks/acquisition/task_format_convert.py",
+      "sha256": "cdf50fb251e5be375bc531f170518d1575fc5b46bf186688460245274fcd9589",
+      "bytes": 1961
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/__init__.py",
+      "sha256": "48e1f6a100bd789994a6449aa544d5a53532feb1d2dfa0df94e6fff2cab3ed96",
+      "bytes": 262
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/camera_pose/__init__.py",
+      "sha256": "c802ac39dd8df9866809650f61b8570ec5fdc16590d284c5f89b31f912908001",
+      "bytes": 96
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/camera_pose/task_vipe.py",
+      "sha256": "7595269f854344e7a804ae105830f44c7e56e1a3dca5e2d228f48df83d27168b",
+      "bytes": 5299
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/camera_pose/utils/__init__.py",
+      "sha256": "89f48931918f258529c03f2e628ee8d31dbd0e37aad4ab0117c65680f9ef0a91",
+      "bytes": 153
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/camera_pose/utils/pose_align.py",
+      "sha256": "4144f418905b67ff62ef0fc1f9b3c1c0f4d3cb73a0903fda10d6983032da4021",
+      "bytes": 3815
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/camera_pose/utils/pose_to_txt.py",
+      "sha256": "1e60edaf42e4be395926032397f36a0b346cd221081ae1bbde773b4ac6a47530",
+      "bytes": 3473
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/camera_pose/utils/vipe_runner.py",
+      "sha256": "a9f935ab2aafbed75bfb499ca6a2775dfd5ef243e14387ed4926e0e8e93d513a",
+      "bytes": 5503
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/__init__.py",
+      "sha256": "4a2e9f4fc64d2d7b4d84071fe2f772b655d35721093c776891e4fa6b57d4c325",
+      "bytes": 243
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/base.py",
+      "sha256": "1c7cfd9807c6eece81acd919a8452154d43a24e937dd76c231a66df23eb6e6e5",
+      "bytes": 16065
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/client/__init__.py",
+      "sha256": "6b6f1252af6ff5e64bc43b75a7a94e39091f9d380def9ab51f478ef5c7ff1591",
+      "bytes": 102
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/client/vlm_client.py",
+      "sha256": "5ddf9eb72a3beb15e9a4e04ce989b2ec8c4f6b3962e2b3eba513cd91c4818601",
+      "bytes": 11344
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/locomotion.py",
+      "sha256": "f48536d1dd4a6d1cfd0bb5ccd244696bfd40b99acd3d724bb24dd2b4573b39b2",
+      "bytes": 4008
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/manipulation.py",
+      "sha256": "fb043f0fe47d5b5ba0b4d23a7616717d26d35d61292750815daca2e3d87fabbc",
+      "bytes": 957
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/prompt/__init__.py",
+      "sha256": "e1213cb049af60e4782333b66ac24fa4363110c29829cfad02f340c9dbff2e17",
+      "bytes": 241
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/prompt/locomotion.py",
+      "sha256": "e7955952401eae5055d81b685dccbc601d944cf7a2d9ef105214a2f61e874472",
+      "bytes": 5938
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/prompt/manipulation.py",
+      "sha256": "394b6856c8f3e14f3c4874ffa52385630d8c5ac7147bd3e99edbf26d7d75035e",
+      "bytes": 3398
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/server/__init__.py",
+      "sha256": "bd48a025b60bcdda23b6a100d683b0c2c7ec93cadf7e7a45ad6db8e7d99d9ccd",
+      "bytes": 112
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/server/api_config.py",
+      "sha256": "ae7ca9ee9e219939f681ca940e02864086fda36df5fc599c274d7cfb4380bb3e",
+      "bytes": 826
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/server/config.py",
+      "sha256": "9e4bff9653a926a7843c4b815d64781c999041b567d33e3d0468408c03dc2a1d",
+      "bytes": 2293
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/server/local_config.py",
+      "sha256": "62f5d4778cdda1316bbcaedee350ef1533f24fca8055df6774a5e0acc894a2de",
+      "bytes": 632
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/utils/__init__.py",
+      "sha256": "f5cdf6675d063327aefe617de88ae35112a1f75eb7508a5436d274c06e16ade9",
+      "bytes": 568
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/utils/camera_pose.py",
+      "sha256": "5bf5cfa8e7a91e44fca9f24e4ac15565910daaab028b049e69a22334b4007e2e",
+      "bytes": 6145
+    },
+    {
+      "path": "wm_pipeline/tasks/annotation/caption/utils/frames.py",
+      "sha256": "3f7e757e9a24f12190f11f224ace72fb51ce2a9ed15002b479d42edb199ced40",
+      "bytes": 1713
+    },
+    {
+      "path": "wm_pipeline/tasks/propress/task_video_filter.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "wm_pipeline/tasks/segmentation/__init__.py",
+      "sha256": "9c942db88becabffb3edb6ad65cbc0f70a906219cd06fdbe3980cc80c5876ad6",
+      "bytes": 109
+    },
+    {
+      "path": "wm_pipeline/tasks/segmentation/task_fixed_clip.py",
+      "sha256": "2274b10a263adf6a6738321136a8e5d96c5297f8ccf5e2aa4b5e321e28d16efa",
+      "bytes": 5538
+    },
+    {
+      "path": "wm_pipeline/workflows/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "wm_pipeline/workflows/wm_workflow.py",
+      "sha256": "3785eb4262535f354d09f1561ffb65b4efb21abde927b0d70ac0929d264b8bac",
+      "bytes": 3337
+    }
+  ],
+  "history_included": false,
+  "raw_datasets_included": false,
+  "scan": "token/private-key/archive-history checks; manual configuration review also required"
+}

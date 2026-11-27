@@ -1,0 +1,87 @@
+# agilex = 松灵 = cobot_magic, unified UBT v1.0 layout (nested per-part datasets).
+# actions:      eef_pose, gripper, qpos
+# observations: eef_pose, effort, gripper, qpos, qvel
+# Only qpos (joints) and gripper pos carry real bounds, taken from
+# docs/各本体数据格式定义/限位.md (松灵: J1 ±154°, J2 0~120°, J3 -175~0°,
+# J4 ±102°, J5 ±75°, J6 ±120°, gripper 0~0.1m). Arms are 6-DoF (J1-J6); the
+# gripper is its own 1-dim dataset. Everything else (eef_pose / effort / qvel)
+# is declared -inf..+inf: the datasets are still contract-checked for presence,
+# but no value is ever out of range (poses are forward-solved from joints;
+# effort/qvel have no agreed bounds yet).
+ontology: cobot_magic
+length_keys:
+  - /observations/qpos/left_arm
+  - /observations/eef_pose/left_eef
+checks:
+  # ---- observations/qpos (real joint limits) ----
+  /observations/qpos/left_arm:
+    names: [L_j1, L_j2, L_j3, L_j4, L_j5, L_j6]
+    min: [deg(-154), deg(0), deg(-175), deg(-102), deg(-75), deg(-120)]
+    max: [deg(154), deg(120), deg(0), deg(102), deg(75), deg(120)]
+  /observations/qpos/right_arm:
+    names: [R_j1, R_j2, R_j3, R_j4, R_j5, R_j6]
+    min: [deg(-154), deg(0), deg(-175), deg(-102), deg(-75), deg(-120)]
+    max: [deg(154), deg(120), deg(0), deg(102), deg(75), deg(120)]
+  # ---- observations/gripper (real range, metres) ----
+  /observations/gripper/left_gripper:
+    names: [pos]
+    min: [0]
+    max: [0.1]
+  /observations/gripper/right_gripper:
+    names: [pos]
+    min: [0]
+    max: [0.1]
+  # ---- observations/eef_pose (pose: forward-solved, unbounded) ----
+  /observations/eef_pose/left_eef:
+    names: [x, y, z, qx, qy, qz, qw]
+    min: [-.inf, -.inf, -.inf, -.inf, -.inf, -.inf, -.inf]
+    max: [.inf, .inf, .inf, .inf, .inf, .inf, .inf]
+  /observations/eef_pose/right_eef:
+    names: [x, y, z, qx, qy, qz, qw]
+    min: [-.inf, -.inf, -.inf, -.inf, -.inf, -.inf, -.inf]
+    max: [.inf, .inf, .inf, .inf, .inf, .inf, .inf]
+  # ---- observations/effort (no agreed bounds) ----
+  /observations/effort/left_arm:
+    names: [L_j1, L_j2, L_j3, L_j4, L_j5, L_j6]
+    min: [-.inf, -.inf, -.inf, -.inf, -.inf, -.inf]
+    max: [.inf, .inf, .inf, .inf, .inf, .inf]
+  /observations/effort/right_arm:
+    names: [R_j1, R_j2, R_j3, R_j4, R_j5, R_j6]
+    min: [-.inf, -.inf, -.inf, -.inf, -.inf, -.inf]
+    max: [.inf, .inf, .inf, .inf, .inf, .inf]
+  # ---- observations/qvel (no agreed bounds) ----
+  /observations/qvel/left_arm:
+    names: [L_j1, L_j2, L_j3, L_j4, L_j5, L_j6]
+    min: [-.inf, -.inf, -.inf, -.inf, -.inf, -.inf]
+    max: [.inf, .inf, .inf, .inf, .inf, .inf]
+  /observations/qvel/right_arm:
+    names: [R_j1, R_j2, R_j3, R_j4, R_j5, R_j6]
+    min: [-.inf, -.inf, -.inf, -.inf, -.inf, -.inf]
+    max: [.inf, .inf, .inf, .inf, .inf, .inf]
+  # ---- actions/qpos (same joint limits as observations) ----
+  /actions/qpos/left_arm:
+    names: [L_j1, L_j2, L_j3, L_j4, L_j5, L_j6]
+    min: [deg(-154), deg(0), deg(-175), deg(-102), deg(-75), deg(-120)]
+    max: [deg(154), deg(120), deg(0), deg(102), deg(75), deg(120)]
+  /actions/qpos/right_arm:
+    names: [R_j1, R_j2, R_j3, R_j4, R_j5, R_j6]
+    min: [deg(-154), deg(0), deg(-175), deg(-102), deg(-75), deg(-120)]
+    max: [deg(154), deg(120), deg(0), deg(102), deg(75), deg(120)]
+  # ---- actions/gripper (real range, metres) ----
+  /actions/gripper/left_gripper:
+    names: [pos]
+    min: [0]
+    max: [0.1]
+  /actions/gripper/right_gripper:
+    names: [pos]
+    min: [0]
+    max: [0.1]
+  # ---- actions/eef_pose (pose: unbounded) ----
+  /actions/eef_pose/left_eef:
+    names: [x, y, z, qx, qy, qz, qw]
+    min: [-.inf, -.inf, -.inf, -.inf, -.inf, -.inf, -.inf]
+    max: [.inf, .inf, .inf, .inf, .inf, .inf, .inf]
+  /actions/eef_pose/right_eef:
+    names: [x, y, z, qx, qy, qz, qw]
+    min: [-.inf, -.inf, -.inf, -.inf, -.inf, -.inf, -.inf]
+    max: [.inf, .inf, .inf, .inf, .inf, .inf, .inf]

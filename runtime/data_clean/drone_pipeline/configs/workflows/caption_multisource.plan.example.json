@@ -1,0 +1,25 @@
+{
+  "root": "/diff/workspace/your-new-caption-batch/process",
+  "template": "/absolute/path/to/approved-video-workflow.json",
+  "datasets": [
+    {
+      "name": "spatialvid",
+      "inputs": "/diff/workspace/your-new-caption-batch/inputs/spatialvid/inputs.json"
+    },
+    {
+      "name": "internal",
+      "inputs": "/diff/workspace/your-new-caption-batch/inputs/internal/inputs.json"
+    },
+    {
+      "name": "sekai_game",
+      "inputs": "/diff/workspace/your-new-caption-batch/inputs/sekai_game/inputs.json",
+      "parameters": {
+        "scene_detector": "adaptive",
+        "max_seconds": 20.0
+      },
+      "pi3_sampling": {
+        "max_frames": 128
+      }
+    }
+  ]
+}

@@ -1,0 +1,985 @@
+{
+    "schema_version": "architecture-1",
+    "design_authority": "张航的数据产线方案；职责目录和处理顺序为架构基线",
+    "scope": "当前源码能力说明，不代表每个批次都执行过这些能力",
+    "source_document": "https://ucno6p0c7gsx.feishu.cn/wiki/ULNKwCz5FihrvLkDdGScQ4G8nZg",
+    "video_order": [
+        "register",
+        "quality",
+        "duplicates",
+        "analysis",
+        "source_pose",
+        "vipe",
+        "qwen",
+        "semantic_gate",
+        "segments",
+        "publish"
+    ],
+    "categories": [
+        "acquisition",
+        "processing",
+        "alignment",
+        "annotation",
+        "segmentation",
+        "conversion",
+        "evaluation"
+    ],
+    "modules": [
+        {
+            "id": "generation",
+            "label": "生成子系统",
+            "path": "drone_pipeline/nav_generation",
+            "state": "partial",
+            "inputs": "Cap3D 物体描述、任务配额、左右方向、seed、模型配置",
+            "method": "确定性抽样与配额分配 → Qwen 筛物体和写 Prompt → MiniMax FL2VA + 8 步 LoRA；固定交接源码及哈希",
+            "outputs": "视频、任务 ID、实际 Prompt、seed、模型版本、generation_manifest.json",
+            "extension": "增加生成模型时扩展生成适配器，继续交付同一生成清单；接入层不重复生成。",
+            "limits": "已接入交接代码和恢复机制；已有视频和 SpatialVID 批次不重新生成。任意规模生成、风格扩增和自动反馈再生成未验收。",
+            "children": [
+                {
+                    "path": "drone_pipeline/nav_generation/vendor",
+                    "label": "归档：objects / tasks / prompts / motion_profiles / videos / h3_runtime",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/nav_generation/pipeline.py",
+                    "label": "编排、freeze、curate、恢复",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/nav_generation/vendor.py",
+                    "label": "固定源码快照校验与加载",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/nav_generation/runtime.py",
+                    "label": "MiniMax 服务管理",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/nav_generation/maas_v2v.py",
+                    "label": "MaaS 视频重绘与 H3 首帧生成适配：任务收据、恢复与下载",
+                    "state": "implemented"
+                }
+            ]
+        },
+        {
+            "id": "workflows",
+            "label": "工作流编排",
+            "path": "drone_pipeline/workflows",
+            "state": "partial",
+            "inputs": "来源清单、工作流 profile、运行参数",
+            "method": "统一入口 → 已注册分支 → 算子调用；支持整条运行或显式单步启动，以校验过的阶段清单交接",
+            "outputs": "按序执行的阶段结果、运行报告和独立血缘 Run",
+            "extension": "新业务流程在 workflows 增加分支并注册 FAMILIES；复用七类 tasks，算法不堆进编排文件。",
+            "limits": "三类固定工作流入口可用；不是任意 YAML DAG 编辑器。矿下分支按 ROS 依赖执行，不套视频步骤。",
+            "children": [
+                {
+                    "path": "drone_pipeline/workflows/generated_video_to_review",
+                    "label": "生成 → 视频复核",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/web_video_to_dataset",
+                    "label": "已有视频 → review 版本",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/web_video_to_dataset/manual.py",
+                    "label": "单步启动、依赖校验、结果读取；不自动执行上下游",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/mine_rosbag_to_dataset",
+                    "label": "ROS bag → BEV 复核",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/grid_return_to_dataset",
+                    "label": "电网端侧自动回流",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/workflows/web_video_to_dataset/batch.py",
+                    "label": "多数据集批次与单阶段进程调度，持久化状态和续跑",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/web_video_to_dataset/badcase_specialists.py",
+                    "label": "专项检查的准备、独立启动、并发、恢复、汇总与发布",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/web_video_to_dataset/full_replay.py",
+                    "label": "全数据组重跑：主线、生成专项检查、最终验收；失败组不阻塞其他组",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/web_video_to_dataset/caption_comparison.py",
+                    "label": "Caption模板对照：同视频准备、排队、恢复、原回答与血缘核对",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/web_video_to_dataset/visual_criteria.py",
+                    "label": "画面指标实验：准备、独立调用、断点恢复、原回答验收",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/web_video_to_dataset/dense_review.py",
+                    "label": "首轮未定样本逐帧复查；冻结来源、分模型运行、恢复",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/web_video_to_dataset/prompt_video_screening.py",
+                    "label": "长Prompt与视频五模型对照：冻结、独立调用、恢复与独立验收",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/web_video_to_dataset/parallel_prompt_screening.py",
+                    "label": "只调整调度并发；复用冻结的分窗口协议和缓存",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/web_video_to_dataset/whole_video_screening.py",
+                    "label": "整段盲审后核对Prompt；开发集和全量实验分开启动",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/generated_video_to_review/r2v_quality.py",
+                    "label": "视频重绘或 H3 首帧生成三类对照；按任务 ID 恢复、逐条验收",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/generated_video_to_review/scene_variations.py",
+                    "label": "独立美术素材的多参考图完整成片、单步恢复、成像后处理与独立Caption",
+                    "state": "implemented"
+                },
+                {
+                    "path": "scripts/prepare_local_reference_pilot.py",
+                    "label": "只读本地参考片与原Prompt，准备小批画面质量对照计划，不继承动作标签",
+                    "state": "implemented"
+                },
+                {
+                    "path": "scripts/prepare_asset_variations.py",
+                    "label": "普通美术素材配置与参考帧准备",
+                    "state": "implemented"
+                },
+                {
+                    "path": "scripts/run_asset_variations.sh",
+                    "label": "美术素材变化的单命令执行、恢复、质检和发布",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/configs/tasks/asset_variations.example.json",
+                    "label": "可替换素材与四类变化的配置模板",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/configs/tasks/civilian_flight_variations.example.json",
+                    "label": "民用地面飞行画面的背景天气参考模板",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/generated_video_to_review/background_studio.py",
+                    "label": "上传视频换景的固定准备流程：原帧裁剪、背景天气模板、冻结输入并复用H3执行器",
+                    "state": "implemented"
+                },
+                {
+                    "path": "scripts/run_background_studio.sh",
+                    "label": "视频换景操作页启动入口，凭据只在内存",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/configs/tasks/background_studio.example.json",
+                    "label": "换景服务与本地目录配置示例",
+                    "state": "implemented"
+                }
+            ]
+        },
+        {
+            "id": "acquisition",
+            "label": "接入登记",
+            "path": "drone_pipeline/tasks/acquisition",
+            "state": "partial",
+            "inputs": "原文件、来源说明、授权状态、生成或数据集 sidecar",
+            "method": "SHA-256 校验、只读原件、稳定 Asset / Episode ID；bag 读取 Topic 和时间范围",
+            "outputs": "Asset、Episode、来源快照、登记失败原因",
+            "extension": "新数据源先转成输入合同，保留来源 ID、路径与哈希，再调用现有工作流。",
+            "limits": "SpatialVID 等来源解析仍在 multisource；没有伪造一个已经统一的 web 接入目录。NAS 自动扫描和仿真标准接入待做。",
+            "children": [
+                {
+                    "path": "drone_pipeline/tasks/acquisition/real/rosbag_ingest",
+                    "label": "bag 登记",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/acquisition/synthetic/model_video_ingest",
+                    "label": "视频与生成清单登记",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/multisource",
+                    "label": "现有多来源适配",
+                    "state": "partial"
+                },
+                {
+                    "path": "drone_pipeline/tasks/acquisition/real/edge_return_ingest",
+                    "label": "端侧自动回流",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/acquisition/synthetic/simulator_ingest",
+                    "label": "仿真标准接入",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/acquisition/web/web_video_ingest",
+                    "label": "统一 web 入口待迁入；当前适配在 multisource",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/acquisition/web_video_ingest",
+                    "label": "SpatialVID / TartanAir / AU-AIR / 生成视频的有界取样与原始记录",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/acquisition/synthetic/model_video_ingest/report_import.py",
+                    "label": "内部 H3 报告接入：清单校验、历史初筛留档、按任务交接",
+                    "state": "implemented"
+                }
+            ]
+        },
+        {
+            "id": "processing",
+            "label": "预处理",
+            "path": "drone_pipeline/tasks/processing",
+            "state": "partial",
+            "inputs": "原视频、源 PTS、来源信息",
+            "method": "FFmpeg 完整解码；OpenCV Laplacian、亮度、帧差；SHA-256 + DCT pHash；ContentDetector(27) 与时间异常边界；可选 AdaptiveDetector（相邻变化相对局部均值）+ ThresholdDetector（淡入淡出），保存边界截图和分数",
+            "outputs": "质量指标、异常区间、重复候选；分析范围的起止帧和时间，不导出切片",
+            "extension": "清洗规则放 clean / filter，来源标准化放 standardize；阈值进入版本化配置并通过抽查校准。",
+            "limits": "不自动删帧或修复视频。这里只划范围，不导出切片；对齐和标注后才生成 MP4。事件切分还没做。",
+            "children": [
+                {
+                    "path": "drone_pipeline/tasks/processing/clean/video_deduplicate",
+                    "label": "精确重复与近重复候选",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/processing/filter/media_quality_filter",
+                    "label": "可读性与画质",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/processing/prepare_analysis",
+                    "label": "镜头检测与分析范围划分（不导出切片）",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/processing/standardize/sensor_standardize",
+                    "label": "ROS 点云布局检查",
+                    "state": "partial"
+                },
+                {
+                    "path": "drone_pipeline/tasks/processing/clean/video_denoise",
+                    "label": "视频修复",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/processing/clean/invalid_frame_remove",
+                    "label": "自动删帧未做；当前只记录异常",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/processing/filter/task_relevance_filter",
+                    "label": "预筛入口待做；指令比对现位于 annotation",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/processing/standardize/video_standardize",
+                    "label": "统一标准化待做；切片转码现位于 segmentation",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/processing/filter/prompt_video_evidence.py",
+                    "label": "生成输入核验与无人工标签的8fps原帧证据冻结",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/processing/standardize/r2v_reference.py",
+                    "label": "参考视频固定裁剪与 24 fps 标准化；保留源文件哈希",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/processing/standardize/video_effect.py",
+                    "label": "游戏美术成片的模糊、压缩、噪声与低分辨率效果；参数和源哈希可回查",
+                    "state": "implemented"
+                }
+            ]
+        },
+        {
+            "id": "alignment",
+            "label": "时空对齐",
+            "path": "drone_pipeline/tasks/alignment",
+            "state": "partial",
+            "inputs": "连续帧范围、源 PTS，或来源 Pose / 内参 / 帧索引",
+            "method": "可选 ViPE、Pi3 Demo 或任务专用 Pi3X 服务；SpatialVID 源 w2c 转 c2w；检查有限值、旋转矩阵、数量和帧映射",
+            "outputs": "估计相机位姿、内参或明确空值、源帧号、PTS、模型与尺度声明",
+            "extension": "新增轨迹后端放 camera_pose_estimate，保持同一帧映射合同；缺失帧不静默截断或外推。",
+            "limits": "Pi3 / ViPE 已实跑；Pi3X 已取得矿洞演示视频真实位姿，小批完整验收见批次报告。不是视频—ROS 精确同步，不提供真实控制量或米制速度。",
+            "children": [
+                {
+                    "path": "drone_pipeline/tasks/alignment/camera_pose_estimate",
+                    "label": "ViPE / Pi3 / Pi3X；显式源帧映射与尺度声明",
+                    "state": "partial"
+                },
+                {
+                    "path": "drone_pipeline/tasks/alignment/pose_align",
+                    "label": "来源轨迹与帧对应",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/alignment/action_align",
+                    "label": "真实动作对齐",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/alignment/multimodal_time_align",
+                    "label": "通用同步待做；视频帧映射现位于 pose_align",
+                    "state": "planned"
+                }
+            ]
+        },
+        {
+            "id": "annotation",
+            "label": "内容标注",
+            "path": "drone_pipeline/tasks/annotation",
+            "state": "partial",
+            "inputs": "源视频确定性抽帧、参考指令、有效轨迹摘要",
+            "method": "本地 Qwen 或共享 DeepSeek1017；先独立 Caption，再按配置检查生成异常（全段、结尾、疑点/中段），最后核对原指令和完整生成要求。",
+            "outputs": "完整 Caption、画面疑点及证据帧、逐项任务判断、实际请求和耗时；未人工确认。",
+            "extension": "增加标注任务保持可见证据、模型版本、Prompt 和原始响应；共享模型走显式服务适配。",
+            "limits": "同一模型多次检查，不是多模型投票或物理真值。没有打开生成异常检查的旧批次不算已执行。",
+            "children": [
+                {
+                    "path": "drone_pipeline/tasks/annotation/vlm_caption",
+                    "label": "完整 Caption、生成画面专项筛选；任务完成度单独保存",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/annotation/vlm_caption/scene_caption.py",
+                    "label": "普通场景及游戏美术成片的独立完整Caption；不读取生成要求",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/annotation/vlm_caption/background_studio.py",
+                    "label": "换景VLM：Qwen观察原片和结果、DeepSeek改写；请求及失败收据留存",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/annotation/task_annotate",
+                    "label": "语义冲突规则",
+                    "state": "partial"
+                },
+                {
+                    "path": "drone_pipeline/tasks/annotation/safety_event_annotate",
+                    "label": "安全事件真值",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/annotation/action_annotate",
+                    "label": "真实动作标签",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/annotation/vlm_caption/badcase_specialists.py",
+                    "label": "五路独立生成异常检查：出现消失 / 漂移 / 场景突变 / 形变 / 穿模",
+                    "state": "implemented",
+                    "method": "五类专项提示；物体出现/形态可配置二次独立复查，并对先空后出现却判正常的文字冲突转待看"
+                },
+                {
+                    "path": "drone_pipeline/tasks/annotation/vlm_caption/lingbot_caption.py",
+                    "label": "同事单段Caption模板适配：真实PTS、完整范围、保留原回答",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/annotation/vlm_caption/visual_criteria.py",
+                    "label": "画面指标复查：实体、相对运动、连续帧抖动；观察事实和生成异常分开",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/annotation/vlm_caption/dense_review.py",
+                    "label": "逐帧观察与证据核对；复查后只给保留或剔除",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/annotation/vlm_caption/prompt_video_screening.py",
+                    "label": "严格Prompt核对与画面检查；统一结构、原文引用与原帧校验",
+                    "state": "implemented"
+                }
+            ]
+        },
+        {
+            "id": "segmentation",
+            "label": "标注后切分",
+            "path": "drone_pipeline/tasks/segmentation",
+            "state": "partial",
+            "inputs": "源视频、窗口边界、对齐结果、标注结果或明确失败状态",
+            "method": "fixed：最长 10 秒；hybrid：镜头候选 + 时间硬边界 + 10 秒上限。FFmpeg trim/setpts、libx264、CRF 18、preset fast",
+            "outputs": "Segment MP4、逐帧 JSONL、轨迹和标注引用；保留短尾片段",
+            "extension": "事件切分在 event_clip 增加经确认的事件区间合同、边界测试与实现，再开放配置；未知策略必须报错。",
+            "limits": "fixed / hybrid 已实现。纯镜头 scene_only、事件/任务/动作切分待实现；不能把镜头切换当作任务完成。",
+            "children": [
+                {
+                    "path": "drone_pipeline/tasks/segmentation/fixed_clip",
+                    "label": "fixed / hybrid 最终片段导出",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/segmentation/scene_clip",
+                    "label": "独立纯镜头模式",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/segmentation/event_clip",
+                    "label": "事件/任务切分",
+                    "state": "planned"
+                }
+            ]
+        },
+        {
+            "id": "conversion",
+            "label": "转换与发布",
+            "path": "drone_pipeline/tasks/conversion",
+            "state": "partial",
+            "inputs": "文件产物、轨迹、标注、处置状态与复核记录；ROS 分支输入点云分块",
+            "method": "Manifest Schema、哈希、原子写入、版本冻结；ROS 分支独立栅格统计投影",
+            "outputs": "不可变 review 数据包；或 BEV 数组、PNG、预览视频与帧映射",
+            "extension": "新增导出格式只消费已定义的产物合同；重新复核后发布新版本，不覆盖旧版本。",
+            "limits": "review 包不是训练集验收。HDF5/DataLoader、TOS 视频发布未完成；几何单位和标定仍需确认。",
+            "children": [
+                {
+                    "path": "drone_pipeline/tasks/conversion/dataset_export",
+                    "label": "冻结 review 版本",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/conversion/rosbag_to_bev",
+                    "label": "独立 ROS / BEV 分支",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/conversion/to_hdf5",
+                    "label": "训练格式接入",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/conversion/logs_to_trajectory",
+                    "label": "通用飞行日志适配",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/conversion/trajectory_normalize",
+                    "label": "通用规范化待做；现位于 alignment 来源适配",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/conversion/dataset_export/media_bundle.py",
+                    "label": "视频、模型完整 Caption、对应轨迹和来源映射交接清单",
+                    "state": "implemented"
+                }
+            ]
+        },
+        {
+            "id": "evaluation",
+            "label": "评估与验收",
+            "path": "drone_pipeline/tasks/evaluation",
+            "state": "partial",
+            "inputs": "冻结文件、模型原始响应、源文件、指定 Marquez Run",
+            "method": "独立回读哈希与数量、源帧索引、语义证据；查询真实输入输出关系；统计持久化事件耗时",
+            "outputs": "验收报告、失败原因、各阶段耗时与样本处置统计",
+            "extension": "每个新算子提供失败样例和独立检查；声明文件验收、语义质量、人工意见、训练准入四类结果。",
+            "limits": "当前小样本证明功能链路；业务精度、全库吞吐、300 条批量评审尚未完成。",
+            "children": [
+                {
+                    "path": "drone_pipeline/tasks/evaluation/manifest_validate",
+                    "label": "视频/ROS 独立验收",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/multimodal_consistency",
+                    "label": "语义检查接入",
+                    "state": "partial"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics",
+                    "label": "本批数量与耗时",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/media_quality",
+                    "label": "独立汇总入口待做；指标现位于 processing/filter",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/annotation_visualization",
+                    "label": "评估适配入口待做；实际工作台位于 review",
+                    "state": "planned"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/batch_report.py",
+                    "label": "多来源批次统计：实际数量、Caption、镜头边界、耗时和验收状态",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/screening_comparison.py",
+                    "label": "同批版本对照、规则影响与人工标签指标",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/human_feedback_comparison.py",
+                    "label": "历史人标对照：排除指令原因，按问题类别统计视频命中与分歧",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/visual_criteria.py",
+                    "label": "全部视频复查，人标排除指令与首帧要求后逐项对照",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/prompt_video_screening.py",
+                    "label": "候选、待确认与执行失败分开汇总；不自动确认训练准入",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/verify_dense_review.py",
+                    "label": "复查结果独立验收：原回答、模型、证据与帧覆盖",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/prompt_screening_human.py",
+                    "label": "恢复全类人标，核对同源视频和Prompt；按完整处理/共同样本统计一致率、找回与分歧",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/r2v_quality.py",
+                    "label": "复用基础画质检查、冻结 generation 交接、独立文件验收",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/scene_variations.py",
+                    "label": "普通场景阶段回查：修改预览、成片、Caption与来源哈希",
+                    "state": "implemented"
+                }
+            ]
+        },
+        {
+            "id": "common",
+            "label": "公共基础层",
+            "path": "common",
+            "state": "partial",
+            "inputs": "任务上下文、文件引用、模型请求、运行事件",
+            "method": "BaseTask / BaseWorkflow、TaskResult、注册表、JSONL I/O、哈希与原子写、OpenLineage outbox",
+            "outputs": "统一状态与错误码、产物引用、持久化事件、可重复回读的文件、阶段与子步骤计时",
+            "extension": "通用机制在 common；数据集专属字段与模型算法留在分支。复用合同，不复制一份存储或血缘实现。",
+            "limits": "共享视觉接口已做 SpatialVID 小批实测；上下文容量需按部署配置确认。服务端多机优先级调度不由客户端实现，服务内部排队和推理未分开观测。",
+            "children": [
+                {
+                    "path": "common/core",
+                    "label": "基类与注册表",
+                    "state": "implemented"
+                },
+                {
+                    "path": "common/contracts",
+                    "label": "输入输出、状态、Schema 验证",
+                    "state": "implemented"
+                },
+                {
+                    "path": "common/io",
+                    "label": "JSONL 与视频 I/O",
+                    "state": "implemented"
+                },
+                {
+                    "path": "common/utils",
+                    "label": "日志、单调时钟计时与持久化分项",
+                    "state": "implemented"
+                },
+                {
+                    "path": "common/storage",
+                    "label": "本地已验；对象存储适配待验证",
+                    "state": "partial"
+                },
+                {
+                    "path": "common/lineage",
+                    "label": "事件落盘、补发、回查；新批次可选中文线级身份，旧记录不改",
+                    "state": "implemented"
+                },
+                {
+                    "path": "common/inference",
+                    "label": "共享模型、限速重试、请求与耗时记录",
+                    "state": "partial"
+                },
+                {
+                    "path": "common/inference/gateway.py",
+                    "label": "共享模型客户端：限速、重试与请求回执",
+                    "state": "implemented"
+                },
+                {
+                    "path": "common/inference/codex_cli.py",
+                    "label": "Codex 独立会话视觉调用与实际模型记录核对",
+                    "state": "implemented"
+                }
+            ]
+        },
+        {
+            "id": "configuration",
+            "label": "配置与数据合同",
+            "path": "drone_pipeline/configs",
+            "state": "partial",
+            "inputs": "来源、任务参数、选用模型、工作流 profile",
+            "method": "显式配置、参数摘要、Asset / Episode / Segment / Dataset / Generation 五类 Schema",
+            "outputs": "可核对的执行计划、输入合同和版本化参数",
+            "extension": "新增来源配置与验收样例；模型通过 backend 选择，不改变主流程顺序。",
+            "limits": "来源配置尚未覆盖全部采集设备；旧 WM/WAM 未全部迁入统一合同。",
+            "children": [
+                {
+                    "path": "drone_pipeline/configs/sources",
+                    "label": "来源规范",
+                    "state": "partial"
+                },
+                {
+                    "path": "drone_pipeline/configs/tasks",
+                    "label": "模型和参数模板",
+                    "state": "partial"
+                },
+                {
+                    "path": "drone_pipeline/configs/workflows",
+                    "label": "三类工作流模板",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/schemas",
+                    "label": "五类 Manifest Schema",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/framework",
+                    "label": "统一 CLI 与配置校验",
+                    "state": "implemented"
+                }
+            ]
+        },
+        {
+            "id": "review",
+            "label": "复核与回查工作台",
+            "path": "review",
+            "state": "partial",
+            "inputs": "冻结清单、视频、轨迹、模型证据和历史版本",
+            "method": "只读查询与同步播放；显式人工操作追加 Review 记录，再发布新版本",
+            "outputs": "逐帧来源、人工意见、版本对照；流程、代码架构与实际执行可视化",
+            "extension": "页面通过清单和查询服务读产物，展示新增算子的真实状态；不在浏览器启动算法。",
+            "limits": "真实样本仍需人工复核；生产级鉴权、多租户和公网发布未完成。",
+            "children": [
+                {
+                    "path": "review/presentation.py",
+                    "label": "真实模型、状态与耗时显示；不改冻结标识",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/lineage.html",
+                    "label": "中文执行血缘；按真实输入输出合同绘图",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/intermediates.html",
+                    "label": "逐样本执行结果；画质、来源轨迹、模型证据、最终片段与在线逐帧回查",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/manual.html",
+                    "label": "手动处理台；阶段状态、结果与独立启动命令（只读，不代启模型）",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/results.html",
+                    "label": "最终结果；视频、Caption、轨迹同步查看与导出（只读）",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/collection.py",
+                    "label": "多个批次的只读结果入口",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/annotation_comparison.py",
+                    "label": "只读对照：旧新Caption、模型原判断与合并规则分开展示",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/prompt_human.html",
+                    "label": "中文生成 Prompt、人标与历史版本逐条阅读",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/prompt_human_models.js",
+                    "label": "历史、实时与逐帧复查结果的页面适配",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/publish_prompt_human.py",
+                    "label": "同源视频与 Prompt 校验后发布既有翻译和历史结果",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/terra_human.html",
+                    "label": "Terra 混合密度复看专页；消费归档，不启动推理",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/dense_review.py",
+                    "label": "将既有逐帧复查结果发布为展示数据",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/r2v_quality.py",
+                    "label": "参考视频与生成结果并排；参数、耗时、时间点复看",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/background_studio.py",
+                    "label": "换景操作服务：本机或同WiFi上传、限额串行队列、任务ID恢复、原片与结果发布",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/background_studio.html",
+                    "label": "视频上传、参考框、背景天气选项、进度与对照结果",
+                    "state": "implemented"
+                }
+            ]
+        },
+        {
+            "id": "deploy",
+            "label": "部署与平台接入",
+            "path": "deploy",
+            "state": "partial",
+            "inputs": "模型环境、服务配置、持久化目录与授权资源",
+            "method": "当前服务器独立模型环境；Marquez + PostgreSQL；本地文件与持久化 outbox",
+            "outputs": "可访问的模型/血缘服务与部署检查记录",
+            "extension": "LAS/EMR 以现有 CLI 或镜像为入口；保留相同清单和事件合同，先联调存储路径、重试与 Run ID。",
+            "limits": "LAS/EMR、业务 PG、VKE、ByteHouse/Catalog 和 TOS 本次均未完成平台交付；职责、费用、运维待确认。",
+            "children": [
+                {
+                    "path": "deploy/models",
+                    "label": "Qwen / Pi3 / Pi3X 任务自有服务生命周期",
+                    "state": "implemented"
+                },
+                {
+                    "path": "deploy/models/pi3x_worker.py",
+                    "label": "Pi3X 本地执行；固定源码/权重、输入白名单、真实抽帧、原生尺度",
+                    "state": "implemented"
+                }
+            ]
+        },
+        {
+            "id": "feedback_screening",
+            "label": "人标分类与物理画面筛查",
+            "path": "drone_pipeline/tasks/annotation/vlm_caption/feedback_criteria.py",
+            "state": "implemented",
+            "inputs": "原视频证据帧、PTS、排除两项后的类别定义；不将人标答案或原指令送入模型",
+            "method": "复用视觉调用与工作流；三路分类观察→具体异常证据→异常候选/待确认/未检出；不因类别存在直接剔除",
+            "outputs": "类别、自由原因、原回复、证据时间、候选剔除清单；复用人标页面对照历史版本",
+            "extension": "任务配置选择operator；沿用原工作流冻结、哈希校验、恢复与outbox。",
+            "limits": "实现完成不等于本批推理、血缘交付或人工验收通过；历史分类映射不冒充新模板重跑。 自动局部证据对照先做20条开发、40条留出；人标不足或未达门槛不能启动360全量。",
+            "children": [
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_criteria.py",
+                    "label": "分类与物理判断分别汇总",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_review.py",
+                    "label": "统一历史结果展示",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/feedback_review.html",
+                    "label": "复用人标页面",
+                    "state": "implemented"
+                },
+                {
+                    "path": "scripts/run_feedback_screening.sh",
+                    "label": "独立启动入口",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_reparse.py",
+                    "label": "原回复独立解析与文件校验，不重新推理",
+                    "state": "implemented"
+                },
+                {
+                    "path": "scripts/reparse_feedback.sh",
+                    "label": "只读解析修复入口",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/annotation/vlm_caption/feedback_temporal.py",
+                    "label": "同帧提示与连续帧复查协议",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/processing/filter/temporal_evidence.py",
+                    "label": "覆盖全时间轴的连续原帧分析窗口，不导出切片",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/web_video_to_dataset/feedback_regression.py",
+                    "label": "18条回归与2条诊断编排、冻结、恢复、独立验收",
+                    "state": "implemented"
+                },
+                {
+                    "path": "scripts/run_feedback_regression.sh",
+                    "label": "诊断与回归启动入口",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_diagnosis.py",
+                    "label": "原视频、输入帧、原回复与规则诊断对照页",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/static_server.py",
+                    "label": "只读视频页与按证据时间跳转",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/prompt_screening_monitor.py",
+                    "label": "读取既有进程和调用记录，发布实时进度；不启动模型",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/prompt_screening_results.py",
+                    "label": "导出视频、长Prompt、两轮原回答和证据时间的只读展示副本",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/prompt_screening_results.html",
+                    "label": "新旧实验分开浏览；模型、任务和状态筛选及原帧定位",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/prompt_screening_human.py",
+                    "label": "只读发布原人标与当前各模型对照，不改变推理或人工判定",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/prompt_screening_human.html",
+                    "label": "人标分类、黄色待确认、新旧共同样本及逐条视频/原回答比较",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_book.py",
+                    "label": "各轮结果分页；首页保留原始人标",
+                    "state": "implemented"
+                },
+                {
+                    "path": "scripts/build_feedback_book.sh",
+                    "label": "多页报告整理入口，不调用模型",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_history.py",
+                    "label": "核对历史模型、样本哈希和判断，补入独立小批结果",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/feedback_scope.py",
+                    "label": "按排除项保留混合人标，逐条核对历史结果与复看证据",
+                    "state": "implemented"
+                },
+                {
+                    "path": "scripts/build_feedback_scope.sh",
+                    "label": "排除三类后的同样本对照入口，不重跑推理",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/workflows/web_video_to_dataset/local_screening.py",
+                    "label": "20/40冻结划分与A/B/C/D编排；人工门槛控制全量",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/processing/filter/dense_review_evidence.py",
+                    "label": "原帧逐帧解码、PTS与原件哈希检查、固定区域放大",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/processing/filter/local_evidence.py",
+                    "label": "固定裁剪区域、LK跟踪与局部平面残差",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/annotation/vlm_caption/local_screening.py",
+                    "label": "自动定位与四组独立视觉调用；不传人标答案",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/local_screening.py",
+                    "label": "追加式人工物理标签、分层指标与失效归因",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/dense_review.html",
+                    "label": "逐帧复查页面：原视频、可跳转证据和二选一准入",
+                    "state": "implemented"
+                },
+                {
+                    "path": "review/local_evidence.html",
+                    "label": "原视频、定位、跟踪、原回答、盲看复核",
+                    "state": "implemented"
+                },
+                {
+                    "path": "scripts/run_local_screening.sh",
+                    "label": "单步启动与恢复入口",
+                    "state": "implemented"
+                },
+                {
+                    "path": "scripts/local_screening_controller.py",
+                    "label": "开发集有限重试；不自动启动360全量",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/local_review_export.py",
+                    "label": "仅按人工物理结论冻结可用/剔除/待确认清单，原文件不删除",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/local_execution_audit.py",
+                    "label": "独立重解码首中尾帧、核对原PTS和服务实例指纹",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/tasks/evaluation/dataset_statistics/assistant_visual.py",
+                    "label": "助手直接视觉复看结果导出：校验360条、保留证据、互斥候选清单，不调用模型",
+                    "state": "implemented"
+                }
+            ]
+        },
+        {
+            "id": "model_experiment_comparison",
+            "label": "独立模型筛查对照",
+            "path": "drone_pipeline/tasks/evaluation/dataset_statistics/model_experiment.py",
+            "state": "implemented",
+            "inputs": "冻结的视频哈希、抽帧、各路模型原回答",
+            "method": "同源校验、三路独立检查、单图入口显式时序拼图适配、原回复复算",
+            "outputs": "独立实验分页、筛选清单、原请求与拼图、耗时、完成状态",
+            "extension": "保持原来的标注与评估职责；入口能力变化单独记录",
+            "limits": "拼图改变输入分辨率；不是严格模型单变量比较；人工正确性另验",
+            "children": [
+                {
+                    "path": "scripts/model_experiment_controller.py",
+                    "label": "独立批次启动、有限失败重试、刷新与验收",
+                    "state": "implemented"
+                }
+            ]
+        }
+    ]
+}

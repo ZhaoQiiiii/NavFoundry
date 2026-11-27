@@ -1,0 +1,94 @@
+[project]
+name = "wm_pipeline"
+version = "2.0.0"
+description = "World Model 数据流水线 — 视频分割、质量过滤、相机位姿估计、VLM 标注"
+requires-python = ">=3.10"
+dependencies = [
+    # Pinned to the CUDA 12.8 build to match the system toolkit (nvcc 12.8) and
+    # the proven vipe conda env. cu130 (the default resolve) is incompatible with
+    # GPU drivers that cap at CUDA 12.x. See docs/superpowers/plans/2026-06-26-env-fix-torch-cu128.md
+    "torch==2.7.0+cu128",
+    "torchvision==0.22.0+cu128",
+    "numpy>=1.24",
+    "opencv-python>=4.8",
+    "Pillow>=10.1",
+    "h5py>=3.9",
+    "pyyaml>=6.0",
+    "requests>=2.28",
+    "tqdm>=4.65",
+    "scipy",
+    "kornia",
+    "timm",
+    "transformers<4.50",
+    "rerun-sdk",
+    "viser",
+    "huggingface-hub",
+    "ray",
+    "hydra-core",
+    "omegaconf",
+    "pyarrow",
+    "pydantic>=2,<3",
+    "einops",
+    "imageio[ffmpeg]",
+    "mcap",
+    "mcap-protobuf-support",
+    "mcap-ros2-support",
+    "matplotlib",
+    "ninja",
+    "rosbags",
+    "safetensors",
+    "lz4",
+    "python-pycg",
+    "gdown",
+    "OpenEXR",
+    "click",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "build>=1,<2",
+    "mypy>=1.15,<2",
+    "pre-commit>=4,<5",
+    "ruff>=0.12,<1",
+    "twine>=6,<7",
+]
+docs = [
+    "hydra-core",
+    "mkdocs>=1.6,<2",
+    "omegaconf",
+    "pydantic>=2,<3",
+]
+# wam_pipeline runtime deps. The data-convert operator (and the wam core/common
+# fork) only need hdf5 + video + array + yaml — none of the heavy GPU/vipe stack
+# in the top-level dependencies. Install with: uv sync --group wam
+wam = [
+    "numpy>=1.24",
+    "opencv-python>=4.8",
+    "h5py>=3.9",
+    "pyyaml>=6.0",
+]
+
+# torch/torchvision come from the PyTorch CUDA 12.8 wheel index; everything else
+# stays on the default index. explicit=true => only the packages named in
+# [tool.uv.sources] are pulled from this index.
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+
+[tool.setuptools.packages.find]
+include = ["wm_pipeline*", "wam_pipeline*", "drone_pipeline*", "core*", "common*", "review*", "deploy*"]
+
+[tool.setuptools.package-data]
+review = ["*.html"]
+deploy = ["*.yaml", "*.conf", "*.service", "*.cjs"]
+drone_pipeline = ["schemas/*.json", "configs/*.yaml", "configs/*.json", "configs/workflows/*.yaml", "configs/workflows/*.json", "configs/tasks/*.yaml", "configs/tasks/*.json", "configs/sources/*.md", "deploy/*.yaml", "deploy/*.conf", "deploy/*.service", "deploy/*.cjs", "requirements*.txt", "video_curation/*.html", "multisource/*.html", "nav_generation/vendor/nav_t2v_source_20261022.zip", "nav_generation/vendor/*.provenance.json"]
+
+[build-system]
+requires = ["setuptools>=40.8.0", "wheel"]
+build-backend = "setuptools.build_meta"

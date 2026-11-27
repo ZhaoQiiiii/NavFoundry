@@ -1,0 +1,51 @@
+# ti5: per-part source datasets checked directly. Range bounds migrated from the
+# former data_convert limit blocks (tol removed). eef_pose not checked (pose).
+ontology: ti5
+length_keys:
+  - /observations/eef_pose/left_eef
+  - /observations/qpos/left_arm
+checks:
+  /observations/qpos/waist:
+    names: [waist_0, waist_1]
+    min: [rad(-1.5708), rad(-1.5708)]
+    max: [rad(1.5708), rad(1.5708)]
+  /observations/qpos/head:
+    names: [head_0, head_1, head_2]
+    min: [rad(-1.5708), rad(-0.5236), rad(-0.5236)]
+    max: [rad(1.5708), rad(0.5236), rad(0.5236)]
+  /observations/qpos/left_arm:
+    names: [j0, j1, j2, j3, j4, j5, j6]
+    min: [rad(-3.1416), rad(-1.4835), rad(-3.1416), rad(-2.426), rad(-3.1416), rad(-0.9425), rad(-2.0071)]
+    max: [rad(3.1416), rad(1.5708), rad(3.1416), rad(0.7854), rad(3.1416), rad(0.9425), rad(1.4835)]
+  /observations/qpos/right_arm:
+    names: [j0, j1, j2, j3, j4, j5, j6]
+    min: [rad(-3.1416), rad(-1.5708), rad(-3.1416), rad(-0.7854), rad(-3.1416), rad(-0.9425), rad(-1.4835)]
+    max: [rad(3.1416), rad(1.4835), rad(3.1416), rad(2.426), rad(3.1416), rad(0.9425), rad(2.0071)]
+  /observations/gripper/left_gripper:
+    names: [pos]
+    min: [0]
+    max: [0.08]
+  /observations/gripper/right_gripper:
+    names: [pos]
+    min: [0]
+    max: [0.08]
+  /actions/qpos/waist:
+    names: [waist_0, waist_1]
+    min: [rad(-1.5708), rad(-1.5708)]
+    max: [rad(1.5708), rad(1.5708)]
+  /actions/qpos/left_arm:
+    names: [j0, j1, j2, j3, j4, j5, j6]
+    min: [rad(-3.1416), rad(-1.4835), rad(-3.1416), rad(-2.426), rad(-3.1416), rad(-0.9425), rad(-2.0071)]
+    max: [rad(3.1416), rad(1.5708), rad(3.1416), rad(0.7854), rad(3.1416), rad(0.9425), rad(1.4835)]
+  /actions/qpos/right_arm:
+    names: [j0, j1, j2, j3, j4, j5, j6]
+    min: [rad(-3.1416), rad(-1.5708), rad(-3.1416), rad(-0.7854), rad(-3.1416), rad(-0.9425), rad(-1.4835)]
+    max: [rad(3.1416), rad(1.4835), rad(3.1416), rad(2.426), rad(3.1416), rad(0.9425), rad(2.0071)]
+  /actions/gripper/left_gripper:
+    names: [pos]
+    min: [0]
+    max: [0.08]
+  /actions/gripper/right_gripper:
+    names: [pos]
+    min: [0]
+    max: [0.08]

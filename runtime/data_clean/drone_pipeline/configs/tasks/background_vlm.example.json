@@ -1,0 +1,17 @@
+{
+  "observer": {
+    "endpoint": "https://175.178.162.198:8070/v1/chat/completions",
+    "allowed_endpoints": ["https://175.178.162.198:8070/v1/chat/completions"],
+    "mode": "shared", "model": "Qwen3.8-Flash-Next", "revision": "maas-qwen38",
+    "supports_vision": true, "supports_json_schema": true,
+    "api_key_env": "BACKGROUND_MAAS_API_KEY", "concurrency": 1, "max_retries": 0, "rpm": 30, "timeout_seconds": 180
+  },
+  "rewriter": {
+    "endpoint": "https://175.178.162.198:8070/instances/deepseek-h20/v1/chat/completions",
+    "allowed_endpoints": ["https://175.178.162.198:8070/instances/deepseek-h20/v1/chat/completions"],
+    "mode": "shared", "model": "deepseek-v4.1-flash", "revision": "h20-1017",
+    "accepted_response_models": ["deepseek-v4.1-flash-1017-h20"],
+    "supports_vision": false, "supports_json_schema": true,
+    "api_key_env": "BACKGROUND_MAAS_API_KEY", "concurrency": 1, "max_retries": 0, "rpm": 30, "timeout_seconds": 180
+  }
+}

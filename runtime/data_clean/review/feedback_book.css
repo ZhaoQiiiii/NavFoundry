@@ -1,0 +1,18 @@
+#experiment-book{padding-bottom:24px;margin-bottom:24px;border-bottom:1px solid var(--line)}
+.book-heading{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:16px}
+.book-heading>strong{font-size:17px}.book-pager{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.book-turn,.book-note a{color:var(--accent);text-decoration:none}.book-turn{border:1px solid var(--line);background:var(--surface);padding:7px 12px;border-radius:7px;font-size:13px}
+.book-position{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.book-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.book-tab{display:grid;gap:4px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);padding:11px 13px;text-decoration:none}
+.book-tab strong{font-size:14px}.book-tab small,.book-number{font-size:12px;color:var(--muted)}
+.book-tab[aria-current=page]{border:2px solid var(--accent);padding:10px 12px;background:light-dark(#eef3ff,#26344f)}
+.book-tab[aria-current=page] .book-number{color:var(--accent);font-weight:700}
+.book-note{font-size:13px;color:var(--muted);margin:14px 0 0}.book-note a{margin-left:8px;text-decoration:underline}
+.book-inventory{font-size:13px;margin:14px 0 0;color:var(--muted)}.book-inventory summary{cursor:pointer;color:var(--accent)}.book-inventory div{padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:6px;margin-top:8px}.book-inventory p{margin:5px 0}.book-inventory a{color:var(--accent)}.book-note{overflow-wrap:anywhere}
+.book-absent{background:light-dark(#fff8e9,#443a22);padding:10px 14px;margin:12px 0 0;border-radius:6px;font-size:14px}
+#book-footer{border-top:1px solid var(--line);padding-top:22px;margin-top:24px}
+#book-footer .book-pager{justify-content:center}#versions[hidden]{display:none}
+.book-tab:focus-visible,.book-turn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:800px){.book-heading{align-items:flex-start;flex-direction:column}.book-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.book-tab{padding:9px}.book-tab[aria-current=page]{padding:8px}.book-tab strong{font-size:13px}.book-tabs{gap:7px}.book-pager{gap:8px}}

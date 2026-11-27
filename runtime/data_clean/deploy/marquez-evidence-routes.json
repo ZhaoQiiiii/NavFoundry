@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "routes": {
+    "wfzf_spatialvid_5_deepseek_v2_20261023": {"review_origin": "http://127.0.0.1:8131"},
+    "SpatialVID_30___20261023_0323e0f3c29a": {"review_origin": "http://127.0.0.1:8132"}
+  }
+}
