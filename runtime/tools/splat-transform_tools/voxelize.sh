@@ -26,7 +26,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # --- 场景类型 (决定 fill 策略) ---
-# surface: 仅体素化表面, 不做任何 fill。无人机 3D 规划 (gcopter) 与目标点生成
+# surface: 仅体素化表面, 不做任何 fill。无人机 3D 规划与目标点生成
 #          (object_target 的可视性射线) 均需要「稀疏表面图」: external-fill 会把
 #          外壳之外的空间密封成近实心 (占据 ~80%), 射线几乎全被挡 → 可视性检查全灭
 #          → 目标点无法生成。故无人机管线默认 surface。
@@ -51,7 +51,7 @@ FILTER_CLUSTER=false
 
 # --- 可选: 挖空可导航空间 ---
 # 警告: --carve 会把地图语义从「障碍占据」翻转为「贴地可行走空间」,
-#      仅适用于角色贴地行走碰撞。无人机 3D 规划 (gcopter) 切勿开启,
+#      仅适用于角色贴地行走碰撞。无人机 3D 规划切勿开启,
 #      否则高空自由飞行空间会被当作不可导航而丢弃。
 CARVE_ENABLED=false
 CARVE_HEIGHT="1.6"          # 胶囊体高度 ≈ agent 身高
@@ -90,7 +90,7 @@ usage() {
 
 可选功能:
   --carve [h,r]        挖空可导航空间, 默认 h=1.6 r=0.2 
-                       无人机规划(gcopter)勿用! 仅限角色贴地行走碰撞
+                       无人机规划勿用! 仅限角色贴地行走碰撞
   --collision-mesh     额外输出碰撞 mesh (.collision.glb)
   --mesh-style STYLE   smooth(默认) | faces
 

@@ -71,7 +71,6 @@ All real work runs inside the `zero-foundry:latest` container. Entry scripts cal
   - `mission_planner`、`rviz_plugins` — 上游演示与 RViz 工具插件。
   - 启动：`scripts/runtime/run_super.sh`（`fsm_node` + `perfect_drone`；`/super/goal_pos`、`/super/goal_yaw` remap 到 `/goal_pos`、`/goal_yaw`）。
   - 本 fork 的本地改动：新增 `/super/fsm/{traj_done,goal_adjusted,goal_abandoned}` 三个状态信号，以及外部 `/super/goal_yaw` 朝向参考。
-- `runtime/planner/GCOPTER/` — **已停用**：采集链路不再引用，等待整体删除。
 - `runtime/ros_utils/` — catkin workspace (`build/`, `devel/` are git-ignored). Catkin packages live under `runtime/ros_utils/src/`: `gspc_publisher`（保留，但采集不再启动）、`ROS-TCP-Endpoint` (Unity bridge). Script nodes (no `package.xml`, run with `python3`) live under `runtime/ros_utils/scripts/`: `gsplat_renderer` (legacy in-repo RGB/depth renderer), `data_collection` (`pub_goal.py`, `pub_yaw.py`, `data_saver.py`). Collection renders through RoboKit's `GsplatRender` container via `scripts/runtime/run_gsplat_render.sh`; the other nodes launch via `run_goal_sender.sh`, `run_data_saver.sh`, `run_rviz.sh`, all from tmux windows in `collect_group.sh`.
 - Other key topics: `/goal_pos`, `/goal_yaw`, `/goals_list`, `/super/planner/pos_cmd`, `/super/sim/lidar_slam/odom`, `/super/sim/cloud_registered`, `/super/fsm/{traj_done,goal_adjusted,goal_abandoned}`, `/gsplat_render/camera0/{color,depth}/image`, `/target_reached`.
 
@@ -99,7 +98,7 @@ data/ready/<DATASET>/<scene>/<TARGET_TYPE>/
 data/staging/<DATASET>/progress/{finished,failed}_<TARGET_TYPE>.txt
 ```
 
-Scenes listed in `finished_*` or `failed_*` are skipped; partially collected scenes resume from the highest existing group number (`collect_dataset.sh:162-171`), and only `TASK_GROUPS_NUM - EXISTING_GROUPS` groups are run. A scene counts toward `MAX_SCENES_NUM` only if it exits 0 or 1, so failures don't consume the budget. `UNITY_ENABLED=True` launches the Unity bridge via `scripts/runtime/run_tcp.sh`. `collect_dataset.sh` exit codes: 0 ok, 1 partial, 2 all groups failed, 3 planner crash, 4 target-generation fail, 99 user abort, 404 unknown. Only exit 2 is written to `failed_*` (the 3/4 handlers have `record_failed_scene` commented out), so those scenes are retried. `temp/` is wiped at the start of every scene and is the hand-off between `collect_scene.sh`, `run_gcopter.sh`, `offset.sh`, and `run_goal_sender.sh` (`task.txt`, `scene.txt`, `offset.txt`).
+Scenes listed in `finished_*` or `failed_*` are skipped; partially collected scenes resume from the highest existing group number (`collect_dataset.sh:162-171`), and only `TASK_GROUPS_NUM - EXISTING_GROUPS` groups are run. A scene counts toward `MAX_SCENES_NUM` only if it exits 0 or 1, so failures don't consume the budget. `UNITY_ENABLED=True` launches the Unity bridge via `scripts/runtime/run_tcp.sh`. `collect_dataset.sh` exit codes: 0 ok, 1 partial, 2 all groups failed, 3 planner crash, 4 target-generation fail, 99 user abort, 404 unknown. Only exit 2 is written to `failed_*` (the 3/4 handlers have `record_failed_scene` commented out), so those scenes are retried. `temp/` is wiped at the start of every scene and is the hand-off between `collect_scene.sh`, `offset.sh`, and `run_goal_sender.sh` (`task.txt`, `scene.txt`, `offset.txt`).
 
 ## Verified inconsistencies
 

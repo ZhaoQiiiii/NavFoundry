@@ -143,9 +143,9 @@ def decode_to_occ(meta, nodes, leaf, resolution):
 def dilate_occ(occ, dims, radius, resolution):
     """
     对占据栅格做 3D 立方体膨胀 (切比雪夫距离)，返回新的 bytearray。
-    与 gcopter voxel_map.dilate(r) 完全一致 (26 邻域迭代 r 次 = 半径 r 的立方体)。
-    产出的 <base>_inflated.occ 被 gcopter (采集时 DilateRadius=0, 直接加载不再增长) 与
-    targets_generator (直接读取, 不再自行膨胀) 共读，三方使用同一膨胀障碍模型。
+    膨胀核为 26 邻域迭代 r 次, 即半径 r 的立方体。
+    产出的 <base>_inflated.occ 由 targets_generator 直接读取 (不再自行膨胀),
+    是膨胀障碍模型的唯一来源。
     """
     r = int(math.ceil(radius / resolution))
     out = bytearray(occ)
@@ -201,8 +201,8 @@ def convert(scene_path, resolution=0.1, base="3dgs", inflate_radius=0.3):
 
     write_occ(occ, origin, resolution, dims, occ_path)
 
-    # 预膨胀图: 与 gcopter / targets_generator 共用的唯一膨胀障碍模型 (半径由 preprocess 单一传入)
-    # 与 3dgs.occ 共享同一 origin/dims/resolution，从而两个消费者使用严格一致的体素栅格。
+    # 预膨胀图: targets_generator 使用的唯一膨胀障碍模型 (半径由 preprocess 单一传入)
+    # 与 3dgs.occ 共享同一 origin/dims/resolution，从而两份图使用严格一致的体素栅格。
     occ_inf = dilate_occ(occ, dims, inflate_radius, resolution)
     write_occ(occ_inf, origin, resolution, dims, inflated_path)
 

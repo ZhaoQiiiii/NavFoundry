@@ -4,7 +4,7 @@
 
 ## 定位
 
-采集阶段的"航线大脑":分析场景(可行区域/尺度约束),按飞行模式产出一串目标点,交给 `goal_sender` → gcopter 优化飞行。
+采集阶段的"航线大脑":分析场景(可行区域/尺度约束),按飞行模式产出一串目标点,交给 `goal_sender` → SUPER 优化飞行。
 
 ## 文件组成
 
@@ -58,12 +58,12 @@ from modes import object_target, point_target, orbit_target
 generator = object_target.ObjectTarget(raw_labels, targets_num, grid_ctx)
 ```
 
-## 障碍地图 (与 gcopter 严格一致)
+## 障碍地图
 
 地图加载由 `utils.load_occ_grid()` 统一提供。读**两份** `.occ` (由 `voxel_octree.py` 产出,缺失则现场生成):
 
 - `3dgs.occ` (原始) — 供可视性射线追踪 (`trace_ray_3d`,需真实几何)。
-- `3dgs_inflated.occ` (预膨胀) — 供 `is_point_safe` / 起点自由体素 / 脚下支撑面判断 (`check_ground_below`)。**不再自己膨胀** (已删 `scipy` 依赖),直接共读 gcopter 用的同一份膨胀图 → 膨胀障碍模型与栅格相位逐格一致。
+- `3dgs_inflated.occ` (预膨胀) — 供 `is_point_safe` / 起点自由体素 / 脚下支撑面判断 (`check_ground_below`)。**不再自己膨胀** (已删 `scipy` 依赖),直接读取该膨胀图 → 膨胀障碍模型与栅格相位逐格一致。
 
 > `is_point_safe` 的 `clearance_voxels` 参数 (默认 1,即 ±1 体素邻域 ≈ 3×3×3) **保留**: 这是叠加在膨胀图之上的有意安全裕度,防止 optimizer 把目标点推进墙,与"膨胀图一致"不冲突。
 

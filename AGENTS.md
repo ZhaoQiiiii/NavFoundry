@@ -44,14 +44,13 @@ There is **no test, lint, or CI setup** — verification is running the scripts 
 
 ## Preprocess / planning quirks
 
-- Preprocess produces two `.occ` maps sharing origin/dims/resolution: `3dgs.occ` (raw) and `3dgs_inflated.occ` (pre-dilated). gcopter and `targets_generator` **both read the inflated one** — keep them consistent. `utils/preprocess.sh:139` hardcodes `--resolution 0.1 --inflate-radius 0.3`; there is no `INFLATE_RADIUS` knob in `config.sh`.
+- Preprocess produces two `.occ` maps sharing origin/dims/resolution: `3dgs.occ` (raw) and `3dgs_inflated.occ` (pre-dilated). `targets_generator` reads the inflated one. `utils/preprocess.sh:139` hardcodes `--resolution 0.1 --inflate-radius 0.3`; there is no `INFLATE_RADIUS` knob in `config.sh`.
 - Planner does **not** subscribe to `/mid360/points`; obstacle avoidance uses the static inflated `.occ`.
 
 ## Layout
 
 - `scripts/` — orchestration. `config.sh` (params), `build_docker.sh` (images), `run_*.sh` (entry points), `utils/*.sh` (pipeline/tooling: `collect_scene.sh`, `collect_group.sh`, `splat-transform_tools.sh`, ...), `runtime/*.sh` (per-node launch: `run_super.sh`, `run_gsplat_render.sh`, `run_goal_sender.sh`, ...).
 - `runtime/planner/SUPER/` — **the planner collection uses**（catkin workspace root，`src/CMakeLists.txt`）：`src/super_planner`（`fsm_node`：ROG-Map 在线建图 + A\* + MINCO，10 Hz 重规划）、`src/rog_map`、`src/mars_uav_sim`（`marsim_render` 从 PCD 渲染 LiDAR，`perfect_drone_sim` 运动学模型）、`src/mission_planner`、`src/rviz_plugins`。本地 fork 额外提供 `/super/fsm/{traj_done,goal_adjusted,goal_abandoned}` 状态信号与 `/super/goal_yaw` 朝向参考；启动由 `scripts/runtime/run_super.sh` 完成。
-- `runtime/planner/GCOPTER/` — **已停用**，采集链路不再引用，等待整体删除。
 - `runtime/ros_utils/` — catkin workspace. Packages under `runtime/ros_utils/src/`: `gspc_publisher`（保留，但采集不再启动）, `ROS-TCP-Endpoint` (Unity bridge, `UNITY_ENABLED`). Plain `python3` script nodes under `runtime/ros_utils/scripts/`: `gsplat_renderer` (legacy in-repo renderer; collection now uses RoboKit's `GsplatRender`), `data_collection` (goal/yaw senders + `data_saver.py`).
 - `runtime/tools/` — standalone: `splat-transform_tools`, `targets_generator`, `data_manager`, `inference_client` (library, no CLI), `gs_metadata_generator` (independent annotation side-branch, not on the main path), `RoboKit` (submodule; `tools/GsplatRender` renders during collection).
 - Key topics: `/goal_pos`, `/goal_yaw`, `/goals_list`, `/super/planner/pos_cmd`, `/super/sim/lidar_slam/odom`, `/super/sim/cloud_registered`, `/super/fsm/{traj_done,goal_adjusted,goal_abandoned}`, `/gsplat_render/camera0/{color,depth}/image`.

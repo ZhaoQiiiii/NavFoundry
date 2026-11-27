@@ -1,6 +1,6 @@
 # ZeroFoundry
 
-A 3D Gaussian Splatting indoor-scene → simulated drone flight → navigation-trajectory and forward-view RGB/depth data pipeline for VLN / embodied AI. The `splat-transform` image decompresses and voxelizes Gaussian point clouds, `gsplat-render` (RoboKit) renders per-pose RGB/depth, while `zero-foundry:latest` (ROS Noetic) runs target generation, GCOPTER planning, SO(3) simulation and data collection. Entry scripts under `scripts/` orchestrate the four stages — preprocess → generate → collect → manage — and both planners live under `runtime/planner/` as catkin workspaces.
+A 3D Gaussian Splatting indoor-scene → simulated drone flight → navigation-trajectory and forward-view RGB/depth data pipeline for VLN / embodied AI. The `splat-transform` image decompresses and voxelizes Gaussian point clouds, `gsplat-render` (RoboKit) renders per-pose RGB/depth, while `zero-foundry:latest` (ROS Noetic) runs target generation, SUPER planning, SO(3) simulation and data collection. Entry scripts under `scripts/` orchestrate the four stages — preprocess → generate → collect → manage — and the planner lives under `runtime/planner/` as a catkin workspace.
 
 ## Installation
 
@@ -82,8 +82,7 @@ ZeroFoundry/
 │   └── utils/                  # container, build, and collection internals
 ├── runtime/
 │   ├── planner/
-│   │   ├── SUPER/              # active planner + sim; catkin workspace (submodule)
-│   │   └── GCOPTER/            # deprecated, no longer referenced by collection
+│   │   └── SUPER/              # active planner + sim; catkin workspace (submodule)
 │   ├── ros_utils/              # catkin workspace: gspc_publisher, ROS-TCP-Endpoint, script nodes
 │   └── tools/
 │       ├── splat-transform_tools/  # decompress / denoise / voxelize / occupancy
@@ -102,7 +101,6 @@ ZeroFoundry/
 
 | Submodule | Remote | Tracking branch |
 |---|---|---|
-| `runtime/planner/GCOPTER` | `https://github.com/ZhaoQiiiii/GCOPTER.git` | `inno` |
 | `runtime/planner/SUPER` | `https://github.com/ZhaoQiiiii/SUPER.git` | `master` |
 | `runtime/tools/RoboKit` | `https://github.com/ZhaoQiiiii/RoboKit.git` | `main` |
 

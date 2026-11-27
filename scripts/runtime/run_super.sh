@@ -1,6 +1,5 @@
 #!/bin/bash
 # 启动 SUPER 规划器（fsm_node）与 perfect_drone 仿真器（含 marsim LiDAR）。
-# 不依赖 runtime/planner/GCOPTER：仿真与 LiDAR 全部由 SUPER 工作区提供。
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TEMP_DIR="$PROJECT_ROOT/temp"

@@ -7,7 +7,7 @@
 # 5 个占位符由 scripts/runtime/super/gen_collect_config.py 在每轮采集前替换：
 #   {{PCD_PATH}} {{INIT_X}} {{INIT_Y}} {{INIT_Z}} {{INIT_YAW}}
 #
-# 飞行风格按 GCOPTER 采集基线对齐：max_vel 1.0 m/s、yaw 角速度 1.8 rad/s，
+# 飞行风格沿用采集基线：max_vel 1.0 m/s、yaw 角速度 1.8 rad/s，
 # 与旧数据集的运动分布保持一致。改动这些值前先确认不会破坏数据可比性。
 
 fsm:
@@ -54,7 +54,7 @@ super_planner:
   sensing_horizon: 5.0
   receding_dis: 1.0
   robot_r: 0.2
-  # 与 GCOPTER 的 YAW_DOT_MAX=0.6π 对齐，保证相机转头速度一致
+  # 0.6π rad/s，保证相机转头速度与既有数据一致
   yaw_dot_max: 1.8
   # Yaw mode: 1 heading to velocity, 2 heading to goal
   # 注意：本版本 SUPER 只解析该参数，代码里没有任何使用点，改它没有效果
@@ -68,7 +68,7 @@ traj_opt:
     print_optimizer_log: false
 
   boundary:
-    # 飞行风格：对齐 GCOPTER 的 MaxVelMag=1.0
+    # 飞行风格：max_vel 1.0 m/s 沿用采集基线
     max_vel: 1.0
     max_acc: 3.0
     max_jerk: 10.0
