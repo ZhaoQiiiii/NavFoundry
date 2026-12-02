@@ -57,9 +57,12 @@ export DENOISE_SOR_STD_RATIO=2.0      # SOR 去噪标准差倍数
 # ------------------------------------------------------------------------
 
 # 全局采集参数
-export UNITY_ENABLED="True"           # Unity 第三人称可视化 (True / False)
 export MAX_SCENES_NUM=10               # 单次运行最大处理场景数
 
+# LiDAR 点云来源
+#   True  = RoboKit LidarRender 容器发布点云（perfect_drone 只发 odom/TF）
+#   False = perfect_drone 内置 marsim_render 发布点云
+export LIDAR_RENDER_ENABLED="${LIDAR_RENDER_ENABLED:-True}"
 
 # 目标点类型
 # export TARGET_TYPE="point"

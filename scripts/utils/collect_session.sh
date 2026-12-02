@@ -45,5 +45,13 @@ os.execvp("bash", ["bash", sys.argv[2] + "/scripts/utils/collect_dataset.sh"])
         tmux kill-session -t zero-foundry 2>/dev/null || true
         rm -f "$STATE/process"
         ;;
-    *) echo "用法: collect_session.sh start|stop" >&2; exit 2 ;;
+    is-running)
+        if alive; then
+            read -r pid stamp < "$STATE/process"
+            echo "$pid"
+            exit 0
+        fi
+        exit 1
+        ;;
+    *) echo "用法: collect_session.sh start|stop|is-running" >&2; exit 2 ;;
 esac

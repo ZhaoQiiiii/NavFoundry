@@ -13,7 +13,6 @@ EXECUTIONS_NUM="${EXECUTIONS_NUM:-3}"  # 每个任务组的执行次数
 TARGETS_NUM="${TARGETS_NUM:-5}"  # 每次执行时的目标点数量
 MAX_SCENES_NUM="${MAX_SCENES_NUM:-10}"  # 最大处理场景数量
 TARGET_TYPE="${TARGET_TYPE:-object}"  # 目标点类型
-UNITY_ENABLED="${UNITY_ENABLED:-False}"  # True / False
 
 # 定义任务类型
 DISCRETE_TASKS="point object"
@@ -110,8 +109,7 @@ if IS_DISCRETE_TASK; then
     echo -e " - 目标点数量：$TARGETS_NUM"
 fi
 echo -e " - 最大处理场景数量：$MAX_SCENES_NUM"
-echo -e " - 是否 Unity 可视化：$UNITY_ENABLED"
-echo 
+echo
 
 
 COLLECT_SCENES_COUNT=0

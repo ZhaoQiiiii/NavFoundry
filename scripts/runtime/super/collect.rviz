@@ -6,7 +6,7 @@ Panels:
       Expanded:
         - /Collection1
       Splitter Ratio: 0.5011876225471497
-    Tree Height: 535
+    Tree Height: 256
   - Class: rviz/Selection
     Name: Selection
   - Class: rviz/Tool Properties
@@ -32,12 +32,12 @@ Visualization Manager:
   Displays:
     - Alpha: 0.800000011920929
       Class: rviz/Axes
-      Enabled: true
+      Enabled: false
       Length: 0.5
       Name: Axes
       Radius: 0.10000000149011612
       Reference Frame: world
-      Value: true
+      Value: false
     - Alpha: 0.6000000238418579
       Cell Size: 1
       Class: rviz/Grid
@@ -192,8 +192,8 @@ Visualization Manager:
             - Alpha: 1
               Autocompute Intensity Bounds: true
               Autocompute Value Bounds:
-                Max Value: 3.4789505004882812
-                Min Value: 0.6086272597312927
+                Max Value: 3.5801687240600586
+                Min Value: 0.9737420082092285
                 Value: true
               Axis: Z
               Channel Name: z
@@ -225,7 +225,7 @@ Visualization Manager:
               Autocompute Intensity Bounds: true
               Autocompute Value Bounds:
                 Max Value: 1.9500000476837158
-                Min Value: 0.15000000596046448
+                Min Value: 0.6499999761581421
                 Value: true
               Axis: Z
               Channel Name: intensity
@@ -253,7 +253,7 @@ Visualization Manager:
               Autocompute Intensity Bounds: true
               Autocompute Value Bounds:
                 Max Value: 2.049999952316284
-                Min Value: 0.05000000074505806
+                Min Value: 0.3499999940395355
                 Value: true
               Axis: Z
               Channel Name: intensity
@@ -383,9 +383,7 @@ Visualization Manager:
               Marker Topic: /super/planner/vis/committed_traj
               Name: committed_traj
               Namespaces:
-                committed_backup: true
                 committed_exp: true
-                committed_exp_waypoints: true
               Queue Size: 100
               Value: true
             - Class: rviz/MarkerArray
@@ -521,7 +519,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz/XYOrbit
-      Distance: 36.3022346496582
+      Distance: 27.556228637695312
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -529,17 +527,17 @@ Visualization Manager:
         Value: false
       Field of View: 0.7853981852531433
       Focal Point:
-        X: -2.7105906009674072
-        Y: 1.8192548751831055
-        Z: 2.4437904357910156e-06
+        X: 1.7677052021026611
+        Y: 0.6660480499267578
+        Z: 5.364418029785156e-07
       Focal Shape Fixed Size: false
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 1.1997966766357422
+      Pitch: 1.1297967433929443
       Target Frame: <Fixed Frame>
-      Yaw: 2.07043719291687
+      Yaw: 2.1604385375976562
     Saved:
       - Class: rviz/XYOrbit
         Distance: 15.792802810668945
@@ -564,10 +562,10 @@ Visualization Manager:
 Window Geometry:
   Displays:
     collapsed: false
-  Height: 1371
+  Height: 839
   Hide Left Dock: false
   Hide Right Dock: false
-  QMainWindow State: 000000ff00000000fd00000002000000000000022800000505fc0200000006fb000000100044006900730070006c006100790073010000003b00000298000000c700fffffffb00000012007200670062005f00660072006f006e007401000002d9000002670000001600fffffffb0000001200530065006c0065006300740069006f006e000000025f000000a50000005c00fffffffb0000001e0054006f006f006c002000500072006f007000650072007400690065007300000002b2000000c00000005c00fffffffb0000000a0056006900650077007300000003230000018e000000a000fffffffb0000000800540069006d00650000000476000000ca0000003700ffffff00000002000009be0000017afc0100000003fb0000001600640065007000740068005f00660072006f006e007400000002e2000001aa0000007a00fffffffb0000001a006d0069007300730069006f006e005f0069006d00610067006500000004bc000005020000008e00fffffffb0000000a0079006f006c006f0065000000046c000005520000005500ffffff000007900000050500000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  QMainWindow State: 000000ff00000000fd000000020000000000000164000002f1fc0200000006fb000000100044006900730070006c006100790073010000003b00000181000000c700fffffffb00000012007200670062005f00660072006f006e007401000001c20000016a0000001600fffffffb0000001200530065006c0065006300740069006f006e000000025f000000a50000005c00fffffffb0000001e0054006f006f006c002000500072006f007000650072007400690065007300000002b2000000c00000005c00fffffffb0000000a0056006900650077007300000003230000018e000000a000fffffffb0000000800540069006d00650000000476000000ca0000003700ffffff00000002000009be0000017afc0100000003fb0000001600640065007000740068005f00660072006f006e007400000002e2000001aa0000007a00fffffffb0000001a006d0069007300730069006f006e005f0069006d00610067006500000004bc000005020000008e00fffffffb0000000a0079006f006c006f0065000000046c000005520000005500ffffff0000040e000002f100000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
   Selection:
     collapsed: false
   Time:
@@ -576,9 +574,9 @@ Window Geometry:
     collapsed: false
   Views:
     collapsed: false
-  Width: 2494
-  X: 66
-  Y: 32
+  Width: 1400
+  X: 797
+  Y: 181
   depth_front:
     collapsed: false
   mission_image:

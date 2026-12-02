@@ -1,21 +1,21 @@
 #!/bin/bash
-# build.sh — 在容器内编译 catkin 工作区（SUPER 规划器 + ros_utils）
+# build.sh — 在容器内编译 catkin 工作区（SUPER 规划器）
 
-# 用法: bash scripts/build.sh [--clean | --rebuild] [all|super|ros-utils]
+# 用法: bash scripts/build.sh [--clean | --rebuild] [all|super]
 #   --clean     只清理编译产物（build/devel/logs/.catkin_tools），不编译
 #   --rebuild   先清理再重新编译
 #   缺省        增量编译
-#   all|super|ros-utils   默认 all
+#   all|super   默认 all（当前仅有 SUPER 一个工作区）
 
 set -euo pipefail
 
 usage() {
-    echo "Usage: build.sh [--clean | --rebuild] [all|super|ros-utils]" >&2
+    echo "Usage: build.sh [--clean | --rebuild] [all|super]" >&2
     exit 1
 }
 
 MODE="build"  # build | clean | rebuild
-TARGET="all"  # all | super | ros-utils
+TARGET="all"  # all | super
 CONTAINER_NAME="zero-foundry-${SUDO_USER:-$USER}"
 
 case "${1:-}" in
@@ -46,12 +46,12 @@ esac
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # 强制重建容器
-bash "$SCRIPT_DIR/utils/container_create.sh"
+bash "$SCRIPT_DIR/utils/container.sh" create --recreate
 
 if [[ "$MODE" == "clean" || "$MODE" == "rebuild" ]]; then
     echo "[info] 清理编译产物"
     docker exec -it "$CONTAINER_NAME" bash -c "
-        for ws in planner/SUPER ros_utils; do
+        for ws in planner/SUPER; do
             echo \"[clean] \$ws ...\"
             rm -rf /workspace/ZeroFoundry/runtime/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null
             echo '  -> cleaned.'
@@ -75,11 +75,10 @@ source /opt/ros/noetic/setup.bash
 set -u
 source /opt/zero-foundry/bin/activate
 
-TARGET="${1:-all}"  # all | super | ros-utils
+TARGET="${1:-all}"  # all | super
 PROJECT_ROOT="/workspace/ZeroFoundry"
 ROOT="$PROJECT_ROOT/runtime"
 SUPER_WS="$ROOT/planner/SUPER"
-ROS_UTILS_WS="$ROOT/ros_utils"
 
 LOG_DIR="$PROJECT_ROOT/logs/build/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
@@ -114,8 +113,9 @@ CMAKE_ARGS=(
     $CCACHE_FLAGS
 )
 
-NPROC="$(nproc)"
-CATKIN_JOBS="-j${NPROC} -p${NPROC}"
+JOBS="${JOBS:-$(nproc 2>/dev/null || echo 2)}"
+echo "[info] jobs: -j${JOBS} -p${JOBS}"
+CATKIN_JOBS="-j${JOBS} -p${JOBS}"
 
 enable_env_cache() {
     local ws="$1"
@@ -145,35 +145,16 @@ build_super() {
     )
 }
 
-build_ros_utils() {
-    require_dir "$ROS_UTILS_WS"
-    echo "[build] ros_utils workspace: $ROS_UTILS_WS"
-    (
-        cd "$ROS_UTILS_WS"
-        [ ! -d .catkin_tools ] && catkin --force-color init
-        catkin config --log-space "$LOG_DIR/ros_utils"
-        enable_env_cache "$ROS_UTILS_WS"
-        catkin --force-color build $CATKIN_JOBS --cmake-args "${CMAKE_ARGS[@]}"
-    )
-}
-
 case "$TARGET" in
-    all)
+    all|super)
         build_super
-        build_ros_utils
-        ;;
-    super)
-        build_super
-        ;;
-    ros-utils|ros_utils)
-        build_ros_utils
         ;;
     *)
-        echo "Usage: build.sh [all|super|ros-utils]" >&2
+        echo "Usage: build.sh [all|super]" >&2
         exit 1
         ;;
 esac
 BUILD_EOF
 )"
 
-docker exec -it "$CONTAINER_NAME" bash -c "$BUILD_SCRIPT" build "$TARGET"
+docker exec -it -e "JOBS=${JOBS:-}" "$CONTAINER_NAME" bash -c "$BUILD_SCRIPT" build "$TARGET"

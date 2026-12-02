@@ -84,7 +84,17 @@ rosrun super_planner fsm_node __name:=super_fsm _config_path:="$CONFIG_FILE" \
     /super/goal_pos:=/goal_pos /super/goal_yaw:=/goal_yaw &
 FSM_PID=$!
 
-rosrun perfect_drone_sim perfect_drone _config_path:="$CONFIG_FILE" _pcd_path:="$PCD_FILE" &
+# LiDAR 点云来源：LidarRender 接管时传一个不存在的 PCD，MarsimRender 不会就绪，
+# perfect_drone 只发 odom/TF，避免与 LidarRender 抢发 /super/sim/cloud_registered。
+PERFECT_DRONE_PCD_ARGS=("_pcd_path:=$PCD_FILE")
+if [ "${LIDAR_RENDER_ENABLED:-False}" = "True" ]; then
+    echo "LiDAR 点云: RoboKit LidarRender（perfect_drone 仅 odom/TF）"
+    PERFECT_DRONE_PCD_ARGS=("_pcd_path:=/nonexistent/lidar-render-takes-over.pcd")
+else
+    echo "LiDAR 点云: perfect_drone 内置 marsim_render"
+fi
+
+rosrun perfect_drone_sim perfect_drone _config_path:="$CONFIG_FILE" "${PERFECT_DRONE_PCD_ARGS[@]}" &
 SIM_PID=$!
 
 wait -n

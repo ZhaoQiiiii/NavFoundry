@@ -18,7 +18,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/config.sh"
 
 # 初始化 Docker 容器环境
-bash "$SCRIPT_DIR/utils/container_create.sh"
+bash "$SCRIPT_DIR/utils/container.sh" create --recreate
 if [ $? -ne 0 ]; then
     echo -e "容器创建失败，请检查 Docker 状态！"
     exit 1
@@ -26,7 +26,7 @@ fi
 
 # 容器就绪后回车确认，才开始采集
 if [ -t 0 ]; then
-    read -p "按回车键开始数据采集！" _ || true
+    read -p "Press 'Enter' to collect data." _ || true
 else
     echo "非交互环境：跳过确认，直接启动"
 fi
@@ -89,7 +89,7 @@ docker exec "${EXEC_OPTS[@]}" "$CONTAINER_NAME" bash -c "
     export EXECUTIONS_NUM=$EXECUTIONS_NUM
     export TARGETS_NUM="${TARGETS_NUM:-}"
     export MAX_SCENES_NUM=$MAX_SCENES_NUM
-    export UNITY_ENABLED=$UNITY_ENABLED
+    export LIDAR_RENDER_ENABLED='${LIDAR_RENDER_ENABLED:-True}'
     cd /workspace/ZeroFoundry && exec bash scripts/utils/collect_session.sh start
 " <&3 &
 COLLECT_PID=$!
