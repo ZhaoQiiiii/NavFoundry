@@ -20,6 +20,7 @@ All real work runs inside the `zero-foundry:latest` container. Entry scripts cal
 | Build catkin workspaces | `./build.sh [--clean\|--rebuild] [all\|super]` |
 | Preprocess scenes (script runs on host) | `./run_preprocess.sh [--clean]` |
 | Collect data | `./run_collect.sh [--force]` |
+| Collect a batch concurrently (one container per scene attempt) | `./run_collect_batch.sh [--batch-id ID] [--concurrency auto\|N] [--groups N] [--executions N] [--targets N] [--close-partial]` |
 | Manage collected data | `./run_manager.sh [scan\|move\|all\|check <scene>]` |
 | Shell into container | `./utils/container.sh enter` |
 
@@ -61,6 +62,10 @@ All real work runs inside the `zero-foundry:latest` container. Entry scripts cal
 
 4. **Manage** — `run_manager.sh` → `scripts/utils/data_manager.sh` → `runtime/tools/data_manager/*`: `move` validated scenes to `data/ready/`, `enrich` prompts with a VLM, `index`, `check` (interactive GUI trajectory QC, run manually).
 
+### Batch collection (single host)
+
+`scripts/run_collect_batch.sh` → `runtime/tools/batch_collection/scheduler.py` drives concurrent scene attempts. Each attempt is one one-shot `zero-foundry:latest` container (`container.sh create-attempt` → `scripts/batch/attempt_entry.sh`), with bridge networking, per-attempt work dir, explicit GPU UUID, read-only code/dataset mounts and `VISUALIZATION_MODE=off`. Host `scripts/batch/run_attempt.sh` performs the plan handshake (`plan_candidate`/`plan_ready` → `freeze-plan` → `plan_frozen` + `go`), captures logs, enforces the timeout and removes the container. The scheduler validates each group's record count, RGB/depth/pose/video files and `saver_result.json`, commits artifacts + group manifests, retries only missing groups (default 2 attempts per scene), and freezes `manifests/batch-v1.json`. Batch state is separate from `data/staging` progress. Batch mode is selected only by `ZF_*` env overrides (`ZF_TEMP_DIR`, `ZF_PLAN_DIR`, `ZF_PLAN_ONLY`, `ZF_OUTPUT_ROOT`, `ZF_GROUP_RESULT_DIR`, `ZF_GROUP_IDS`); the interactive path is unchanged. `--concurrency auto` is 1 in the first version; manual `N` backfills as scenes finish. Rerun the same `--batch-id` to resume; `--close-partial` (or `scheduler.py close --partial`) freezes a partial batch.
+
 ### ROS workspaces
 
 `build.sh` builds the catkin workspace `runtime/SUPER/`（采集使用的规划器与仿真）。
@@ -100,6 +105,7 @@ Tuned in `config.sh` today: `DATASETS_DIR` points at an external drive (`/media/
 data/staging/<DATASET>/<scene>/<TARGET_TYPE>/<group>/<execution>/<target>/
 data/ready/<DATASET>/<scene>/<TARGET_TYPE>/
 data/staging/<DATASET>/progress/{finished,failed}_<TARGET_TYPE>.txt
+data/collection_batches/<batch_id>/          # batch plan, state, plans, attempts, artifacts, groups, manifests
 ```
 
 Scenes listed in `finished_*` or `failed_*` are skipped; partially collected scenes resume from the highest existing group number (`collect_dataset.sh:162-171`), and only `TASK_GROUPS_NUM - EXISTING_GROUPS` groups are run. A scene counts toward `MAX_SCENES_NUM` only if it exits 0 or 1, so failures don't consume the budget. `collect_dataset.sh` exit codes: 0 ok, 1 partial, 2 all groups failed, 3 planner crash, 4 target-generation fail, 99 user abort, 404 unknown. Only exit 2 is written to `failed_*` (the 3/4 handlers have `record_failed_scene` commented out), so those scenes are retried. `temp/` is wiped at the start of every scene and is the hand-off between `collect_scene.sh`, `offset.sh`, and `run_goal_sender.sh` (`task.txt`, `scene.txt`, `offset.txt`).

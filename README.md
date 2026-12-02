@@ -54,6 +54,7 @@ bash utils/setup_venv.sh            # host .venv [--force]
 
 bash run_preprocess.sh [--clean]    # 3dgs_compressed.ply → 3dgs.ply → voxels + .occ
 bash run_collect.sh [--force]       # task groups × executions × targets; --force stops a live run first
+bash run_collect_batch.sh [--batch-id ID] [--concurrency auto|N]   # concurrent scene attempts + batch manifest
 bash run_manager.sh                 # scan | move | all | check [scene]
 
 bash utils/container.sh enter
@@ -69,6 +70,17 @@ gsplat_render (RoboKit, at odom) → /gsplat_render/camera0/{color,depth}/image 
 ```
 
 采集期间只有一个 `zero-foundry-<user>` 容器：两个渲染器和全部 ROS 节点都在同一个容器里运行，容器不再挂载宿主 Docker socket。
+
+### Batch collection (single host)
+
+`scripts/run_collect_batch.sh` runs multiple scene attempts concurrently. Each attempt is one
+one-shot `zero-foundry:latest` container (`container.sh create-attempt` → `scripts/batch/attempt_entry.sh`)
+with bridge networking, a per-attempt work directory, and an explicit GPU UUID. The host scheduler
+(`runtime/tools/batch_collection/scheduler.py`) freezes each scene plan, validates every group's
+RGB/depth/pose/video artifacts, commits group manifests, and freezes `manifests/batch-v1.json`.
+State lives in `data/collection_batches/<batch_id>/`; rerunning with the same `--batch-id` resumes
+unfinished groups. `--concurrency auto` is 1 in the first version; `--concurrency N` runs N attempts.
+The interactive `run_collect.sh` path is unchanged.
 
 可选 RerunBridge 也随镜像提供，可从同一容器内独立启动：
 
@@ -97,6 +109,7 @@ ZeroFoundry/
 │   └── tools/
 │       ├── splat-transform_tools/  # decompress / denoise / voxelize / occupancy
 │       ├── targets_generator/      # flight target generation
+│       ├── batch_collection/        # host scheduler, scene plans, group/batch manifests
 │       ├── data_manager/           # scan / move / index / VLM enrichment
 │       ├── gs_metadata_generator/  # semantic metadata and annotation pipeline
 │       └── inference_client/       # Qwen-VL client library (no CLI)
