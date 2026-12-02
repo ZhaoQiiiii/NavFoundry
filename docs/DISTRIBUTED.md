@@ -34,9 +34,9 @@ flowchart LR
 
 ## 清洗与结果提交
 
-- **输入适配。** 将采集清单转换成现有清洗工作流的来源记录，保留稳定样本 ID、来源路径和哈希。第一版将 `camera0.mp4` 作为视频质检输入，保留 RGB、深度和位姿的引用。`data.csv` 对应保存的采样图像，MP4 按全帧率写入，因此帧级对齐需要独立验证。 [采集保存节点](../runtime/data_collection/data_saver.py) · [现有来源登记](../runtime/data_clean/drone_pipeline/tasks/acquisition/synthetic/model_video_ingest/__init__.py)
-- **并行质检。** 在现有 `quality` 阶段增加 Spark 执行方式，复用 FFmpeg 和 OpenCV 算子。任务按尝试隔离写入质检产物，Driver 校验并提交每个样本的一份有效结果，再由工作流写入阶段清单和血缘。视频和图像保存在文件存储，任务传递样本引用。 [质检算子](../runtime/data_clean/drone_pipeline/tasks/processing/filter/media_quality_filter/__init__.py) · [工作流与 checkpoint](../runtime/data_clean/drone_pipeline/workflows/web_video_to_dataset/workflow.py)
-- **去重与发布。** 首轮保留现有小批去重逻辑。SHA-256 识别字节完全一致的文件，pHash 提供近重复候选供复核，原始文件保留。现有视频工作流的输入配置最多允许 64 个样本。扩大批容量和分布式汇总应在质检验证之后单独处理。 [重复候选算子](../runtime/data_clean/drone_pipeline/tasks/processing/clean/video_deduplicate/__init__.py) · [清洗架构约定](../runtime/data_clean/handbook/ARCHITECTURE.md)
+- **输入适配。** 将采集清单转换成现有清洗工作流的来源记录，保留稳定样本 ID、来源路径和哈希。第一版将 `camera0.mp4` 作为视频质检输入，保留 RGB、深度和位姿的引用。`data.csv` 对应保存的采样图像，MP4 按全帧率写入，因此帧级对齐需要独立验证。 [采集保存节点](../runtime/data_collection/data_saver.py) · [现有来源登记](../runtime/drone_pipeline/tasks/acquisition/synthetic/model_video_ingest/__init__.py)
+- **并行质检。** 在现有 `quality` 阶段增加 Spark 执行方式，复用 FFmpeg 和 OpenCV 算子。任务按尝试隔离写入质检产物，Driver 校验并提交每个样本的一份有效结果，再由工作流写入阶段清单和血缘。视频和图像保存在文件存储，任务传递样本引用。 [质检算子](../runtime/drone_pipeline/tasks/processing/filter/media_quality_filter/__init__.py) · [工作流与 checkpoint](../runtime/drone_pipeline/workflows/web_video_to_dataset/workflow.py)
+- **去重与发布。** 首轮保留现有小批去重逻辑。SHA-256 识别字节完全一致的文件，pHash 提供近重复候选供复核，原始文件保留。现有视频工作流的输入配置最多允许 64 个样本。扩大批容量和分布式汇总应在质检验证之后单独处理。 [重复候选算子](../runtime/drone_pipeline/tasks/processing/clean/video_deduplicate/__init__.py) · [清洗架构约定](../runtime/handbook/ARCHITECTURE.md)
 
 ## 分阶段验收
 
