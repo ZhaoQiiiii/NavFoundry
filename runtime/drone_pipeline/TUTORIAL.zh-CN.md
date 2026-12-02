@@ -409,7 +409,7 @@ pwd
 ```bash
 docker compose --env-file state/compose.env \
   -f drone_pipeline/deploy/compose.yaml ps
-systemctl --user is-active drone-lineage-review.service
+systemctl --user is-active drone-lineage-drone_pipeline.publication
 ```
 
 预计看到 `db`、`api`、`web` 为 `Up`，检查服务为 `active`。不要把 `state/compose.env` 内容截图或发给别人，里面有数据库凭据。
@@ -562,7 +562,7 @@ curl --fail --max-time 5 http://127.0.0.1:15000/api/v1/namespaces
 ```bash
 docker compose --env-file state/compose.env \
   -f drone_pipeline/deploy/compose.yaml logs --tail 80 api
-journalctl --user -u drone-lineage-review.service -n 80 --no-pager
+journalctl --user -u drone-lineage-drone_pipeline.publication -n 80 --no-pager
 ```
 
 日志中若出现环境配置、内部地址或文件路径，发给外部厂商前先脱敏。不要导出完整容器环境变量。
@@ -574,7 +574,7 @@ journalctl --user -u drone-lineage-review.service -n 80 --no-pager
 ```bash
 docker compose --env-file state/compose.env \
   -f drone_pipeline/deploy/compose.yaml up -d
-systemctl --user start drone-lineage-review.service
+systemctl --user start drone-lineage-drone_pipeline.publication
 ```
 
 当前部署已经初始化，不需要为了“打开网页”重新执行 setup。不要删除数据库目录、执行 `down -v`，或清理旧运行来让图看起来简单。

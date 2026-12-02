@@ -1,12 +1,12 @@
 # 阶段与子步骤计时
 
-位置没有改变：通用计时器在 `common/utils/timing.py`，算法仍在原来的七类 `tasks` 目录，页面在 `review/timing.html`。固定顺序仍为接入、预处理、对齐、标注、切分、复核发布。
+位置没有改变：通用计时器在 `common/utils/timing.py`，算法仍在原来的七类 `tasks` 目录，页面在 `web/frontend/pages/timing.html`。固定顺序仍为接入、预处理、对齐、标注、切分、复核发布。
 
 ## 怎么看
 
 运行后打开 `/timing`。页面提供阶段条形图、逐视频结果、可展开的调用层次，以及每次观察 / 比对请求的耗时与 Token 用量。点击样本返回原视频、轨迹和证据页。旧运行没有子步骤记录时明确显示缺失，不能从旧阶段总时间反推出子项。
 
-导出：`python scripts/export_timing.py --root <数据根> --run-id <运行ID> --output <新的目录>`，生成完整 JSON、子步骤 CSV 和逐请求 CSV。CSV 的 inclusive / exclusive 两列分别是包含下级 / 自身时间，不能混加；导出目录必须不存在，避免覆盖历史。
+导出：`python scripts/reports/export_timing.py --root <数据根> --run-id <运行ID> --output <新的目录>`，生成完整 JSON、子步骤 CSV 和逐请求 CSV。CSV 的 inclusive / exclusive 两列分别是包含下级 / 自身时间，不能混加；导出目录必须不存在，避免覆盖历史。
 
 每次执行追加 `runs/<run_id>/timing/spans.jsonl`：
 

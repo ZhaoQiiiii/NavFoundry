@@ -38,7 +38,7 @@ flowchart TD
 | ⑨ | [fixed_clip](../drone_pipeline/tasks/segmentation/fixed_clip/__init__.py) · `segmentation` | 此时才导出 MP4，原帧号、PTS、Caption 和轨迹都要对应 |
 | ⑩ | [media_bundle.py](../drone_pipeline/tasks/conversion/dataset_export/media_bundle.py) · `export_bundles` | 把视频、完整 Caption、轨迹及来源映射放进同一个可校验交接包 |
 | ⑪ | [lineage/client.py](../common/lineage/client.py) · `Outbox` | 事件先存本地再发送；断网后补发事件，不重新计算视频 |
-| ⑫ | [review/collection.py](../review/collection.py)、[review/service.py](../review/service.py) | 多数据集页面读取哪份冻结结果，单帧如何查回源文件 |
+| ⑫ | [web/backend/collection.py](../web/backend/collection.py)、[review/service.py](../review/service.py) | 多数据集页面读取哪份冻结结果，单帧如何查回源文件 |
 
 看完一条样本，再看 [batch.py](../drone_pipeline/workflows/web_video_to_dataset/batch.py)：它把同样的步骤依次用于多个数据集，不另写一份算法。数据准备在 [sample_sets.py](../drone_pipeline/tasks/acquisition/web_video_ingest/sample_sets.py)；生成端在 [nav_generation](../drone_pipeline/nav_generation/README.md)，通过生成清单交接给接入层。
 
@@ -72,12 +72,12 @@ flowchart TD
 
 | 想做什么 | 入口 |
 |---|---|
-| 准备不同来源样本 | `scripts/prepare_samples.sh` |
-| 初始化 / 跑一步 / 查状态或结果 | `scripts/run_stage.sh` |
-| 跑多个数据集并继续未完成项 | `scripts/run_batch.sh` |
-| 汇总实际数量、耗时和验收证据 | `scripts/summarize_batch.sh` |
-| 打开单批次结果 | `scripts/serve_results.sh` |
-| 打开多个数据集的只读结果页 | `scripts/serve_collection.sh` |
+| 准备不同来源样本 | `scripts/pipeline/prepare_samples.sh` |
+| 初始化 / 跑一步 / 查状态或结果 | `scripts/pipeline/run_stage.sh` |
+| 跑多个数据集并继续未完成项 | `scripts/pipeline/run_batch.sh` |
+| 汇总实际数量、耗时和验收证据 | `scripts/reports/summarize_batch.sh` |
+| 打开单批次结果 | `scripts/review/serve_results.sh` |
+| 打开多个数据集的只读结果页 | `scripts/review/serve_collection.sh` |
 
 完整调用示例在 [CAPTION_BATCH.md](CAPTION_BATCH.md)。先配置输入清单、模型位置和输出目录；密钥从环境变量取。改输入、模型、Prompt、参数或代码，应新建运行，不覆盖旧发布。GitHub 保存源码、示例和验证记录，视频、权重、密码与令牌留在部署环境。
 

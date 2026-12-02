@@ -40,7 +40,8 @@ drone-data-pipeline/
 │   │   ├── evaluation/           汇总、人标对照、独立验收
 │   │   └── registry.py           阶段名称、实现函数、主执行顺序
 │   └── video_curation/           旧路径兼容入口
-├── review/                       页面、展示数据发布、复核和回查服务
+├── review/                       展示数据发布、复核和回查服务
+├── web/                          页面与静态资源：pages/ 与 assets/
 ├── deploy/                       环境检查、模型服务与局域网部署辅助
 ├── scripts/                      薄启动脚本和批次控制器
 ├── handbook/                     操作说明、方法与历史实验报告
@@ -147,8 +148,8 @@ flowchart LR
 | 看过的范围、逐条观察 | 同目录 `full_frame_manifest.json`、`review.json` | 冻结历史证据，含连续帧和约 0.1 秒采样两种覆盖 |
 | 模型实际查看 | 原 Terra 会话记录 | 仍含交互判断，未封装为固定独立会话协议 |
 | 版本展示数据 | 旧工作区 `work/Video360_FeedbackReview_20261030/terra_visual.json` | 对照页消费的归档结果 |
-| 通用版本阅读页面 | 本仓库 `review/prompt_human.html`、`prompt_human_models.js` | 已有页面代码，可切换历史版本 |
-| Terra 专页 | 本仓库 `review/terra_human.html`；生成脚本在旧工作区 `work/Video360_TerraHuman_20261103/build.py` | 页面纳入本次源码交付；生成脚本尚未收口 |
+| 通用版本阅读页面 | 本仓库 `web/frontend/pages/prompt_human.html`、`web/frontend/assets/prompt_human_models.js` | 已有页面代码，可切换历史版本 |
+| Terra 专页 | 本仓库 `web/frontend/pages/terra_human.html`；生成脚本在旧工作区 `work/Video360_TerraHuman_20261103/build.py` | 页面纳入本次源码交付；生成脚本尚未收口 |
 
 [assistant_visual.py](../drone_pipeline/tasks/evaluation/dataset_statistics/assistant_visual.py) 是另一批“12 帧加疑点加密”记录的校验与导出器，不会调用 Terra，也不是混合密度复看版的自动执行器。
 
@@ -163,21 +164,21 @@ flowchart LR
     Stats --> Publishers[review 中的 publish / monitor 模块]
     Publishers --> Viewer[展示目录：HTML、JS、JSON、媒体引用]
     Viewer --> Static[static_server：视频播放与证据跳转]
-    Pipeline[主线冻结复核包] --> Service[review.server / collection]
+    Pipeline[主线冻结复核包] --> Service[web.backend.server / collection]
     Service --> Main[results / manual / intermediates / lineage]
 ```
 
 | 想看什么 | 页面 / 路由 | 代码及数据来源 |
 |---|---|---|
-| 完整处理结果、单步过程 | `/results`、`/manual`、`/intermediates` | `review/server.py`、`collection.py`、`service.py`；读取主线复核包 |
-| 主线架构、血缘、耗时 | `/architecture`、`/lineage`、`/timing` | `review/architecture.html` 等；架构读同一份 `configs/architecture.json` |
+| 完整处理结果、单步过程 | `/results`、`/manual`、`/intermediates` | `web/backend/server.py`、`collection.py`、`service.py`；读取主线复核包 |
+| 主线架构、血缘、耗时 | `/architecture`、`/lineage`、`/timing` | `web/frontend/pages/architecture.html` 等；架构读同一份 `configs/architecture.json` |
 | 中文 Prompt、人标、历史版本 | `prompt_human.html` | `publish_prompt_human.py` 生成 `prompt_human.json`、归档索引；页面按需读逐条历史结果 |
 | Terra 直接看帧版专页 | `terra_human.html` | `terra_human_summary.json` + `terra_visual` 归档 |
 | 本轮模型与人标逐条对照 | `live_human_compare.html` | `prompt_screening_human.py`；读取配置指定的各版本 |
 | 执行进度与完整回答 | `live_execution.html`、`live_results.html` | `prompt_screening_monitor.py`、`prompt_screening_results.py` |
-| 逐帧复查结果 | `dense_review.html` | `review/dense_review.py` 发布复查展示数据 |
+| 逐帧复查结果 | `dense_review.html` | `web/backend/dense_review.py` 发布复查展示数据 |
 
-源码目录里的 HTML 不是全部运行数据。静态服务需要指向已经发布好的展示目录，不能只把 `review/` 目录开成网站就认为有完整结果。`static_server` 默认只读；显式配置 `--review-root` 才启用受限的人工复核写入接口。
+源码目录里的 HTML 不是全部运行数据。静态服务需要指向已经发布好的展示目录，不能只把 `web/frontend/pages/` 目录开成网站就认为有完整结果（配套 JS/CSS 在 `web/frontend/assets/`）。`static_server` 默认只读；显式配置 `--review-root` 才启用受限的人工复核写入接口。资源定位、路由与部署约定见 [web/README.md](../../web/README.md)。
 
 ## 7. 文件、状态与血缘
 
@@ -209,33 +210,33 @@ flowchart LR
 只读检查：
 
 ```bash
-python -m drone_pipeline.framework architecture
-python -m drone_pipeline.framework operators
-python scripts/export_architecture_docs.py --check
+PYTHONPATH=runtime python -m drone_pipeline.framework architecture
+PYTHONPATH=runtime python -m drone_pipeline.framework operators
+python scripts/maintenance/export_architecture_docs.py --check
 ```
 
 主线单步模板，先配置 `PIPELINE_PYTHON`、配置文件路径及已初始化的 `RUN_ID`：
 
 ```bash
-bash scripts/run_stage.sh stages --config "$VIDEO_CONFIG" --run-id "$RUN_ID"
-bash scripts/run_stage.sh step --config "$VIDEO_CONFIG" --run-id "$RUN_ID" --stage quality
-bash scripts/run_stage.sh result --config "$VIDEO_CONFIG" --run-id "$RUN_ID" --stage quality
+bash scripts/pipeline/run_stage.sh stages --config "$VIDEO_CONFIG" --run-id "$RUN_ID"
+bash scripts/pipeline/run_stage.sh step --config "$VIDEO_CONFIG" --run-id "$RUN_ID" --stage quality
+bash scripts/pipeline/run_stage.sh result --config "$VIDEO_CONFIG" --run-id "$RUN_ID" --stage quality
 ```
 
 `step` 真正执行指定阶段；`stages` 和 `result` 查询已有状态。初始化、新建完整运行、模型配置及依赖要求见 [MANUAL_STAGES.md](MANUAL_STAGES.md)。
 
 | 任务 | 入口 | 是否会启动计算 |
 |---|---|---|
-| 查看主线入口参数 | `bash scripts/run_stage.sh --help` | 否 |
-| 新建 / 恢复整个视频主线 | `python -m drone_pipeline.framework run/resume --profile …` | 是；动作选其一 |
-| 批次多数据集处理 | `bash scripts/run_batch.sh --help` | help 不执行；run 会执行 |
-| 已冻结 Prompt 筛查 | `bash scripts/run_prompt_video_screening.sh --help` | run / resume 会调用模型；status / verify 不推理 |
-| 整段两阶段实验 | `python -m drone_pipeline.workflows.web_video_to_dataset.whole_video_screening --help` | run 会调用模型 |
-| 逐帧复查 | `python -m drone_pipeline.workflows.web_video_to_dataset.dense_review --help` | run / advance 会调用模型 |
-| 独立核验复查文件 | `python -m drone_pipeline.tasks.evaluation.dataset_statistics.verify_dense_review --root …` | 不调用模型，核验后写验收报告 |
-| 发布中文 Prompt / 历史版本页 | `python -m review.publish_prompt_human --help` | 不推理，读取已有翻译和归档；生成翻译是另外一步 |
-| 发布实时人标对照 | `python -m review.prompt_screening_human --config … --output … --once` | 不推理，写一次展示快照 |
-| 启动已有静态展示 | `python -m review.static_server --root … --host 0.0.0.0 --port 8147` | 不推理；先检查端口是否被现有服务占用 |
+| 查看主线入口参数 | `bash scripts/pipeline/run_stage.sh --help` | 否 |
+| 新建 / 恢复整个视频主线 | `PYTHONPATH=runtime python -m drone_pipeline.framework run/resume --profile …` | 是；动作选其一 |
+| 批次多数据集处理 | `bash scripts/pipeline/run_batch.sh --help` | help 不执行；run 会执行 |
+| 已冻结 Prompt 筛查 | `bash scripts/screening/run_prompt_video_screening.sh --help` | run / resume 会调用模型；status / verify 不推理 |
+| 整段两阶段实验 | `PYTHONPATH=runtime python -m drone_pipeline.workflows.web_video_to_dataset.whole_video_screening --help` | run 会调用模型 |
+| 逐帧复查 | `PYTHONPATH=runtime python -m drone_pipeline.workflows.web_video_to_dataset.dense_review --help` | run / advance 会调用模型 |
+| 独立核验复查文件 | `PYTHONPATH=runtime python -m drone_pipeline.tasks.evaluation.dataset_statistics.verify_dense_review --root …` | 不调用模型，核验后写验收报告 |
+| 发布中文 Prompt / 历史版本页 | `PYTHONPATH=runtime python -m web.backend.publish_prompt_human --help` | 不推理，读取已有翻译和归档；生成翻译是另外一步 |
+| 发布实时人标对照 | `PYTHONPATH=runtime python -m web.backend.prompt_screening_human --config … --output … --once` | 不推理，写一次展示快照 |
+| 启动已有静态展示 | `PYTHONPATH=runtime python -m web.backend.static_server --root … --host 0.0.0.0 --port 8147` | 不推理；先检查端口是否被现有服务占用 |
 
 `run/resume` 是文档中的动作选项，不是一个字面参数。上述带省略号的命令需替换真实路径；本次仅检查入口与帮助，不新启动批次或服务。
 

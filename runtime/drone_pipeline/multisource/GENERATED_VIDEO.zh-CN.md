@@ -81,7 +81,7 @@ $PY -m drone_pipeline.multisource.generated_video verify --config "$CFG"
 $PY -m drone_pipeline.multisource.generated_video replay-lineage --config "$CFG"
 ```
 
-服务器页面由独立用户服务 `minimax-existing-review.service` 维护，监听 `127.0.0.1:18112`。
+服务器页面由独立用户服务 `minimax-existing-drone_pipeline.publication` 维护，监听 `127.0.0.1:18112`。
 现有 Marquez API/Web 保持原来的 `15000/13000`，旧演示未替换。
 
 Mac 隧道断开后，在空闲本地端口重新连接：

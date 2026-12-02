@@ -24,7 +24,7 @@
 ```text
 tasks/annotation/vlm_caption/physical_screening.py  算法和证据检查
 workflows/web_video_to_dataset/physical_screening.py  并发、恢复、新清单、血缘
-review/physical_screening.html                      按任务看案例、人工核对
+web/frontend/pages/physical_screening.html                  按任务看案例、人工核对
 common/inference                                   共享模型接口和请求记录
 common/lineage                                     事件落盘、发送、查询
 ```
@@ -34,7 +34,7 @@ common/lineage                                     事件落盘、发送、查�
 这批 360 条已经完成 Caption 和 Pi3X。补做画面筛选时复用原成果，产生关联旧发布版本的新清单，不重跑几何、不覆盖旧文件：
 
 ```sh
-bash scripts/run_physical_screening.sh \
+bash scripts/screening/run_physical_screening.sh \
   --plan /path/to/handoff/plan.json \
   --output /path/to/new-physical-screening \
   --workers 12

@@ -4,7 +4,7 @@
 
 ## 运行依据
 
-`review/presentation.py` 从发布清单、样本实际结果、阶段合同和计时记录生成只读视图，由 `/api/catalog` 的 `presentation` 字段提供。
+`web/backend/presentation.py` 从发布清单、样本实际结果、阶段合同和计时记录生成只读视图，由 `/api/catalog` 的 `presentation` 字段提供。
 
 - `deepseek-v4.1-flash-1017-h20` 显示为 **DeepSeek1017 · 共享接口**。这是实际请求的服务标识，不代表本任务核验过后端权重或 GPU 配置。
 - 真正使用 Qwen 的历史记录仍显示 Qwen。底层兼容键 `qwen` 不改名，否则会破坏旧恢复与回查路径。

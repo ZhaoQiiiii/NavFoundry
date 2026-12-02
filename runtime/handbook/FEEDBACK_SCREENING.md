@@ -28,46 +28,46 @@
 
 解析器把模型在区间字段和证据数组中给出的帧号合并到 `referenced_frames`，原数组不改；帧号必须属于实际输入。
 自由原因空着但已有具体 observation 时，直接保留该句并注明来源，不生成新解释。
-已有批次可运行 `scripts/reparse_feedback.sh --root 原批次 --output 独立解析目录`，重新校验源文件、证据帧、请求和原回复哈希。
+已有批次可运行 `scripts/feedback/reparse_feedback.sh --root 原批次 --output 独立解析目录`，重新校验源文件、证据帧、请求和原回复哈希。
 这一步不调用模型，不能说成新一轮推理。页面另用 `feedback-evidence-selection-v1` 将跨连续小段的异常判断降为待确认；模型原结论仍展示。
 
 ## 启动
 
 ```bash
 # 第一步：冻结全部输入，prepare 不调用模型
-PIPELINE_PYTHON=/path/to/python scripts/run_feedback_screening.sh prepare \
+PIPELINE_PYTHON=/path/to/python scripts/feedback/run_feedback_screening.sh prepare \
   --root /path/to/new_batch --human /path/to/human_comparison.json --videos /path/to/videos
 
 # 第二步：实际筛查；Key 用隐藏输入或受控环境注入，不写进配置或脚本
-PIPELINE_PYTHON=/path/to/python scripts/run_feedback_screening.sh run --root /path/to/new_batch --workers 16 --ask-key
+PIPELINE_PYTHON=/path/to/python scripts/feedback/run_feedback_screening.sh run --root /path/to/new_batch --workers 16 --ask-key
 
 # 中断后只补失败/缺失项
-PIPELINE_PYTHON=/path/to/python scripts/run_feedback_screening.sh resume --root /path/to/new_batch --workers 8 --ask-key
+PIPELINE_PYTHON=/path/to/python scripts/feedback/run_feedback_screening.sh resume --root /path/to/new_batch --workers 8 --ask-key
 
 # 第三步：独立验收与血缘补发；文件验收不等于模型正确
-PIPELINE_PYTHON=/path/to/python scripts/run_feedback_screening.sh verify --root /path/to/new_batch
-PIPELINE_PYTHON=/path/to/python scripts/run_feedback_screening.sh replay-lineage --root /path/to/new_batch
+PIPELINE_PYTHON=/path/to/python scripts/feedback/run_feedback_screening.sh verify --root /path/to/new_batch
+PIPELINE_PYTHON=/path/to/python scripts/feedback/run_feedback_screening.sh replay-lineage --root /path/to/new_batch
 
 # 第四步：所有版本用同一套页面
-PIPELINE_PYTHON=/path/to/python scripts/build_feedback_review.sh \
+PIPELINE_PYTHON=/path/to/python scripts/feedback/build_feedback_review.sh \
   --human-html /path/to/feedback-visualization.html --history /path/to/history_indices \
   --qwen /path/to/previous_qwen_batch --new /path/to/new_batch --output /path/to/viewer
 ```
 
-`scripts/feedback_batch_controller.py` 可后台执行同一批次并每 45 秒刷新页面，失败最多再试两轮。它不会修改共享模型配额或停止其他服务。
+`scripts/feedback/feedback_batch_controller.py` 可后台执行同一批次并每 45 秒刷新页面，失败最多再试两轮。它不会修改共享模型配额或停止其他服务。
 观察数、异常候选数和人工确认数分别统计；历史人标不是完整的物理异常真值，当前不输出虚假的准确率。
 
 ## 连续帧诊断与18条回归
 
-`scripts/run_feedback_regression.sh` 复用现有模型客户端和反馈页，不改变原产线顺序。
+`scripts/feedback/run_feedback_regression.sh` 复用现有模型客户端和反馈页，不改变原产线顺序。
 输入是冻结的360条实验目录和原人标HTML；只选排除两项后的人标18条，再加用户指定的两条诊断视频。
 人标和任务名称不发送给模型。两条诊断不混进18条指标的分母。
 
 ```bash
-scripts/run_feedback_regression.sh prepare --root "$EXPERIMENT" --baseline "$FROZEN_BATCH" --human-html "$HUMAN_HTML"
-scripts/run_feedback_regression.sh run --root "$EXPERIMENT" --viewer "$VIEWER" --cohort focus --workers 8 --prompt-key
-scripts/run_feedback_regression.sh run --root "$EXPERIMENT" --viewer "$VIEWER" --cohort human18 --workers 8 --prompt-key
-scripts/run_feedback_regression.sh verify --root "$EXPERIMENT"
+scripts/feedback/run_feedback_regression.sh prepare --root "$EXPERIMENT" --baseline "$FROZEN_BATCH" --human-html "$HUMAN_HTML"
+scripts/feedback/run_feedback_regression.sh run --root "$EXPERIMENT" --viewer "$VIEWER" --cohort focus --workers 8 --prompt-key
+scripts/feedback/run_feedback_regression.sh run --root "$EXPERIMENT" --viewer "$VIEWER" --cohort human18 --workers 8 --prompt-key
+scripts/feedback/run_feedback_regression.sh verify --root "$EXPERIMENT"
 ```
 
 - `focus` 保存原提示/原抽帧重测、同帧新提示、连续帧原提示、连续帧新提示，原提示和新提示共用同一输出Schema。
@@ -84,13 +84,13 @@ scripts/run_feedback_regression.sh verify --root "$EXPERIMENT"
 诊断页由 `python -m drone_pipeline.tasks.evaluation.dataset_statistics.feedback_diagnosis --derived "$DERIVED" --viewer "$VIEWER" --notes "$AI_REVIEW_JSON"` 生成。
 AI复看意见单独输入、单独展示，不改模型结果，也不冒充人工标签。
 
-只读页面启动：`python -m review.static_server --root "$VIEWER" --host 127.0.0.1 --port 8147`。同事访问时绑定已授权的局域网地址；仅分享整理后的 viewer 目录，不把仓库或实验根目录直接暴露。服务支持 HTTP Range，视频证据时间可以直接跳转。
+只读页面启动：`python -m web.backend.static_server --root "$VIEWER" --host 127.0.0.1 --port 8147`。同事访问时绑定已授权的局域网地址；仅分享整理后的 viewer 目录，不把仓库或实验根目录直接暴露。服务支持 HTTP Range，视频证据时间可以直接跳转。
 
 ## 按轮次翻页
 
 `index.html` 是原始人标页面，保留原来的统计和全部标签；后面按页码展示早期综合、五路、V3、V6、两轮 Qwen 和连续帧验证，每轮一页。图表、分类列表和播放方式一致。顶部页码和上一页/下一页切换实验，列表底部的翻页只切换视频记录。同一视频可跨版本查看；没有进入本轮的视频会明确提示。连续帧页是18条回归加2条诊断，不能当作360条结果。
 
-重新整理已保存结果：`scripts/build_feedback_book.sh --viewer "$VIEWER" --human-html "$HUMAN_HTML"`。这一步不调用模型、不修改各版JSON；原人标排除两项后的统计保留在 `human.html`。
+重新整理已保存结果：`scripts/feedback/build_feedback_book.sh --viewer "$VIEWER" --human-html "$HUMAN_HTML"`。这一步不调用模型、不修改各版JSON；原人标排除两项后的统计保留在 `human.html`。
 
 ### DeepSeek历史结果核对
 
@@ -103,10 +103,10 @@ AI复看意见单独输入、单独展示，不改模型结果，也不冒充人
 2026-10-30新增查看方式：排除“不跟随指令、出现无关无人机、初始图像不对”三个原因。混合标签和自由填写的其他原因保留，原始人标和模型结果不改。原95条问题中剩8条有具体原因，86条只有排除项，1条未写原因；这不是把其余视频判为物理正常。
 
 ```bash
-PIPELINE_PYTHON=/path/to/python scripts/build_feedback_scope.sh \
+PIPELINE_PYTHON=/path/to/python scripts/feedback/build_feedback_scope.sh \
   --viewer /path/to/viewer --human-html /path/to/feedback-visualization.html \
   --visual-review /path/to/comparison28.json --notes /path/to/interpretation.json
-PIPELINE_PYTHON=/path/to/python scripts/build_feedback_book.sh \
+PIPELINE_PYTHON=/path/to/python scripts/feedback/build_feedback_book.sh \
   --viewer /path/to/viewer --human-html /path/to/feedback-visualization.html
 ```
 

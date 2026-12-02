@@ -60,7 +60,8 @@ drone_pipeline/
   video_curation/            旧导入路径的兼容入口；已迁出上述处理实现
   multisource/               已有数据集的来源适配
   workflows/                 web_video_to_dataset / generated_video_to_review / mine_rosbag_to_dataset
-review/                      视频轨迹工作台、逐帧回查、复核与新版本发布
+review/                      展示数据发布、复核、回查服务与新版本发布
+web/                         页面与静态资源：pages/ 与 assets/
 deploy/                      Marquez / PG 部署及本任务模型服务生命周期
 wm_pipeline/ / wam_pipeline/ 原业务线，保留兼容，不声称已经统一重构
 tests/                       运行、恢复、来源映射与故障测试

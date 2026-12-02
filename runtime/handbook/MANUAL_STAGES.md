@@ -101,7 +101,7 @@ outbox/                             已落盘的血缘事件，失败可独立�
 - 本轮停在 DeepSeek 标注前；标注、语义检查、切分、发布未重新执行。上述后续步骤的单步入口、冻结和拒绝覆盖通过隔离测试，不将测试模型输出当作实样本效果。
 - 本地相关回归 124 项通过，H20 手动入口与架构测试 19 项通过；浏览器已验证 10 个节点、结果读取、启动命令、依赖禁用及零写请求。
 
-复现 CPU 验证可使用 `PYTHONPATH=. python scripts/manual_stage_smoke.py`，传入 `--source-config`、一个全新 `--root` 和 `--namespace`。脚本拒绝覆盖旧目录，不调用标注模型。
+复现 CPU 验证可使用 `PYTHONPATH=. python scripts/validation/manual_stage_smoke.py`，传入 `--source-config`、一个全新 `--root` 和 `--namespace`。脚本拒绝覆盖旧目录，不调用标注模型。
 
 ## 6. 同一条样本的后四步已独立跑完（2026-10-26）
 

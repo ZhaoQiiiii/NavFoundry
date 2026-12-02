@@ -32,7 +32,7 @@ flowchart LR
 | 同上，跟踪部分 | 可见接触点及模型认为同平面的参照 | Shi-Tomasi最多120点；LK金字塔；前后误差<1.5px；RANSAC至少8点、内点比例≥0.7、中位误差≤1.5px | 逐帧残差、有效比例、可播放叠加图。平面假设来自模型，未经3D标定，残差不自动判异常 |
 | 模型筛查 | 同一全片概览和全覆盖连续帧窗口 | 两种检查上下文：出现/消失；运动/结构。沿用当前路数，五类物理现象分别输出 | A/B/C提示和Schema一致；D只换提示。B/C/D额外裁剪，C额外跟踪 |
 | `tasks/evaluation/dataset_statistics/local_screening.py` | 四组回答、独立人工记录 | 任一路具体疑点进入队列；分组算召回、误报、候选确认比例，记录失效归因 | 不把历史宽泛人标或AI复看填成人工真值 |
-| `review/local_evidence.html` | 原视频和实验结果 | 默认收起模型结果；视频→局部→跟踪→原回答→人工记录 | 追加记录，不改旧结果。保存“是否已展开模型结果”以识别盲看 |
+| `web/frontend/pages/local_evidence.html` | 原视频和实验结果 | 默认收起模型结果；视频→局部→跟踪→原回答→人工记录 | 追加记录，不改旧结果。保存“是否已展开模型结果”以识别盲看 |
 
 统一入口出现上下文限制后，四组采用同一分包：连续窗口最多16张原帧，最长2秒、重叠最多0.5秒（窗口较短时重叠半个窗口），每帧至少被一个窗口覆盖；不导出新切片。
 同一组全局与局部图对应同一帧。每个局部图单独传入，不使用缩小后的拼图。局部传输JPEG质量80、最长边832，原画面仍沿用质量90；这项固定编码对B/C/D完全相同。先探测图片最多的一次请求，接口413会阻塞批次，不只对B/C/D少抽帧；本轮四组统一16原帧/最多64图片的预算，连续覆盖无丢帧。全片定位预览拼图只供人查看，不作为四组模型的局部输入。局部区域可能过大而缺少实际放大收益，页面直接展示，不掩盖。
@@ -58,26 +58,26 @@ export PIPELINE_PYTHON=/path/to/venv/bin/python
 ROOT=/path/to/Video360_LocalEvidence_ABCD
 
 # 固定源文件、20/40划分。baseline为上一轮360输入/原帧清单。
-bash scripts/run_local_screening.sh prepare --root "$ROOT" \
+bash scripts/screening/run_local_screening.sh prepare --root "$ROOT" \
   --baseline /path/to/Video360_FeedbackPhysical \
   --viewer /path/to/Video360_FeedbackReview \
   --human-html /path/to/feedback-visualization.html \
   --previous /path/to/Feedback18_Diagnosis/experiment
 
 # 独立启动：定位 → 局部和跟踪 → 四组调用
-bash scripts/run_local_screening.sh localize --root "$ROOT" --workers 8 --ask-key
-bash scripts/run_local_screening.sh evidence --root "$ROOT" --workers 2
-bash scripts/run_local_screening.sh screen --root "$ROOT" --workers 8 --ask-key
+bash scripts/screening/run_local_screening.sh localize --root "$ROOT" --workers 8 --ask-key
+bash scripts/screening/run_local_screening.sh evidence --root "$ROOT" --workers 2
+bash scripts/screening/run_local_screening.sh screen --root "$ROOT" --workers 8 --ask-key
 
 # 或有限重试控制器：只处理开发集，不自动过人工门槛。
-"$PIPELINE_PYTHON" scripts/local_screening_controller.py --root "$ROOT" --workers 8 --ask-key
+"$PIPELINE_PYTHON" scripts/screening/local_screening_controller.py --root "$ROOT" --workers 8 --ask-key
 
-bash scripts/run_local_screening.sh report --root "$ROOT"
-bash scripts/run_local_screening.sh verify --root "$ROOT"
-bash scripts/run_local_screening.sh replay-lineage --root "$ROOT"
+bash scripts/screening/run_local_screening.sh report --root "$ROOT"
+bash scripts/screening/run_local_screening.sh verify --root "$ROOT"
+bash scripts/screening/run_local_screening.sh replay-lineage --root "$ROOT"
 
-# 复核页面：将review/local_evidence.html复制到已有报告根目录。
-"$PIPELINE_PYTHON" -m review.static_server --root /path/to/report \
+# 复核页面：将web/frontend/pages/local_evidence.html复制到已有报告根目录。
+PYTHONPATH=runtime "$PIPELINE_PYTHON" -m web.backend.static_server --root /path/to/report \
   --review-root "$ROOT" --host 127.0.0.1 --port 8147
 ```
 
@@ -94,10 +94,10 @@ bash scripts/run_local_screening.sh replay-lineage --root "$ROOT"
 
 ```bash
 # 例如最终选B；必须以实际人工对照结果决定。
-bash scripts/run_local_screening.sh promote --root "$ROOT" --arms B
-bash scripts/run_local_screening.sh localize --root "$ROOT" --cohort holdout --arms B --ask-key
-bash scripts/run_local_screening.sh evidence --root "$ROOT" --cohort holdout --arms B
-bash scripts/run_local_screening.sh screen --root "$ROOT" --cohort holdout --arms B --ask-key
+bash scripts/screening/run_local_screening.sh promote --root "$ROOT" --arms B
+bash scripts/screening/run_local_screening.sh localize --root "$ROOT" --cohort holdout --arms B --ask-key
+bash scripts/screening/run_local_screening.sh evidence --root "$ROOT" --cohort holdout --arms B
+bash scripts/screening/run_local_screening.sh screen --root "$ROOT" --cohort holdout --arms B --ask-key
 # 留出人工标签及验收通过后，才允许同样命令 --cohort full --arms B。
 ```
 

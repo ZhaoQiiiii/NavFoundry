@@ -15,7 +15,7 @@
 依赖：Python、OpenCV、Pillow、ffmpeg/ffprobe，以及本仓库依赖。复制配置模板 `drone_pipeline/configs/tasks/background_studio.example.json`，填入本机持久化目录、单独公开目录和已经核验的MaaS证书路径。不要把账号密码写进配置。
 
 ```bash
-PIPELINE_PYTHON=/absolute/path/to/python scripts/run_background_studio.sh --config /absolute/path/to/studio.json
+PIPELINE_PYTHON=/absolute/path/to/python scripts/generation/run_background_studio.sh --config /absolute/path/to/studio.json
 ```
 
 终端会隐藏输入账号、密码；也可由运行环境提供R2V_MAAS_USER、R2V_MAAS_PASSWORD。配置及数据留在work或其他非Git目录。默认只绑定127.0.0.1。需要同WiFi上传生成时，在配置中设置 `listen_host: "0.0.0.0"`、`allowed_hosts: ["本机私网IPv4"]`，然后访问 `http://本机私网IPv4:8151/`。不设置公网转发。最多12个等待或正在处理的任务，共用单队列，最多2个同时上传解码；每次最多3条。任务、原片和结果对团队可见，网页不包含MaaS凭据。
@@ -27,7 +27,7 @@ PIPELINE_PYTHON=/absolute/path/to/python scripts/run_background_studio.sh --conf
 ## 文件和接口
 
 - 工作流：`drone_pipeline/workflows/generated_video_to_review/background_studio.py` 负责验证选择、冻结计划；原帧提取与裁剪复用processing/standardize/r2v_reference.py；调用已有r2v_quality执行器。
-- 操作页／队列：`review/background_studio.py` 与同名HTML；单账号单队列。
+- 操作页／队列：`web/backend/background_studio.py` 与 `web/frontend/pages/background_studio.html`；单账号单队列。
 - `uploads/<id>/`：原视频、三张原帧与哈希；`jobs/<id>/plan.json`：不可变生成要求；`cases/`：回执、输出、解码检查；public/runs/<id>/：已有前后对照页。
 - POST /api/upload 接收原始MP4字节；POST /api/preview 只预览Prompt；POST /api/generate 接收upload_id、唯一request_id、选项和三个归一化[x,y,w,h]框；GET /api/state 返回进度；POST /api/resume 仅恢复原任务。
 - 所有写请求要求同源Origin和X-Studio-Request:1；操作入口只接受localhost与配置的私网Host；写入要求Origin协议和Host匹配，防止跨站提交。局域网HTTP使用getRandomValues生成幂等请求ID，不依赖仅安全上下文可用的randomUUID。服务不记录凭据或完整HTTP请求。

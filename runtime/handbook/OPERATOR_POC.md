@@ -67,6 +67,6 @@ VLN 若只有指令和轨迹 JSON，只验结构、坐标和索引关系；只�
 - 页面（本机 SSH 隧道）：http://127.0.0.1:8130/
 - 血缘：命名空间 `wfzf_layout_pi3_review_20261023`，版本 `review_8daae41ef3c4c56432f01a25f02adff1`。
 - 代码：`drone_pipeline/workflows/web_video_to_dataset`；生成端 `nav_generation` 经 Manifest 接入；`video_curation` 保留旧导入兼容。
-- 执行：`python -m drone_pipeline.framework run --profile <本批配置>`；验收加 `--require-complete`；选择 Pi3 的本机配置可用 `scripts/prepare_pi3_demo.py` 从既有视频清单生成。
+- 执行：`python -m drone_pipeline.framework run --profile <本批配置>`；验收加 `--require-complete`；选择 Pi3 的本机配置可用 `scripts/screening/prepare_pi3_demo.py` 从既有视频清单生成。
 
 仅镜头、事件和动作切分列在待实现清单；这次没有模型训练、TOS 上传或真机动作验收。

@@ -27,13 +27,13 @@ flowchart LR
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r drone_pipeline/requirements.txt
+python -m pip install -r runtime/drone_pipeline/requirements.txt
 mkdir -p work/background-studio-local
 python - <<'PY'
 import json
 from pathlib import Path
-config = json.loads(Path('drone_pipeline/configs/tasks/background_studio.example.json').read_text())
-config['vlm'] = json.loads(Path('drone_pipeline/configs/tasks/background_vlm.example.json').read_text())
+config = json.loads(Path('runtime/drone_pipeline/configs/tasks/background_studio.example.json').read_text())
+config['vlm'] = json.loads(Path('runtime/drone_pipeline/configs/tasks/background_vlm.example.json').read_text())
 Path('work/background-studio-local/studio.json').write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
 PY
 ```
@@ -47,7 +47,7 @@ PY
 - 自己使用保留 `listen_host: "127.0.0.1"`；同 WiFi 分享改为 `"0.0.0.0"`，并把自己私网 IP 加到 `allowed_hosts`。IP 变了需更新配置。
 
 ```bash
-PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/run_background_studio.sh \
+PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/generation/run_background_studio.sh \
   --config "$PWD/work/background-studio-local/studio.json" --background --open
 ```
 
@@ -59,14 +59,14 @@ PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/run_background_studio.sh \
 
 | 要修改的内容 | 文件 |
 | --- | --- |
-| 页面选项、Prompt 编辑框、结果展示 | `review/background_studio.html` |
-| 上传、接口、任务队列和恢复 | `review/background_studio.py` |
+| 页面选项、Prompt 编辑框、结果展示 | `web/frontend/pages/background_studio.html` |
+| 上传、接口、任务队列和恢复 | `web/backend/background_studio.py` |
 | 默认 Prompt、选项、参数校验、工作流顺序 | `drone_pipeline/workflows/generated_video_to_review/background_studio.py` |
 | Qwen 观察与 DeepSeek 改写要求 | `drone_pipeline/tasks/annotation/vlm_caption/background_studio.py` |
 | 原帧提取和参考区域裁剪 | `drone_pipeline/tasks/processing/standardize/r2v_reference.py` |
 | H3 登录、上传参考图、提交和查询 | `drone_pipeline/nav_generation/maas_v2v.py` |
 | 模型地址和身份约束 | `drone_pipeline/configs/tasks/background_vlm.example.json` |
-| 启动入口 | `scripts/run_background_studio.sh` |
+| 启动入口 | `scripts/generation/run_background_studio.sh` |
 | 回归测试 | `tests/test_background_studio.py` |
 
 调用顺序在 workflows，具体处理放 tasks，界面放 review，继续沿用现有结构。更多接口和参数说明见 [BACKGROUND_STUDIO.md](BACKGROUND_STUDIO.md)。H3 的 GPU 分组、LoRA 和 flow shift 属于模型部署端；页面调整 steps 不会自动切换模型权重或变成双路 TP4。
@@ -80,8 +80,8 @@ PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/run_background_studio.sh \
 代码改完运行：
 
 ```bash
-python -m unittest tests.test_background_studio
-python -m drone_pipeline.framework architecture
+PYTHONPATH=runtime python -m unittest tests.test_background_studio
+PYTHONPATH=runtime python -m drone_pipeline.framework architecture
 git diff --check
 ```
 

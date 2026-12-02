@@ -12,7 +12,7 @@
 
 ```bash
 export PIPELINE_PYTHON=/absolute/path/to/python
-bash scripts/run_asset_variations.sh \
+bash scripts/generation/run_asset_variations.sh \
   --config /absolute/path/to/my_variations.json \
   --service-profile /absolute/path/to/verified_service_profile.json \
   --root /absolute/path/to/new_batch/run \
@@ -35,12 +35,12 @@ bash scripts/run_asset_variations.sh \
 
 ## 模块对应
 
-- 配置准备：`scripts/prepare_asset_variations.py`
-- 一次启动：`scripts/run_asset_variations.sh`
+- 配置准备：`scripts/generation/prepare_asset_variations.py`
+- 一次启动：`scripts/generation/run_asset_variations.sh`
 - 执行与恢复：`drone_pipeline/workflows/generated_video_to_review/r2v_quality.py` 的 `auto`
 - 四种成像算子：`drone_pipeline/tasks/processing/standardize/video_effect.py`
 - 质检与验收：`drone_pipeline/tasks/evaluation/dataset_statistics/r2v_quality.py`
-- 前后对照：`review/r2v_quality.py` 与同名HTML
+- 前后对照：`web/backend/r2v_quality.py` 与同名HTML
 
 本地后处理沿用源视频帧数、FPS和尺寸。低分辨率版本先降采样再恢复输入尺寸；模型生成的规格由 `generation` 配置决定，两者不能混为同一个时序合同。
 

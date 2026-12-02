@@ -74,7 +74,7 @@ venv/bin/python -m drone_pipeline.deploy.setup --state-dir /home/ubuntu/miles-dr
 # venv/bin/python -m drone_pipeline.deploy.fetch_web --output state/marquez-web
 # chmod -R a+rX /home/ubuntu/miles-drone-lineage-repro/state/marquez-web/dist
 docker compose --env-file state/compose.env -f drone_pipeline/deploy/compose.yaml up -d
-systemctl --user start drone-lineage-review.service
+systemctl --user start drone-lineage-drone_pipeline.publication
 ```
 
 数据库密码由 setup 生成在私有的 `state/compose.env`，不要提交或转发此文件；不要输出完整 `docker inspect` 环境变量。
@@ -172,7 +172,7 @@ Segment Schema 仅预留，不生成任务或动作片段。
 - **损坏 bag / 缺 Topic / 非法点云布局**：输出 `is_valid=false` 及结构化原因，并发 FAIL；不发布 Dataset。
 - **哈希与原文件不符**：停止处理，查文件是否仍在写入或传输；不要修改期望哈希来跳过问题。
 - **FFmpeg 编码失败**：确认有 `libx264` 编码器。H20 系统 FFmpeg 已验证支持；部分 Mac 精简版不支持。
-- **查看日志**：`journalctl --user -u drone-lineage-review.service`；Compose 用 `logs --tail 100 api`。不要展示私有 env 文件。
+- **查看日志**：`journalctl --user -u drone-lineage-drone_pipeline.publication`；Compose 用 `logs --tail 100 api`。不要展示私有 env 文件。
 
 ## 验证
 

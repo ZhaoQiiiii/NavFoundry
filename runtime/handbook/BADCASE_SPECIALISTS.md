@@ -30,14 +30,14 @@ export PIPELINE_PYTHON=/home/ubuntu/miles-video-curation-v1/venv/bin/python
 export PYTHONPATH=.:/home/ubuntu/miles-nav360-validation-20261028/monitor-deps
 export BADCASE_ROOT=/diff/workspace/miles-badcase-v6-20261029/Video360_EvidenceReview_v4
 export BADCASE_PLAN=/diff/workspace/miles-nav360-audit-v2-20261028/handoff/plan.json
-bash scripts/run_badcase_specialists.sh status --root "$BADCASE_ROOT"
+bash scripts/screening/run_badcase_specialists.sh status --root "$BADCASE_ROOT"
 ```
 
 首次准备新批次时指定配置；不能把新配置套在旧输出目录：
 
 ```bash
-bash scripts/run_badcase_specialists.sh prepare --root "$BADCASE_ROOT" --plan "$BADCASE_PLAN" --settings drone_pipeline/configs/tasks/generated_badcases.v4.json
-bash scripts/run_badcase_specialists.sh run --root "$BADCASE_ROOT" --workers 128 --background
+bash scripts/screening/run_badcase_specialists.sh prepare --root "$BADCASE_ROOT" --plan "$BADCASE_PLAN" --settings runtime/drone_pipeline/configs/tasks/generated_badcases.v4.json
+bash scripts/screening/run_badcase_specialists.sh run --root "$BADCASE_ROOT" --workers 128 --background
 ```
 
 最多 128 个在途任务。自动从 16 开始，根据最近请求耗时、超时和限流逐步加并发；遇到排队恶化或限流会降并发。页面显示当前在途数和上限。这是本批请求并发，不能据此宣称共享服务 GPU 满载。
@@ -52,7 +52,7 @@ bash scripts/run_badcase_specialists.sh run --root "$BADCASE_ROOT" --workers 128
 [打开复看页面](http://192.168.71.182:8145/specialists?batch=full&audit=1&sample=landing_in_objects_d4a0786cefe7)。
 页面把原模型结果和后续复看意见分开展示，原模型状态不改。
 
-- `review/visual_audit.py` 读取批次根目录的 `visual_audit.json`，按样本 ID 和源视频 SHA-256 核对。
+- `web/backend/visual_audit.py` 读取批次根目录的 `visual_audit.json`，按样本 ID 和源视频 SHA-256 核对。
 - 复看文件记录 `assistant_visual_review`，不写成人工标签，不改变 `training_eligible`。
 - 每条记录包含结论、理由、任务问题说明、原帧号、PTS 和证据路径；点证据图可跳回视频。
 - 仅复看模型报异常的子集时，只能算候选中的明确命中比例。排除待定后的精确率另列，不能算全批准确率或召回率。
@@ -111,7 +111,7 @@ printf '\n'
 读取已有发布清单、核对源视频哈希、抽取同一组原帧，不调用模型。当前 360 条已经准备好；首次跑新实验时把 `BADCASE_ROOT` 改成新目录。
 
 ```bash
-bash scripts/run_badcase_specialists.sh prepare --root "$BADCASE_ROOT" --plan "$BADCASE_PLAN"
+bash scripts/screening/run_badcase_specialists.sh prepare --root "$BADCASE_ROOT" --plan "$BADCASE_PLAN"
 ```
 
 试几条：加 `--samples id1,id2`；试前几条：加 `--limit 6`。不能在一个已经冻结的目录里换样本。
@@ -122,21 +122,21 @@ bash scripts/run_badcase_specialists.sh prepare --root "$BADCASE_ROOT" --plan "$
 
 ```bash
 # 物体凭空出现 / 消失
-bash scripts/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane appearance --workers 12
+bash scripts/screening/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane appearance --workers 12
 # 固定物体漂移
-bash scripts/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane static_drift --workers 12
+bash scripts/screening/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane static_drift --workers 12
 # 场景突然变化
-bash scripts/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane scene_change --workers 12
+bash scripts/screening/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane scene_change --workers 12
 # 结构变形
-bash scripts/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane deformation --workers 12
+bash scripts/screening/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane deformation --workers 12
 # 实体穿透
-bash scripts/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane penetration --workers 12
+bash scripts/screening/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane penetration --workers 12
 ```
 
 要五路并行，推荐下面这一条：全批统一限制 **12 个在途请求**，不是每路 12 个。
 
 ```bash
-bash scripts/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane all --workers 12
+bash scripts/screening/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane all --workers 12
 ```
 
 不要同时开五个 `--workers 12`，那会变成最多 60 个请求。共享服务还会供其他人使用；本批并发12已实跑，不能据此保证服务端显卡满载。
@@ -146,7 +146,7 @@ bash scripts/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane all 
 只读已保存的五份判断，不重新请求模型。某一路失败、没执行，整条仍标未查完。
 
 ```bash
-bash scripts/run_badcase_specialists.sh merge --root "$BADCASE_ROOT"
+bash scripts/screening/run_badcase_specialists.sh merge --root "$BADCASE_ROOT"
 ```
 
 合并规则：任一路 `clear_anomaly` → 异常清单；没有明确异常但有 `uncertain` → 待看；五路都返回未见异常 → 未检出清单。异常列表是模型建议筛除的候选集合，**不删除原片**。明确异常也要看证据，不能直接当物理真值。
@@ -156,7 +156,7 @@ bash scripts/run_badcase_specialists.sh merge --root "$BADCASE_ROOT"
 要求五路都执行成功。产生新版本及三份清单，不覆盖已有发布包。
 
 ```bash
-bash scripts/run_badcase_specialists.sh publish --root "$BADCASE_ROOT"
+bash scripts/screening/run_badcase_specialists.sh publish --root "$BADCASE_ROOT"
 ```
 
 ### 5. 独立验收
@@ -164,7 +164,7 @@ bash scripts/run_badcase_specialists.sh publish --root "$BADCASE_ROOT"
 重新读原视频、模型原响应和 Marquez。核对每条首/中/尾证据帧、所有摘要、合并分类，以及七个阶段 Run 的输入输出关系。
 
 ```bash
-bash scripts/run_badcase_specialists.sh verify --root "$BADCASE_ROOT"
+bash scripts/screening/run_badcase_specialists.sh verify --root "$BADCASE_ROOT"
 ```
 
 这验证工程记录没错，不验证模型判断100%正确。没有人工标签不能报准确率。
@@ -173,9 +173,9 @@ bash scripts/run_badcase_specialists.sh verify --root "$BADCASE_ROOT"
 
 ```bash
 # 只重试指定路的失败项，已成功的结果不重算
-bash scripts/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane appearance --workers 12 --retry-failed
+bash scripts/screening/run_badcase_specialists.sh check --root "$BADCASE_ROOT" --lane appearance --workers 12 --retry-failed
 # 只补发已保存的事件，不调用模型
-bash scripts/run_badcase_specialists.sh replay-lineage --root "$BADCASE_ROOT"
+bash scripts/screening/run_badcase_specialists.sh replay-lineage --root "$BADCASE_ROOT"
 ```
 
 若终端中断，重新运行相同 `check` 会复用已校验结果；失败记录默认不重试，需显式加 `--retry-failed`。源文件、提示词、参数、模型配置或调用代码变化时禁止复用，另开新目录。
@@ -185,8 +185,8 @@ bash scripts/run_badcase_specialists.sh replay-lineage --root "$BADCASE_ROOT"
 已经完成 prepare 后，下面会依次做五路检查、只重试一次失败项、冻结发布和独立验收。结束状态在文件里，不需要一直盯终端。
 
 ```bash
-bash scripts/run_badcase_specialists.sh run --root "$BADCASE_ROOT" --workers 12 --background
-bash scripts/run_badcase_specialists.sh status --root "$BADCASE_ROOT"
+bash scripts/screening/run_badcase_specialists.sh run --root "$BADCASE_ROOT" --workers 12 --background
+bash scripts/screening/run_badcase_specialists.sh status --root "$BADCASE_ROOT"
 tail -n 20 "$BADCASE_ROOT/run.log"
 ```
 
@@ -221,9 +221,9 @@ tail -n 20 "$BADCASE_ROOT/run.log"
 | `configs/tasks/generated_badcases.v1.json` | 抽帧、图像大小、输出 token 上限及检查方向 |
 | `workflows/web_video_to_dataset/badcase_specialists.py` | 组织样本、全局并发、缓存与恢复、合并、发布和血缘 |
 | `tasks/evaluation/multimodal_consistency/badcase_specialists.py` | 独立读文件和服务验收 |
-| `review/specialists.py`、`review/specialists.html` | 只读结果、视频证据和五路耗时 |
-| `scripts/run_badcase_specialists.sh` | 所有阶段共用的启动脚本 |
-| `scripts/report_badcase_specialists.py` | 从真实结果统计耗时/分类，生成实验报告 |
+| `web/backend/specialists.py`、`web/frontend/pages/specialists.html` | 只读结果、视频证据和五路耗时 |
+| `scripts/screening/run_badcase_specialists.sh` | 所有阶段共用的启动脚本 |
+| `scripts/reports/report_badcase_specialists.py` | 从真实结果统计耗时/分类，生成实验报告 |
 
 前四项路径在 `drone_pipeline/` 下。仍放在原架构的标注、工作流、评估和展示层，没有另建一套数据系统。
 

@@ -53,6 +53,7 @@ drone-data-pipeline/  # 当前仓库根目录；职责沿用原 data_pipeline �
 │   │   ├── workflows/  【已实现】三类工作流模板
 │   │   ├── tasks/  【部分实现】模型和参数模板
 │   │   │   ├── asset_variations.example.json  【已实现】可替换素材与四类变化的配置模板
+│   │   │   ├── background_studio.example.json  【已实现】换景服务与本地目录配置示例
 │   │   │   └── civilian_flight_variations.example.json  【已实现】民用地面飞行画面的背景天气参考模板
 │   │   └── sources/  【部分实现】来源规范
 │   ├── schemas/  【已实现】五类 Manifest Schema
@@ -65,6 +66,7 @@ drone-data-pipeline/  # 当前仓库根目录；职责沿用原 data_pipeline �
 │   │   └── vendor.py  【已实现】固定源码快照校验与加载
 │   ├── workflows/  【部分实现】工作流编排
 │   │   ├── generated_video_to_review/  【已实现】生成 → 视频复核
+│   │   │   ├── background_studio.py  【已实现】上传视频换景的固定准备流程：原帧裁剪、背景天气模板、冻结输入并复用H3执行器
 │   │   │   ├── r2v_quality.py  【已实现】视频重绘或 H3 首帧生成三类对照；按任务 ID 恢复、逐条验收
 │   │   │   └── scene_variations.py  【已实现】独立美术素材的多参考图完整成片、单步恢复、成像后处理与独立Caption
 │   │   ├── grid_return_to_dataset/  【规划】电网端侧自动回流
@@ -122,6 +124,7 @@ drone-data-pipeline/  # 当前仓库根目录；职责沿用原 data_pipeline �
 │   │   │   ├── safety_event_annotate/  【规划】安全事件真值
 │   │   │   ├── task_annotate/  【部分实现】语义冲突规则
 │   │   │   └── vlm_caption/  【已实现】完整 Caption、生成画面专项筛选；任务完成度单独保存
+│   │   │       ├── background_studio.py  【已实现】换景VLM：Qwen观察原片和结果、DeepSeek改写；请求及失败收据留存
 │   │   │       ├── badcase_specialists.py  【已实现】五路独立生成异常检查：出现消失 / 漂移 / 场景突变 / 形变 / 穿模
 │   │   │       ├── dense_review.py  【已实现】逐帧观察与证据核对；复查后只给保留或剔除
 │   │   │       ├── feedback_criteria.py  【已实现】人标分类与物理画面筛查
@@ -170,48 +173,61 @@ drone-data-pipeline/  # 当前仓库根目录；职责沿用原 data_pipeline �
 │   │       ├── media_quality/  【规划】独立汇总入口待做；指标现位于 processing/filter
 │   │       └── multimodal_consistency/  【部分实现】语义检查接入
 │   ├── multisource/  【部分实现】现有多来源适配
-│   └── video_curation/  【部分实现】旧入口兼容；算法已迁出
-├── review/  【部分实现】复核与回查工作台
-│   ├── annotation_comparison.py  【已实现】只读对照：旧新Caption、模型原判断与合并规则分开展示
-│   ├── collection.py  【已实现】多个批次的只读结果入口
-│   ├── dense_review.html  【已实现】逐帧复查页面：原视频、可跳转证据和二选一准入
-│   ├── dense_review.py  【已实现】将既有逐帧复查结果发布为展示数据
-│   ├── feedback_review.html  【已实现】复用人标页面
-│   ├── intermediates.html  【已实现】逐样本执行结果；画质、来源轨迹、模型证据、最终片段与在线逐帧回查
-│   ├── lineage.html  【已实现】中文执行血缘；按真实输入输出合同绘图
-│   ├── local_evidence.html  【已实现】原视频、定位、跟踪、原回答、盲看复核
-│   ├── manual.html  【已实现】手动处理台；阶段状态、结果与独立启动命令（只读，不代启模型）
-│   ├── presentation.py  【已实现】真实模型、状态与耗时显示；不改冻结标识
-│   ├── prompt_human.html  【已实现】中文生成 Prompt、人标与历史版本逐条阅读
-│   ├── prompt_human_models.js  【已实现】历史、实时与逐帧复查结果的页面适配
-│   ├── prompt_screening_human.html  【已实现】人标分类、黄色待确认、新旧共同样本及逐条视频/原回答比较
-│   ├── prompt_screening_human.py  【已实现】只读发布原人标与当前各模型对照，不改变推理或人工判定
-│   ├── prompt_screening_monitor.py  【已实现】读取既有进程和调用记录，发布实时进度；不启动模型
-│   ├── prompt_screening_results.html  【已实现】新旧实验分开浏览；模型、任务和状态筛选及原帧定位
-│   ├── prompt_screening_results.py  【已实现】导出视频、长Prompt、两轮原回答和证据时间的只读展示副本
-│   ├── publish_prompt_human.py  【已实现】同源视频与 Prompt 校验后发布既有翻译和历史结果
-│   ├── r2v_quality.py  【已实现】参考视频与生成结果并排；参数、耗时、时间点复看
-│   ├── results.html  【已实现】最终结果；视频、Caption、轨迹同步查看与导出（只读）
-│   ├── static_server.py  【已实现】只读视频页与按证据时间跳转
-│   └── terra_human.html  【已实现】Terra 混合密度复看专页；消费归档，不启动推理
+│   ├── video_curation/  【部分实现】旧入口兼容；算法已迁出
+│   └── publication.py  【已实现】运行层的发布包读取、来源回查与复核记录
 ├── deploy/  【部分实现】部署与平台接入
 │   └── models/  【已实现】Qwen / Pi3 / Pi3X 任务自有服务生命周期
 │       └── pi3x_worker.py  【已实现】Pi3X 本地执行；固定源码/权重、输入白名单、真实抽帧、原生尺度
 ├── wm_pipeline/  【部分实现】旧业务线，未整体重构
 ├── wam_pipeline/  【部分实现】旧业务线，未整体重构
 ├── tests/  【部分实现】回归、合同、恢复与架构检查
-└── scripts/
-    ├── build_feedback_book.sh  【已实现】多页报告整理入口，不调用模型
-    ├── build_feedback_scope.sh  【已实现】排除三类后的同样本对照入口，不重跑推理
-    ├── local_screening_controller.py  【已实现】开发集有限重试；不自动启动360全量
-    ├── model_experiment_controller.py  【已实现】独立批次启动、有限失败重试、刷新与验收
-    ├── prepare_asset_variations.py  【已实现】普通美术素材配置与参考帧准备
-    ├── prepare_local_reference_pilot.py  【已实现】只读本地参考片与原Prompt，准备小批画面质量对照计划，不继承动作标签
-    ├── reparse_feedback.sh  【已实现】只读解析修复入口
-    ├── run_asset_variations.sh  【已实现】美术素材变化的单命令执行、恢复、质检和发布
-    ├── run_feedback_regression.sh  【已实现】诊断与回归启动入口
-    ├── run_feedback_screening.sh  【已实现】独立启动入口
-    └── run_local_screening.sh  【已实现】单步启动与恢复入口
+├── scripts/
+│   ├── feedback/
+│   │   ├── build_feedback_book.sh  【已实现】多页报告整理入口，不调用模型
+│   │   ├── build_feedback_scope.sh  【已实现】排除三类后的同样本对照入口，不重跑推理
+│   │   ├── reparse_feedback.sh  【已实现】只读解析修复入口
+│   │   ├── run_feedback_regression.sh  【已实现】诊断与回归启动入口
+│   │   └── run_feedback_screening.sh  【已实现】独立启动入口
+│   ├── generation/
+│   │   ├── prepare_asset_variations.py  【已实现】普通美术素材配置与参考帧准备
+│   │   ├── prepare_local_reference_pilot.py  【已实现】只读本地参考片与原Prompt，准备小批画面质量对照计划，不继承动作标签
+│   │   ├── run_asset_variations.sh  【已实现】美术素材变化的单命令执行、恢复、质检和发布
+│   │   └── run_background_studio.sh  【已实现】视频换景操作页启动入口，凭据只在内存
+│   └── screening/
+│       ├── local_screening_controller.py  【已实现】开发集有限重试；不自动启动360全量
+│       ├── model_experiment_controller.py  【已实现】独立批次启动、有限失败重试、刷新与验收
+│       └── run_local_screening.sh  【已实现】单步启动与恢复入口
+└── web/
+    ├── backend/  【部分实现】复核与回查工作台
+    │   ├── annotation_comparison.py  【已实现】只读对照：旧新Caption、模型原判断与合并规则分开展示
+    │   ├── background_studio.py  【已实现】换景操作服务：本机或同WiFi上传、限额串行队列、任务ID恢复、原片与结果发布
+    │   ├── collection.py  【已实现】多个批次的只读结果入口
+    │   ├── dense_review.py  【已实现】将既有逐帧复查结果发布为展示数据
+    │   ├── presentation.py  【已实现】真实模型、状态与耗时显示；不改冻结标识
+    │   ├── prompt_screening_human.py  【已实现】只读发布原人标与当前各模型对照，不改变推理或人工判定
+    │   ├── prompt_screening_monitor.py  【已实现】读取既有进程和调用记录，发布实时进度；不启动模型
+    │   ├── prompt_screening_results.py  【已实现】导出视频、长Prompt、两轮原回答和证据时间的只读展示副本
+    │   ├── publish_prompt_human.py  【已实现】同源视频与 Prompt 校验后发布既有翻译和历史结果
+    │   ├── r2v_quality.py  【已实现】参考视频与生成结果并排；参数、耗时、时间点复看
+    │   ├── resources.py  【已实现】web 页面与静态资源的统一路径定位
+    │   ├── server.py  【已实现】页面、API、媒体与同源复核写入
+    │   └── static_server.py  【已实现】只读视频页与按证据时间跳转
+    └── frontend/
+        ├── assets/
+        │   └── prompt_human_models.js  【已实现】历史、实时与逐帧复查结果的页面适配
+        └── pages/
+            ├── background_studio.html  【已实现】视频上传、参考框、背景天气选项、进度与对照结果
+            ├── dense_review.html  【已实现】逐帧复查页面：原视频、可跳转证据和二选一准入
+            ├── feedback_review.html  【已实现】复用人标页面
+            ├── intermediates.html  【已实现】逐样本执行结果；画质、来源轨迹、模型证据、最终片段与在线逐帧回查
+            ├── lineage.html  【已实现】中文执行血缘；按真实输入输出合同绘图
+            ├── local_evidence.html  【已实现】原视频、定位、跟踪、原回答、盲看复核
+            ├── manual.html  【已实现】手动处理台；阶段状态、结果与独立启动命令（只读，不代启模型）
+            ├── prompt_human.html  【已实现】中文生成 Prompt、人标与历史版本逐条阅读
+            ├── prompt_screening_human.html  【已实现】人标分类、黄色待确认、新旧共同样本及逐条视频/原回答比较
+            ├── prompt_screening_results.html  【已实现】新旧实验分开浏览；模型、任务和状态筛选及原帧定位
+            ├── results.html  【已实现】最终结果；视频、Caption、轨迹同步查看与导出（只读）
+            └── terra_human.html  【已实现】Terra 混合密度复看专页；消费归档，不启动推理
 ```
 
 ## 3. 模块的输入、算法与输出
@@ -328,7 +344,7 @@ drone-data-pipeline/  # 当前仓库根目录；职责沿用原 data_pipeline �
 
 ### 复核与回查工作台
 
-实现位置：`review`。
+实现位置：`web/backend`。
 
 - **输入**：冻结清单、视频、轨迹、模型证据和历史版本
 - **具体处理**：只读查询与同步播放；显式人工操作追加 Review 记录，再发布新版本
@@ -385,9 +401,9 @@ drone-data-pipeline/  # 当前仓库根目录；职责沿用原 data_pipeline �
 `AGENTS.md` 约束职责和主顺序。`configs/architecture.json` 为图、代码树和模块说明提供同一份清单。检查会读取实际文件、算子注册表和 Workflow 中的 steps，拒绝目录缺失、入口退回兼容层、顺序改变或假实现。
 
 ```bash
-python -m drone_pipeline.framework architecture
-python scripts/export_architecture_docs.py --check
-python -m pytest tests/test_architecture.py -q
+PYTHONPATH=runtime python -m drone_pipeline.framework architecture
+python scripts/maintenance/export_architecture_docs.py --check
+PYTHONPATH=runtime python -m pytest runtime/tests/test_architecture.py -q
 ```
 
 源码结构检查不替代模型、数据质量和生产验收。最新 200 条多来源样本的实际结果、算法和启动方式见 [CAPTION_BATCH.md](CAPTION_BATCH.md)，从入口读代码见 [READ_CODE.md](READ_CODE.md)。早期验证记录保留在 [VALIDATION.md](VALIDATION.md)、[OPERATOR_POC.md](OPERATOR_POC.md) 和 [SPATIALVID_BENCHMARK.md](SPATIALVID_BENCHMARK.md)，其中计划数不能当作完成数。中文展示规则见 [DISPLAY_EVIDENCE.md](DISPLAY_EVIDENCE.md)。
@@ -398,21 +414,4 @@ python -m pytest tests/test_architecture.py -q
 
 建议平台先调用现有 CLI 或镜像，联调一条真实样例：输入可读、结果可回读、业务登记、血缘上报与失败恢复。业务表字段、运行 ID、接口实现、部署维护和计费分别约定，不因开通数据库就默认业务接口已交付。
 
-本页由 `scripts/export_architecture_docs.py` 生成；修改架构清单后重新生成并检查。图由 `tests/architecture_browser.cjs` 从同一交互页面导出。
-
-
-## 视频换景操作流程
-
-沿用生成→复核分支，入口见 [视频换景操作页](BACKGROUND_STUDIO.md)。
-
-```mermaid
-flowchart LR
-    U[上传普通民用视频] --> P[processing/r2v_reference：提取原帧与用户裁剪]
-    P --> W[workflow/background_studio：背景、天气、运动选项与冻结计划]
-    W --> R[已有r2v_quality执行器：串行提交与按任务号恢复]
-    R --> H[nav_generation/maas_v2v：Pro5000 H3]
-    H --> E[已有evaluation：完整解码与回执校验]
-    E --> V[review：原片、参考帧、Prompt、结果]
-```
-
-操作服务默认本机监听；显式配置私网IP后，同WiFi同事可上传和提交，共用串行队列。最多12个待处理任务、2个同时上传，保留同源检查和幂等提交。公开结果可继续放在原只读站点。返回完成不等于视觉合格；没有人工复看时不伪造验收，不把参考图生成冒充逐帧视频编辑。
+本页由 `scripts/maintenance/export_architecture_docs.py` 生成；修改架构清单后重新生成并检查。图由 `tests/architecture_browser.cjs` 从同一交互页面导出。

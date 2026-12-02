@@ -22,7 +22,7 @@
 
 这是合并到现有模型配置的字段，不是可独立使用的完整配置。共享模型地址必须在 allowlist，密钥只从 `api_key_env` 指定的环境变量读取。
 
-沿用 `scripts/run_stage.sh` 或工作流 `step --stage qwen`。变更配置必须创建新 Run；已发布版本不能修改。`scripts/run_batch.sh` 仍可顺序运行各组；批量准备时保留模板中的上述设置。
+沿用 `scripts/pipeline/run_stage.sh` 或工作流 `step --stage qwen`。变更配置必须创建新 Run；已发布版本不能修改。`scripts/pipeline/run_batch.sh` 仍可顺序运行各组；批量准备时保留模板中的上述设置。
 
 ## 输出和验收
 

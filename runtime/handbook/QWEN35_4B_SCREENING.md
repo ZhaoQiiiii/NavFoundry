@@ -23,13 +23,13 @@
 
 ```sh
 # 独立启动/恢复；终端隐藏输入 Key，脚本和日志不存 Key。
-python scripts/model_experiment_controller.py \
+python scripts/screening/model_experiment_controller.py \
   --root "$EXPERIMENT_ROOT" --viewer "$FEEDBACK_VIEWER_ROOT" \
   --human-html "$ORIGINAL_HUMAN_HTML" --workers 16 --ask-key
 
 # 只做核验或刷新，不调用模型。
-python -m drone_pipeline.workflows.web_video_to_dataset.visual_criteria verify --root "$EXPERIMENT_ROOT"
-python -m drone_pipeline.tasks.evaluation.dataset_statistics.model_experiment \
+PYTHONPATH=runtime python -m drone_pipeline.workflows.web_video_to_dataset.visual_criteria verify --root "$EXPERIMENT_ROOT"
+PYTHONPATH=runtime python -m drone_pipeline.tasks.evaluation.dataset_statistics.model_experiment \
   --root "$EXPERIMENT_ROOT" --viewer "$FEEDBACK_VIEWER_ROOT" --human-html "$ORIGINAL_HUMAN_HTML"
 ```
 

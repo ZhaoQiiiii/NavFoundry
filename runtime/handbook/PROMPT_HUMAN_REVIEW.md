@@ -17,11 +17,11 @@
 在现有 Python 环境执行，环境需有 `requests`。`DIFF_MAAS_API_KEY` 通过已有授权环境注入，禁止写入页面或提交到仓库。
 
 ```bash
-python -m review.translate_generation_prompts \
+python -m web.backend.translate_generation_prompts \
   --source /absolute/viewer/original_review_prompts.json \
   --output /absolute/translation-run --workers 8
 
-python -m review.publish_prompt_human \
+python -m web.backend.publish_prompt_human \
   --viewer /absolute/viewer \
   --translations /absolute/translation-run
 ```

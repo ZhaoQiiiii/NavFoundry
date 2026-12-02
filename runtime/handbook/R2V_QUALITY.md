@@ -27,8 +27,8 @@ flowchart LR
 | `nav_generation/maas_v2v.py` | 登录、上传、提交、查询、同源下载；登录信息只存内存 |
 | `workflows/generated_video_to_review/r2v_quality.py` | 批次冻结、任务恢复、顺序提交与结果收据 |
 | `tasks/evaluation/dataset_statistics/r2v_quality.py` | 复用完整解码和画质检查、冻结交接、独立验收 |
-| `review/r2v_quality.py` / `.html` | 发布独立媒体目录，前后并排、耗时、证据时间点 |
-| `scripts/run_r2v_quality.sh` | 各步骤的统一启动入口 |
+| `web/backend/r2v_quality.py` / `web/frontend/pages/r2v_quality.html` | 发布独立媒体目录，前后并排、耗时、证据时间点 |
+| `scripts/generation/run_r2v_quality.sh` | 各步骤的统一启动入口 |
 
 未改原视频主线的接入、预处理、对齐、标注、切分、导出顺序。增强产物通过已有 `generation_manifest.schema.json` 交接。旧生成分支继续用来源压缩包哈希；多文件来源使用 `source_manifest_sha256`。
 
@@ -40,23 +40,23 @@ Python 3.10+，FFmpeg / ffprobe，以及项目已有依赖。基础质检需要 
 
 ```bash
 # 整理参考片；sources 配置需要 id、path，可选 start_s、duration_s、crop_xywh。
-bash scripts/run_r2v_quality.sh prepare --config "$SOURCES" --output "$REFERENCES"
+bash scripts/generation/run_r2v_quality.sh prepare --config "$SOURCES" --output "$REFERENCES"
 
 # 首轮、恢复和查询；恢复只查已提交任务，已校验成功文件不再次生成。
-bash scripts/run_r2v_quality.sh run --config "$PLAN"
-bash scripts/run_r2v_quality.sh resume --config "$PLAN"
-bash scripts/run_r2v_quality.sh status --config "$PLAN"
+bash scripts/generation/run_r2v_quality.sh run --config "$PLAN"
+bash scripts/generation/run_r2v_quality.sh resume --config "$PLAN"
+bash scripts/generation/run_r2v_quality.sh status --config "$PLAN"
 
 # 对已返回文件做扫描，可在批次尚未全部返回时运行。
-bash scripts/run_r2v_quality.sh assess --root "$RUN"
+bash scripts/generation/run_r2v_quality.sh assess --root "$RUN"
 
 # 全部计划项进入终态后再冻结并独立验收。
-bash scripts/run_r2v_quality.sh freeze --root "$RUN"
-bash scripts/run_r2v_quality.sh verify --root "$RUN"
+bash scripts/generation/run_r2v_quality.sh freeze --root "$RUN"
+bash scripts/generation/run_r2v_quality.sh verify --root "$RUN"
 
 # 仅服务单独导出的 public 目录，不把运行目录或仓库整个暴露出去。
-bash scripts/run_r2v_quality.sh publish --root "$RUN" --output "$RUN/public"
-bash scripts/run_r2v_quality.sh serve --root "$RUN/public" --host 0.0.0.0 --port 8150
+bash scripts/generation/run_r2v_quality.sh publish --root "$RUN" --output "$RUN/public"
+bash scripts/generation/run_r2v_quality.sh serve --root "$RUN/public" --host 0.0.0.0 --port 8150
 ```
 
 实验计划包含 `service`（origin、login_origin、preview_port、ca_file）、`root` 和 `cases`。每个 case 固定 id、source_id、reference、source_record、category、prompt、prompt_zh、width、height、fps、seed 和 repeat_of。服务证书必须是经过核对的公有证书；不全局关闭 TLS 校验。提供的网页网关和底层模型地址不是同一个概念，不能把预览网关当 OpenAI 文本接口调用。
@@ -72,7 +72,7 @@ bash scripts/run_r2v_quality.sh serve --root "$RUN/public" --host 0.0.0.0 --port
 - `verify` 核对全部任务号、输入输出哈希、服务原收据、画质检查和交接合同。失败项或缺失文件不会被标为验收完成。
 - 本分支保留文件级来源链；未向血缘服务投递事件时不宣称已在 Marquez 可查。
 
-代码检查：`python -m unittest discover -s tests -p test_r2v_quality.py`，以及 `python -m drone_pipeline.framework architecture`。测试里的伪服务只验恢复逻辑，不进入真实模型效果统计。
+代码检查：`PYTHONPATH=runtime python -m unittest discover -s runtime/tests -t runtime -p test_r2v_quality.py`，以及 `PYTHONPATH=runtime python -m drone_pipeline.framework architecture`。测试里的伪服务只验恢复逻辑，不进入真实模型效果统计。
 
 ## 排查主体被改画的问题
 
@@ -121,8 +121,8 @@ H3 单图路由目前根据图片数量自动选任务：1张为 `i2av`，多张
 入口继续沿用统一脚本，账号、密码和共享模型Key仅通过环境或交互提供：
 
 ```bash
-bash scripts/run_r2v_quality.sh scene-run --profile "$PROFILE"
-bash scripts/run_r2v_quality.sh scene-verify --root "$BATCH"
+bash scripts/generation/run_r2v_quality.sh scene-run --profile "$PROFILE"
+bash scripts/generation/run_r2v_quality.sh scene-verify --root "$BATCH"
 ```
 
 独立验收核对每条修改与最终生成的任务号、实际参数、两张参考图哈希、成片完整首中尾帧、Caption所读的视频哈希与真实模型回答。工程完成不等于材质、几何、自然运动或训练准入通过。
@@ -152,25 +152,25 @@ flowchart LR
 准备计划后可逐步启动。`SERVICE_PROFILE` 是本机已验证的服务配置（包括证书和Caption入口），`BATCH`、`PUBLIC` 使用新的绝对路径；不填凭据到JSON。MiniMax账号和密码从环境或交互读取，Caption Key使用 `PIPELINE_MODEL_API_KEY` 环境变量。
 
 ```bash
-bash scripts/run_r2v_quality.sh game-prepare --service-profile "$SERVICE_PROFILE" --root "$BATCH" --public-output "$PUBLIC"
+bash scripts/generation/run_r2v_quality.sh game-prepare --service-profile "$SERVICE_PROFILE" --root "$BATCH" --public-output "$PUBLIC"
 PROFILE="$BATCH/profile.json"
 
 # 底片单独生成，已有且哈希相同的底片直接复用。
-bash scripts/run_r2v_quality.sh scene-run --profile "$PROFILE" --stage bases
+bash scripts/generation/run_r2v_quality.sh scene-run --profile "$PROFILE" --stage bases
 
 # 首条橙色飞机验证；看过完整视频后再扩量。
-bash scripts/run_r2v_quality.sh scene-run --profile "$PROFILE" --stage generate --case 01_white_model_material_orange
-bash scripts/run_r2v_quality.sh scene-run --profile "$PROFILE" --stage caption --case 01_white_model_material_orange
+bash scripts/generation/run_r2v_quality.sh scene-run --profile "$PROFILE" --stage generate --case 01_white_model_material_orange
+bash scripts/generation/run_r2v_quality.sh scene-run --profile "$PROFILE" --stage caption --case 01_white_model_material_orange
 
 # 生成、标注、发布可以分别运行；all将三步串联，Caption两路。
-bash scripts/run_r2v_quality.sh scene-run --profile "$PROFILE" --stage all
-bash scripts/run_r2v_quality.sh scene-run --profile "$PROFILE" --stage caption
-bash scripts/run_r2v_quality.sh scene-run --profile "$PROFILE" --stage publish
+bash scripts/generation/run_r2v_quality.sh scene-run --profile "$PROFILE" --stage all
+bash scripts/generation/run_r2v_quality.sh scene-run --profile "$PROFILE" --stage caption
+bash scripts/generation/run_r2v_quality.sh scene-run --profile "$PROFILE" --stage publish
 
 # 复看结果写入run/visual_reviews.json后冻结，再独立核验。
-bash scripts/run_r2v_quality.sh assess --root "$BATCH/run"
-bash scripts/run_r2v_quality.sh freeze --root "$BATCH/run"
-bash scripts/run_r2v_quality.sh scene-verify --root "$BATCH"
+bash scripts/generation/run_r2v_quality.sh assess --root "$BATCH/run"
+bash scripts/generation/run_r2v_quality.sh freeze --root "$BATCH/run"
+bash scripts/generation/run_r2v_quality.sh scene-verify --root "$BATCH"
 ```
 
 Caption使用游戏美术专用观察说明，不接收生成Prompt，不判断导航或指令完成。失败回答保留在 `caption_attempt_*`，成功回答再发布到 `caption/`；只补Caption时不重新生成视频。
@@ -207,7 +207,7 @@ Caption使用游戏美术专用观察说明，不接收生成Prompt，不判断�
 运行入口继续使用 `run/resume/assess/freeze/verify/publish`。新增准备入口为：
 
 ```bash
-bash scripts/run_r2v_quality.sh local-pilot-prepare --prompts "$PROMPTS" --sources "$SOURCES" --service-profile "$SERVICE_PROFILE" --root "$RUN" --public "$PUBLIC"
+bash scripts/generation/run_r2v_quality.sh local-pilot-prepare --prompts "$PROMPTS" --sources "$SOURCES" --service-profile "$SERVICE_PROFILE" --root "$RUN" --public "$PUBLIC"
 ```
 
 来源清单是JSON数组，每项记录id、label、path、sha256、archive、member。凭据不进入配置。既有真实来源与原视频不修改，历史结果保持冻结。

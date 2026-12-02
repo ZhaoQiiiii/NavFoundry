@@ -9,8 +9,8 @@
 - 算子：`drone_pipeline/tasks/annotation/vlm_caption/lingbot_caption.py`
 - 同事模板及来源摘要：该目录的 `prompts/lingbot_colleague_reference.*`
 - 编排：`drone_pipeline/workflows/web_video_to_dataset/caption_comparison.py`
-- 只读页面：`review/annotation_comparison.py`、`annotation_comparison.html`
-- 启动：`scripts/run_caption_comparison.sh`
+- 只读页面：`web/backend/annotation_comparison.py`、`web/frontend/pages/annotation_comparison.html`
+- 启动：`scripts/screening/run_caption_comparison.sh`
 
 所有流程属于现有 annotation / workflows / review，原先的七类职责和主处理顺序不变。
 
@@ -43,11 +43,11 @@ export PIPELINE_PYTHON=/home/ubuntu/miles-video-curation-v1/venv/bin/python
 ROOT=/diff/workspace/miles-caption-comparison-20261029/Video360_Caption_Comparison
 SOURCE=/diff/workspace/miles-badcase-v6-20261029/Video360_EvidenceReview_v4
 OLD=/diff/workspace/miles-badcase-v3-20261029/batch360
-bash scripts/run_caption_comparison.sh prepare --root "$ROOT" --source "$SOURCE" --old "$OLD"
-bash scripts/run_caption_comparison.sh run --root "$ROOT" --workers 8 --wait-screening
-bash scripts/run_caption_comparison.sh summarize --root "$ROOT"
-bash scripts/run_caption_comparison.sh verify --root "$ROOT"
-bash scripts/run_caption_comparison.sh replay --root "$ROOT"
+bash scripts/screening/run_caption_comparison.sh prepare --root "$ROOT" --source "$SOURCE" --old "$OLD"
+bash scripts/screening/run_caption_comparison.sh run --root "$ROOT" --workers 8 --wait-screening
+bash scripts/screening/run_caption_comparison.sh summarize --root "$ROOT"
+bash scripts/screening/run_caption_comparison.sh verify --root "$ROOT"
+bash scripts/screening/run_caption_comparison.sh replay --root "$ROOT"
 ```
 
 `--wait-screening` 等正在运行的证据复查完成后再批量调用，避免两个批次把同一服务的队列挤到超时。
@@ -73,7 +73,7 @@ bash scripts/run_caption_comparison.sh replay --root "$ROOT"
 
 ```sh
 export PIPELINE_PYTHON=/home/ubuntu/miles-video-curation-v1/venv/bin/python
-bash scripts/evaluate_screening_versions.sh \
+bash scripts/reports/evaluate_screening_versions.sh \
   --root /diff/workspace/miles-caption-comparison-20261029/Video360_Caption_Comparison \
   --output /diff/workspace/miles-screening-evaluation-20261029
 ```
@@ -95,7 +95,7 @@ bash scripts/evaluate_screening_versions.sh \
 人标附件没有完整视频哈希，这一点保留在报告中。两版模型之间仍核对完整 SHA-256。
 
 ```sh
-bash scripts/compare_human_feedback.sh \
+bash scripts/feedback/compare_human_feedback.sh \
   --feedback /path/to/feedback-visualization.html \
   --statistics /path/to/feedback-statistics.json \
   --old /path/to/old/index.json --new /path/to/new/index.json \

@@ -29,7 +29,7 @@ CLI身份来自实际会话元数据；MaaS来自实际响应的model字段。�
 
 ## 单独启动和恢复
 
-统一入口是 `scripts/run_prompt_video_screening.sh`，支持：
+统一入口是 `scripts/screening/run_prompt_video_screening.sh`，支持：
 
 - `prepare --root ... --evidence ... --generation ...`：新建不可变实验，不覆盖旧版本。
 - `verify-input --root ...`：重验源视频及图像内容摘要。
@@ -77,7 +77,7 @@ MaaS凭据通过`DIFF_MAAS_API_KEY`环境变量提供，不写入参数文件或
 `waiting_regression_review`；记录回归取证和选择依据后才可启动`--cohort full`。
 这不是未经人工验证就宣称筛查准确率提高的门槛。
 
-只读监看由`review.prompt_screening_monitor`发布。旧版路径为
+只读监看由`web.backend.prompt_screening_monitor`发布。旧版路径为
 `live_execution.html`，新版为`live_execution_two_pass.html`，两者分开统计。
 新旧各8路同时运行时总并发为16，吞吐比较要注明共享账号与混跑负载。
 
@@ -89,8 +89,8 @@ MaaS凭据通过`DIFF_MAAS_API_KEY`环境变量提供，不写入参数文件或
 - 默认显示已经返回的结果。未完成的样本保持“检查中”，单路疑点保留但不冒充完整检查。人工确认未完成，训练准入保持关闭。
 
 展示模块只读实验目录，在网页目录写展示副本，不修改已冻结输入和推理结果。
-启动方式：`python -m review.prompt_screening_monitor --root <实验目录> --output <网页目录> --page-name live_execution_two_pass.html`。
-旧版去掉`--page-name`即可。网页目录沿用`review.static_server`提供视频字节范围读取。
+启动方式：`python -m web.backend.prompt_screening_monitor --root <实验目录> --output <网页目录> --page-name live_execution_two_pass.html`。
+旧版去掉`--page-name`即可。网页目录沿用`web.backend.static_server`提供视频字节范围读取。
 
 ### 与原始人标对照
 
@@ -116,7 +116,7 @@ MaaS凭据通过`DIFF_MAAS_API_KEY`环境变量提供，不写入参数文件或
 样本交集，Luna/Terra新旧四组加DeepSeek1017、Qwen3.8使用完全相同的分母。
 4B接口阻塞组显式设为false，仍在表中显示未完成，不伪造成0%准确率。
 
-展示入口：`python -m review.prompt_screening_human --config <本地来源配置> --output <网页目录>`。
+展示入口：`python -m web.backend.prompt_screening_human --config <本地来源配置> --output <网页目录>`。
 配置指定原始人标HTML/统计JSON，以及每版`id/title/root/root_group/lane/model/native`。
 每20秒只读重算，原回答、视频、证据时间和人标原文在同一播放窗口展示。
 
@@ -145,4 +145,4 @@ cd "$RUN/code"
 python -m drone_pipeline.workflows.web_video_to_dataset.dense_review advance --root "$RUN" --lane terra
 ```
 
-其余模型分别用 `--lane luna`、`--lane deepseek1017`、`--lane qwen38`。旧批次遇到结构错误，可在原进程退出后用 `--recover-format-failures` 恢复；单个服务窗口仍最多两次请求。独立验收使用 `python -m drone_pipeline.tasks.evaluation.dataset_statistics.verify_dense_review --root "$RUN"`，页面发布使用 `python -m review.dense_review --root "$RUN" --output "$VIEWER"`，两者均从仓库源码目录运行。
+其余模型分别用 `--lane luna`、`--lane deepseek1017`、`--lane qwen38`。旧批次遇到结构错误，可在原进程退出后用 `--recover-format-failures` 恢复；单个服务窗口仍最多两次请求。独立验收使用 `python -m drone_pipeline.tasks.evaluation.dataset_statistics.verify_dense_review --root "$RUN"`，页面发布使用 `python -m web.backend.dense_review --root "$RUN" --output "$VIEWER"`，两者均从仓库源码目录运行。

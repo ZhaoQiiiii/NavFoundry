@@ -1,133 +1,146 @@
-# ZeroFoundry
+# 无人机数据管线
 
-A 3D Gaussian Splatting indoor-scene → simulated drone flight → navigation-trajectory and forward-view RGB/depth data pipeline for VLN / embodied AI. The `splat-transform` image decompresses and voxelizes Gaussian point clouds, while `zero-foundry:latest` (Ubuntu 20.04 / ROS Noetic + CUDA 12.8.1) runs target generation, SUPER planning, SO(3) simulation, data collection, and the RoboKit GsplatRender / LidarRender / RerunBridge tools copied in at build time. Entry scripts under `scripts/` orchestrate the four stages — preprocess → generate → collect → manage — and the planner is vendored under `runtime/SUPER/` as a catkin workspace.
+面向无人机视频和导航数据的数据处理仓库。将不同来源的原始数据登记、检查、对齐、标注和切分，输出可查看、可复核、可追溯的结果。
 
-## Installation
+目前包含三条主要流程：**已有视频处理**、**生成视频与数据增强**、**ROS bag 点云转 BEV**。视频主线已有小样本运行记录；最终发布的是复核包，还不是已经通过训练验收的数据集。
 
-Requires Docker with the NVIDIA Container Toolkit; the host virtualenv is built with `uv`, which `setup_venv.sh` installs if missing.
+## 整体流程
 
-### Reproduce
-
-```bash
-git clone --recurse-submodules https://github.com/ZhaoQiiiii/ZeroFoundry.git
-cd ZeroFoundry
-
-bash scripts/utils/setup_venv.sh   # host .venv
-bash scripts/build_docker.sh       # Docker images
-bash scripts/build.sh              # catkin workspaces
+```mermaid
+flowchart LR
+    A[原始视频 / 数据集] --> B[来源登记]
+    B --> C[预处理：画质检查 / 去重 / 镜头检测]
+    C --> D[轨迹对齐：来源轨迹或模型估计]
+    D --> E[描述标注 / 内容筛查]
+    E --> F[导出视频片段]
+    F --> G[冻结复核包]
+    G --> H[人工复核 / 独立验收]
+    I[参考素材 + Prompt] --> J[生成 / 数据增强]
+    J --> B
+    K[ROS bag] --> L[点云解析 → BEV]
+    L --> M[独立验收]
 ```
 
-Update:
+视频处理顺序是 **接入 → 预处理 → 对齐 → 标注 → 切分 → 发布**。预处理中的镜头检测只记录分析范围，不导出视频片段；正式切分在对齐和标注后进行。ROS 分支独立处理，不套用视频顺序。
 
-```bash
-git pull --ff-only
-git submodule update --init --recursive
-```
+![代码架构](handbook/assets/code-architecture.png)
 
-### Development
+## 视频处理主线
 
-```bash
-git clone --recurse-submodules https://github.com/ZhaoQiiiii/ZeroFoundry.git
-cd ZeroFoundry
+| 阶段 | 做什么 | 主要输出 |
+| --- | --- | --- |
+| 接入登记 `register` | 校验文件哈希，保留来源信息 | Asset、来源记录 |
+| 画质检查 `quality` | 检查解码、时间戳、模糊、亮暗和画面冻结等 | 逐帧指标、质量结果 |
+| 重复检测 `duplicates` | 用文件哈希和画面 pHash 找重复候选 | 候选配对；不删除原件 |
+| 镜头检测 `analysis` | 用 PySceneDetect 检测画面变化，结合时间断点划分析范围 | 起止帧、时间和边界证据 |
+| 轨迹对齐 `source_pose` / `vipe` | 优先使用可用来源轨迹；缺失时可配置 ViPE、Pi3 或 Pi3X 估计 | 轨迹、帧映射、坐标与尺度说明 |
+| 描述与筛查 `qwen` / `semantic_gate` | 生成完整 Caption，检查内容和证据是否一致 | 模型原回答、描述、证据和筛查意见 |
+| 视频切分 `segments` | 根据已标注的分析范围导出片段 | MP4、逐帧映射、标注与轨迹引用 |
+| 冻结发布 `publish` | 固定本次结果和文件哈希 | 版本化复核包、Manifest |
+| 复核与验收 `review` / `verify` | 查看视频和模型结果，回查源文件、映射和血缘 | 人工意见、验收报告 |
 
-bash scripts/utils/setup_venv.sh
-bash scripts/build_docker.sh
-bash scripts/build.sh
-```
+`qwen` 和 `vipe` 是保留的历史阶段名，实际模型以运行配置和回执为准。来源轨迹和估计轨迹都不自动等同于真实飞控动作。
 
-Update:
+## 其他流程
 
-```bash
-git pull --ff-only
-git submodule foreach --recursive 'git fetch --prune && git pull --ff-only'
-```
+- **生成与增强**：接入已有生成视频，或通过参考素材和 Prompt 生成变化版本；保留模型、参数、任务回执及来源。生成完成后仍需质量检查和复核。参见 [生成端说明](drone_pipeline/nav_generation/README.md)、[素材变化工作流](handbook/ASSET_VARIATIONS.md)和[视频换景操作页](handbook/BACKGROUND_STUDIO.md)。
+- **生成视频筛查**：提供画面异常、Prompt 一致性、连续帧复查和人标对照等实验入口。不同实验的模型、抽帧和规则不同，应按各自结果比较。参见 [当前代码框架](handbook/CURRENT_CODE_FRAMEWORK.md)和[五路专项检查](handbook/BADCASE_SPECIALISTS.md)。
+- **ROS bag → BEV**：解析 PointCloud2，生成俯视栅格、图片和源消息映射，并独立验收。参见[架构说明](handbook/ARCHITECTURE.md)。
+- **血缘与回查**：处理事件经 OpenLineage outbox 发送至 Marquez；PostgreSQL 保存血缘服务元数据，视频和帧映射仍保存在文件产物中。
 
-## Usage
-
-```bash
-cd scripts
-
-bash build.sh                       # catkin: all | super [--clean | --rebuild]
-bash build_docker.sh                # base | splat-transform | all [--force] [--no-proxy]
-                                    # base 会先用 runtime/RoboKit 构建 robokit:latest
-bash utils/setup_venv.sh            # host .venv [--force]
-
-bash run_preprocess.sh [--clean]    # 3dgs_compressed.ply → 3dgs.ply → voxels + .occ
-bash run_collect.sh [--force]       # task groups × executions × targets; --force stops a live run first
-bash run_collect_batch.sh [--batch-id ID] [--concurrency auto|N]   # concurrent scene attempts + batch manifest
-bash run_manager.sh                 # scan | move | all | check [scene]
-
-bash utils/container.sh enter
-```
-
-Collection loop:
+## 代码目录
 
 ```text
-goal_sender → /goal_pos → SUPER fsm_node (ROG-Map + A* + MINCO) → /super/planner/pos_cmd
-            → perfect_drone (kinematic) → /super/sim/lidar_slam/odom
-            → lidar_render (RoboKit, at odom) → /super/sim/cloud_registered (+ /super/sim/global_pc)
-gsplat_render (RoboKit, at odom) → /gsplat_render/camera0/{color,depth}/image → data_saver → images/ + data.csv
+common/                       共享合同、文件、模型接口、存储和血缘
+  contracts/                  输入输出与运行状态
+  inference/                  模型客户端
+  lineage/                    OpenLineage 事件、补发与查询
+  storage/                    哈希、原子写入与存储接口
+drone_pipeline/
+  configs/                    来源、任务、工作流配置
+  schemas/                    Asset / Episode / Segment / Dataset / Generation 清单
+  framework/                  统一入口、工作流选择和架构检查
+  nav_generation/             生成任务、Prompt 和生成结果交接
+  multisource/                不同数据来源的适配
+  workflows/                  视频、生成视频、ROS 三条流程的编排
+  tasks/                      按职责组织的处理算子
+    acquisition/              数据接入与登记
+    processing/               质量、去重、分析范围和证据准备
+    alignment/                来源轨迹对齐和相机轨迹估计
+    annotation/               Caption、内容与画面检查
+    segmentation/             标注后的视频片段导出
+    conversion/               复核包导出、点云转 BEV
+    evaluation/               统计、对照与验收
+web/backend/                  网页服务、展示接口和报告导出（仓库根目录）
+web/frontend/                 HTML 页面和 JS/CSS（仓库根目录）
+deploy/                       环境与模型服务部署辅助
+scripts/                      各阶段和批次的启动脚本
+handbook/                     使用、实验和交接说明
+tests/                        测试
+wm_pipeline/、wam_pipeline/   保留的旧业务线，尚未整体统一重构
 ```
 
-采集期间只有一个 `zero-foundry-<user>` 容器：两个渲染器和全部 ROS 节点都在同一个容器里运行，容器不再挂载宿主 Docker socket。
+`tasks` 放处理逻辑，`workflows` 决定调用顺序，`web/backend/` 服务与 `web/frontend/` 页面展示已有结果。发布包读取、来源回查及复核业务保留在 `runtime/drone_pipeline/publication.py`，处理主线不依赖网页后端即可导入运行；入口、路由和部署方式见 [web/README.md](web/README.md)。具体阶段注册与执行顺序见 [registry.py](drone_pipeline/tasks/registry.py)。
 
-### Batch collection (single host)
+## 开始使用
 
-`scripts/run_collect_batch.sh` runs multiple scene attempts concurrently. Each attempt is one
-one-shot `zero-foundry:latest` container (`container.sh create-attempt` → `scripts/batch/attempt_entry.sh`)
-with bridge networking, a per-attempt work directory, and an explicit GPU UUID. The host scheduler
-(`runtime/tools/batch_collection/scheduler.py`) freezes each scene plan, validates every group's
-RGB/depth/pose/video artifacts, commits group manifests, and freezes `manifests/batch-v1.json`.
-State lives in `data/collection_batches/<batch_id>/`; rerunning with the same `--batch-id` resumes
-unfinished groups. `--concurrency auto` is 1 in the first version; `--concurrency N` runs N attempts.
-The interactive `run_collect.sh` path is unchanged.
+接手上传视频、换背景与天气的完整项目，先看[视频换景项目交接](handbook/BACKGROUND_STUDIO_HANDOFF.md)：部署、配置、代码修改位置和验收步骤均在其中。
 
-可选 RerunBridge 也随镜像提供，可从同一容器内独立启动：
+### 环境准备
+
+使用 **Python 3.10 或以上**。视频处理需要系统安装 `ffmpeg` 和 `ffprobe`；轨迹估计、模型标注和血缘查询还需要对应的模型服务、GPU 或 Marquez 环境，按实际流程配置。
 
 ```bash
-docker exec zero-foundry-<user> /opt/robokit/docker/entrypoint.sh rerun
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r drone_pipeline/requirements.txt
 ```
 
-它需要运行中的 ROS Master 和配置的 topic，参数见 `runtime/RoboKit/tools/RerunBridge/README.md`。
+这里安装的是管线 CPU 依赖，不包含完整的 ViPE / Pi3X 模型权重和 GPU 运行环境。模型凭据放在运行环境中，不写入仓库或配置样例。
 
-## Structure
+### 先检查代码和入口
 
-```text
-ZeroFoundry/
-├── docker/                     # zero-foundry and splat-transform image definitions
-├── scripts/
-│   ├── build.sh                # catkin build in container (all | super)
-│   ├── build_docker.sh         # images: robokit + Dockerfile.base + splat-transform
-│   ├── config.sh               # single source of parameters
-│   ├── run_*.sh                # preprocess / collect / manager entrypoints
-│   ├── runtime/                # per-node launchers (run_super, run_gsplat_render, run_data_saver, ...)
-│   └── utils/                  # container, build, and collection internals
-├── runtime/
-│   ├── SUPER/                  # active planner + sim; vendored catkin workspace
-│   ├── data_collection/        # goal/yaw senders + data_saver (plain python3)
-│   ├── RoboKit/                # renderer sources + 3D toolbox (submodule, build-time source)
-│   └── tools/
-│       ├── splat-transform_tools/  # decompress / denoise / voxelize / occupancy
-│       ├── targets_generator/      # flight target generation
-│       ├── batch_collection/        # host scheduler, scene plans, group/batch manifests
-│       ├── data_manager/           # scan / move / index / VLM enrichment
-│       ├── gs_metadata_generator/  # semantic metadata and annotation pipeline
-│       └── inference_client/       # Qwen-VL client library (no CLI)
-├── .envs/                      # VLM connection templates (api / ssh)
-├── scenes/                     # gitignored scene assets (default $DATASETS_DIR)
-├── data/, temp/, logs/         # gitignored runtime output
-└── LICENSE
+在仓库根目录执行：
+
+```bash
+python -m drone_pipeline.framework architecture
+python -m drone_pipeline.framework operators
+bash scripts/pipeline/run_stage.sh --help
+bash scripts/pipeline/run_batch.sh --help
 ```
 
-## Submodules
+`architecture` 检查目录、算子归属和执行顺序；检查通过不代表模型服务可用，也不代表数据已通过训练验收。
 
-`runtime/SUPER/` is vendored and tracked directly by this repository. The only remaining submodule is:
+### 按步骤处理视频
 
-| Submodule | Remote | Tracking branch |
-|---|---|---|
-| `runtime/RoboKit` | `https://github.com/ZhaoQiiiii/RoboKit.git` | `main` |
+准备好自己的输入配置后，在项目环境里执行。`batch.local.json` 是自行准备的配置文件，`RUN_ID` 替换为初始化返回的运行编号。
 
+```bash
+python -m drone_pipeline.workflows.web_video_to_dataset init --config batch.local.json
+python -m drone_pipeline.workflows.web_video_to_dataset stages --config batch.local.json --run-id RUN_ID
+python -m drone_pipeline.workflows.web_video_to_dataset step --config batch.local.json --run-id RUN_ID --stage register
+python -m drone_pipeline.workflows.web_video_to_dataset step --config batch.local.json --run-id RUN_ID --stage quality
+python -m drone_pipeline.workflows.web_video_to_dataset result --config batch.local.json --run-id RUN_ID --stage quality
+```
 
-## License
+`init` 冻结输入和配置；`step` 只运行指定阶段；`stages` 和 `result` 查看已有状态。后续步骤、依赖、恢复及结果页面见[单步处理说明](handbook/MANUAL_STAGES.md)。批量处理入口见 [scripts/pipeline/run_batch.sh](scripts/pipeline/run_batch.sh)。
 
-[MIT](LICENSE) © 2026 inno
+已有结果可通过 `web/frontend/pages/` 中的页面和 `web/backend/` 服务查看，但**页面代码不包含历史视频和实验结果**；需要指向相应的已发布数据目录。数据、模型权重和凭据不随仓库提供。
+
+## 结果与当前边界
+
+- 复核包可包含视频、Caption、轨迹引用、源帧和时间映射、Manifest 与人工意见；不同样本缺少的字段会单独记录。
+- 已有视频与 ROS 小样本处理、文件回读和指定血缘 Run 的验收记录，见[验证记录](handbook/VALIDATION.md)。这些记录不代表所有数据源或当前环境均已验收。
+- 事件／动作切分、真实控制量对齐、RGB—LiDAR—IMU 精确同步仍待补齐。
+- Terra 直接看帧的历史复看包含会话和仓库外脚本，目前没有等价的一键自动运行器；不能把其他 Terra 实验当作同一版本。
+- 训练准入、训练格式导出及实际训练读取仍需按目标训练流程验收。模型结果和人工结论分开保存；证据不足时不应当作正常或已确认异常。
+
+## 更多文档
+
+- [中文代码阅读路线](handbook/READ_CODE.md)
+- [当前代码框架与实验入口](handbook/CURRENT_CODE_FRAMEWORK.md)
+- [完整架构与扩展指南](handbook/ARCHITECTURE.md)
+- [视频主线单步操作](handbook/MANUAL_STAGES.md)
+- [多来源样本与 Caption 批次](handbook/CAPTION_BATCH.md)
+- [生成视频画面筛查](handbook/GENERATED_VIDEO_AUDIT.md)
+- [阶段耗时和血缘展示](handbook/TIMING.md)
