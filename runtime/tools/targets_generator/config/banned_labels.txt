@@ -1,9 +1,0 @@
-room
-home
-house
-ceiling
-floor
-wall
-other
-unknown
-combination
