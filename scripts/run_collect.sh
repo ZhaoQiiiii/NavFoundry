@@ -2,12 +2,15 @@
 set -uo pipefail
 
 # 命令行参数优先于配置文件默认值，解析完成后再进行任何容器操作
+FORCE=0
 usage() {
-    echo "用法: run_collect.sh [--help]"
+    echo "用法: run_collect.sh [--force] [--help]"
+    echo "  --force    采集仍在运行时先停止旧采集，再重建容器"
     echo "  --help     显示帮助"
 }
 for arg in "$@"; do
     case "$arg" in
+        --force) FORCE=1 ;;
         --help|-h) usage; exit 0 ;;
         *) echo "错误: 未知参数 $arg" >&2; usage >&2; exit 2 ;;
     esac
@@ -18,13 +21,16 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/config.sh"
 
 # 初始化 Docker 容器环境
-bash "$SCRIPT_DIR/utils/container.sh" create --recreate
+CONTAINER_ARGS=(create --recreate)
+[ "$FORCE" -eq 1 ] && CONTAINER_ARGS+=(--force)
+bash "$SCRIPT_DIR/utils/container.sh" "${CONTAINER_ARGS[@]}"
 if [ $? -ne 0 ]; then
     echo -e "容器创建失败，请检查 Docker 状态！"
     exit 1
 fi
 
 # 容器就绪后回车确认，才开始采集
+echo ""
 if [ -t 0 ]; then
     read -p "Press 'Enter' to collect data." _ || true
 else

@@ -1,6 +1,7 @@
 #!/bin/bash
 # container.sh — ZeroFoundry 容器生命周期：create / enter / stop。
-# create 默认复用同名容器；--recreate 才删除重建（删除前检查是否有采集在运行）。
+# create 默认复用同名容器；--recreate 才删除重建（删除前检查是否有采集在运行，
+# --force 会在采集仍运行时先停止采集再重建）。
 
 set -euo pipefail
 
@@ -25,6 +26,7 @@ usage() {
 
 create 选项:
   --recreate                 删除同名容器后重建（默认复用）
+  --force                    与 --recreate 连用：采集仍在运行时先停止采集，再重建
   --image IMAGE              镜像名（默认 zero-foundry:latest）
   --container NAME           容器名（默认 zero-foundry-<user>）
   --datasets-dir DIR         数据集目录（默认 config.sh 的 DATASETS_DIR）
@@ -48,9 +50,9 @@ die() {
     exit 1
 }
 
-# 采集守卫：输出 RUNNING / IDLE / UNKNOWN。
-# - collect_session is-running 的 pid + /proc 校验（兼容旧版脚本的 exit 2）；
-# - 或存在非 Idle 的 zero-foundry tmux 窗口（覆盖手工启动的采集）；
+# 采集守卫：输出 RUNNING / STALE / IDLE / UNKNOWN。
+# - collect_session is-running 的 pid + /proc 校验（兼容旧版脚本的 exit 2）→ RUNNING；
+# - 进程已退出但仍有非 Idle 的 zero-foundry tmux 窗口 → STALE；
 # - docker exec 失败、超时或脚本无法执行时输出 UNKNOWN，由调用方拒绝重建。
 collection_state() {
     timeout 5 docker exec "$1" bash -lc '
@@ -60,7 +62,7 @@ collection_state() {
         if [ "$rc" -ne 1 ] && [ "$rc" -ne 2 ]; then echo UNKNOWN; exit 0; fi
         if command -v tmux >/dev/null 2>&1 && tmux has-session -t zero-foundry 2>/dev/null; then
             if tmux list-windows -t zero-foundry -F "#{window_name}" 2>/dev/null | grep -qvx "Idle"; then
-                echo RUNNING
+                echo STALE
                 exit 0
             fi
         fi
@@ -74,6 +76,7 @@ create_command() {
     local datasets_dir="${DATASETS_DIR:-}"
     local vis_mode="${VISUALIZATION_MODE:-local}"
     local recreate=0
+    local force=0
     local cpus=""
     local memory_mb=""
 
@@ -81,6 +84,10 @@ create_command() {
         case "$1" in
             --recreate)
                 recreate=1
+                shift
+                ;;
+            --force)
+                force=1
                 shift
                 ;;
             --image)
@@ -121,6 +128,7 @@ create_command() {
         local|off) ;;
         *) die "--visualization-mode must be local or off: $vis_mode" ;;
     esac
+    [ "$force" -eq 1 ] && [ "$recreate" -eq 0 ] && die "--force requires --recreate"
     [ -n "$REAL_HOME" ] || die "cannot resolve home directory for $REAL_USER"
 
     docker image inspect "$image" >/dev/null 2>&1 || die "image '$image' not found; build it first"
@@ -150,10 +158,10 @@ create_command() {
             fi
 
             if [ -n "$(docker ps -q -f "name=^/${container}$")" ]; then
-                echo "[container] '$container' is already running."
+                echo "[Container] '$container' is already running."
                 return 0
             fi
-            echo "[container] '$container' exists but is stopped; starting ..."
+            echo "[Container] '$container' exists but is stopped; starting ..."
             docker start "$container" >/dev/null
             return 0
         fi
@@ -161,18 +169,48 @@ create_command() {
         if [ -n "$(docker ps -q -f "name=^/${container}$")" ]; then
             local verdict="" guard_rc=0
             verdict="$(collection_state "$container")" || guard_rc=$?
-            if [ "$guard_rc" -ne 0 ] || [ "$verdict" != "IDLE" ]; then
-                if [ "$verdict" = "RUNNING" ]; then
-                    die "collection is running; stop it before recreating (collect_session.sh stop)"
-                fi
+            if [ "$guard_rc" -ne 0 ] || [ -z "$verdict" ]; then
                 die "cannot verify collection state (docker exec rc=$guard_rc); refusing to recreate"
             fi
+            case "$verdict" in
+                IDLE)
+                    ;;
+                STALE)
+                    echo "[Container] stale collection windows found; cleaning ..."
+                    docker exec "$container" bash /workspace/ZeroFoundry/scripts/utils/collect_session.sh stop \
+                        || die "failed to clean stale collection state"
+                    verdict="$(collection_state "$container")" || guard_rc=$?
+                    [ "$verdict" = "IDLE" ] || \
+                        die "stale collection cleanup did not finish (state=$verdict); refusing to recreate"
+                    ;;
+                RUNNING)
+                    if [ "$force" -eq 1 ]; then
+                        echo "[Container] collection is running; --force: stopping before recreate ..."
+                        docker exec "$container" bash /workspace/ZeroFoundry/scripts/utils/collect_session.sh stop \
+                            || die "failed to stop the running collection"
+                        local waited=0
+                        while [ "$waited" -lt 60 ]; do
+                            verdict="$(collection_state "$container")" || guard_rc=$?
+                            [ "$verdict" = "IDLE" ] && break
+                            sleep 0.5
+                            waited=$((waited + 1))
+                        done
+                        [ "$verdict" = "IDLE" ] || \
+                            die "collection did not stop; check collect_session.sh stop"
+                    else
+                        die "collection is running; stop it before recreating (collect_session.sh stop) or pass --force"
+                    fi
+                    ;;
+                *)
+                    die "cannot verify collection state (state=$verdict); refusing to recreate"
+                    ;;
+            esac
         fi
-        echo "[container] removing existing '$container' ..."
+        echo "[Container] removing existing '$container' ..."
         docker rm -f "$container" >/dev/null
     fi
 
-    echo "[container] creating '$container' from $image ..."
+    echo "[Container] creating '$container' from $image ..."
 
     local -a display_args=(-e "VISUALIZATION_MODE=$vis_mode")
     case "$vis_mode" in
@@ -247,7 +285,7 @@ create_command() {
     chown -R \${USER_UID}:\${USER_GID} \${USER_HOME}
 "
 
-    echo "[container] '$container' is running."
+    echo "[Container] '$container' is running."
 }
 
 enter_command() {
@@ -308,12 +346,12 @@ stop_command() {
     done
 
     if [ -z "$(docker ps -aq -f "name=^/${container}$")" ]; then
-        echo "[container] '$container' is not present."
+        echo "[Container] '$container' is not present."
         return 0
     fi
 
     docker rm -f "$container" >/dev/null
-    echo "[container] '$container' removed."
+    echo "[Container] '$container' removed."
 }
 
 case "${1:-}" in
