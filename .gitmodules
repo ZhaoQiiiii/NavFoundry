@@ -1,7 +1,3 @@
-[submodule "src/SUPER"]
-	path = runtime/planner/SUPER
-	url = https://github.com/ZhaoQiiiii/SUPER.git
-	branch = inno
 [submodule "runtime/tools/RoboKit"]
 	path = runtime/RoboKit
 	url = https://github.com/ZhaoQiiiii/RoboKit.git

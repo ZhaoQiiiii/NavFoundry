@@ -52,7 +52,7 @@ echo "场景 PCD: $PCD_FILE"
 
 # ---- 生成本轮配置 ----
 CONFIG_FILE="$TEMP_DIR/collect.yaml"
-if ! python3 "$PROJECT_ROOT/scripts/runtime/super/gen_collect_config.py" \
+if ! python3 "$PROJECT_ROOT/runtime/SUPER/src/super_planner/config/gen_collect_config.py" \
     --out "$CONFIG_FILE" --pcd "$PCD_FILE" \
     --init-x "$INIT_X" --init-y "$INIT_Y" --init-z "$INIT_Z" --init-yaw "$INIT_YAW"; then
     echo "错误: 生成运行配置失败"
@@ -60,7 +60,7 @@ if ! python3 "$PROJECT_ROOT/scripts/runtime/super/gen_collect_config.py" \
 fi
 
 # ---- 环境 ----
-SUPER_DEVEL="$PROJECT_ROOT/runtime/planner/SUPER/devel/setup.bash"
+SUPER_DEVEL="$PROJECT_ROOT/runtime/SUPER/devel/setup.bash"
 if [ ! -f "$SUPER_DEVEL" ]; then
     echo "错误: SUPER 未编译 ($SUPER_DEVEL 不存在)"
     exit 1

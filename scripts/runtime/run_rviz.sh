@@ -3,8 +3,8 @@
 set -e
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SUPER_DEVEL="$PROJECT_ROOT/runtime/planner/SUPER/devel/setup.bash"
-RVIZ_CONFIG="$PROJECT_ROOT/scripts/runtime/super/collect.rviz"
+SUPER_DEVEL="$PROJECT_ROOT/runtime/SUPER/devel/setup.bash"
+RVIZ_CONFIG="$PROJECT_ROOT/runtime/SUPER/src/super_planner/rviz/collect.rviz"
 
 if [ ! -f "$SUPER_DEVEL" ]; then
     echo "错误: SUPER 未编译 ($SUPER_DEVEL 不存在)"

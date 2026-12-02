@@ -51,7 +51,7 @@ bash "$SCRIPT_DIR/utils/container.sh" create --recreate
 if [[ "$MODE" == "clean" || "$MODE" == "rebuild" ]]; then
     echo "[info] 清理编译产物"
     docker exec -it "$CONTAINER_NAME" bash -c "
-        for ws in planner/SUPER; do
+        for ws in SUPER; do
             echo \"[clean] \$ws ...\"
             rm -rf /workspace/ZeroFoundry/runtime/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null
             echo '  -> cleaned.'
@@ -78,7 +78,7 @@ source /opt/zero-foundry/bin/activate
 TARGET="${1:-all}"  # all | super
 PROJECT_ROOT="/workspace/ZeroFoundry"
 ROOT="$PROJECT_ROOT/runtime"
-SUPER_WS="$ROOT/planner/SUPER"
+SUPER_WS="$ROOT/SUPER"
 
 LOG_DIR="$PROJECT_ROOT/logs/build/$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$LOG_DIR"
