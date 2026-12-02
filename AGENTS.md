@@ -4,7 +4,7 @@
 
 ## Run everything in Docker
 
-All real work happens inside the `zero-foundry:latest` container. Entry scripts create/enter the container via `utils/container.sh` (`create` / `enter`) — don't run ROS nodes, catkin, or the tools on the host directly. `--recreate` refuses while a collection is alive (`collect_session.sh is-running` or a non-`Idle` `zero-foundry` tmux window) or when the base image is missing. Host is only used for `.venv` preprocessing steps (see below).
+All real work happens inside the `zero-foundry:latest` container. Entry scripts create/enter the container via `utils/container.sh` (`create` / `enter`) — don't run ROS nodes, catkin, or the tools on the host directly. `--recreate` refuses while a collection is alive (`collect_session.sh is-running` or a non-`Idle` `zero-foundry` tmux window) or when the base image is missing; stale tmux/state leftovers are cleaned automatically, and `--force` stops a live collection first. Host is only used for `.venv` preprocessing steps (see below).
 
 Run everything below from `scripts/` (all entry scripts source `config.sh` first):
 
@@ -14,7 +14,7 @@ Run everything below from `scripts/` (all entry scripts source `config.sh` first
 ./utils/setup_venv.sh          # host .venv (numpy/scipy/openai/Pillow/plyfile)
 ./build.sh [--clean|--rebuild] [all|super]   # catkin build in container
 ./run_preprocess.sh [--clean]
-./run_collect.sh
+./run_collect.sh [--force]     # --force stops a running collection before recreating
 ./run_manager.sh [scan|move|all|check <scene>]               # default all
 ./utils/container.sh enter     # shell into the container
 ```
@@ -51,7 +51,7 @@ There is **no test, lint, or CI setup** — verification is running the scripts 
 ## Layout
 
 - `scripts/` — orchestration. `config.sh` (params), `build_docker.sh` (images), `run_*.sh` (entry points), `utils/*.sh` (pipeline/tooling: `collect_scene.sh`, `collect_group.sh`, `splat-transform_tools.sh`, ...), `runtime/*.sh` (per-node launch: `run_super.sh`, `run_gsplat_render.sh`, `run_lidar_render.sh`, `run_goal_sender.sh`, ...).
-- `runtime/planner/SUPER/` — **the planner collection uses**（catkin workspace root，`src/CMakeLists.txt`）：`src/super_planner`（`fsm_node`：ROG-Map 在线建图 + A\* + MINCO，10 Hz 重规划）、`src/rog_map`、`src/mars_uav_sim`（`marsim_render` 从 PCD 渲染 LiDAR，`perfect_drone_sim` 运动学模型）、`src/mission_planner`、`src/rviz_plugins`。本地 fork 额外提供 `/super/fsm/{traj_done,goal_adjusted,goal_abandoned}` 状态信号与 `/super/goal_yaw` 朝向参考；启动由 `scripts/runtime/run_super.sh` 完成。
+- `runtime/SUPER/` — **the planner collection uses**（vendored catkin workspace root，`src/CMakeLists.txt`）：`src/super_planner`（`fsm_node`：ROG-Map 在线建图 + A\* + MINCO，10 Hz 重规划）、`src/rog_map`、`src/mars_uav_sim`（`marsim_render` 从 PCD 渲染 LiDAR，`perfect_drone_sim` 运动学模型）、`src/mission_planner`、`src/rviz_plugins`。本地 fork 额外提供 `/super/fsm/{traj_done,goal_adjusted,goal_abandoned}` 状态信号与 `/super/goal_yaw` 朝向参考；启动由 `scripts/runtime/run_super.sh` 完成。
 - `runtime/data_collection/` — plain `python3` nodes, no catkin build: `pub_goal.py` / `pub_yaw.py` (goal + yaw senders) and `data_saver.py`. Launched by `scripts/runtime/run_goal_sender.sh` and `run_data_saver.sh`.
 - `runtime/RoboKit/` — submodule; build-time source for `robokit:latest` (GsplatRender RGB/depth, LidarRender LiDAR, RerunBridge), whose tools are copied into `zero-foundry:latest`.
 - `runtime/tools/` — standalone: `splat-transform_tools`, `targets_generator`, `data_manager`, `inference_client` (library, no CLI), `gs_metadata_generator` (independent annotation side-branch, not on the main path).

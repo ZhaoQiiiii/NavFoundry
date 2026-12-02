@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-All real work runs inside the `zero-foundry:latest` container. Entry scripts call `utils/container.sh create`; `build.sh` and `run_collect.sh` pass `--recreate`, which **force-removes and recreates** the container `zero-foundry-${USER}`, while `run_manager.sh` reuses a stopped/running container. Only host-mounted paths (repo, `DATASETS_DIR`, `~/.ssh`) persist. `--recreate` refuses while a collection is alive (`collect_session.sh is-running` or a non-`Idle` `zero-foundry` tmux window) or when `zero-foundry:latest` is missing. Run from `scripts/` unless noted.
+All real work runs inside the `zero-foundry:latest` container. Entry scripts call `utils/container.sh create`; `build.sh` and `run_collect.sh` pass `--recreate`, which **force-removes and recreates** the container `zero-foundry-${USER}`, while `run_manager.sh` reuses a stopped/running container. Only host-mounted paths (repo, `DATASETS_DIR`, `~/.ssh`) persist. `--recreate` refuses while a collection is alive (`collect_session.sh is-running` or a non-`Idle` `zero-foundry` tmux window) or when `zero-foundry:latest` is missing; stale tmux/state leftovers are cleaned automatically, and `run_collect.sh --force` stops a still-running collection before recreating. Run from `scripts/` unless noted.
 
 | Purpose | Command |
 |---|---|
@@ -19,7 +19,7 @@ All real work runs inside the `zero-foundry:latest` container. Entry scripts cal
 | Create host `.venv` (numpy/scipy/openai/Pillow/plyfile) | `./utils/setup_venv.sh [--force]` |
 | Build catkin workspaces | `./build.sh [--clean\|--rebuild] [all\|super]` |
 | Preprocess scenes (script runs on host) | `./run_preprocess.sh [--clean]` |
-| Collect data | `./run_collect.sh` |
+| Collect data | `./run_collect.sh [--force]` |
 | Manage collected data | `./run_manager.sh [scan\|move\|all\|check <scene>]` |
 | Shell into container | `./utils/container.sh enter` |
 
@@ -63,10 +63,10 @@ All real work runs inside the `zero-foundry:latest` container. Entry scripts cal
 
 ### ROS workspaces
 
-`build_code.sh` builds the catkin workspace `runtime/planner/SUPER/`（采集使用的规划器与仿真）。
+`build.sh` builds the catkin workspace `runtime/SUPER/`（采集使用的规划器与仿真）。
 
-- `runtime/planner/SUPER/` — 采集规划器与仿真器，catkin workspace root（`src/CMakeLists.txt`），包在 `src/`：
-  - `super_planner` — `fsm_node`（`INIT/WAIT_GOAL/YAWING/GENERATE_TRAJ/FOLLOW_TRAJ` FSM，10 Hz 重规划 + 100 Hz 发指令）；采集配置由 `scripts/runtime/super/collect.yaml.in` + `gen_collect_config.py` 每轮生成。
+- `runtime/SUPER/` — 采集规划器与仿真器，catkin workspace root（`src/CMakeLists.txt`），包在 `src/`：
+  - `super_planner` — `fsm_node`（`INIT/WAIT_GOAL/YAWING/GENERATE_TRAJ/FOLLOW_TRAJ` FSM，10 Hz 重规划 + 100 Hz 发指令）；采集配置由 `runtime/SUPER/src/super_planner/config/collect.yaml.in` + `gen_collect_config.py` 每轮生成。
   - `rog_map` — ROG-Map 在线概率占据栅格，订阅 `/super/sim/cloud_registered` + `/super/sim/lidar_slam/odom`。
   - `mars_uav_sim/marsim_render` — OpenGL 渲染 PCD 生成 LiDAR 扫描（`LIDAR_RENDER_ENABLED=False` 时由 `perfect_drone` 使用）；`mars_uav_sim/perfect_drone_sim` — 运动学无人机模型，订阅 `/super/planner/pos_cmd`，发 odom（LidarRender 接管时不再发点云）。
   - `mission_planner`、`rviz_plugins` — 上游演示与 RViz 工具插件。
