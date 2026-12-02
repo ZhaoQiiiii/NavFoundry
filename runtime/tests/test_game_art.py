@@ -57,7 +57,7 @@ class GameArtTests(unittest.TestCase):
                 apply_video_effect(video,base/'blur','noise')
 
     def test_prepared_batch_has_fifty_cases_without_external_source_media(self):
-        from scripts.prepare_game_art import prepare
+        from scripts.generation.prepare_game_art import prepare
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);service=root/'service.json'
             atomic_json(service,{'service':{},'caption':{},'caption_ca_file':'ca',
@@ -70,7 +70,7 @@ class GameArtTests(unittest.TestCase):
             self.assertTrue(all('path' not in source for source in profile['sources']))
 
     def test_stale_summary_cannot_claim_a_missing_caption_is_complete(self):
-        from review.r2v_quality import publish
+        from web.backend.r2v_quality import publish
         with tempfile.TemporaryDirectory() as tmp:
             top=Path(tmp);root=top/'run';folder=root/'cases/one';folder.mkdir(parents=True)
             source=top/'source.mp4';source.write_bytes(b'input')

@@ -4,4 +4,4 @@ trajectory:
 # ViPE requires a fixed source commit and weights_manifest.
 # Pi3 requires a pinned Demo worker source_files list and weight hash manifest.
 # Pi3X requires an explicit frame_indices field from its service; no inferred index spacing.
-# Generate a local Pi3 validation config using scripts/prepare_pi3_demo.py.
+# Generate a local Pi3 validation config using scripts/screening/prepare_pi3_demo.py.
