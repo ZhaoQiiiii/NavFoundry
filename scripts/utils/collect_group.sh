@@ -2,7 +2,7 @@
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SCRIPTS_DIR="$PROJECT_ROOT/scripts"
-TEMP_DIR="$PROJECT_ROOT/temp"
+TEMP_DIR="${ZF_TEMP_DIR:-$PROJECT_ROOT/temp}"
 COLLECT_MODE="${1:-discrete}"  # 任务类型
 YAW_MODE="${2:-LOOK_FORWARD}"  # Yaw 模式
 
@@ -196,7 +196,7 @@ echo "[$(date)] 已记录程序启动前的文件夹状态！"
 
 # 读取 scene.txt 和 task.txt 文件配置
 if [ ! -f "$TEMP_DIR/task.txt" ]; then
-    echo "[$(date)] 错误: task.txt 文件不存在！"
+    echo "[$(date)] 错误: task.txt 文件不存在: $TEMP_DIR/task.txt"
     exit 1
 fi
 SCENE_DIR=$(head -n 1 "$TEMP_DIR/scene.txt")
@@ -217,9 +217,13 @@ fi
 
 TASK_COUNT=$(wc -l < "$TEMP_DIR/task.txt") # 总行数 (含 #C)
 
-# 生成扰动文件 offset.txt
+# 扰动文件 offset.txt：批量模式复用冻结计划中的偏移，交互模式按本组任务生成
 export OFFSET_FILE="$TEMP_DIR/offset.txt"
-$SCRIPTS_DIR/utils/offset.sh "$TEMP_DIR/task.txt"
+if [ -n "${ZF_PLAN_DIR:-}" ] && [ -f "$ZF_PLAN_DIR/offset.txt" ]; then
+    cp "$ZF_PLAN_DIR/offset.txt" "$OFFSET_FILE"
+else
+    $SCRIPTS_DIR/utils/offset.sh "$TEMP_DIR/task.txt"
+fi
 
 declare -a TASK_CONFIGS
 line_num=$((DATA_OFFSET + 1))
@@ -343,8 +347,12 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
         exit 1
     fi
 
-    # Goal Sender 完成 → 通知 Data Saver 关闭
-    echo "[$(date)] Goal Sender 已完成，通知 Data Saver 关闭..."
+    # Goal Sender 完成 → 等本组记录周期收尾，再通知 Data Saver 关闭
+    echo "[$(date)] Goal Sender 已完成，等待本组记录周期收尾..."
+    for _ in $(seq 1 100); do
+        compgen -G "$TEMP_DIR/collect_data/*/cycle_done" >/dev/null 2>&1 && break
+        sleep 0.1
+    done
     DATA_SAVER_PID=$(pgrep -f "data_saver.py" 2>/dev/null || true)
     if [ -n "$DATA_SAVER_PID" ]; then
         kill -TERM $DATA_SAVER_PID 2>/dev/null || true
@@ -355,6 +363,13 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
             fi
             sleep 0.5
         done
+    fi
+
+    SAVER_RESULT=$(find "$TEMP_DIR/collect_data" -maxdepth 2 -name saver_result.json 2>/dev/null | head -n 1)
+    if [ -z "$SAVER_RESULT" ] || ! grep -q '"status":"ok"' "$SAVER_RESULT"; then
+        echo "[$(date)] Data Saver 未成功完成记录，任务组判失败！"
+        rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE
+        exit 1
     fi
 
     touch $SAVE_DONE_FILE 2>/dev/null || true

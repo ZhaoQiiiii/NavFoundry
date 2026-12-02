@@ -2,7 +2,7 @@
 # 启动 SUPER 规划器（fsm_node）与 perfect_drone 仿真器（含 marsim LiDAR）。
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-TEMP_DIR="$PROJECT_ROOT/temp"
+TEMP_DIR="${ZF_TEMP_DIR:-$PROJECT_ROOT/temp}"
 
 COLLECT_MODE=${1:-"discrete"}
 

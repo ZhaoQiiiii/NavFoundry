@@ -11,6 +11,7 @@ def main():
     parser.add_argument("--files-per-group", type=int, required=True, help="每组文件夹数量")
     parser.add_argument("--source-dir", required=True, help="源数据目录")
     parser.add_argument("--target-dir", required=True, help="目标存储目录")
+    parser.add_argument("--target-name", default=None, help="显式指定本次归档的组目录名")
     args = parser.parse_args()
 
     files_per_group = args.files_per_group
@@ -27,9 +28,10 @@ def main():
                 if num > last_num:
                     last_num = num
 
-    # 创建新的记录目录
+    # 创建新的记录目录；批量模式用稳定的逻辑组名
     new_num = last_num + 1
-    target_dir = os.path.join(target_dir, str(new_num))
+    target_name = args.target_name if args.target_name is not None else str(new_num)
+    target_dir = os.path.join(target_dir, target_name)
     os.makedirs(target_dir, exist_ok=True)
 
     # 获取所有数字文件夹并排序

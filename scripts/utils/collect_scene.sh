@@ -17,14 +17,34 @@ trap '' PIPE
 SIG_RECEIVED=false
 trap 'SIG_RECEIVED=true' SIGINT
 
-TEMP_DIR="$PROJECT_ROOT/temp" # 临时文件目录
+TEMP_DIR="${ZF_TEMP_DIR:-$PROJECT_ROOT/temp}" # 临时文件目录（批量模式由 ZF_TEMP_DIR 覆盖）
 rm -rf "$TEMP_DIR" && mkdir -p "$TEMP_DIR"
+
+# 批量模式：使用调度器冻结的计划，跳过生成；输出到尝试目录而不是 data/staging。
+PLAN_DIR="${ZF_PLAN_DIR:-}"
+PLAN_ONLY="${ZF_PLAN_ONLY:-0}"
+OUTPUT_ROOT="${ZF_OUTPUT_ROOT:-}"
+GROUP_RESULT_DIR="${ZF_GROUP_RESULT_DIR:-}"
+GROUP_FILTER="${ZF_GROUP_IDS:-}"
+GROUP_FILTER="${GROUP_FILTER//,/ }"
+SCENE_KEY="${ZF_SCENE_KEY:-}"
+ATTEMPT_ID="${ZF_ATTEMPT_ID:-}"
+
+# collect_scene 被批量入口直接调用时没有 collect_dataset.sh 导出的函数
+if ! declare -F IS_DISCRETE_TASK >/dev/null; then
+    DISCRETE_TASKS="point object"
+    IS_DISCRETE_TASK() { [[ " $DISCRETE_TASKS " =~ " $TARGET_TYPE " ]]; }
+fi
 
 TEMP_SAVE_DATA_DIR="$TEMP_DIR/collect_data" # 当前任务组数据保存目录 (临时)
 rm -rf "$TEMP_SAVE_DATA_DIR"
 mkdir -p "$TEMP_SAVE_DATA_DIR"
 
-SCENE_PLANS_DIR="$TEMP_SAVE_DATA_DIR/scene_plans"
+if [ -n "$PLAN_DIR" ]; then
+    SCENE_PLANS_DIR="$PLAN_DIR"
+else
+    SCENE_PLANS_DIR="$TEMP_SAVE_DATA_DIR/scene_plans"
+fi
 ALL_TASK_FILE="$SCENE_PLANS_DIR/all_tasks.txt" # 所有任务组文件 (临时)
 export TASK_FILE="$TEMP_DIR/task.txt"  # 当前任务组文件 (临时)
 
@@ -35,18 +55,22 @@ DATASETS_DIR=$(dirname "$(dirname "$SCENE_DIR")")  # 数据集目录
 SAVE_SCENE_DIR="$STAGING_DATA_DIR/$DATASET_NAME/$SCENE_NAME/$TARGET_TYPE"  # 场景数据暂存目录
 
 
-# 生成指定类型目标点
-rm -rf "$SCENE_PLANS_DIR"
-mkdir -p "$SCENE_PLANS_DIR"
+# 生成指定类型目标点；批量模式直接使用冻结计划
+if [ -n "$PLAN_DIR" ]; then
+    echo -e "[$(date)] 使用冻结计划: $SCENE_PLANS_DIR"
+else
+    rm -rf "$SCENE_PLANS_DIR"
+    mkdir -p "$SCENE_PLANS_DIR"
 
-echo -e "[$(date)] 开始生成 $TARGET_TYPE 目标点 (目标组数: $TASK_GROUPS_NUM)"
-bash "$SCRIPTS_DIR/utils/targets_generator.sh" \
-  "$TARGET_TYPE" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
-GEN_EXIT_CODE=$?
+    echo -e "[$(date)] 开始生成 $TARGET_TYPE 目标点 (目标组数: $TASK_GROUPS_NUM)"
+    bash "$SCRIPTS_DIR/utils/targets_generator.sh" \
+      "$TARGET_TYPE" $TASK_GROUPS_NUM $TARGETS_NUM $SCENE_DIR $SCENE_PLANS_DIR $START_ID
+    GEN_EXIT_CODE=$?
 
-if [ $GEN_EXIT_CODE -eq 130 ]; then
-    echo -e "[$(date)] 用户在目标点生成阶段中断，终止采集！"
-    exit 99
+    if [ $GEN_EXIT_CODE -eq 130 ]; then
+        echo -e "[$(date)] 用户在目标点生成阶段中断，终止采集！"
+        exit 99
+    fi
 fi
 
 if [ ! -f "$ALL_TASK_FILE" ]; then
@@ -77,6 +101,51 @@ fi
 
 echo -e "[$(date)] 成功生成 $VALID_GROUPS_NUM/$TASK_GROUPS_NUM 组目标点！"
 
+# 批量模式：从冻结计划读取逻辑组的预期记录数
+plan_group_meta() {
+    local gid="$1"
+    [ -n "$PLAN_DIR" ] && [ -f "$PLAN_DIR/plan.json" ] || return 1
+    python3 -c 'import json, sys
+plan = json.load(open(sys.argv[1]))
+for g in plan.get("groups", []):
+    if g.get("group_id") == sys.argv[2]:
+        print(g["targets_in_group"], g["expected_samples"])
+        break' "$PLAN_DIR/plan.json" "$gid" 2>/dev/null
+}
+
+# 批量模式：为调度器写组完成/失败记录
+write_group_result() {
+    local gid="$1" status="$2" expected="$3" actual="$4" cycles="$5" reason="$6"
+    [ -n "$GROUP_RESULT_DIR" ] || return 0
+    mkdir -p "$GROUP_RESULT_DIR"
+    printf '{"schema":"zero-foundry/group-result-v1","scene_key":"%s","attempt_id":"%s","group_id":"%s","status":"%s","expected_samples":%d,"actual_samples":%d,"collect_cycles":%d,"reason":"%s","artifact_rel":"groups/%s","finished_at":"%s"}\n' \
+        "$SCENE_KEY" "$ATTEMPT_ID" "$gid" "$status" "$expected" "$actual" "$cycles" "$reason" "$gid" "$(date -Iseconds)" \
+        > "$GROUP_RESULT_DIR/group_${gid}.json"
+}
+
+# 计划阶段：生成 plan.json 后退出，等待调度器冻结计划
+if [ "$PLAN_ONLY" = "1" ]; then
+    # 首次计划即固化扰动偏移，重试复用同一份 offset.txt
+    if [ "$VALID_GROUPS_NUM" -gt 0 ] && [ "${GROUP_HEADERS[1]}" -gt "${GROUP_HEADERS[0]}" ]; then
+        FIRST_START=${GROUP_HEADERS[0]}
+        FIRST_LEN=$((GROUP_HEADERS[1] - FIRST_START))
+        printf '%s\n' "${ALL_LINES[@]:$((FIRST_START - 1)):$FIRST_LEN}" > "$TEMP_DIR/first_group_task.txt"
+        OFFSET_FILE="$SCENE_PLANS_DIR/offset.txt" \
+            bash "$SCRIPTS_DIR/utils/offset.sh" "$TEMP_DIR/first_group_task.txt" 2>/dev/null || true
+    fi
+    DISCRETE_FLAG=0
+    IS_DISCRETE_TASK && DISCRETE_FLAG=1
+    python3 "$PROJECT_ROOT/runtime/tools/batch_collection/scene_plan.py" build \
+        --tasks-dir "$SCENE_PLANS_DIR" --plan-out "$TEMP_DIR/plan.json" \
+        --scene-dir "$SCENE_DIR" --scene-key "${SCENE_KEY:-unknown}" \
+        --target-type "$TARGET_TYPE" --yaw-mode "$YAW_MODE" \
+        --discrete "$DISCRETE_FLAG" --executions "$EXECUTIONS_NUM" \
+        --targets-num "${TARGETS_NUM:-0}" --groups-requested "$TASK_GROUPS_NUM" \
+        || { echo -e "[$(date)] 错误: 生成 plan.json 失败！"; exit 4; }
+    echo -e "[$(date)] 计划已生成: $TEMP_DIR/plan.json"
+    exit 0
+fi
+
 
 # 循环处理每个任务组
 START_GROUP=0
@@ -104,6 +173,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
     # 开始处理任务组
     if [[ "$LINE_CONTENT" =~ ^Group\ ([0-9]+) ]]; then
         CURRENT_GROUP=$((CURRENT_GROUP + 1))
+        GROUP_ID="${BASH_REMATCH[1]}"
 
         # 检查当前任务组编号是否小于 START_GROUP
         if [ $CURRENT_GROUP -lt $START_GROUP ]; then
@@ -111,10 +181,16 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             continue
         fi
 
+        # 批量重试只采集计划中缺失的逻辑组
+        if [ -n "$GROUP_FILTER" ] && [[ " $GROUP_FILTER " != *" $GROUP_ID "* ]]; then
+            CURRENT_LINE=${GROUP_HEADERS[$CURRENT_GROUP]}
+            continue
+        fi
+
         # 读取当前任务组数据（根据相邻 Group header 间距自动推断行数）
         DATA_LINES=$((${GROUP_HEADERS[$CURRENT_GROUP]} - CURRENT_LINE - 1))
 
-        # 计算目标文件数量
+        # 计算目标文件数量；批量模式以冻结计划为准
         if IS_DISCRETE_TASK; then
             TARGETS_IN_GROUP=$((DATA_LINES - 1))
             TARGET_FILES=$((EXECUTIONS_NUM * TARGETS_IN_GROUP))
@@ -125,6 +201,15 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             TARGETS_IN_GROUP=$((DATA_LINES - 1))
             ORGANIZE_FILES_PER_GROUP=$EXECUTIONS_NUM
             COLLECT_MODE="continuous"
+        fi
+        if PLAN_META=$(plan_group_meta "$GROUP_ID"); then
+            TARGETS_IN_GROUP=$(awk '{print $1}' <<<"$PLAN_META")
+            TARGET_FILES=$(awk '{print $2}' <<<"$PLAN_META")
+            if IS_DISCRETE_TASK; then
+                ORGANIZE_FILES_PER_GROUP=$TARGETS_IN_GROUP
+            else
+                ORGANIZE_FILES_PER_GROUP=$TARGET_FILES
+            fi
         fi
 
         # 循环执行直到当前任务组收集到足够文件
@@ -191,10 +276,12 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
 
             elif [ $EXIT_CODE -eq 130 ]; then
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行被用户中断！"
+                write_group_result "$GROUP_ID" failed "$TARGET_FILES" 0 "$((cycle-1))" "interrupted"
                 INTERRUPT_FLAG="true"
                 break 2
             elif [ $EXIT_CODE -eq 3 ]; then
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行: 轨迹规划器节点崩溃！"
+                write_group_result "$GROUP_ID" failed "$TARGET_FILES" 0 "$((cycle-1))" "planner_crash"
                 PLANNER_CRASH="true"
                 break 2
             elif [ $EXIT_CODE -eq 5 ]; then
@@ -221,30 +308,40 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
         if [ "$GROUP_TIMEOUT" = "true" ] || [ "$GROUP_RENDER_FAILED" = "true" ]; then
             if [ "$GROUP_RENDER_FAILED" = "true" ]; then
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP 渲染器失败，丢弃残余数据，记录并继续"
+                write_group_result "$GROUP_ID" failed "$TARGET_FILES" 0 "$((cycle-1))" "renderer_failed"
             else
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP 超时，丢弃残余数据，记录并继续"
+                write_group_result "$GROUP_ID" failed "$TARGET_FILES" 0 "$((cycle-1))" "timeout"
             fi
-            # 提取当前任务组的实际组号并记录
-            local_seq=1
-            for _line in "${ALL_LINES[@]}"; do
-                if [[ "$_line" =~ ^Group\ ([0-9]+) ]]; then
-                    if [ $local_seq -eq $CURRENT_GROUP ]; then
-                        echo "${BASH_REMATCH[1]}" >> "$UNCOLLECTED_GROUPS_FILE"
-                        break
-                    fi
-                    local_seq=$((local_seq + 1))
-                fi
-            done
+            echo "$GROUP_ID" >> "$UNCOLLECTED_GROUPS_FILE"
             find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
             FAILED_GROUPS=$((FAILED_GROUPS + 1))
             GROUP_TIMEOUT="false"
             GROUP_RENDER_FAILED="false"
         else
-            # 归档当前任务组数据 (collect_data --> data/staging)
-            bash "$SCRIPTS_DIR/utils/data_manager.sh" organize --files-per-group $ORGANIZE_FILES_PER_GROUP --source-dir "$TEMP_SAVE_DATA_DIR" --target-dir "$SAVE_SCENE_DIR"
-            echo -e "[$(date)] 任务组 $CURRENT_GROUP 的执行已完成，共执行了 $((cycle-1)) 次！"
-            find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
-            SUCCESSFUL_GROUPS=$((SUCCESSFUL_GROUPS + 1))
+            # 归档当前任务组数据 (collect_data --> data/staging 或尝试目录)
+            ARCHIVE_RC=0
+            if [ -n "$OUTPUT_ROOT" ]; then
+                bash "$SCRIPTS_DIR/utils/data_manager.sh" organize --files-per-group $ORGANIZE_FILES_PER_GROUP --source-dir "$TEMP_SAVE_DATA_DIR" --target-dir "$OUTPUT_ROOT" --target-name "$GROUP_ID" || ARCHIVE_RC=$?
+            else
+                bash "$SCRIPTS_DIR/utils/data_manager.sh" organize --files-per-group $ORGANIZE_FILES_PER_GROUP --source-dir "$TEMP_SAVE_DATA_DIR" --target-dir "$SAVE_SCENE_DIR" || ARCHIVE_RC=$?
+            fi
+            if [ "$ARCHIVE_RC" -ne 0 ]; then
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP 归档失败 (exit $ARCHIVE_RC)！"
+                write_group_result "$GROUP_ID" failed "$TARGET_FILES" 0 "$((cycle-1))" "archive_failed"
+                echo "$GROUP_ID" >> "$UNCOLLECTED_GROUPS_FILE"
+                find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
+                FAILED_GROUPS=$((FAILED_GROUPS + 1))
+            else
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP 的执行已完成，共执行了 $((cycle-1)) 次！"
+                ACTUAL_SAMPLES=$TARGET_FILES
+                if [ -n "$OUTPUT_ROOT" ] && [ -d "$OUTPUT_ROOT/$GROUP_ID" ]; then
+                    ACTUAL_SAMPLES=$(find "$OUTPUT_ROOT/$GROUP_ID" -type f -name data.csv | wc -l)
+                fi
+                write_group_result "$GROUP_ID" complete "$TARGET_FILES" "$ACTUAL_SAMPLES" "$((cycle-1))" ""
+                find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
+                SUCCESSFUL_GROUPS=$((SUCCESSFUL_GROUPS + 1))
+            fi
         fi
 
         # 更新 CURRENT_LINE 以处理下一个任务组
@@ -378,9 +475,11 @@ if [ "$PLANNER_CRASH" = "true" ]; then
         fi
     done
     if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
-        stage_scene_plans
-        if [ -s "$UNCOLLECTED_GROUPS_FILE" ]; then
-            trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans"
+        if [ -z "$OUTPUT_ROOT" ]; then
+            stage_scene_plans
+            if [ -s "$UNCOLLECTED_GROUPS_FILE" ]; then
+                trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans"
+            fi
         fi
         echo -e "[$(date)] 已成功转移数据！"
     else
@@ -404,9 +503,11 @@ elif [ "$INTERRUPT_FLAG" = "true" ]; then
     done
 
     if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
-        stage_scene_plans
-        if [ -s "$UNCOLLECTED_GROUPS_FILE" ]; then
-            trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans"
+        if [ -z "$OUTPUT_ROOT" ]; then
+            stage_scene_plans
+            if [ -s "$UNCOLLECTED_GROUPS_FILE" ]; then
+                trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans"
+            fi
         fi
         echo -e "[$(date)] 已成功转移数据！"
     else
@@ -425,8 +526,10 @@ elif [ $FAILED_GROUPS -gt 0 ]; then
     echo -e "[$(date)] 正在转移已采集数据..."
     trap '' SIGINT
 
-    stage_scene_plans
-    trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans"
+    if [ -z "$OUTPUT_ROOT" ]; then
+        stage_scene_plans
+        trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans"
+    fi
 
     echo -e "[$(date)] 已成功转移数据！"
     exit 1
@@ -434,7 +537,9 @@ elif [ $FAILED_GROUPS -gt 0 ]; then
 else
     echo -e "[$(date)] 所有任务组处理完成！"
     echo -e "[$(date)] 正在转移已采集数据..."
-    stage_scene_plans
+    if [ -z "$OUTPUT_ROOT" ]; then
+        stage_scene_plans
+    fi
     echo -e "[$(date)] 已成功转移数据！"
     exit 0
 fi
