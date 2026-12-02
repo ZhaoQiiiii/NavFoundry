@@ -110,6 +110,38 @@ BUILD_ARGS=()
     --build-arg "HTTPS_PROXY=$HTTPS_PROXY_ARG"
 )
 
+# zero-foundry:latest 通过 `COPY --from=robokit` 引用 RoboKit 镜像，
+# 所以重建 base 前必须先用子模块里记录的版本构建 robokit:latest。
+# 默认跳过已存在的 zero-foundry:latest 时，这里也同步跳过。
+build_robokit_prerequisite() {
+    if docker image inspect "$BASE_IMAGE" >/dev/null 2>&1 && [ "$FORCE" -eq 0 ]; then
+        return 0
+    fi
+
+    local robokit_build="$REPO_ROOT/runtime/RoboKit/scripts/build.sh"
+    [ -f "$robokit_build" ] || {
+        echo "错误: 找不到 $robokit_build" >&2
+        echo "      请先初始化子模块: git submodule update --init runtime/RoboKit" >&2
+        exit 1
+    }
+
+    echo "==> 构建前置镜像 robokit:latest（runtime/RoboKit）"
+    local -a robokit_args=()
+    [ "$NO_PROXY_FLAG" -eq 1 ] && robokit_args+=(--no-proxy)
+    # RoboKit build.sh 以 HTTP 代理是否存在决定是否走代理；只设置 HTTPS 代理时
+    # 它会继承 HTTPS_PROXY 后回退探测默认 HTTP 代理并失败。这里显式覆盖四个
+    # 变量，并在没有可用 HTTP 代理时让 RoboKit 直接 --no-proxy。
+    local -a robokit_env=(
+        "HTTP_PROXY=$HTTP_PROXY_ARG" "HTTPS_PROXY=$HTTPS_PROXY_ARG"
+        "http_proxy=$HTTP_PROXY_ARG" "https_proxy=$HTTPS_PROXY_ARG"
+    )
+    if [ -z "$HTTP_PROXY_ARG" ] && [ "$NO_PROXY_FLAG" -eq 0 ]; then
+        robokit_args+=(--no-proxy)
+    fi
+    env "${robokit_env[@]}" \
+        bash "$robokit_build" "${robokit_args[@]+"${robokit_args[@]}"}"
+}
+
 build_image() {
     local image="$1" dockerfile="$2"
     [ -f "$DOCKERFILES_DIR/$dockerfile" ] || { echo "错误: 找不到 $DOCKERFILES_DIR/$dockerfile" >&2; exit 1; }
@@ -142,7 +174,10 @@ build_image() {
 
 for target in "${TARGETS[@]}"; do
     case "$target" in
-        base)            build_image "$BASE_IMAGE"  Dockerfile.base ;;
+        base)
+            build_robokit_prerequisite
+            build_image "$BASE_IMAGE" Dockerfile.base
+            ;;
         splat-transform) build_image "$SPLAT_IMAGE" Dockerfile.splat-transform ;;
     esac
 done

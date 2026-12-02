@@ -1,4 +1,12 @@
-FROM ubuntu:20.04
+# =====================================================================
+# Stage 1: RoboKit —— 由 scripts/build_docker.sh 先构建的 robokit:latest
+# =====================================================================
+FROM robokit:latest AS robokit
+
+# =====================================================================
+# Stage 2: zero-foundry:latest —— CUDA 运行时 + ROS Noetic + 采集环境
+# =====================================================================
+FROM nvidia/cuda:12.8.1-runtime-ubuntu20.04
 
 LABEL maintainer="iinnoovo123@gmail.com"
 ENV DEBIAN_FRONTEND=noninteractive
@@ -10,7 +18,8 @@ ARG HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY
 ARG no_proxy=mirrors.aliyun.com,localhost,127.0.0.1,::1
 
 RUN sed -i 's/archive.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
-  sed -i 's/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list
+  sed -i 's/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
+  rm -f /etc/apt/sources.list.d/cuda.list /etc/apt/sources.list.d/nvidia-ml.list
 
 
 # =======================================================
@@ -44,7 +53,7 @@ ENV LANG=en_US.UTF-8 \
 
 
 # =======================================================
-# 3. 开发库与 GUI 组件
+# 3. 开发库与 GUI 组件（含 RoboKit 渲染器运行依赖）
 # =======================================================
 RUN unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; \
   apt-get update && \
@@ -57,11 +66,27 @@ RUN unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; \
   libjpeg-dev \
   libpng-dev \
   libgl1 \
+  libglx0 \
+  libglvnd0 \
+  libegl1 \
+  libgl1-mesa-dri \
   libglib2.0-0 \
   libx11-dev \
+  libx11-6 \
+  libxrandr2 \
+  libxinerama1 \
+  libxcursor1 \
+  libxi6 \
   libglvnd-dev \
   libgl1-mesa-dev \
   libegl1-mesa-dev \
+  libglfw3 \
+  libglfw3-dev \
+  libpcl-dev \
+  libopencv-dev \
+  libyaml-cpp-dev \
+  libjsoncpp-dev \
+  libgomp1 \
   libarmadillo-dev \
   qtbase5-dev \
   dbus \
@@ -69,8 +94,9 @@ RUN unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; \
   fonts-wqy-zenhei \
   ffmpeg \
   libdw-dev \
-  libglfw3-dev \
   libomp-dev \
+  xvfb \
+  xauth \
   && rm -rf /var/lib/apt/lists/*
 
 
@@ -90,6 +116,7 @@ RUN mkdir -p /usr/share/keyrings && \
   ros-noetic-desktop \
   ros-noetic-compressed-image-transport \
   ros-noetic-compressed-depth-image-transport \
+  ros-noetic-cv-bridge \
   ros-noetic-pcl-ros \
   ros-noetic-pcl-conversions \
   ros-noetic-ompl \
@@ -142,7 +169,21 @@ RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
 
 
 # =======================================================
-# 7. 设置容器启动环境
+# 7. 复制 RoboKit 镜像内的工具与独立解释器
+# =======================================================
+# 只复制运行期需要的路径；绝对路径与可执行位保持不变。
+# gsplat / rerun / ROS bridge 各自使用自己的解释器，和 /opt/zero-foundry 隔离。
+COPY --from=robokit /opt/uv-python /opt/uv-python
+COPY --from=robokit /opt/gsplat-venv /opt/gsplat-venv
+COPY --from=robokit /opt/rerun-venv /opt/rerun-venv
+COPY --from=robokit /opt/gsplat-render /opt/gsplat-render
+COPY --from=robokit /opt/lidar-render /opt/lidar-render
+COPY --from=robokit /opt/rerun-bridge /opt/rerun-bridge
+COPY --from=robokit /opt/robokit /opt/robokit
+
+
+# =======================================================
+# 8. 设置容器启动环境
 # =======================================================
 RUN echo "source /opt/ros/noetic/setup.bash" >> /etc/bash.bashrc && \
   echo "source /opt/zero-foundry/bin/activate" >> /etc/bash.bashrc && \
