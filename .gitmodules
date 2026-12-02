@@ -3,6 +3,6 @@
 	url = https://github.com/ZhaoQiiiii/SUPER.git
 	branch = inno
 [submodule "runtime/tools/RoboKit"]
-	path = runtime/tools/RoboKit
+	path = runtime/RoboKit
 	url = https://github.com/ZhaoQiiiii/RoboKit.git
 	branch = main
