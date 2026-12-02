@@ -91,6 +91,7 @@ FAILED_GROUPS=0
 
 INTERRUPT_FLAG="false"
 PLANNER_CRASH="false"
+GROUP_RENDER_FAILED="false"
 
 while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ]; do
     # 跳过空行
@@ -196,6 +197,10 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行: 轨迹规划器节点崩溃！"
                 PLANNER_CRASH="true"
                 break 2
+            elif [ $EXIT_CODE -eq 5 ]; then
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行: 渲染器意外退出！"
+                GROUP_RENDER_FAILED="true"
+                break
             else
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行出现异常错误！"
                 exit 404
@@ -212,9 +217,13 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             cycle=$((cycle + 1))
         done
 
-        # 处理内层循环结束：区分成功/超时
-        if [ "$GROUP_TIMEOUT" = "true" ]; then
-            echo -e "[$(date)] 任务组 $CURRENT_GROUP 超时，丢弃残余数据，记录并继续"
+        # 处理内层循环结束：区分成功与失败（超时/渲染器退出）
+        if [ "$GROUP_TIMEOUT" = "true" ] || [ "$GROUP_RENDER_FAILED" = "true" ]; then
+            if [ "$GROUP_RENDER_FAILED" = "true" ]; then
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP 渲染器失败，丢弃残余数据，记录并继续"
+            else
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP 超时，丢弃残余数据，记录并继续"
+            fi
             # 提取当前任务组的实际组号并记录
             local_seq=1
             for _line in "${ALL_LINES[@]}"; do
@@ -229,6 +238,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
             FAILED_GROUPS=$((FAILED_GROUPS + 1))
             GROUP_TIMEOUT="false"
+            GROUP_RENDER_FAILED="false"
         else
             # 归档当前任务组数据 (collect_data --> data/staging)
             bash "$SCRIPTS_DIR/utils/data_manager.sh" organize --files-per-group $ORGANIZE_FILES_PER_GROUP --source-dir "$TEMP_SAVE_DATA_DIR" --target-dir "$SAVE_SCENE_DIR"
@@ -406,12 +416,12 @@ elif [ "$INTERRUPT_FLAG" = "true" ]; then
 
 elif [ $FAILED_GROUPS -gt 0 ]; then
     if [ $SUCCESSFUL_GROUPS -eq 0 ]; then
-        echo -e "[$(date)] 当前场景 $SCENE_NAME 所有任务组均超时！"
+        echo -e "[$(date)] 当前场景 $SCENE_NAME 所有任务组均失败（超时或渲染器退出）！"
         echo -e "[$(date)] 无成功采集的任务组，跳过数据转移！"
         exit 2
     fi
 
-    echo -e "\n[$(date)] 采集完成，$SUCCESSFUL_GROUPS 个成功，$FAILED_GROUPS 个超时！"
+    echo -e "\n[$(date)] 采集完成，$SUCCESSFUL_GROUPS 个成功，$FAILED_GROUPS 个失败（超时或渲染器退出）！"
     echo -e "[$(date)] 正在转移已采集数据..."
     trap '' SIGINT
 

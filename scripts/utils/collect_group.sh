@@ -12,6 +12,11 @@ SESSION_NAME="zero-foundry" # tmux 会话名
 LOG_DIR="${LOG_DIR:-$TEMP_DIR/logs}" # 日志目录
 mkdir -p "$LOG_DIR"
 
+# 渲染器窗口退出时把原始退出码写到这里；组结束前任何一次出现都视为渲染失败。
+RENDERER_STATUS_DIR="$TEMP_DIR/renderer_status"
+rm -rf "$RENDERER_STATUS_DIR"
+mkdir -p "$RENDERER_STATUS_DIR"
+
 SAVE_DONE_FILE="/tmp/save_done"
 PUB_GOAL_DONE_FILE="/tmp/pub_goal_done"
 PUB_YAW_DONE_FILE="/tmp/pub_yaw_done"
@@ -37,14 +42,14 @@ launch_tmux_window() {
 
     # tmux server 可能早于本组创建，显式同步显示与实际 ROS Master 环境
     local env_key
-    for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP; do
+    for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP LIDAR_RENDER_ENABLED; do
         if [[ -v "$env_key" ]]; then
             tmux set-environment -t "$SESSION_NAME" "$env_key" "${!env_key}"
         fi
     done
     # 新窗口在 set-environment 前已创建，其 shell 需要显式 export
     local exports=""
-    for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP; do
+    for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP LIDAR_RENDER_ENABLED; do
         if [[ -v "$env_key" ]]; then
             printf -v exports '%sexport %s=%q; ' "$exports" "$env_key" "${!env_key}"
         fi
@@ -94,6 +99,40 @@ super_liveness_state() {
     return 1
 }
 
+# 渲染器在组内意外退出时，窗口会写入 <name>.exit；返回 0 表示检测到失败。
+RENDERER_FAILURE=""
+RENDERER_FAILURE_CODE=""
+renderer_failure_state() {
+    local name file code log
+    for name in gsplat lidar; do
+        if [ "$name" = "lidar" ] && [ "${LIDAR_RENDER_ENABLED:-False}" != "True" ]; then
+            continue
+        fi
+        file="$RENDERER_STATUS_DIR/$name.exit"
+        [ -f "$file" ] || continue
+        code=$(cat "$file" 2>/dev/null)
+        RENDERER_FAILURE="$name"
+        RENDERER_FAILURE_CODE="${code:-unknown}"
+        case "$name" in
+            gsplat) log="$LOG_DIR/gsplat_renderer.log" ;;
+            lidar) log="$LOG_DIR/lidar_renderer.log" ;;
+        esac
+        echo "[$(date)] 渲染器 $name 意外退出（exit $RENDERER_FAILURE_CODE），日志: $log" >&2
+        return 0
+    done
+    return 1
+}
+
+# 入口被 tmux/外部 SIGKILL 打断时可能留下渲染器子进程；组结束时兜底回收。
+reap_renderer_processes() {
+    local pattern='/opt/gsplat-render/runtime/gsplat_render_tcp[.]py|/opt/gsplat-render/runtime/gsplat_ros_bridge[.]py|/opt/lidar-render/bin/lidar_render_tcp|/opt/lidar-render/runtime/lidar_ros_bridge[.]py|Xvfb|xvfb-run'
+    pgrep -f "$pattern" >/dev/null 2>&1 || return 0
+    echo "[$(date)] 回收本组残留的渲染器进程" >&2
+    pkill -TERM -f "$pattern" 2>/dev/null || true
+    sleep 1
+    pkill -KILL -f "$pattern" 2>/dev/null || true
+}
+
 # 清理函数
 cleanup() {
     if [ "$CLEANED_UP" = true ]; then return; fi
@@ -123,6 +162,7 @@ cleanup() {
 
     # 2. 关闭所有节点窗口，保留会话（宿主机终端仍在 attach）
     reset_session_to_idle
+    reap_renderer_processes
 
     rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE \
           /tmp/program_start_dirs.txt /tmp/current_all_dirs.txt
@@ -142,6 +182,7 @@ fi
 
 # 清空可能残留的旧窗口（保留会话，宿主机终端不需要重新 attach）
 reset_session_to_idle
+reap_renderer_processes
 
 # 记录程序启动前 collect_data 目录中的文件夹列表
 PROGRAM_START_DIRS="/tmp/program_start_dirs.txt"
@@ -213,19 +254,25 @@ launch_tmux_window "SUPER" \
      script -q -c 'bash $SCRIPTS_DIR/runtime/run_super.sh $COLLECT_MODE 2>&1' /dev/null | tee -a $LOG_DIR/super.log;
      echo '=== SUPER 结束 (\$(date)) ===';"
 
-if [ "${UNITY_ENABLED:-False}" = "True" ]; then
-echo "[$(date)] 启动 ROS-Unity Bridge"
-launch_tmux_window "ROS-Unity Bridge" \
-    "echo '=== ROS-Unity Bridge 启动 (\$(date)) ===';
-     bash $SCRIPTS_DIR/runtime/run_tcp.sh 2>&1;
-     echo '=== ROS-Unity Bridge 结束 (\$(date)) ===';"
-fi
-
 echo "[$(date)] 启动 Gsplat Renderer"
 launch_tmux_window "Gsplat-Renderer" \
     "echo '=== Gsplat Renderer 启动 (\$(date)) ===';
+     set -o pipefail;
      bash $SCRIPTS_DIR/runtime/run_gsplat_render.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/gsplat_renderer.log;
-     echo '=== Gsplat Renderer 结束 (\$(date)) ===';"
+     rc=\$?;
+     echo \$rc > $RENDERER_STATUS_DIR/gsplat.exit;
+     echo '=== Gsplat Renderer 结束 (\$(date)) rc='\$rc' ===';"
+
+if [ "${LIDAR_RENDER_ENABLED:-False}" = "True" ]; then
+echo "[$(date)] 启动 Lidar Renderer"
+launch_tmux_window "Lidar-Renderer" \
+    "echo '=== Lidar Renderer 启动 (\$(date)) ===';
+     set -o pipefail;
+     bash $SCRIPTS_DIR/runtime/run_lidar_render.sh $SCENE_DIR 2>&1 | tee -a $LOG_DIR/lidar_renderer.log;
+     rc=\$?;
+     echo \$rc > $RENDERER_STATUS_DIR/lidar.exit;
+     echo '=== Lidar Renderer 结束 (\$(date)) rc='\$rc' ===';"
+fi
 
 if [ "${VISUALIZATION_MODE:-local}" != off ]; then
 echo "[$(date)] 启动 Rviz"
@@ -278,6 +325,9 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
             task_stuck=true
             break
         fi
+        if renderer_failure_state; then
+            exit 5
+        fi
 
         if [ $timeout_counter -ge $max_timeout ]; then
             echo "[$(date)] 警告：运行超过 ${max_timeout} 秒，判定为卡住状态！"
@@ -310,6 +360,7 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
     touch $SAVE_DONE_FILE 2>/dev/null || true
     rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE
 
+    renderer_failure_state && exit 5
     echo "[$(date)] 当前任务组已采集完成！"
     exit 0
 
@@ -385,6 +436,9 @@ elif [ $TASK_COUNT -gt 1 ]; then
             echo "[$(date)] SUPER 规划器/仿真器已崩溃或未注册，提前终止当前轮次"
             exit 3
         fi
+        if renderer_failure_state; then
+            exit 5
+        fi
 
         if [ $timeout_counter -ge $max_timeout ]; then
             echo "[$(date)] 警告：第 $cycle 轮任务运行超过 ${max_timeout} 秒，判定为卡住状态"
@@ -450,5 +504,6 @@ elif [ $TASK_COUNT -gt 1 ]; then
   done
 fi
 
+renderer_failure_state && exit 5
 echo "[$(date)] 当前任务组已采集完成！"
 exit 0
