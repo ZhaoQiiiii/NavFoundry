@@ -18,6 +18,8 @@ from nav_msgs.msg import Odometry, Path
 from sensor_msgs.msg import CompressedImage, Image
 from std_msgs.msg import Bool
 
+from saver_status import final_status
+
 
 class DataSaver:
     VIDEO_RESOLUTIONS = {
@@ -122,6 +124,11 @@ class DataSaver:
         self._writer_thread.start()
 
         self._shutting_down = False
+        self.completed_recordings = 0
+        self.video_ok = True
+        self.video_expected = self.record_video
+        self.interrupted_while_recording = False
+        self.exit_status = 0
         signal.signal(signal.SIGTERM, self.sigterm_handler)
 
         # ROS Utils
@@ -227,21 +234,29 @@ class DataSaver:
         print(f"  视频录制已启动: {camera_id} ({w}x{h})")
 
     def finalize_video_procs(self):
-        """关闭所有 ffmpeg 子进程的 stdin，等待编码完成"""
+        """关闭所有 ffmpeg 子进程的 stdin，等待编码完成；返回是否全部成功"""
+        ok = True
         for cam_id, proc in list(self.video_procs.items()):
             try:
                 proc.stdin.close()
-                proc.wait(timeout=10)
-                print(f"  视频已保存: {cam_id}.mp4")
+                code = proc.wait(timeout=10)
+                if code != 0:
+                    ok = False
+                    rospy.logwarn(f"ffmpeg 编码失败 (退出码 {code}): {cam_id}")
+                else:
+                    print(f"  视频已保存: {cam_id}.mp4")
             except (BrokenPipeError, OSError):
+                ok = False
                 proc.kill()
                 proc.wait()
             except sp.TimeoutExpired:
+                ok = False
                 proc.kill()
                 proc.wait()
                 rospy.logwarn(f"ffmpeg 编码超时，已强制终止: {cam_id}")
         self.video_procs.clear()
         self._video_initialized.clear()
+        return ok
 
     def writer_loop(self):
         """独立线程：从队列取出帧数据，执行磁盘 I/O（cv2.imwrite + file.write）"""
@@ -308,7 +323,7 @@ class DataSaver:
 
         # 哨兵触发：关闭视频编码、关闭文件，通知主线程
         if self.record_video:
-            self.finalize_video_procs()
+            self.video_ok = self.finalize_video_procs()
         if self.file:
             self.file.close()
         self._write_done_event.set()
@@ -318,11 +333,13 @@ class DataSaver:
         if self._shutting_down:
             return
         self._shutting_down = True
+        self.interrupted_while_recording = self.recording
         self.recording = False
         rospy.signal_shutdown("SIGTERM received")
 
     def shutdown(self):
         """统一安全退出：排空写入队列，关闭文件与视频进程"""
+        interrupted = self.recording or self.interrupted_while_recording
         self.recording = False
 
         # 通知 writer thread 排空并退出
@@ -332,6 +349,8 @@ class DataSaver:
             except queue.Full:
                 pass
             self._writer_thread.join(timeout=10.0)
+            if self._writer_thread.is_alive():
+                self.video_ok = False
 
         # Fallback：writer 未正常关闭文件时兜底
         if self.file and not self.file.closed:
@@ -339,13 +358,20 @@ class DataSaver:
 
         # Fallback：强制清理可能残留的 ffmpeg 进程
         if self.record_video and self.video_procs:
+            self.video_ok = False
             for proc in self.video_procs.values():
                 proc.kill()
                 proc.wait()
             self.video_procs.clear()
             print("视频进程已强制清理.")
 
-        print("数据记录器已安全退出.")
+        self.exit_status = final_status(
+            self.completed_recordings,
+            interrupted,
+            self.video_ok,
+            self.video_expected,
+        )
+        print(f"数据记录器已安全退出 (status={self.exit_status}).")
 
     def reached_callback(self, msg):
         """接收 goal_sender 的统一到达信号"""
@@ -508,6 +534,10 @@ class DataSaver:
             if self.keep_alive:
                 # 连续模式：重置状态，等待下一个目标点，不 shutdown
                 print(f"[OK] 已完成额外记录 {self.max_extra_frames} 帧! 等待下一个目标点...")
+                self.completed_recordings += 1
+                cycle_marker = os.path.join(self.output_dir, "cycle_done")
+                with open(cycle_marker, "w", encoding="utf-8") as handle:
+                    handle.write(f"{self.completed_recordings}\n")
                 self.recording = False
                 self.reached_target = False
                 self.extra_frames_count = 0
@@ -529,7 +559,9 @@ class DataSaver:
         # 通知写入线程退出，等待所有队列项写入完成
         self._write_done_event.clear()
         self.frame_queue.put(None)  # 停止哨兵
-        self._write_done_event.wait(timeout=10.0)
+        if not self._write_done_event.wait(timeout=10.0):
+            self.video_ok = False
+        self.completed_recordings += 1
 
         self.reached_target = False
         print(f"[OK] 记录完成! 数据保存在 {self.output_dir}")
@@ -581,3 +613,4 @@ if __name__ == "__main__":
         pass
     finally:
         recorder.shutdown()
+    sys.exit(recorder.exit_status)

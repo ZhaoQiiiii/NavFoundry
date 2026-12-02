@@ -61,14 +61,42 @@ fi
 
 python3 "$(dirname "$0")/../../runtime/data_collection/data_saver.py" \
     $KEEP_ALIVE_FLAG "$OUTPUT_DIR" "$IMAGE_DIR" "$DATA_FILE"
+SAVER_RC=$?
+
+DEPTH_DIR="$(dirname "$IMAGE_DIR")/depth_images"
+VIDEO_FILE="$(dirname "$IMAGE_DIR")/videos/camera0.mp4"
+IMAGE_COUNT=$(find "$IMAGE_DIR/front" -maxdepth 1 -type f -name '*.jpg' 2>/dev/null | wc -l)
+DEPTH_COUNT=$(find "$DEPTH_DIR/front" -maxdepth 1 -type f -name '*.png' 2>/dev/null | wc -l)
+DATA_ROWS=0
+[ -f "$DATA_FILE" ] && DATA_ROWS=$(( $(wc -l < "$DATA_FILE") - 1 ))
+VIDEO_BYTES=0
+[ -f "$VIDEO_FILE" ] && VIDEO_BYTES=$(stat -c %s "$VIDEO_FILE" 2>/dev/null || echo 0)
+
+STATUS="ok"
+EXIT_CODE="$SAVER_RC"
+if [ "$SAVER_RC" -ne 0 ] || [ "$IMAGE_COUNT" -lt 1 ] || [ "$DEPTH_COUNT" -lt 1 ] || \
+   [ "$DATA_ROWS" -lt 1 ] || [ "$VIDEO_BYTES" -le 0 ]; then
+    STATUS="failed"
+    if [ "$EXIT_CODE" -eq 0 ]; then
+        EXIT_CODE=2
+    fi
+fi
+
+JSON_DIR=$(printf '%s' "$OUTPUT_DIR" | sed 's/\\/\\\\/g; s/"/\\"/g')
+printf '{"status":"%s","output_dir":"%s","images":%d,"depth_images":%d,"data_rows":%d,"video_bytes":%d,"exit_code":%d}\n' \
+    "$STATUS" "$JSON_DIR" "$IMAGE_COUNT" "$DEPTH_COUNT" "$DATA_ROWS" "$VIDEO_BYTES" "$SAVER_RC" \
+    > "$OUTPUT_DIR/saver_result.json"
 
 
 echo "=========================================="
 echo "位置和图像记录已完成!"
 echo "记录编号: $NEW_NUM"
 echo "数据目录: $OUTPUT_DIR"
-echo "图像数量: $(ls -1 "$IMAGE_DIR" | wc -l)"
-echo "记录行数: $(wc -l < "$DATA_FILE")"
+echo "图像数量: $IMAGE_COUNT"
+echo "深度图像数量: $DEPTH_COUNT"
+echo "记录行数: $DATA_ROWS"
+echo "视频大小: $VIDEO_BYTES"
+echo "状态: $STATUS (exit $EXIT_CODE)"
 echo "=========================================="
 
 cat > "$OUTPUT_DIR/README.txt" << EOL
@@ -77,3 +105,5 @@ cat > "$OUTPUT_DIR/README.txt" << EOL
 EOL
 
 echo "已创建README文件: $OUTPUT_DIR/README.txt"
+
+exit "$EXIT_CODE"
