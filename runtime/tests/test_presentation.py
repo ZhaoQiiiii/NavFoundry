@@ -1,5 +1,5 @@
 from copy import deepcopy
-from review.presentation import aggregate, model_label, presentation
+from web.backend.presentation import aggregate, model_label, presentation
 
 
 def fixture():

@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 from common.storage.local import atomic_json, read_json
 from drone_pipeline.workflows.generated_video_to_review.background_studio import inspect_upload,prepare,validate_choices,MODEL
-from review.background_studio import Studio,Handler,network_config
+from web.backend.background_studio import Studio,Handler,network_config
 
 class StudioTests(unittest.TestCase):
     def setUp(self):

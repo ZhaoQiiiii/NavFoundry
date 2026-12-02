@@ -1,7 +1,7 @@
 """复看只能作为独立意见，既不能覆盖原判断，也不能冒充人工验收。"""
 import json
-from review.visual_audit import load_visual_audit
-from review.specialists import payload
+from web.backend.visual_audit import load_visual_audit
+from web.backend.specialists import payload
 
 
 def fixtures(tmp_path):

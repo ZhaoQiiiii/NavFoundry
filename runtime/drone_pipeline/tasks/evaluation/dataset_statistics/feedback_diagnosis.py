@@ -5,7 +5,7 @@ import html
 import json
 from pathlib import Path
 from common.storage.local import atomic_json,atomic_bytes,read_json
-from . import feedback_review as view
+from web.backend.resources import asset_path, page_path
 
 LABEL={'problem':'异常候选','uncertain':'待确认','ok':'未检出','incomplete':'未完成'}
 
@@ -57,7 +57,7 @@ def build(derived,viewer,notes_file):
         checked_calls=data['expected_calls'],accuracy=None,limitation=notes['limitation'])
     atomic_json(viewer/'diagnosis_summary.json',summary)
     current['videos']=list(cur.values());atomic_json(viewer/'regression.json',current)
-    template=(view.REPO/'review/feedback_review.html').read_text().replace('同一批 360 条','18 条回归 + 2 条诊断')
+    template=page_path('feedback_review.html').read_text().replace('同一批 360 条','18 条回归 + 2 条诊断')
     atomic_bytes(viewer/'regression.html',template.replace('__DATA__',json.dumps(current,ensure_ascii=False).replace('<','\\u003c')).encode())
     css='''body{font:16px/1.7 system-ui,sans-serif;background:#f5f7fb;color:#223047;margin:0}main{max-width:1180px;margin:auto;padding:30px 22px}h1{font-size:28px}h2{font-size:22px}a{color:#3658ad}nav{display:flex;gap:20px;flex-wrap:wrap}.card{background:white;border:1px solid #dce3ed;border-radius:12px;padding:24px;margin:22px 0}video{width:100%;max-height:460px;background:#111}.figure{width:100%;margin:16px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:400px;overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid #dce3ed;padding:10px;text-align:left;vertical-align:top}button{margin:8px 8px 0 0;padding:7px 12px;background:#eef2fb;border:1px solid #c8d3e7;border-radius:6px;cursor:pointer}.notice{border-left:4px solid #b97919;padding:12px 18px;background:#fff8ea}.scroll{overflow:auto}@media(max-width:700px){main{padding:18px 12px}.card{padding:16px}.scroll table{min-width:700px}}'''
     body=f'''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>木架、盒子与18条回归</title><style>{css}</style><main>
@@ -72,7 +72,7 @@ def build(derived,viewer,notes_file):
 {''.join(sections[2:])}<p>原回复和历史结果不修改。AI复看单独记录，不冒充人工标注。未自动删除任何原视频。</p>
 </main><script>function seek(id,t){{const v=document.getElementById(id);v.currentTime=t;v.pause();}}</script></html>'''
     atomic_bytes(viewer/'diagnosis.html',body.encode())
-    atomic_bytes(viewer/'feedback_review.js',(view.REPO/'review/feedback_review.js').read_bytes())
+    atomic_bytes(viewer/'feedback_review.js',asset_path('feedback_review.js').read_bytes())
     return summary
 
 

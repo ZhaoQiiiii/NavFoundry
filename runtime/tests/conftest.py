@@ -5,6 +5,7 @@ Provides:
 """
 
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,11 @@ from typing import Any
 import pytest
 
 from tests.mocks import MockData
+
+# scripts/ 和 web/ 在仓库根目录；从 runtime/ 运行测试时需要根目录可导入。
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 
 
 # ═════════════════════════════════════════════════════════════════════════════

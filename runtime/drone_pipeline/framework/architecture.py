@@ -52,7 +52,8 @@ def check_architecture(spec=None, root=ROOT, operators=None):
                 errors.append("unknown_capability_state:" + str(path))
             elif node["state"] != "planned":
                 checked_paths.add(str(path))
-                if not (root / path).exists():
+                source_root = root.parent if path.parts[0] in {"scripts", "web"} else root
+                if not (source_root / path).exists():
                     errors.append("missing_implementation_path:" + str(path))
     for op in operators:
         if op["availability"] != "implemented":

@@ -17,6 +17,7 @@ from common.inference import SharedModelClient, validate_shared_model
 from common.storage.local import atomic_json, digest, locked, read_json, sha256
 from drone_pipeline.tasks.annotation.vlm_caption import visual_criteria as op
 from drone_pipeline.tasks.evaluation.dataset_statistics import visual_criteria as evaluation
+from web.backend.resources import page_path
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT = ROOT/"drone_pipeline/configs/tasks/visual_criteria.v1.json"
@@ -264,7 +265,7 @@ def report(root):
     if cfg['settings'].get('operator') == 'feedback_criteria':
         # 由 feedback_review 生成和历史版一致的页面，避免再引入一套前端。
         return data
-    template = (ROOT/"review/visual_criteria.html").read_text()
+    template = page_path("visual_criteria.html").read_text()
     # 安全内嵌 JSON，不把标注文本当 HTML 执行；视频与原帧用本地相对链接。
     display = json.loads(json.dumps(data))
     media = root/"media"; media.mkdir(exist_ok=True)

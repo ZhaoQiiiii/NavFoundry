@@ -82,7 +82,7 @@ def test_unknown_cannot_be_relabelled_as_clean():
 
 
 def test_dense_frame_trace_includes_actual_audit_response(monkeypatch,tmp_path):
-    from review import service
+    from drone_pipeline import publication as service
     from common.storage.local import atomic_json
     source={'kind':'generated','path':'source.mp4','sha256':'abc'}
     row=dict(sample_id='sample',asset_id='asset',source=source,quality={'pts':[0,.1]},segments={'segments':[]},

@@ -16,6 +16,7 @@ from drone_pipeline.tasks.annotation.vlm_caption import feedback_criteria as old
 from drone_pipeline.tasks.annotation.vlm_caption import feedback_temporal as new
 from drone_pipeline.tasks.processing.filter.temporal_evidence import windows
 from drone_pipeline.tasks.evaluation.dataset_statistics import feedback_review as view
+from web.backend.resources import asset_path, page_path
 
 FOCUS=('landing_in_objects_d4a0786cefe7','surrounding_objects_86c84ccedd6d')
 
@@ -188,10 +189,10 @@ def render(root,viewer,cfg,data):
     catalog=(previous or {}).get('catalog',[])+[dict(id='regression',title='18条回归 + 2条诊断')]
     page=dict(id='regression',title='连续帧复查 · 18条回归与两条诊断',note=cfg['scope'],catalog=catalog,
         taxonomy_mode='direct',excluded=sorted(view.EXCLUDED),videos=rows,**view.statistics(rows))
-    template=(view.REPO/'review/feedback_review.html').read_text().replace('同一批 360 条','18 条回归 + 2 条诊断')
+    template=page_path('feedback_review.html').read_text().replace('同一批 360 条','18 条回归 + 2 条诊断')
     atomic_json(viewer/'regression.json',page)
     atomic_bytes(viewer/'regression.html',template.replace('__DATA__',json.dumps(page,ensure_ascii=False).replace('<','\\u003c')).encode())
-    atomic_bytes(viewer/'feedback_review.js',(view.REPO/'review/feedback_review.js').read_bytes())
+    atomic_bytes(viewer/'feedback_review.js',asset_path('feedback_review.js').read_bytes())
 
 
 def run(root,viewer,workers=8,cohort='all'):

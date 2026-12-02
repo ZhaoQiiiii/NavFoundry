@@ -26,6 +26,11 @@ class FeedbackBookTests(unittest.TestCase):
             self.assertEqual(displayed['videos'][0]['issue_types'],['instruction_not_followed'])
             self.assertEqual(displayed['videos'][0]['video_path'],'media/a.mp4')
             self.assertEqual(json.loads(DATA.search(source.read_text())[2]),human)
+            for name in ['feedback_book.js','feedback_book.css','feedback_review.js']:
+                self.assertTrue((root/name).is_file(),name)
+            page=(root/'v3.html').read_text()
+            for name in ['feedback_book.js','feedback_book.css','feedback_review.js']:
+                self.assertIn(name,page)
 
 
 if __name__=='__main__':unittest.main()

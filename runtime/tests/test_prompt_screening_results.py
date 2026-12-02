@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from review.prompt_screening_results import ResultsPublisher, visible_state
+from web.backend.prompt_screening_results import ResultsPublisher, visible_state
 
 
 def test_partial_issue_stays_in_progress():
@@ -16,7 +16,7 @@ def test_partial_issue_stays_in_progress():
 def test_monitor_ignores_stale_requests_and_completed_lane_capacity(tmp_path):
     import os
     import time
-    from review.prompt_screening_monitor import status
+    from web.backend.prompt_screening_monitor import status
     (tmp_path / 'input.jsonl').write_text(json.dumps(dict(sample_id='x', source_video='/tmp/x.mp4')))
     (tmp_path / 'FROZEN.json').write_text('{}')
     for lane, state in [('luna','running'), ('terra','waiting_regression_review')]:

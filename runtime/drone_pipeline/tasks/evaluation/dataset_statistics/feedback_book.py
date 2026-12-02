@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 
 from common.storage.local import atomic_bytes, atomic_json, sha256
+from web.backend.resources import asset_path, page_path
 from . import feedback_review as review
 
 PAGES = [
@@ -105,7 +106,7 @@ def build(viewer, human_html):
     original = original_page(source, human, media, catalog, inventory)
     atomic_bytes(viewer/'original.html', original.encode())
     atomic_bytes(viewer/'index.html', original.encode())
-    template = (review.REPO/'review/feedback_review.html').read_text()
+    template = page_path('feedback_review.html').read_text()
     for name, data in datasets.items():
         data=copy.deepcopy(data)
         titles={p['id']:p['title'] for p in catalog}
@@ -127,7 +128,7 @@ def build(viewer, human_html):
         data = json.loads((viewer/'human_focus.json').read_text())
         atomic_bytes(viewer/'human_focus.html', wrap(render(template, data), 'human_focus', catalog, inventory).encode())
     for name in ['feedback_book.js', 'feedback_book.css', 'feedback_review.js']:
-        atomic_bytes(viewer/name, (review.REPO/'review'/name).read_bytes())
+        atomic_bytes(viewer/name, asset_path(name).read_bytes())
     result = dict(pages=catalog, source_html=str(Path(human_html).resolve()), source_sha256=sha256(human_html),
                   original_statuses=human['statuses'],
                   snapshots={name:sha256(viewer/(name+'.json')) for name in datasets}, judgments_changed=False)

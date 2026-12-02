@@ -45,7 +45,7 @@ from common.utils.timing import recorded_run, timed, span
 from common.contracts import TaskContext, TaskResult, reject_embedded_secrets
 
 from drone_pipeline.tasks.registry import REGISTRY, VIDEO_ORDER
-from review.service import load_publication, trace, review, publish_revision
+from drone_pipeline.publication import load_publication, trace, review, publish_revision
 from drone_pipeline.tasks.evaluation.manifest_validate.video import independent_model_check
 from drone_pipeline.tasks.acquisition.synthetic.model_video_ingest import register
 from drone_pipeline.tasks.conversion.dataset_export import publish

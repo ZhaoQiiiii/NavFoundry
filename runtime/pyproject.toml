@@ -82,10 +82,11 @@ torch = { index = "pytorch-cu128" }
 torchvision = { index = "pytorch-cu128" }
 
 [tool.setuptools.packages.find]
-include = ["wm_pipeline*", "wam_pipeline*", "drone_pipeline*", "core*", "common*", "review*", "deploy*"]
+include = ["wm_pipeline*", "wam_pipeline*", "drone_pipeline*", "core*", "common*", "deploy*"]
 
 [tool.setuptools.package-data]
-review = ["*.html"]
+# 展示后端及 HTML/JS/CSS 位于仓库根目录的 web/，随完整源码部署交付；
+# 当前不支持把 web 后端和资源打包进 wheel/sdist，详见 web/README.md。
 deploy = ["*.yaml", "*.conf", "*.service", "*.cjs"]
 drone_pipeline = ["schemas/*.json", "configs/*.yaml", "configs/*.json", "configs/workflows/*.yaml", "configs/workflows/*.json", "configs/tasks/*.yaml", "configs/tasks/*.json", "configs/sources/*.md", "deploy/*.yaml", "deploy/*.conf", "deploy/*.service", "deploy/*.cjs", "requirements*.txt", "video_curation/*.html", "multisource/*.html", "nav_generation/vendor/nav_t2v_source_20261022.zip", "nav_generation/vendor/*.provenance.json"]
 

@@ -155,17 +155,17 @@
                     "state": "implemented"
                 },
                 {
-                    "path": "scripts/prepare_local_reference_pilot.py",
+                    "path": "scripts/generation/prepare_local_reference_pilot.py",
                     "label": "只读本地参考片与原Prompt，准备小批画面质量对照计划，不继承动作标签",
                     "state": "implemented"
                 },
                 {
-                    "path": "scripts/prepare_asset_variations.py",
+                    "path": "scripts/generation/prepare_asset_variations.py",
                     "label": "普通美术素材配置与参考帧准备",
                     "state": "implemented"
                 },
                 {
-                    "path": "scripts/run_asset_variations.sh",
+                    "path": "scripts/generation/run_asset_variations.sh",
                     "label": "美术素材变化的单命令执行、恢复、质检和发布",
                     "state": "implemented"
                 },
@@ -185,7 +185,7 @@
                     "state": "implemented"
                 },
                 {
-                    "path": "scripts/run_background_studio.sh",
+                    "path": "scripts/generation/run_background_studio.sh",
                     "label": "视频换景操作页启动入口，凭据只在内存",
                     "state": "implemented"
                 },
@@ -672,7 +672,7 @@
         {
             "id": "review",
             "label": "复核与回查工作台",
-            "path": "review",
+            "path": "web/backend",
             "state": "partial",
             "inputs": "冻结清单、视频、轨迹、模型证据和历史版本",
             "method": "只读查询与同步播放；显式人工操作追加 Review 记录，再发布新版本",
@@ -681,78 +681,93 @@
             "limits": "真实样本仍需人工复核；生产级鉴权、多租户和公网发布未完成。",
             "children": [
                 {
-                    "path": "review/presentation.py",
+                    "path": "web/backend/presentation.py",
                     "label": "真实模型、状态与耗时显示；不改冻结标识",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/lineage.html",
+                    "path": "web/frontend/pages/lineage.html",
                     "label": "中文执行血缘；按真实输入输出合同绘图",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/intermediates.html",
+                    "path": "web/frontend/pages/intermediates.html",
                     "label": "逐样本执行结果；画质、来源轨迹、模型证据、最终片段与在线逐帧回查",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/manual.html",
+                    "path": "web/frontend/pages/manual.html",
                     "label": "手动处理台；阶段状态、结果与独立启动命令（只读，不代启模型）",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/results.html",
+                    "path": "web/frontend/pages/results.html",
                     "label": "最终结果；视频、Caption、轨迹同步查看与导出（只读）",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/collection.py",
+                    "path": "web/backend/collection.py",
                     "label": "多个批次的只读结果入口",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/annotation_comparison.py",
+                    "path": "web/backend/annotation_comparison.py",
                     "label": "只读对照：旧新Caption、模型原判断与合并规则分开展示",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/prompt_human.html",
+                    "path": "web/frontend/pages/prompt_human.html",
                     "label": "中文生成 Prompt、人标与历史版本逐条阅读",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/prompt_human_models.js",
+                    "path": "web/frontend/assets/prompt_human_models.js",
                     "label": "历史、实时与逐帧复查结果的页面适配",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/publish_prompt_human.py",
+                    "path": "web/backend/publish_prompt_human.py",
                     "label": "同源视频与 Prompt 校验后发布既有翻译和历史结果",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/terra_human.html",
+                    "path": "web/frontend/pages/terra_human.html",
                     "label": "Terra 混合密度复看专页；消费归档，不启动推理",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/dense_review.py",
+                    "path": "web/backend/dense_review.py",
                     "label": "将既有逐帧复查结果发布为展示数据",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/r2v_quality.py",
+                    "path": "web/backend/r2v_quality.py",
                     "label": "参考视频与生成结果并排；参数、耗时、时间点复看",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/background_studio.py",
+                    "path": "web/backend/background_studio.py",
                     "label": "换景操作服务：本机或同WiFi上传、限额串行队列、任务ID恢复、原片与结果发布",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/background_studio.html",
+                    "path": "web/frontend/pages/background_studio.html",
                     "label": "视频上传、参考框、背景天气选项、进度与对照结果",
+                    "state": "implemented"
+                },
+                {
+                    "path": "web/backend/resources.py",
+                    "label": "web 页面与静态资源的统一路径定位",
+                    "state": "implemented"
+                },
+                {
+                    "path": "web/backend/server.py",
+                    "label": "页面、API、媒体与同源复核写入",
+                    "state": "implemented"
+                },
+                {
+                    "path": "drone_pipeline/publication.py",
+                    "label": "运行层的发布包读取、来源回查与复核记录",
                     "state": "implemented"
                 }
             ]
@@ -802,12 +817,12 @@
                     "state": "implemented"
                 },
                 {
-                    "path": "review/feedback_review.html",
+                    "path": "web/frontend/pages/feedback_review.html",
                     "label": "复用人标页面",
                     "state": "implemented"
                 },
                 {
-                    "path": "scripts/run_feedback_screening.sh",
+                    "path": "scripts/feedback/run_feedback_screening.sh",
                     "label": "独立启动入口",
                     "state": "implemented"
                 },
@@ -817,7 +832,7 @@
                     "state": "implemented"
                 },
                 {
-                    "path": "scripts/reparse_feedback.sh",
+                    "path": "scripts/feedback/reparse_feedback.sh",
                     "label": "只读解析修复入口",
                     "state": "implemented"
                 },
@@ -837,7 +852,7 @@
                     "state": "implemented"
                 },
                 {
-                    "path": "scripts/run_feedback_regression.sh",
+                    "path": "scripts/feedback/run_feedback_regression.sh",
                     "label": "诊断与回归启动入口",
                     "state": "implemented"
                 },
@@ -847,32 +862,32 @@
                     "state": "implemented"
                 },
                 {
-                    "path": "review/static_server.py",
+                    "path": "web/backend/static_server.py",
                     "label": "只读视频页与按证据时间跳转",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/prompt_screening_monitor.py",
+                    "path": "web/backend/prompt_screening_monitor.py",
                     "label": "读取既有进程和调用记录，发布实时进度；不启动模型",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/prompt_screening_results.py",
+                    "path": "web/backend/prompt_screening_results.py",
                     "label": "导出视频、长Prompt、两轮原回答和证据时间的只读展示副本",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/prompt_screening_results.html",
+                    "path": "web/frontend/pages/prompt_screening_results.html",
                     "label": "新旧实验分开浏览；模型、任务和状态筛选及原帧定位",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/prompt_screening_human.py",
+                    "path": "web/backend/prompt_screening_human.py",
                     "label": "只读发布原人标与当前各模型对照，不改变推理或人工判定",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/prompt_screening_human.html",
+                    "path": "web/frontend/pages/prompt_screening_human.html",
                     "label": "人标分类、黄色待确认、新旧共同样本及逐条视频/原回答比较",
                     "state": "implemented"
                 },
@@ -882,7 +897,7 @@
                     "state": "implemented"
                 },
                 {
-                    "path": "scripts/build_feedback_book.sh",
+                    "path": "scripts/feedback/build_feedback_book.sh",
                     "label": "多页报告整理入口，不调用模型",
                     "state": "implemented"
                 },
@@ -897,7 +912,7 @@
                     "state": "implemented"
                 },
                 {
-                    "path": "scripts/build_feedback_scope.sh",
+                    "path": "scripts/feedback/build_feedback_scope.sh",
                     "label": "排除三类后的同样本对照入口，不重跑推理",
                     "state": "implemented"
                 },
@@ -927,22 +942,22 @@
                     "state": "implemented"
                 },
                 {
-                    "path": "review/dense_review.html",
+                    "path": "web/frontend/pages/dense_review.html",
                     "label": "逐帧复查页面：原视频、可跳转证据和二选一准入",
                     "state": "implemented"
                 },
                 {
-                    "path": "review/local_evidence.html",
+                    "path": "web/frontend/pages/local_evidence.html",
                     "label": "原视频、定位、跟踪、原回答、盲看复核",
                     "state": "implemented"
                 },
                 {
-                    "path": "scripts/run_local_screening.sh",
+                    "path": "scripts/screening/run_local_screening.sh",
                     "label": "单步启动与恢复入口",
                     "state": "implemented"
                 },
                 {
-                    "path": "scripts/local_screening_controller.py",
+                    "path": "scripts/screening/local_screening_controller.py",
                     "label": "开发集有限重试；不自动启动360全量",
                     "state": "implemented"
                 },
@@ -975,7 +990,7 @@
             "limits": "拼图改变输入分辨率；不是严格模型单变量比较；人工正确性另验",
             "children": [
                 {
-                    "path": "scripts/model_experiment_controller.py",
+                    "path": "scripts/screening/model_experiment_controller.py",
                     "label": "独立批次启动、有限失败重试、刷新与验收",
                     "state": "implemented"
                 }

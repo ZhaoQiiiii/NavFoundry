@@ -64,7 +64,7 @@ def main(argv=None):
         print(json.dumps(output,ensure_ascii=False,indent=2))
         return 2 if output.get('execution') in {'partial','blocked','failed'} else 0
     if args.action=='serve-generation':
-        from review.server import serve_generation
+        from web.backend.server import serve_generation
         serve_generation(root,args.port)
         return
     run = args.run_id
@@ -92,7 +92,7 @@ def main(argv=None):
     elif args.action == "replay-lineage":
         output = Outbox(root/"runs"/run/"outbox",config["lineage_endpoint"]).drain(attempts=1)
     elif args.action == "serve":
-        from review.server import serve
+        from web.backend.server import serve
         serve(root,run,args.port)
         return
     print(json.dumps(output,ensure_ascii=False,indent=2))

@@ -228,7 +228,7 @@ def automate(config_path, public, selected=None):
     """一次启动生成/后处理、基础质检与发布。视觉验收继续单列。"""
     import inspect
     import shutil
-    from review.r2v_quality import publish
+    from web.backend.r2v_quality import publish
     from drone_pipeline.tasks.evaluation.dataset_statistics.r2v_quality import assess
     from drone_pipeline.tasks.processing.standardize import video_effect
     config=read_json(config_path);root=Path(config['root']);root.mkdir(parents=True,exist_ok=True)

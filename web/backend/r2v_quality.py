@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from common.storage.local import read_json, atomic_json, sha256
+from web.backend.resources import page_path
 
 
 def public_timing(result):
@@ -183,7 +184,7 @@ def publish(root, output):
         temporary=output/'results.jsonl.tmp';temporary.write_text(payload,encoding='utf-8')
         temporary.replace(output/'results.jsonl')
     atomic_json(output / 'data.json', public)
-    shutil.copy2(Path(__file__).with_suffix('.html'), output / 'index.html')
+    shutil.copy2(page_path('r2v_quality.html'), output / 'index.html')
     return {'page': str(output / 'index.html'), 'cases': len(rows),
             'returned': sum(r['status'] == 'complete' for r in rows)}
 

@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 
 from common.storage.local import atomic_json, atomic_bytes, sha256
+from web.backend.resources import asset_path, page_path
 
 EXCLUDED = {'instruction_not_followed', 'incorrect_initial_image'}
 CATEGORIES = {
@@ -25,7 +26,6 @@ CATEGORIES = {
 }
 LANE_NAMES = {'appearance': '出现/消失', 'static_drift': '静态物体漂移',
               'scene_change': '场景突变', 'deformation': '形态变化', 'penetration': '穿透'}
-REPO = Path(__file__).resolve().parents[4]
 
 
 def read_human(path):
@@ -193,7 +193,7 @@ def build(human_html, history, qwen, output, new=None):
         data = json.loads((Path(new)/'index.json').read_text()); rows = {r['sample_id']:r for r in data['rows']}
         if set(rows) != set(base) or any(rows[s]['source_sha256'] != qrows[s]['source_sha256'] for s in base): raise ValueError('new_population_mismatch')
         versions.append(('feedback','Qwen · 人标分类筛查',[current_row(base[s],rows[s],True) for s in base], '新实验；真实完成状态见每条记录'))
-    template = (REPO/'review/feedback_review.html').read_text()
+    template = page_path('feedback_review.html').read_text()
     catalog = [dict(id=n,title=t) for n,t,_,_ in versions]
     comparison = {s:[dict(version=n,title=t,status=next(r for r in rows if r['sample_id']==s)['status']) for n,t,rows,_ in versions] for s in base}
     media = output/'media'; media.mkdir(exist_ok=True)
@@ -234,7 +234,7 @@ def build(human_html, history, qwen, output, new=None):
                         for status in ['problem','uncertain','incomplete','unreviewed','ok']},
                 training_eligible=False))
     for file in ['feedback_review.js']:
-        (output/file).write_text((REPO/'review'/file).read_text())
+        (output/file).write_text(asset_path(file).read_text())
     summary = {n:statistics(rows) for n,_,rows,_ in versions}
     atomic_json(output/'statistics.json',summary)
     # 同一入口按页码展示各轮，第一页保留原始人标；不改各轮 JSON。

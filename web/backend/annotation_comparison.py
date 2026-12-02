@@ -2,13 +2,14 @@
 from pathlib import Path
 from common.storage.local import read_json, safe_child, sha256
 from drone_pipeline.tasks.evaluation.dataset_statistics.screening_comparison import report
+from .resources import page_path
 
 ROUTES={'/comparison','/api/annotation-comparison','/comparison-video','/comparison-frame'}
 
 
 def dispatch(server,route,query,plan):
     if route not in ROUTES:return False
-    if route=='/comparison':server.send_file(Path(__file__).with_name('annotation_comparison.html'));return True
+    if route=='/comparison':server.send_file(page_path('annotation_comparison.html'));return True
     configured=plan.get('annotation_comparison')
     if not configured:return server.reply(404,{'error':'comparison_not_configured'}) or True
     root=Path(configured)

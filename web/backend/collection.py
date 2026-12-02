@@ -10,6 +10,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs,urlsplit
 from common.storage.local import read_json,safe_child,sha256
+from .resources import page_path
 from .server import handler
 from drone_pipeline.tasks.evaluation.dataset_statistics.batch_report import summarize
 from .specialists import dispatch as specialists_dispatch
@@ -64,7 +65,7 @@ def serve(plan,port,hidden_datasets=()):
             route=urlsplit(self.path).path
             if comparison_dispatch(self, route, query, read_json(plan)):return
             if specialists_dispatch(self, route, query, read_json(plan)):return
-            if route=='/screening':return self.send_file(Path(__file__).with_name('physical_screening.html'))
+            if route=='/screening':return self.send_file(page_path('physical_screening.html'))
             if route in {'/api/physical-screening','/screening-media','/screening-video'}:
                 configured=read_json(plan).get('physical_screening_root')
                 if not configured:return self.reply(404,{'error':'physical_screening_not_configured'})

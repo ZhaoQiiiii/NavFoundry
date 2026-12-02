@@ -8,7 +8,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from common.storage.local import read_json, safe_child
 from drone_pipeline.workflows.web_video_to_dataset.stages import STAGES
-from .service import load_publication, trace, review, publish_revision
+from .resources import asset_path, page_path
+from drone_pipeline.publication import load_publication, trace, review, publish_revision
 
 
 def generation_stage_labels(history):
@@ -88,22 +89,28 @@ def handler(root, run_id):
         def do_GET(self):
             try:
                 url=urlsplit(self.path);q=parse_qs(url.query)
+                asset = url.path.removeprefix("/")
+                if "/" not in asset and asset.endswith((".js", ".css")):
+                    try:
+                        return self.send_file(asset_path(asset))
+                    except FileNotFoundError:
+                        return self.reply(404, {"error": "asset_not_found"})
                 if url.path == "/architecture":
-                    return self.send_file(Path(__file__).with_name("architecture.html"))
+                    return self.send_file(page_path("architecture.html"))
                 if url.path == "/api/architecture":
                     from drone_pipeline.framework.architecture import architecture, code_tree
                     return self.reply(200, dict(architecture(), code_tree=code_tree()))
                 if url.path == '/manual':
-                    return self.send_file(Path(__file__).with_name('manual.html'))
+                    return self.send_file(page_path('manual.html'))
                 if url.path == '/results':
-                    return self.send_file(Path(__file__).with_name('results.html'))
+                    return self.send_file(page_path('results.html'))
                 if url.path == '/api/stages':
                     import sys
                     from drone_pipeline.workflows.web_video_to_dataset.manual import status
                     result=status(root,run_id)
                     result['runtime_config']=str(root/'runs'/run_id/'config.json')
                     result['python']=sys.executable
-                    result['working_directory']=str(Path(__file__).resolve().parents[1])
+                    result['working_directory']=str(Path(__file__).resolve().parents[2] / 'runtime')
                     return self.reply(200,result)
                 if url.path == '/api/stage-result':
                     from drone_pipeline.workflows.web_video_to_dataset.manual import result
@@ -116,11 +123,11 @@ def handler(root, run_id):
                     return self.send_file(preview_file(root,run_id,q['stage'][0],q['path'][0]))
                 version=q.get("version",[None])[0]
                 active_folder,active_manifest,active_rows=load_publication(root,run_id,version)
-                if url.path=="/":self.send_file(Path(__file__).with_name("index.html"))
-                elif url.path=="/overview":self.send_file(Path(__file__).with_name("overview.html"))
-                elif url.path=="/timing":self.send_file(Path(__file__).with_name("timing.html"))
-                elif url.path=="/lineage":self.send_file(Path(__file__).with_name("lineage.html"))
-                elif url.path=="/intermediates":self.send_file(Path(__file__).with_name("intermediates.html"))
+                if url.path=="/":self.send_file(page_path("index.html"))
+                elif url.path=="/overview":self.send_file(page_path("overview.html"))
+                elif url.path=="/timing":self.send_file(page_path("timing.html"))
+                elif url.path=="/lineage":self.send_file(page_path("lineage.html"))
+                elif url.path=="/intermediates":self.send_file(page_path("intermediates.html"))
                 elif url.path=="/api/benchmark-comparison":
                     comparison=root/'benchmark_comparison.json'
                     if comparison.exists():return self.reply(200,read_json(comparison))
@@ -209,7 +216,7 @@ def serve_generation(root,port):
             run,ready=self.active()
             if ready:return ready.do_GET(self)
             route=urlsplit(self.path).path
-            if route=='/':return self.send_file(Path(__file__).with_name('index.html'))
+            if route=='/':return self.send_file(page_path('index.html'))
             if route!='/api/catalog':return self.reply(404,{'error':'not_published'})
             work=run/'work'
             def lines(name):

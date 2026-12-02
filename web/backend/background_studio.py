@@ -18,7 +18,8 @@ import time
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlsplit, unquote
 from common.storage.local import atomic_json, read_json, locked
-from review.static_server import Handler as RangeHandler
+from web.backend.resources import page_path
+from web.backend.static_server import Handler as RangeHandler
 from drone_pipeline.workflows.generated_video_to_review.background_studio import options, inspect_upload, prepare, execute, validate_choices, prompt_for
 
 ID = re.compile(r'^[a-f0-9]{32}$')
@@ -35,7 +36,7 @@ class Studio:
         self.vlm=vlm
         # 多人上传时限制同时解码的数量，避免把服务电脑内存耗尽。
         self.upload_slots=threading.BoundedSemaphore(2)
-        shutil.copy2(Path(__file__).with_suffix('.html'),self.public/'index.html')
+        shutil.copy2(page_path('background_studio.html'),self.public/'index.html')
         # 若在冻结计划后、登记队列前断电，也把准备好的任务找回来。
         for p in (self.root/'jobs').glob('*/plan.json'):
             state=p.parent/'state.json'
@@ -210,7 +211,7 @@ def main():
         if c.get('vlm'):
             key_env=c['vlm']['observer']['api_key_env']
             env[key_env]=env.get(key_env) or getpass.getpass('MaaS VLM API Key (hidden, empty disables submission): ')
-        args=[sys.executable,'-m','review.background_studio','--config',str(Path(a.config).resolve()),'--port',str(a.port)]
+        args=[sys.executable,'-m','web.backend.background_studio','--config',str(Path(a.config).resolve()),'--port',str(a.port)]
         if a.open:args.append('--open')
         with (root/'service.log').open('ab') as log:
             child=subprocess.Popen(args,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)

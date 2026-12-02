@@ -6,7 +6,8 @@ from pathlib import Path
 import os
 import time
 
-from review.prompt_screening_results import read,write_changed
+from web.backend.prompt_screening_results import read,write_changed
+from web.backend.resources import page_path
 
 
 def media_link(output,relative,source):
@@ -17,7 +18,7 @@ def media_link(output,relative,source):
 
 def publish(root,output,once=False):
     root,output=Path(root),Path(output)
-    (output/'dense_review.html').write_text(Path(__file__).with_suffix('.html').read_text())
+    (output/'dense_review.html').write_text(page_path('dense_review.html').read_text())
     cached={}
     while True:
         index=read(root/'index.json');state=read(root/'execution.json')

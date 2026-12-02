@@ -1,6 +1,5 @@
 import copy
 import json
-from pathlib import Path
 
 from drone_pipeline.framework.architecture import architecture, check_architecture, code_tree, read_spec
 from drone_pipeline.tasks.registry import REGISTRY
@@ -45,6 +44,23 @@ def test_changed_executable_sequence_is_detected(tmp_path):
     assert "executable_workflow_order_changed" in check_architecture(root=tmp_path, operators=[])["errors"]
 
 
+def test_web_paths_resolve_from_repository_root():
+    spec = read_spec()
+    web_paths = [n["path"] for m in spec["modules"] for n in [m, *m["children"]]
+                 if n["path"].startswith("web/")]
+    assert web_paths
+    errors = check_architecture(spec)["errors"]
+    assert not [e for e in errors if any(p in e for p in web_paths)]
+
+
+def test_only_explicit_repository_roots_resolve_from_parent():
+    spec = read_spec()
+    node = next(n for m in spec["modules"] for n in [m, *m["children"]]
+                if n["path"].startswith("web/"))
+    node["path"] = "other" + node["path"][3:]
+    assert "missing_implementation_path:" + node["path"] in check_architecture(spec)["errors"]
+
+
 def test_cli_architecture_needs_neither_profile_nor_gpu(capsys):
     from drone_pipeline.framework.__main__ import main
     assert main(["architecture"]) == 0
@@ -52,9 +68,9 @@ def test_cli_architecture_needs_neither_profile_nor_gpu(capsys):
 
 
 def test_analysis_copy_separates_ranges_from_clip_export():
-    root = Path(__file__).resolve().parents[1]
+    from web.backend.resources import page_path
     for page in ('manual.html', 'architecture.html'):
-        text = (root / 'review' / page).read_text()
+        text = page_path(page).read_text()
         assert '镜头检测与分析范围划分' in text
         assert '不导出切片' in text
         assert '事件切分还没做' in text

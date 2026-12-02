@@ -3,7 +3,6 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from html.parser import HTMLParser
-from pathlib import Path
 
 from deploy.lan_readonly import add_notice, handler
 
@@ -32,7 +31,8 @@ class ReadOnlyGatewayTest(unittest.TestCase):
                         self.stack = self.stack[:i]
                         break
 
-        source = (Path(__file__).resolve().parents[1]/'review/architecture.html').read_text()
+        from web.backend.resources import page_path
+        source = page_path('architecture.html').read_text()
         parsed = Structure()
         parsed.feed(add_notice(source))
         self.assertEqual(parsed.notice_parent, 'body')

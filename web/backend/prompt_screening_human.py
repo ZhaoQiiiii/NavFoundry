@@ -7,13 +7,14 @@ import time
 from zoneinfo import ZoneInfo
 
 from drone_pipeline.tasks.evaluation.dataset_statistics.prompt_screening_human import load
-from review.prompt_screening_results import ResultsPublisher, write_changed
+from web.backend.prompt_screening_results import ResultsPublisher, write_changed
+from web.backend.resources import page_path
 
 
 def publish(config_path, output, once=False):
     config = json.loads(Path(config_path).read_text())
     output = Path(output); output.mkdir(parents=True, exist_ok=True)
-    (output / 'live_human_compare.html').write_text(Path(__file__).with_suffix('.html').read_text())
+    (output / 'live_human_compare.html').write_text(page_path('prompt_screening_human.html').read_text())
     exporters = {}
     while True:
         result, runs = load(config)

@@ -109,7 +109,7 @@ def run(profile_path):
             plan_path=top/'experiment.json'
             if plan_path.exists() and read_json(plan_path)!=config: raise ValueError('frozen_scene_plan_changed')
             atomic_json(plan_path,config); atomic_json(root/'plan.json',config)
-            from review.r2v_quality import publish
+            from web.backend.r2v_quality import publish
             publish(root,profile['public_output'])
             snapshot=root/'code_snapshot'; snapshot.mkdir(exist_ok=True)
             import inspect
@@ -213,7 +213,7 @@ def run_direct(profile_path, stage='all', selected=None):
     单步入口共享冻结计划与任务收据。参考图提供主体外观，不声明原动作被保留。
     """
     from common.storage.local import digest
-    from review.r2v_quality import publish
+    from web.backend.r2v_quality import publish
     from .r2v_quality import index
     from drone_pipeline.tasks.evaluation.dataset_statistics import r2v_quality as evaluation
     import inspect

@@ -62,7 +62,7 @@ class TestHumanReportRoute(unittest.TestCase):
     def test_only_matching_sources_are_exposed(self):
         import tempfile, json
         from unittest.mock import patch
-        from review.annotation_comparison import dispatch
+        from web.backend.annotation_comparison import dispatch
         class Server:
             def reply(self,status,payload):self.status=status;self.payload=payload
         with tempfile.TemporaryDirectory() as tmp:
@@ -73,7 +73,7 @@ class TestHumanReportRoute(unittest.TestCase):
             (root/'index.json').write_text(json.dumps({'rows':[row]}))
             report_path=root/'human.json';report_path.write_text(json.dumps({'rows':[{'sample_id':'s','source_sha256':'hash'}]}))
             plan=dict(annotation_comparison=tmp,human_feedback_comparison=str(report_path));server=Server()
-            with patch('review.annotation_comparison.report',return_value={}):
+            with patch('web.backend.annotation_comparison.report',return_value={}):
                 dispatch(server,'/api/annotation-comparison',{},plan)
                 self.assertEqual(server.status,200)
                 self.assertEqual(server.payload['human_comparison']['rows'][0]['sample_id'],'s')

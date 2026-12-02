@@ -1,7 +1,8 @@
 """五路检查的只读视图。只读计划中登记的目录，不接受任意服务器路径。"""
 from pathlib import Path
 from common.storage.local import read_json, safe_child, sha256
-from review.visual_audit import load_visual_audit
+from web.backend.visual_audit import load_visual_audit
+from .resources import page_path
 
 ROUTES = {'/specialists', '/api/badcase-specialists', '/specialists-media', '/specialists-video'}
 
@@ -40,7 +41,7 @@ def payload(root, sample=None):
 def dispatch(server, route, query, plan):
     if route not in ROUTES: return False
     if route == '/specialists':
-        server.send_file(Path(__file__).with_name('specialists.html')); return True
+        server.send_file(page_path('specialists.html')); return True
     batches = plan.get('badcase_specialists', {})
     batch = query.get('batch', ['batch'])[0]
     configured = batches.get(batch)

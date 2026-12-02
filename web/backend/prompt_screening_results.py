@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 
+from web.backend.resources import page_path
+
 
 def read(path):
     try:
@@ -57,7 +59,7 @@ class ResultsPublisher:
         self.cache = {}
         self.frame_cache = {}
         self.frozen = read(self.root / 'FROZEN.json')
-        html = Path(__file__).with_name('prompt_screening_results.html').read_text()
+        html = page_path('prompt_screening_results.html').read_text()
         html = html.replace('live_results.json', self.page_stem + '.json')
         html = html.replace('live_execution.html', page_name)
         if 'two_pass' in page_name:

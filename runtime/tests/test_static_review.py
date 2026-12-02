@@ -1,5 +1,5 @@
 import unittest
-from review.static_server import byte_range
+from web.backend.static_server import byte_range
 
 
 class RangeTests(unittest.TestCase):

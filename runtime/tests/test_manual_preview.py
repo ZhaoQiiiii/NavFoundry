@@ -9,8 +9,8 @@ import requests
 from common.storage.local import atomic_json, read_json
 from drone_pipeline.video_curation.test_curation import config
 from drone_pipeline.workflows.web_video_to_dataset import manual
-from review.manual_preview import preview, preview_file
-from review.server import handler
+from web.backend.manual_preview import preview, preview_file
+from web.backend.server import handler
 
 
 @pytest.fixture(autouse=True)

@@ -7,7 +7,8 @@ from pathlib import Path
 import re
 
 from common.storage.local import atomic_bytes, atomic_json, digest
-from review.translate_generation_prompts import segments, validate, VERSION
+from web.backend.resources import asset_path, page_path
+from web.backend.translate_generation_prompts import segments, validate, VERSION
 
 # 原文反复出现的摄影术语统一译法，避免把live-action误读成“画面必须有人”。
 # 只替换完整匹配的这一句，原模型译文与原回答仍保留在records中。
@@ -185,8 +186,9 @@ def publish(viewer, translation_root, allow_partial=False, generation_manifest=N
                 total=len(rows),translated=len(translations),missing=missing,
                 updated_at=datetime.now(timezone.utc).isoformat()))
     atomic_json(viewer/'prompt_human_translations.json', translations)
-    for name in ['prompt_human.html','prompt_human_models.js','original_live_review.js']:
-        atomic_bytes(viewer/name,Path(__file__).with_name(name).read_bytes())
+    atomic_bytes(viewer/'prompt_human.html',page_path('prompt_human.html').read_bytes())
+    for name in ['prompt_human_models.js','original_live_review.js']:
+        atomic_bytes(viewer/name,asset_path(name).read_bytes())
     # 给原人标页加明显入口；统计、原标注与历史模型结果保持各自原数据。
     for name in ['original.html','index.html']:
         path=viewer/name

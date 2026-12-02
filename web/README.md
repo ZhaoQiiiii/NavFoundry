@@ -1,0 +1,71 @@
+# Web 前端与后端
+
+`web/frontend/` 管理页面与静态资源；`web/backend/` 提供 HTTP 服务、展示 API、预览及报告导出。数据处理使用的发布包读取、来源回查和复核记录逻辑保留在 `runtime/drone_pipeline/publication.py`，后端调用这些业务接口。
+
+```text
+web/
+├── frontend/
+│   ├── pages/     HTML 页面与导出模板
+│   └── assets/    JS、CSS；导出报告会复制到输出目录
+└── backend/
+    ├── resources.py   统一资源定位：page_path() / asset_path()
+    ├── server.py      页面、API 与媒体服务
+    ├── collection.py  多批次只读入口
+    └── ...            展示、导出和复核接口模块
+```
+
+## 资源定位
+
+Python 代码统一通过 `web/backend/resources.py` 读取页面和资源：
+
+```python
+from web.backend.resources import asset_path, page_path
+
+page_path("manual.html")            # 绝对路径，位于 web/frontend/pages/
+asset_path("feedback_review.js")    # 绝对路径，位于 web/frontend/assets/
+```
+
+- 路径由模块位置推导，与进程工作目录无关。
+- 只接受所属目录内的文件名；绝对路径、目录穿越和子目录名都会抛出 `ValueError`。
+- 文件缺失抛出 `FileNotFoundError`，错误信息包含完整路径。
+- 导出报告继续把所需 HTML、JS、CSS 复制到输出目录，并使用相对裸文件名引用；报告不依赖仓库路径。
+
+## 页面路由
+
+`web.backend.server` / `web.backend.collection` 继续使用原有 URL：
+
+| 路由 | 页面 |
+|---|---|
+| `/`、`/overview`、`/timing`、`/lineage`、`/intermediates` | `index.html`、`overview.html`、`timing.html`、`lineage.html`、`intermediates.html` |
+| `/architecture`、`/manual`、`/results` | `architecture.html`、`manual.html`、`results.html` |
+| `/comparison`、`/specialists`、`/screening` | `annotation_comparison.html`、`specialists.html`、`physical_screening.html` |
+
+配套 JS/CSS 由服务端按裸文件名提供：仅当文件位于 `web/frontend/assets/` 时返回，MIME 由扩展名决定（`.js` → `text/javascript`，`.css` → `text/css`）。仓库其他目录不会作为静态目录开放。
+
+其余页面由发布/导出模块复制到展示目录后，由 `web.backend.static_server` 或既有静态站点提供，例如 `dense_review.html`、`feedback_review.html`、`prompt_human.html`、`prompt_screening_*.html`、`r2v_quality.html`、`background_studio.html`。需要配套资源的页面（`feedback_review.*`、`prompt_human*`）在导出时会把 JS/CSS 复制到同一目录。
+
+## 启动
+
+```bash
+# 单批次结果页
+PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/review/serve_results.sh --config /absolute/batch.json --run-id RUN_ID --port 18139
+
+# 多数据集只读页
+PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/review/serve_collection.sh --plan /absolute/plan.json --port 18139
+```
+
+`scripts/common.sh` 会设置 `runtime/` 与仓库根目录的 `PYTHONPATH`；页面和资源通过 `resources.py` 定位，因此从其他工作目录启动服务也能读取。
+
+## 静态部署
+
+- `web/frontend/pages/` 与 `web/frontend/assets/` 不是可直接打开的网站根目录；页面中的 JS/CSS 使用相对裸文件名。
+- 若把 `local_evidence.html`、`terra_human.html` 等页面复制到普通静态目录，需要把对应资源（如 `prompt_human_models.js`）复制到页面同目录，或由服务端按上述路由提供。
+- 任何复制 `runtime/` 的源码部署、容器或脚本都必须同时复制 `web/`，否则页面会缺失。
+- 当前支持范围是**完整源码部署**。Python 使用 `web.backend.*` 导入后端；`runtime/pyproject.toml` 不声明把 `web/` 的后端和资源打包进 wheel/sdist；构建独立发行物时不能假定页面资源会自动携带。
+
+## 维护约定
+
+- 新增服务端页面放入 `web/frontend/pages/`，并在 `web/backend/server.py` 或 `collection.py` 增加路由。
+- 新增导出页面或模板放入 `web/frontend/pages/`，通过 `page_path()` 读取。
+- 新增 JS/CSS 放入 `web/frontend/assets/`，通过 `asset_path()` 复制或提供；导出报告保持相对裸文件名。
+- 历史 handbook 或冻结实验记录中出现的 `review/*.html` 字样属于历史说明，不随本次迁移批量改写。

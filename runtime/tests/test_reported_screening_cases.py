@@ -1,6 +1,6 @@
 """反馈只附着到对应原片，不能替换冻结的模型判断。"""
 import json
-from review.collection import attach_reported_cases
+from web.backend.collection import attach_reported_cases
 
 
 def test_reported_issue_keeps_model_decision_and_does_not_label_human(tmp_path):

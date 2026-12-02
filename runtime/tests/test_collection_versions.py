@@ -1,4 +1,4 @@
-from review.collection import selected_job
+from web.backend.collection import selected_job
 
 def test_old_frozen_link_keeps_old_dataset_root(tmp_path):
     old=tmp_path/'old';new=tmp_path/'new';version='review_'+'a'*32

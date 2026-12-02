@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 from common.storage.local import atomic_bytes, atomic_json, digest
+from web.backend.resources import asset_path
 
 SCRIPT = 'original_live_review.js'
 PAIR_SCRIPT = 'terra_luna_compare.js'
@@ -55,8 +56,8 @@ def publish(viewer, attachment):
         if not link.is_symlink() and not link.exists():link.symlink_to(target)
         if link.resolve(strict=True)!=target.resolve():raise ValueError('unexpected_report_media_link')
     atomic_json(viewer/'original_review_prompts.json',prompts)
-    atomic_bytes(viewer/SCRIPT,Path(__file__).with_name(SCRIPT).read_bytes())
-    atomic_bytes(viewer/PAIR_SCRIPT,Path(__file__).with_name(PAIR_SCRIPT).read_bytes())
+    atomic_bytes(viewer/SCRIPT,asset_path(SCRIPT).read_bytes())
+    atomic_bytes(viewer/PAIR_SCRIPT,asset_path(PAIR_SCRIPT).read_bytes())
     for name in ('original.html','index.html'):
         path=viewer/name
         atomic_bytes(path,inject(inject(path.read_text(),SCRIPT),PAIR_SCRIPT).encode())

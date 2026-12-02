@@ -6,7 +6,7 @@ import threading
 import unittest
 import requests
 from common.storage.local import atomic_json
-from review.static_server import Handler
+from web.backend.static_server import Handler
 
 class ReviewServerTests(unittest.TestCase):
     def test_append_only_review_and_media_allowlist(self):

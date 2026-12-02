@@ -24,7 +24,7 @@ from drone_pipeline.tasks.alignment.camera_pose_estimate import shared as models
 from drone_pipeline.tasks.annotation.vlm_caption import parse_annotation
 
 
-from review.service import load_publication, trace
+from drone_pipeline.publication import load_publication, trace
 from drone_pipeline.workflows.web_video_to_dataset.stages import STAGES
 
 def verify(root,run_id,live=False,version=None):

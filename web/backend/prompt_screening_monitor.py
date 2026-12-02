@@ -9,6 +9,8 @@ import shutil
 import time
 from zoneinfo import ZoneInfo
 
+from web.backend.resources import page_path
+
 
 def read(path, default=None):
     try:return json.loads(path.read_text())
@@ -65,7 +67,7 @@ def publish(root,output,once=False,page_name='live_execution.html'):
     if page_name not in {'live_execution.html','live_execution_two_pass.html'}:
         raise ValueError('unsupported_monitor_page_name')
     json_name=Path(page_name).with_suffix('.json').name
-    html=Path(__file__).with_name('prompt_screening_live.html').read_text()
+    html=page_path('prompt_screening_live.html').read_text()
     html=html.replace('live_execution.json',json_name)
     if page_name=='live_execution_two_pass.html':
         html=html.replace('Luna / Terra · 实时执行','新版两次检查 · 实时执行')
@@ -80,7 +82,7 @@ def publish(root,output,once=False,page_name='live_execution.html'):
         target.parent.mkdir(exist_ok=True)
         if not target.exists() and not target.is_symlink():target.symlink_to(source)
     # 展示进程独立于推理进程；刷新或重启页面不会重复调用模型。
-    from review.prompt_screening_results import ResultsPublisher
+    from web.backend.prompt_screening_results import ResultsPublisher
     results=ResultsPublisher(root,output,page_name)
     while True:
         data=status(root);tmp=output/(json_name+'.tmp')
