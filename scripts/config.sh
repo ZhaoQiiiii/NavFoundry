@@ -24,8 +24,8 @@ export DATASET_NAME="InteriorGS"
 # export DATASET_NAME="Marble"
 
 # 目标场景名称
-# exprot TARGET_SCENE_NAME=""  # 注: 为空则预处理/采集所有场景
-export TARGET_SCENE_NAME="0001_839920"
+export TARGET_SCENE_NAME=""  # 注: 为空则预处理/采集所有场景
+# export TARGET_SCENE_NAME="0001_839920"
 # export TARGET_SCENE_NAME="0002_839955"
 # export TARGET_SCENE_NAME="0406_840148"
 # export TARGET_SCENE_NAME="0676_841500"
