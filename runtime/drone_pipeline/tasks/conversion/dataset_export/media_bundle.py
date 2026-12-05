@@ -4,6 +4,9 @@
 同一分析范围只能对应一个有效 Caption；轨迹只选本范围内实际存在的点。
 输出 outputs/index.json 与每段 bundle.json，列出文件路径和 SHA-256。
 """
+import json
+from pathlib import Path
+
 from common.storage.local import atomic_json, sha256
 
 
@@ -64,3 +67,39 @@ def export_bundles(folder, rows, version):
                               caption_status=item['caption_status'],trajectory_rows=len(pose)))
     atomic_json(folder/'outputs/index.json',dict(dataset_version=version,items=index,training_eligible=False))
     return index
+
+
+def segments_by_sample(sample):
+    segments = sample.get("segments") or {}
+    if segments.get("execution") != "succeeded":
+        return {}
+    return {segment["segment_id"]: segment for segment in segments.get("segments", [])}
+
+
+def mapping_rows(bundle, sample, segment):
+    artifact = (sample.get("segments") or {}).get("artifact_dir")
+    path = Path(bundle) / artifact / segment["mapping"]
+    return {row["source_frame_index"]: row for row in
+            (json.loads(line) for line in path.read_text().splitlines() if line.strip())}
+
+
+def map_source_frames(bundle, sample, source_frames):
+    """把源帧映射为片段局部帧与 clip PTS；不跨片段、不插值。"""
+    segments = segments_by_sample(sample)
+    segment = next((item for item in segments.values()
+                    if item["start_frame"] <= min(source_frames)
+                    and max(source_frames) < item["end_frame_exclusive"]), None)
+    if segment is None:
+        return None
+    mapping = mapping_rows(bundle, sample, segment)
+    rows = []
+    for frame in source_frames:
+        row = mapping.get(frame)
+        if row is None:
+            return None
+        rows.append({"source_frame_index": frame,
+                     "local_frame_index": row["segment_frame_index"],
+                     "source_pts_seconds": row["source_pts_seconds"],
+                     "clip_pts_seconds": row["clip_pts_seconds"]})
+    return {"segment": segment, "rows": rows,
+            "source_frame_range": [segment["start_frame"], segment["end_frame_exclusive"]]}
