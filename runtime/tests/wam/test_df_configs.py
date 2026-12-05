@@ -7,8 +7,14 @@ import pytest
 
 from wam_pipeline.tasks.acquisition.data_filter.utils.limits import load_filter_config
 
-CONFIG_DIR = Path("wam_pipeline/tasks/acquisition/data_filter/configs")
+CONFIG_DIR = Path(__file__).resolve().parents[2] / "wam_pipeline/tasks/acquisition/data_filter/configs"
 CONFIGS = ["agilex.yaml", "umi.yaml", "ti5.yaml", "ubt.yaml"]
+
+
+def test_config_paths_do_not_depend_on_cwd(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    for name in CONFIGS:
+        assert load_filter_config(CONFIG_DIR / name)["checks"]
 
 
 @pytest.mark.parametrize("name", CONFIGS)

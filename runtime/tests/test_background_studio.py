@@ -1,11 +1,12 @@
 """本地合同/安全测试，不计入真实模型生成效果。"""
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
 import unittest
 from unittest.mock import patch
-from urllib.request import Request,urlopen
+from urllib.request import Request,urlopen,build_opener,ProxyHandler
 from urllib.error import HTTPError
 from http.server import ThreadingHTTPServer
 from functools import partial
@@ -89,21 +90,25 @@ class StudioTests(unittest.TestCase):
         threading.Thread(target=server.serve_forever,daemon=True).start()
         base=f'http://127.0.0.1:{server.server_port}';host=f'192.168.71.182:{server.server_port}'
         headers={'Host':host,'Origin':'http://'+host,'X-Studio-Request':'1'}
-        try:
-            for wrong in [{'Host':'evil.test'},headers|{'Origin':'http://evil.test'},headers|{'Origin':'null'}]:
-                with self.assertRaises(HTTPError) as e:urlopen(Request(base+'/api/preview',data=b'{}',headers=wrong))
-                self.assertEqual(e.exception.code,403)
-            result=json.load(urlopen(Request(base+'/api/preview',data=json.dumps(self.d).encode(),headers=headers)))
-            self.assertIn('prompt',result)
-            payload=(self.up/'source.mp4').read_bytes()
-            uploaded=json.load(urlopen(Request(base+'/api/upload',data=payload,headers=headers|{'Content-Type':'video/mp4','X-Filename':'team.mp4'})))
-            data=self.d|{'upload_id':uploaded['id']}
-            first=json.load(urlopen(Request(base+'/api/generate',data=json.dumps(data).encode(),headers=headers)))
-            second=json.load(urlopen(Request(base+'/api/generate',data=json.dumps(data).encode(),headers=headers)))
-            self.assertEqual(first,second);self.assertEqual(first['status'],'queued');self.assertEqual(first['source_name'],'team.mp4')
-            # 不启动worker：协议测试不能调用真实收费接口。
-            self.assertEqual(len(self.s.states()),1)
-        finally:server.shutdown();server.server_close()
+        proxy_env={key:'http://127.0.0.1:1' for key in ['http_proxy','https_proxy','HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','all_proxy']}
+        proxy_env|={'no_proxy':'','NO_PROXY':''}
+        with patch.dict(os.environ,proxy_env,clear=False):
+            opener=build_opener(ProxyHandler({}))
+            try:
+                for wrong in [{'Host':'evil.test'},headers|{'Origin':'http://evil.test'},headers|{'Origin':'null'}]:
+                    with self.assertRaises(HTTPError) as e:opener.open(Request(base+'/api/preview',data=b'{}',headers=wrong))
+                    self.assertEqual(e.exception.code,403)
+                result=json.load(opener.open(Request(base+'/api/preview',data=json.dumps(self.d).encode(),headers=headers)))
+                self.assertIn('prompt',result)
+                payload=(self.up/'source.mp4').read_bytes()
+                uploaded=json.load(opener.open(Request(base+'/api/upload',data=payload,headers=headers|{'Content-Type':'video/mp4','X-Filename':'team.mp4'})))
+                data=self.d|{'upload_id':uploaded['id']}
+                first=json.load(opener.open(Request(base+'/api/generate',data=json.dumps(data).encode(),headers=headers)))
+                second=json.load(opener.open(Request(base+'/api/generate',data=json.dumps(data).encode(),headers=headers)))
+                self.assertEqual(first,second);self.assertEqual(first['status'],'queued');self.assertEqual(first['source_name'],'team.mp4')
+                # 不启动worker：协议测试不能调用真实收费接口。
+                self.assertEqual(len(self.s.states()),1)
+            finally:server.shutdown();server.server_close()
     def test_invalid_controls_and_path_rejected(self):
         for delta in [dict(scene='invented'),dict(count=0),dict(count=4),dict(count=True),dict(duration_seconds=8),dict(duration_seconds=True),dict(crops=[[.9,0,.5,.5],None,None]),dict(crops=[[float('nan'),0,.1,.1],None,None])]:
             with self.assertRaises(ValueError):validate_choices(self.d|delta)

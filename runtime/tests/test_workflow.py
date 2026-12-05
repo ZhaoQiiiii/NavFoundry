@@ -11,11 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from common import DataLoader
 from wm_pipeline.workflows.wm_workflow import Stage1Workflow, load_config
-
-# ── 可配置的输入输出路径 ──────────────────────────────────────────────────────
-DEFAULT_INPUT_PATH = Path("/manifold-obs/world_model_data/self_built/UE/test/teat.json")
 
 # Ensure fork start method so class-level monkeypatch propagates to
 # forked child processes.  The production code tries to set "spawn" but
@@ -36,31 +32,19 @@ def _make_config(input_path: str, output_path: str) -> dict:
     }
 
 
-def _real_source_with_video_id(dst: Path) -> list[dict]:
-    """Write a temp source from the real data with a synthetic video_id per item.
-
-    teat.json predates the md5 contract; the operator now keys every artifact by
-    the required video_id, so we stamp a stable one per item.
-    """
-    from tests.mocks import MockData
-
-    items = DataLoader(DEFAULT_INPUT_PATH).fetch_all()
-    for i, it in enumerate(items):
-        it["video_id"] = f"real{i}"
-    MockData.write(items, dst)
-    return items
-
-
 _CAN_READ_VIDEO = "wm_pipeline.tasks.acquisition.task_format_convert.FormatConvertTask.can_read_video"
 
 
-def test_workflow_runs_with_real_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """100 real items with monkeypatched can_read_video → 100 valid outputs."""
+def test_workflow_runs_with_synthetic_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """100 synthetic items with monkeypatched can_read_video → 100 valid outputs."""
+    from tests.mocks import MockData
+
     monkeypatch.setattr(_CAN_READ_VIDEO, lambda self, path: True)
 
     output_path = tmp_path / "out"
     src = tmp_path / "src.json"
-    items = _real_source_with_video_id(src)
+    items = MockData.items(100)
+    MockData.write(items, src)
     config = _make_config(str(src), str(output_path))
 
     workflow = Stage1Workflow(config=config)
@@ -86,11 +70,14 @@ def test_workflow_runs_with_real_data(tmp_path: Path, monkeypatch: pytest.Monkey
 
 def test_workflow_with_bad_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """can_read_video=False → delivery is_valid=False, info format_convert=True."""
+    from tests.mocks import MockData
+
     monkeypatch.setattr(_CAN_READ_VIDEO, lambda self, path: False)
 
     output_path = tmp_path / "out"
     src = tmp_path / "src.json"
-    items = _real_source_with_video_id(src)
+    items = MockData.items(100)
+    MockData.write(items, src)
     config = _make_config(str(src), str(output_path))
 
     workflow = Stage1Workflow(config=config)

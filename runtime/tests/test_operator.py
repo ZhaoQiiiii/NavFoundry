@@ -113,33 +113,46 @@ def test_can_read_video_failure(tmp_path: Path, monkeypatch) -> None:
     assert delivery["is_valid"] is False
 
 
-def _real_items_with_video_id(dst: Path) -> list[dict]:
-    """Load the real source items and inject a synthetic video_id per item.
-
-    teat.json predates the md5 contract; the upstream now guarantees video_id,
-    so we stamp a stable one per item and write a temp source the task reads.
-    """
-    from common import DataLoader
-
-    items = DataLoader(DEFAULT_INPUT_PATH).fetch_all()
-    for i, it in enumerate(items):
-        it["video_id"] = f"real{i}"
-    MockData.write(items, dst)
-    return items
-
-
 def test_run_with_workers(tmp_path: Path) -> None:
-    """100 real items with 2 workers -> all processed successfully."""
-    _real_items_with_video_id(tmp_path / "src.json")
+    """100 synthetic items pointing at one real video -> 2 workers all succeed."""
+    video_path = tmp_path / "fixture.mp4"
+    writer = cv2.VideoWriter(
+        str(video_path), cv2.VideoWriter_fourcc(*"mp4v"), 24, (64, 48))
+    for i in range(3):
+        writer.write(np.full((48, 64, 3), i * 80, dtype=np.uint8))
+    writer.release()
+
+    capture = cv2.VideoCapture(str(video_path))
+    try:
+        assert capture.isOpened(), "test fixture video is not decodable"
+        readable, frame = capture.read()
+        assert readable and frame is not None, "test fixture video is not decodable"
+    finally:
+        capture.release()
+
+    items = MockData.items(100, fields={"video_path": str(video_path)})
+    source = tmp_path / "src.json"
+    MockData.write(items, source)
+    out = tmp_path / "out"
     task = FormatConvertTask(
-        input_path=tmp_path / "src.json",
-        output_path=tmp_path / "out",
+        input_path=source,
+        output_path=out,
         runtime=dict(num_workers=2, device="cpu", workers_per_gpu=1, overwrite=False),
     )
     result = task.run()
     assert result["total"] == 100
     assert result["success"] == 100
     assert result["failed"] == 0
+
+    for item in items:
+        key = item["video_id"]
+        delivery = json.loads((out / "output" / f"{key}.json").read_text())
+        assert delivery["is_valid"] is True
+        assert "acquisition_info" not in delivery
+        info = json.loads((out / "log" / "info" / f"{key}.json").read_text())
+        bookkeeping = info["acquisition_info"]["format_convert"]
+        assert bookkeeping["is_valid"] is True
+        assert bookkeeping["format_convert"] is True
 
 
 def test_output_structure(tmp_path: Path) -> None:
