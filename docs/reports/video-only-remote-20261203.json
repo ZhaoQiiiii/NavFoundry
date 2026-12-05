@@ -1,0 +1,577 @@
+{
+  "started_at": 1796275094.8643615,
+  "scope": "video-only",
+  "steps": {
+    "video-only-workflow": {
+      "command": [
+        "/root/autodl-tmp/zerofoundry-validation/venv/bin/python",
+        "-m",
+        "drone_pipeline.workflows.web_video_to_dataset",
+        "run",
+        "--config",
+        "/root/autodl-tmp/zerofoundry-validation/video-only/input_config.json"
+      ],
+      "returncode": 0,
+      "seconds": 158.19,
+      "peak_gpu_used_mib_total": 12617,
+      "gpu_samples": [
+        {
+          "seconds": 0.05,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 2.16,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 4.24,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 6.32,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 8.41,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 10.5,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 12.58,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 14.64,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 16.72,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 18.8,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 20.9,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 22.98,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 25.06,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 27.14,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 29.24,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 31.34,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 33.4,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 35.44,
+          "used_mib_total": 3,
+          "free_mib": 24078
+        },
+        {
+          "seconds": 37.5,
+          "used_mib_total": 3,
+          "free_mib": 24078
+        },
+        {
+          "seconds": 39.58,
+          "used_mib_total": 407,
+          "free_mib": 23675
+        },
+        {
+          "seconds": 41.66,
+          "used_mib_total": 407,
+          "free_mib": 23675
+        },
+        {
+          "seconds": 43.74,
+          "used_mib_total": 407,
+          "free_mib": 23675
+        },
+        {
+          "seconds": 45.82,
+          "used_mib_total": 407,
+          "free_mib": 23675
+        },
+        {
+          "seconds": 47.9,
+          "used_mib_total": 2045,
+          "free_mib": 22037
+        },
+        {
+          "seconds": 49.98,
+          "used_mib_total": 2185,
+          "free_mib": 21897
+        },
+        {
+          "seconds": 52.08,
+          "used_mib_total": 8491,
+          "free_mib": 15591
+        },
+        {
+          "seconds": 54.16,
+          "used_mib_total": 8491,
+          "free_mib": 15591
+        },
+        {
+          "seconds": 56.26,
+          "used_mib_total": 9019,
+          "free_mib": 15063
+        },
+        {
+          "seconds": 58.4,
+          "used_mib_total": 11791,
+          "free_mib": 12291
+        },
+        {
+          "seconds": 60.45,
+          "used_mib_total": 12613,
+          "free_mib": 11469
+        },
+        {
+          "seconds": 62.57,
+          "used_mib_total": 12617,
+          "free_mib": 11465
+        },
+        {
+          "seconds": 64.63,
+          "used_mib_total": 12617,
+          "free_mib": 11465
+        },
+        {
+          "seconds": 66.71,
+          "used_mib_total": 12617,
+          "free_mib": 11465
+        },
+        {
+          "seconds": 68.79,
+          "used_mib_total": 12617,
+          "free_mib": 11465
+        },
+        {
+          "seconds": 70.88,
+          "used_mib_total": 10089,
+          "free_mib": 13993
+        },
+        {
+          "seconds": 72.97,
+          "used_mib_total": 10089,
+          "free_mib": 13993
+        },
+        {
+          "seconds": 75.01,
+          "used_mib_total": 10089,
+          "free_mib": 13993
+        },
+        {
+          "seconds": 77.05,
+          "used_mib_total": 10089,
+          "free_mib": 13993
+        },
+        {
+          "seconds": 79.09,
+          "used_mib_total": 10089,
+          "free_mib": 13993
+        },
+        {
+          "seconds": 81.2,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 83.28,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 85.36,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 87.44,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 89.52,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 91.6,
+          "used_mib_total": 3,
+          "free_mib": 24078
+        },
+        {
+          "seconds": 93.69,
+          "used_mib_total": 3,
+          "free_mib": 24078
+        },
+        {
+          "seconds": 95.81,
+          "used_mib_total": 407,
+          "free_mib": 23675
+        },
+        {
+          "seconds": 97.89,
+          "used_mib_total": 407,
+          "free_mib": 23675
+        },
+        {
+          "seconds": 99.98,
+          "used_mib_total": 883,
+          "free_mib": 23199
+        },
+        {
+          "seconds": 102.1,
+          "used_mib_total": 2185,
+          "free_mib": 21897
+        },
+        {
+          "seconds": 104.18,
+          "used_mib_total": 8481,
+          "free_mib": 15601
+        },
+        {
+          "seconds": 106.26,
+          "used_mib_total": 8481,
+          "free_mib": 15601
+        },
+        {
+          "seconds": 108.34,
+          "used_mib_total": 8837,
+          "free_mib": 15245
+        },
+        {
+          "seconds": 110.4,
+          "used_mib_total": 10385,
+          "free_mib": 13697
+        },
+        {
+          "seconds": 112.46,
+          "used_mib_total": 10387,
+          "free_mib": 13695
+        },
+        {
+          "seconds": 114.52,
+          "used_mib_total": 9741,
+          "free_mib": 14341
+        },
+        {
+          "seconds": 116.61,
+          "used_mib_total": 9741,
+          "free_mib": 14341
+        },
+        {
+          "seconds": 118.7,
+          "used_mib_total": 9741,
+          "free_mib": 14341
+        },
+        {
+          "seconds": 120.79,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 122.87,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 124.93,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 127.01,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 129.09,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 131.17,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 133.25,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 135.34,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 137.42,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 139.48,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 141.57,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 143.65,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 145.73,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 147.82,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 149.92,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 151.99,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 154.1,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        },
+        {
+          "seconds": 156.19,
+          "used_mib_total": 0,
+          "free_mib": 24081
+        }
+      ]
+    }
+  },
+  "training_release_created": false,
+  "approval_fabricated": false,
+  "run_id": "7a4e16dc-7f10-4026-9f37-c55dec4d3807",
+  "verification": {
+    "run_id": "7a4e16dc-7f10-4026-9f37-c55dec4d3807",
+    "dataset_version": "review_58037ba553b3774badfa9de847ae129a",
+    "sample_count": 1,
+    "file_verification": true,
+    "cpu_processing_passed": true,
+    "deterministic_export": true,
+    "trace_frames_checked": 3,
+    "pending_events": 0,
+    "lineage": {
+      "status": "passed",
+      "checked_stage_runs": 10
+    },
+    "blocked_stages": [],
+    "model_verification": {
+      "qwen_expected": 2,
+      "qwen_called": 2,
+      "qwen_parsed": 2,
+      "vipe_expected": 2,
+      "vipe_attempted": 2,
+      "vipe_valid": 2,
+      "trajectory_expected": 2,
+      "trajectory_attempted": 2,
+      "trajectory_valid": 2,
+      "trajectory_backends": [
+        "vipe"
+      ],
+      "passed": true,
+      "scope": "runtime_and_structure_not_semantic_accuracy"
+    },
+    "semantic_verification": {
+      "passed": true,
+      "checked_segments": 2,
+      "effective_decisions": {
+        "consistent": 0,
+        "inconsistent": 0,
+        "uncertain": 2
+      },
+      "guarded_segments": [
+        {
+          "sample_id": "video_5e6ffe08b45c8642",
+          "analysis_window_id": "window_20495114e66d8b4e2cac20e5",
+          "codes": [
+            "semantic_crosscheck_missing",
+            "model_uncertain",
+            "evidence_invalid"
+          ]
+        },
+        {
+          "sample_id": "video_5e6ffe08b45c8642",
+          "analysis_window_id": "window_629b7d6c15fe7d5c57c1a13d",
+          "codes": [
+            "semantic_crosscheck_missing",
+            "model_uncertain",
+            "evidence_invalid"
+          ]
+        }
+      ],
+      "upstream_artifacts_unchanged": false,
+      "scope": "gate_correctness_not_video_semantic_ground_truth"
+    },
+    "execution_mode": "full_pipeline",
+    "execution_order": [
+      "register",
+      "quality",
+      "duplicates",
+      "analysis",
+      "source_pose",
+      "vipe",
+      "qwen",
+      "semantic_gate",
+      "segments",
+      "publish"
+    ],
+    "order_validation": "align_annotate_segment_v2_passed",
+    "model_invocations_this_run": null,
+    "current_operation_complete": true,
+    "full_plan_complete": true,
+    "training_eligible": false,
+    "checked_at": "2026-12-03T05:20:58.092764+00:00"
+  },
+  "parent_bundle": "/root/autodl-tmp/zerofoundry-validation/video-only/published/review_58037ba553b3774badfa9de847ae129a",
+  "build": {
+    "ok": true,
+    "action": "build",
+    "derivation_id": "wam_85600c9bea3b8a71f9c0fa26",
+    "derived_dir": "/root/autodl-tmp/zerofoundry-validation/derived-output/derived/wam/wam_85600c9bea3b8a71f9c0fa26",
+    "created": true,
+    "training_release_created": false,
+    "profiles": {
+      "video_pretrain": {
+        "candidate": 1,
+        "eligible": 0
+      },
+      "wam_camera_motion_native_v1": {
+        "candidate": 1,
+        "eligible": 0
+      },
+      "vla_goal3d_native_v1": {
+        "candidate": 0,
+        "eligible": 0
+      },
+      "vla_goal3d_metric_v1": {
+        "candidate": 0,
+        "eligible": 0
+      }
+    },
+    "report": {
+      "counts": {
+        "invalid_labels": 0,
+        "skipped_pairs": 0,
+        "skipped_windows": 0,
+        "valid_goals": 427,
+        "valid_labels": 3416,
+        "valid_windows": 427
+      },
+      "hdf5_contract_comparison": {
+        "contract": "UBT v1.0 nested observations/actions, valid_sample_count and metadata/cameras",
+        "mappable": {
+          "metadata/cameras": "clip video path, frame mapping and clip PTS",
+          "observations/camera/<cam>": "selected clip frames",
+          "observations/camera_motion/rotation_vector": "relative rotation vector in radians",
+          "observations/camera_motion/translation": "relative translation in the start camera frame"
+        },
+        "missing": [
+          "actions/*",
+          "valid_sample_count as robot episode length",
+          "task success and reachability truth"
+        ],
+        "note": "camera proxy motion is not a robot action; no observation/action pairs are fabricated"
+      },
+      "profiles": [
+        "video_pretrain",
+        "wam_camera_motion_native_v1",
+        "vla_goal3d_native_v1",
+        "vla_goal3d_metric_v1"
+      ],
+      "samples": 1,
+      "schema_version": "wam-derived-report-v1",
+      "seconds": 7.828969050198793
+    },
+    "candidate_digest": "35daf3ebf721113ccd355bd0a35a77cfcfd7c2305b37076f0a236fa5f4f682bb"
+  },
+  "annotate": {
+    "ok": true,
+    "action": "annotate",
+    "failed_tasks": [],
+    "derivation_id": "wam_70dfb76e42c34f27e155f4a3",
+    "base_derivation_id": "wam_85600c9bea3b8a71f9c0fa26",
+    "derived_dir": "/root/autodl-tmp/zerofoundry-validation/derived-output/derived/wam/wam_70dfb76e42c34f27e155f4a3",
+    "created": true,
+    "training_release_created": false,
+    "annotation_model": {
+      "model": "Qwen3.6-35B-A3B",
+      "revision": "deployment-label:Qwen3.6-35B-A3B;weights-revision-unverified"
+    }
+  },
+  "strict_export": {
+    "ok": false,
+    "action": "export",
+    "training_release_created": false,
+    "failed_profiles": [
+      "video_pretrain",
+      "wam_camera_motion_native_v1",
+      "vla_goal3d_native_v1",
+      "vla_goal3d_metric_v1"
+    ],
+    "reasons": [
+      "no_eligible_items"
+    ]
+  },
+  "ok": true,
+  "elapsed_seconds": 181.56
+}

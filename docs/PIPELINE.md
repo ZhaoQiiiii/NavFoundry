@@ -24,6 +24,14 @@
 
 视频生成、专项筛查、ROS bag → BEV 是其他分支，不应作为额外阶段直接接到以上列表。注册表中的动作对齐、安全事件标注、事件切分仍标记为未实现，不计入已有能力。
 
+## 仅视频输入与派生训练候选
+
+用户只提供一段 MP4 时，可先用 `scripts/pipeline/prepare_video.py` 生成 runtime 配置，再复用上面的 10 阶段主线。复核包冻结后，推荐用 `scripts/pipeline/run_video_dataset.py` 自动执行现有清洗/发布、WAM/VLA 派生和标准候选包导出；已有冻结结果也可用 `scripts/pipeline/export_dataset_bundle.py export/verify` 只整理或验包，不重跑模型。
+
+候选包写入 `<output-root>/candidate_bundles/<bundle_id>/`，包级 `training_eligible=false`、`training_release_created=false`，仅供检查/预览；它不是正式训练发布。`scripts/pipeline/build_wam_dataset.py --action export --require-eligible` 仍是严格训练发布路径，人工审核和训练准入规则未改变。
+
+派生入口不新增主线阶段，也不改变 `full_plan_complete` 或复核包 `training_eligible=false` 的旧含义。详细命令、数据合同、失败恢复与未验证项见 [VIDEO_ONLY_WAM.md](../runtime/handbook/VIDEO_ONLY_WAM.md)；候选包格式与命令见 [DATASET_BUNDLE.md](../runtime/handbook/DATASET_BUNDLE.md)。
+
 ## 各阶段的模型与服务依赖
 
 主线中直接运行学习模型的是 **phase 6 和 phase 7**。其他阶段主要使用文件校验、视频处理、数值计算或规则检查；部分阶段仍需上游模型产物才能完成业务流程。

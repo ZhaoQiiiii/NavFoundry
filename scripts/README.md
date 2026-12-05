@@ -27,6 +27,10 @@
 | `prepare_samples.sh` | 按计划有界取样，保存来源和哈希，不触发标注 |
 | `run_full_replay.sh` | 从原片执行全链路及五路检查 |
 | `import_video_report.sh` | 接入已有生成视频报告，输出清单交给 `run_batch.sh` |
+| `prepare_video.py` | 仅视频输入：校验 MP4，生成 run/step 使用的 runtime 配置 |
+| `build_wam_dataset.py` | 复核包派生：build 候选 / annotate 指令 / export 训练发布 |
+| `run_video_dataset.py` | 推荐端到端入口：清洗/发布 → WAM/VLA 派生 → 标准候选包 |
+| `export_dataset_bundle.py` | 已有冻结结果的候选包 export / verify，不重跑模型 |
 
 ### generation
 
