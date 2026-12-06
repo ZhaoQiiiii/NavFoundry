@@ -32,5 +32,5 @@ docs/superpowers/
 docs/reports/
 
 # local-only external source checkouts (not part of this repo)
-runtime/external/
+external/
 

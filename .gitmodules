@@ -1,4 +1,0 @@
-[submodule "runtime/tools/RoboKit"]
-	path = runtime/RoboKit
-	url = https://github.com/ZhaoQiiiii/RoboKit.git
-	branch = main
