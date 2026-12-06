@@ -3,9 +3,21 @@ import argparse
 import json
 from pathlib import Path
 
-from common.storage.local import read_json
+from drone_pipeline.configs.run_config import (
+    export_config,
+    load_run_config,
+    read_config,
+    run_paths,
+    runtime_template,
+    write_resolved_config,
+)
+from drone_pipeline.tasks.acquisition.web_video_ingest.video_input import (
+    collect_video_inputs,
+    input_videos,
+)
 from drone_pipeline.workflows.web_video_to_dataset.dataset_bundle import (
     MANAGED_PROFILE,
+    apply_managed_vipe_defaults,
     managed_exit_code,
     prepare_managed_dataset,
     prepare_video_dataset_bundle,
@@ -20,10 +32,6 @@ def review_resources():
 
 
 def build_managed_runtime_config(template, args):
-    from drone_pipeline.tasks.acquisition.web_video_ingest.video_input import (
-        collect_video_inputs,
-        input_videos,
-    )
     if args.video and args.input_dir:
         raise ValueError("video_and_input_dir_are_mutually_exclusive")
     videos = [Path(video) for video in args.video or []]
@@ -36,37 +44,93 @@ def build_managed_runtime_config(template, args):
     return collect_video_inputs(videos, template, Path(args.work_root))
 
 
+def apply_cli_overrides(config, args):
+    run = config["run"]
+    if args.video:
+        run["video"] = list(args.video)
+        run.pop("input_dir", None)
+    elif args.input_dir:
+        run["input_dir"] = args.input_dir
+        run.pop("video", None)
+    if args.work_root:
+        run["work_root"] = args.work_root
+    if args.output_root:
+        run["output_root"] = args.output_root
+    return run
+
+
+def select_videos(run):
+    if "video" in run:
+        return [Path(video) for video in run["video"]]
+    if "input_dir" in run:
+        return input_videos(run["input_dir"])
+    raise ValueError("managed_profile_requires_video_input")
+
+
+def run_from_config(args):
+    config = load_run_config(args.config, args.config_overlays)
+    if args.output_profile is not None and args.output_profile != config["profile"]:
+        raise ValueError("output_profile_conflict")
+    run = apply_cli_overrides(config, args)
+    paths = run_paths(config)
+    videos = select_videos(run)
+    config = apply_managed_vipe_defaults(config)
+    template = runtime_template(config)
+    runtime = collect_video_inputs(videos, template, paths["work_root"])
+    export = export_config(config)
+    write_resolved_config(
+        config, [Path(args.config), *args.config_overlays], paths["work_root"])
+    return prepare_managed_dataset(
+        runtime, export, paths["output_root"], review_resources())
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Run the video dataset pipeline and export a package.")
-    parser.add_argument("--runtime-config", required=True)
+    parser.add_argument("--runtime-config")
     parser.add_argument("--derivation-config")
-    parser.add_argument("--output-root", required=True)
-    parser.add_argument("--output-profile", default="candidate-bundle")
+    parser.add_argument("--output-root")
+    parser.add_argument("--output-profile")
     parser.add_argument("--export-config")
     parser.add_argument("--work-root")
     parser.add_argument("--video", action="append", default=[])
     parser.add_argument("--input-dir")
+    parser.add_argument("--config")
+    parser.add_argument("--config-overlay", dest="config_overlays",
+                        action="append", default=[])
     args = parser.parse_args(argv)
     try:
-        runtime_config = read_json(args.runtime_config)
-        if args.output_profile not in {MANAGED_PROFILE, "candidate-bundle"}:
+        if args.config and (args.runtime_config or args.export_config):
+            raise ValueError("config_and_legacy_config_are_mutually_exclusive")
+        if args.config:
+            if args.video and args.input_dir:
+                raise ValueError("video_and_input_dir_are_mutually_exclusive")
+            result = run_from_config(args)
+            print(json.dumps(result, ensure_ascii=False, default=str))
+            return managed_exit_code(result)
+        if not args.runtime_config:
+            raise ValueError("config_or_runtime_config_required")
+        runtime_config = read_config(args.runtime_config)
+        output_profile = args.output_profile or "candidate-bundle"
+        if output_profile not in {MANAGED_PROFILE, "candidate-bundle"}:
             raise ValueError("unknown_output_profile")
-        if args.output_profile == MANAGED_PROFILE:
+        if not args.output_root:
+            raise ValueError("output_root_required")
+        if output_profile == MANAGED_PROFILE:
             if not args.export_config:
                 raise ValueError("export_config_required")
             if bool(args.video) == bool(args.input_dir):
                 raise ValueError("video_and_input_dir_are_mutually_exclusive")
-            export_config = read_json(args.export_config)
+            export_policy = read_config(args.export_config)
             config = build_managed_runtime_config(runtime_config, args)
             result = prepare_managed_dataset(
-                config, export_config, Path(args.output_root), review_resources())
+                config, export_policy, Path(args.output_root), review_resources())
             print(json.dumps(result, ensure_ascii=False, default=str))
             return managed_exit_code(result)
         if not args.derivation_config:
             raise ValueError("derivation_config_required")
         result = prepare_video_dataset_bundle(
-            runtime_config, read_json(args.derivation_config),
+            runtime_config, read_config(args.derivation_config),
             Path(args.output_root))
     except (ValueError, OSError, json.JSONDecodeError) as error:
         print(json.dumps({"error": str(error)}, ensure_ascii=False))

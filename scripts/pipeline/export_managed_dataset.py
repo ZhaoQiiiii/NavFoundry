@@ -6,6 +6,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from common.storage.local import read_json, safe_child
+from drone_pipeline.configs.run_config import (
+    export_config,
+    load_run_config,
+    read_config,
+)
 from drone_pipeline.tasks.conversion.dataset_export.managed_bundle import (
     export_managed_dataset,
 )
@@ -58,8 +63,11 @@ def main(argv=None):
     export = subparsers.add_parser("export")
     export.add_argument("--processing-root", required=True)
     export.add_argument("--run-id", required=True)
-    export.add_argument("--output-root", required=True)
-    export.add_argument("--config", required=True)
+    export.add_argument("--output-root")
+    export.add_argument("--config")
+    export.add_argument("--run-config")
+    export.add_argument("--config-overlay", dest="config_overlays",
+                        action="append", default=[])
     verify = subparsers.add_parser("verify")
     verify.add_argument("--dataset-dir", required=True)
     args = parser.parse_args(argv)
@@ -68,9 +76,22 @@ def main(argv=None):
             result = verify_managed_dataset(Path(args.dataset_dir))
             print(json.dumps(result, ensure_ascii=False, default=str))
             return 0 if result["passed"] else 2
-        config = read_json(args.config)
+        if args.config and args.run_config:
+            raise ValueError("config_and_run_config_are_mutually_exclusive")
+        if not args.config and not args.run_config:
+            raise ValueError("config_or_run_config_required")
+        if args.run_config:
+            run_config = load_run_config(args.run_config, args.config_overlays)
+            config = export_config(run_config)
+            output_root = (Path(args.output_root) if args.output_root
+                           else Path(run_config["run"]["output_root"]))
+        else:
+            if not args.output_root:
+                raise ValueError("output_root_required")
+            config = read_config(args.config)
+            output_root = Path(args.output_root)
         result = export_run(args.processing_root, args.run_id,
-                            args.output_root, config)
+                            output_root, config)
         print(json.dumps(result, ensure_ascii=False, default=str))
         return managed_exit_code(result)
     except (ValueError, OSError, json.JSONDecodeError) as error:
