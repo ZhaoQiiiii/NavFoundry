@@ -20,7 +20,7 @@ export BADCASE_ROOT=/diff/workspace/miles-badcase-v3-20261029/another_batch
 read -r -s -p '模型 API Key: ' PIPELINE_MODEL_API_KEY
 export PIPELINE_MODEL_API_KEY
 printf '\n'
-bash scripts/screening/run_badcase_specialists.sh prepare --root "$BADCASE_ROOT" --plan "$BADCASE_PLAN" --settings runtime/drone_pipeline/configs/tasks/generated_badcases.v2.json
+bash scripts/screening/run_badcase_specialists.sh prepare --root "$BADCASE_ROOT" --plan "$BADCASE_PLAN" --preset v2
 bash scripts/screening/run_badcase_specialists.sh run --root "$BADCASE_ROOT" --workers 8 --background
 bash scripts/screening/run_badcase_specialists.sh status --root "$BADCASE_ROOT"
 ```

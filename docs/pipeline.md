@@ -1,69 +1,93 @@
 # 视频数据清洗流程
 
-`runtime/` 的视频处理主线有 **10 个阶段**，顺序由 [VIDEO_ORDER](../runtime/drone_pipeline/tasks/registry.py) 和实际工作流共同约束。它们包括清洗、轨迹对齐、标注、片段导出和复核包发布，不等同于仓库全部分支的阶段总数。
+视频主线固定为 10 个阶段，顺序由 [VIDEO_ORDER](../runtime/drone_pipeline/tasks/registry.py) 定义，`Workflow.execute()`（[workflow.py](../runtime/drone_pipeline/workflows/web_video_to_dataset/workflow.py)）按序执行。阶段执行成功、样本合格、发布物可训练是三件独立的事。
 
-- **phase 1: 登记输入（`register`）** — 校验原始 MP4 和配套文件的 SHA-256，复制到运行目录，记录数据来源。
-- **phase 2: 检查画质（`quality`）** — 逐帧解码，核对帧数和时间戳，标记模糊、过暗、过曝、冻结和闪烁的候选区间。
-- **phase 3: 检测重复（`duplicates`）** — 用 SHA-256 找完全相同的文件，用画面 pHash 找近似重复候选，保留原始文件。
-- **phase 4: 划定分析范围（`analysis`）** — 根据镜头变化和时间戳断点，记录每段的起止帧和时间。此时只写分析范围。
-- **phase 5: 来源轨迹导入与帧对齐（`source_pose`）** — 当前适配 SpatialVID 的位姿、相机内参和帧索引，检查并关联视频帧与 PTS；其他来源记录为不适用。来源轨迹是估计值，不等同于真实飞控状态。
-- **phase 6: 相机轨迹估计／适用性检查（`vipe` / `trajectory`）** — SpatialVID 保留来源轨迹，本阶段记录不适用；其他来源按配置调用 ViPE、Pi3 或 Pi3X。不是来源轨迹导入失败后的自动补估机制。输出为估计相机运动，不是真实控制指令。
-- **phase 7: 内容标注与参考要求比对（`qwen` / `annotation`）** — 调用 VLM 生成 Caption；存在参考描述、指令或原始 Prompt，且配置启用比对时，再进行比较。保存模型原始回答和证据帧，可按配置追加画面专项检查。
-- **phase 8: 筛查标注证据（`semantic_gate`）** — 检查模型结论与证据是否一致，将冲突或证据不足的样本标为待复核。
-- **phase 9: 复核片段导出（`segments` / `segmentation`）** — 在前述步骤之后，按分析范围导出 MP4，附上逐帧来源映射、标注和轨迹引用及其执行状态。切片函数并不要求所有轨迹、标注或语义意见均通过；生成片段不代表样本合格。当前不是事件或原子动作级切分。
-- **phase 10: 冻结发布与发布后验收（`publish`）** — 将片段、质检结果和 Manifest 冻结到 `<root>/published/review_<版本摘要>/`，随后补发血缘事件，自动执行文件、结果一致性及血缘验收，记录到 `runs/<RUN_ID>/reports/verification.json`。冻结成功和完整验收通过分别判断；发布物仍用于复核，不自动获得训练准入。
+## 主流程
 
-`vipe`、`qwen` 是保留的历史阶段键，不保证实际模型为 ViPE 或 Qwen；`trajectory`、`annotation`、`segmentation` 是单步入口别名，实际模型以配置和运行记录为准。
+```text
+原始 MP4
+  ├─ prepare_video.py        单视频 → runtime config（可选）
+  ├─ run_video_dataset.py    推荐端到端：run config → runtime → Workflow → managed export
+  ├─ web_video_to_dataset    init / step / review / publish / verify 单步入口
+  ├─ batch.py                多数据集批量入口，同一套 10 阶段各跑一遍
+  └─ framework --workflow video_to_review  冻结 runtime 后转交同一 Workflow
+        ↓
+register → quality → duplicates → analysis → source_pose
+→ vipe → qwen → semantic_gate → segments → publish
+        ↓
+verify + managed export
+```
 
-## 主线以外的操作
+`run_video_dataset.py` 是推荐端到端入口，从统一 YAML 生成 runtime、运行 10 阶段并导出 managed 包；`prepare_video.py` 只生成输入配置；`batch.py` 按数据集复用同一套阶段；`framework` 只负责冻结和分发，`plan` 不写运行产物。
 
-- **运行前初始化 `init`**：冻结配置、输入及代码身份，创建 Run，不执行处理算子。
-- **人工复核 `review`**：独立记录人工意见；复核后可通过独立的 `publish` 命令生成新发布版本，与首次 `step --stage publish` 区分。
-- **独立验收 `verify` 与来源回查 `trace`**：可在发布后单独运行；首次发布流程也会自动调用验收。
-- **血缘补发 `replay-lineage`**：只交付已落盘事件，不重新运行算法或模型。
+## 十个阶段
 
-视频生成、专项筛查、ROS bag → BEV 是其他分支，不应作为额外阶段直接接到以上列表。注册表中的动作对齐、安全事件标注、事件切分仍标记为未实现，不计入已有能力。
+| 阶段 | 键 | 做什么 | 主要输出 | 相关配置 |
+| --- | --- | --- | --- | --- |
+| 1 登记 | `register` | 校验 MP4 和 sidecar 的 SHA-256，复制并记录来源 | 输入行、来源记录 | `run`；`sources.video.source_kind`（仅 `prepare_video.py`） |
+| 2 画质 | `quality` | 解码、帧数/PTS，标记模糊、过暗、过曝、冻结、闪烁候选 | QC 指标 | `cleaning.quality` |
+| 3 去重 | `duplicates` | SHA-256 精确重复、pHash 近重复 | 重复候选 | `cleaning.duplicates` |
+| 4 分析范围 | `analysis` | 按镜头变化和时间边界划定范围，只写范围 | 分析窗口 | `cleaning.segmentation` |
+| 5 源轨迹 | `source_pose` | SpatialVID 的 pose、内参、frame_index 对齐；其他来源记不适用 | 来源轨迹引用 | 无 |
+| 6 轨迹估计 | `vipe` | ViPE、Pi3 或 Pi3X 估计相机运动；SpatialVID 保留源轨迹 | 估计轨迹 | `models.trajectory_backend`、`models.vipe`、`models.pi3` |
+| 7 内容标注 | `qwen` | VLM 生成 Caption；可选 `visual_audit`、`physical_screening`；有参考指令时再比对 | 标注、原始响应、证据帧 | `models.qwen`、`run.annotation_workers` |
+| 8 语义检查 | `semantic_gate` | 检查结论与证据是否一致，冲突或不足标待复核 | 筛查结果 | 无 |
+| 9 切分 | `segments` | 按分析范围导出 MP4，附帧映射、标注和轨迹引用 | 复核片段 | `cleaning.segmentation` |
+| 10 发布 | `publish` | 冻结复核包、补发血缘、自动验收 | publication、verification | `run.output_root`；managed 导出用 `export` |
 
-## 仅视频输入与派生训练候选
+`vipe`、`qwen` 是保留的历史阶段键，实际模型以配置和回执为准。`source_pose` 与 `vipe` 都属于对齐步骤，源轨迹导入失败不会自动触发补估。`segments` 产出片段不代表样本合格；`publish` 发布物也不自动获得训练准入。
 
-用户只提供一段 MP4 时，可先用 `scripts/pipeline/prepare_video.py` 生成 runtime 配置，再复用上面的 10 阶段主线。复核包冻结后，推荐用 `scripts/pipeline/run_video_dataset.py` 自动执行现有清洗/发布、WAM/VLA 派生和标准候选包导出；已有冻结结果也可用 `scripts/pipeline/export_dataset_bundle.py export/verify` 只整理或验包，不重跑模型。
+## 主线以外
 
-候选包写入 `<output-root>/candidate_bundles/<bundle_id>/`，包级 `training_eligible=false`、`training_release_created=false`，仅供检查/预览；它不是正式训练发布。`scripts/pipeline/build_wam_dataset.py --action export --require-eligible` 仍是严格训练发布路径，人工审核和训练准入规则未改变。
+`init` 冻结配置、输入和代码身份并创建 Run；`review` / `publish` 记录人工复核并生成新发布版本；`verify` / `trace` 做发布后验收和来源回查；`replay-lineage` 只补发已落盘事件。
 
-派生入口不新增主线阶段，也不改变 `full_plan_complete` 或复核包 `training_eligible=false` 的旧含义。详细命令、数据合同、失败恢复与未验证项见 [VIDEO_ONLY_WAM.md](../runtime/handbook/VIDEO_ONLY_WAM.md)；候选包格式与命令见 [DATASET_BUNDLE.md](../runtime/handbook/DATASET_BUNDLE.md)。
+视频生成、专项筛查、ROS bag → BEV、background studio 是其他分支，不接入这 10 个阶段。`action_align`、`safety_event_annotate`、`event_clip` 仍标记为未实现。
 
-## 各阶段的模型与服务依赖
+## 配置与输入合同
 
-主线中直接运行学习模型的是 **phase 6 和 phase 7**。其他阶段主要使用文件校验、视频处理、数值计算或规则检查；部分阶段仍需上游模型产物才能完成业务流程。
+用户只维护两个分层入口：[`base.yaml`](../configs/base.yaml) 保存项目默认值，参照 [`example.yaml`](../configs/example.yaml) 创建派生 YAML（`extends: base.yaml` 或指向实际 base 的路径），只写需要覆盖的字段。派生文件可以放在任意目录，此时 `extends` 改成实际 `base.yaml` 的路径。
 
-| 阶段 | 是否需要模型推理 | 当前实现及部署要求 |
-| --- | --- | --- |
-| phase 1 接入登记 | 不需要 | CPU 文件校验和来源登记 |
-| phase 2 画质检查 | 不需要 | FFmpeg/ffprobe、OpenCV 等解码与画质指标，不需要额外部署画质模型 |
-| phase 3 重复检测 | 不需要 | SHA-256、pHash 比较，不需要 embedding 模型 |
-| phase 4 分析范围划分 | 不需要 | PySceneDetect 的内容变化检测及规则，不需要部署场景识别模型 |
-| phase 5 来源轨迹导入 | 不需要 | 读取已有 SpatialVID 轨迹，使用数值计算完成转换和校验 |
-| phase 6 相机轨迹估计 | 适用时需要视觉模型 | ViPE、Pi3、Pi3X 三选一；需要相应权重、版本记录和 GPU 环境。ViPE 通过推理进程运行；Pi3/Pi3X 使用对应 worker/服务。SpatialVID 复用来源轨迹时不运行估计模型 |
-| phase 7 内容标注与比对 | 需要支持图像输入的 VLM | 可部署本地 Qwen，或接入兼容的共享模型接口；不要求在运行管线的机器上自行部署 LLM |
-| phase 8 语义与证据检查 | 不新增模型调用 | 对已有标注结果运行规则检查；没有模型结果时会记录阻塞 |
-| phase 9 复核片段导出 | 不新增模型调用 | 视频切片、映射与引用写入；保留上游执行状态，不替代质量验收 |
-| phase 10 发布与验收 | 不重新推理 | 文件冻结、哈希及既有模型记录核对；完整血缘验收需要 Marquez 可用，Marquez 不是模型服务 |
+- **合并与路径**：字典深合并；列表/标量整体替换；相对路径按声明它的 YAML 目录解析，endpoint、模型 ID、Prompt 不当路径。
+- **identity 与合同**：`profile` 只能写在 base；旧 `schema_version` 和旧 profile 值仍可读，新配置不再要求 `schema_version`；`contract` 冻结值不可覆盖。
+- **未选中的分支**：允许保留示例路径；加载不检查文件存在，选中分支在执行副作用前检查必填项和输入。
 
-### 模型配置注意事项
+主流程实际读取的配置段：
 
-- **轨迹模型不是 LLM。** phase 6 使用视觉几何／相机运动估计模型，不能简单按“是否小模型”判断资源需求；当前接线要求 `gpu_enabled: true` 才实际运行非 SpatialVID 轨迹估计。
-- **标注需要 VLM，不是任意文本 LLM。** phase 7 需要实际支持多帧图像输入及所需结构化输出的模型服务。
-- **本地标注模式**：当前实现校验 `Qwen/Qwen3.5-9B`，需要固定 revision、权重哈希清单、GPU 推理环境和可用服务。仅修改模型名称不代表支持另一种本地部署。
-- **共享标注模式**：配置 `qwen.mode: shared`，填写实际 endpoint、模型版本、服务能力与凭据环境变量。此模式允许管线设置 `gpu_enabled: false`，由远端服务承担推理；仍需验证真实多帧请求、输出格式与配额。参见[共享服务配置样例](../runtime/drone_pipeline/configs/tasks/shared_qwen.example.yaml)。
-- **CPU 模式不等于自动省略模型后仍可完整验收。** 本地模型未启用时，对应步骤会记录阻塞或不适用，单步入口还会检查前置清单；不能将其算作完成全部 10 阶段。
+| 配置段 | 用途 |
+| --- | --- |
+| `profile`、`contract` | identity、固定合同 |
+| `run` | 路径、namespace、GPU、lineage、batch 和 worker 上限 |
+| `cleaning` | phase 2/3/4/9 的画质、去重、分析和切分参数 |
+| `models` | phase 6 的轨迹后端、ViPE/Pi3；phase 7 的 `qwen` |
+| `export` | managed 包导出，不是 10 阶段本身 |
+| `sources` | `prepare_video.py` 的 `source_kind` |
+| `workflows.video_to_review` | framework 校验 `stages`；`runtime_overrides` 只被 `prepare_video`、`batch`、framework 使用，`run_video_dataset` 不继承 |
+| `workflows.caption_multisource` | 仅 `batch.py` / `batch_report.py` 批量入口；已从 `base.yaml` 移除 |
+| `tasks.*`、generated/ROS workflow、background studio | 不属于这 10 个阶段的主流程；已从 `base.yaml` 移除，需要时单独提供分支配置 |
 
-如需先验证基础环境，可使用短视频运行 phase 1–4，不必部署模型。若使用 SpatialVID 来源轨迹并接入共享 VLM，可避免在管线机器上部署本地轨迹与标注模型；输入、模型接口及发布验收依赖仍需就绪。
+输入记录至少包含 `sample_id`、`kind`、绝对 `path`、SHA-256、来源及授权说明。
 
-## 验证范围与入口
+- **generated**：生成意图保存在 `original_instruction`；有生成清单时通过 `upstream` 引用其路径、摘要、Run 和 Dataset ID。
+- **spatialvid**：提供实际的 pose、intrinsics、frame_index 等 sidecar，按原始行索引适配，不外推缺失轨迹。
+- **ROS**：沿用 `drone_pipeline.config.Config`，Topic、坐标单位和时间源必须实际检查。
+- 新来源先写适配器和测试，不能只改 `kind`。凭据只放环境变量，业务路径和模型目录写在派生 YAML，不提交数据或凭据。
+
+## 模型与服务
+
+- **phase 6**：ViPE、Pi3、Pi3X 三选一，需要对应权重、版本记录和 GPU；SpatialVID 复用来源轨迹，不运行估计模型。
+- **phase 7**：需要支持多帧图像输入的 VLM。`models.qwen.mode: local` 使用本地 Qwen；`shared` 接入兼容服务，可设置 `gpu_enabled: false`。可选开启 `visual_audit` 和 `physical_screening`。
+- **其他阶段**：不新增模型推理；phase 10 的完整血缘验收需要 Marquez 可用，Marquez 不是模型服务。
+- **CPU 模式**：未启用的模型步骤会记录 blocked 或 not applicable，不能算作完成全部 10 阶段。
+
+## 仅视频输入与候选包
+
+单 MP4 先用 `prepare_video.py` 生成 runtime 配置，再复用 10 阶段主线。冻结后可用 `run_video_dataset.py` 执行清洗/发布、WAM/VLA 派生和候选包导出；已有结果可用 `export_dataset_bundle.py export/verify` 只整理或验包。候选包写入 `<output-root>/candidate_bundles/<bundle_id>/`，包级 `training_eligible=false`、`training_release_created=false`，不是正式训练发布；严格发布仍走 `build_wam_dataset.py --action export --require-eligible`。详见 [VIDEO_ONLY_WAM.md](../runtime/handbook/VIDEO_ONLY_WAM.md) 和 [DATASET_BUNDLE.md](../runtime/handbook/DATASET_BUNDLE.md)。
+
+## 验证范围
 
 当前 CPU 冒烟验证使用 23 帧合成视频，实跑 phase 1–4，并检查产物与页面读取；不代表轨迹估计、VLM、完整发布或真实数据筛查准确率已通过。
 
 - [视频主线单步操作](../runtime/handbook/MANUAL_STAGES.md)
-- [轨迹模型配置说明](../runtime/drone_pipeline/configs/tasks/camera_pose.example.yaml)
+- [轨迹模型配置](../configs/base.yaml)
 - [阶段注册与执行顺序](../runtime/drone_pipeline/tasks/registry.py)
 - [实际工作流及发布后验收](../runtime/drone_pipeline/workflows/web_video_to_dataset/workflow.py)

@@ -90,27 +90,27 @@ API 使用 Marquez 0.50.0，数据库使用 PostgreSQL 14。Web 使用官方 Mar
 
 ## 运行命令
 
-以下命令在程序目录执行。`--config` 可以换成独立配置文件；不要为新实验覆盖旧配置或产物。
+以下命令在程序目录执行。`--config` 可以换成独立配置文件；不要为新实验覆盖旧配置或产物。示例中的 `runtime.local.yaml` 需按实际部署自行准备，仓库不再附带 H20 专用配置。
 
 ```bash
 # 只读检查原文件、ZIP、bag 容器、Topic、消息数和时间范围
-venv/bin/python -m drone_pipeline.cli inspect --config drone_pipeline/configs/h20_review.yaml
+venv/bin/python -m drone_pipeline.cli inspect --config runtime.local.yaml
 
 # 新运行：打印 UUID；最多 48 帧、每 10 条点云取 1 帧、两块各 24 帧
-venv/bin/python -m drone_pipeline.cli run --config drone_pipeline/configs/h20_review.yaml --batch-id mine-0125-review
+venv/bin/python -m drone_pipeline.cli run --config runtime.local.yaml --batch-id mine-0125-review
 
 # 恢复非终态运行；UUID 替换成实际值
-venv/bin/python -m drone_pipeline.cli resume --config drone_pipeline/configs/h20_review.yaml --run-id UUID
+venv/bin/python -m drone_pipeline.cli resume --config runtime.local.yaml --run-id UUID
 
 # 只补发已落盘事件，不重新处理数据
-venv/bin/python -m drone_pipeline.cli replay-lineage --config drone_pipeline/configs/h20_review.yaml --run-id UUID
+venv/bin/python -m drone_pipeline.cli replay-lineage --config runtime.local.yaml --run-id UUID
 
 # 重新打开源文件、数组、视频和 Marquez 指定运行取证
-venv/bin/python -m drone_pipeline.cli verify --config drone_pipeline/configs/h20_review.yaml --run-id UUID
-venv/bin/python -m drone_pipeline.cli lineage --config drone_pipeline/configs/h20_review.yaml --run-id UUID
+venv/bin/python -m drone_pipeline.cli verify --config runtime.local.yaml --run-id UUID
+venv/bin/python -m drone_pipeline.cli lineage --config runtime.local.yaml --run-id UUID
 
 # 已 FAIL/ABORT 的任务不能复用旧 UUID，重新运行并关联父运行
-venv/bin/python -m drone_pipeline.cli run --config drone_pipeline/configs/h20_review.yaml --parent-run-id UUID
+venv/bin/python -m drone_pipeline.cli run --config runtime.local.yaml --parent-run-id UUID
 ```
 
 `--sample-id episode_...` 可额外核对样例身份。输入源和输出根目录支持本地路径和本地 `file://` URI；`tos://` 明确报未实现（交付目标见下节）。
@@ -123,11 +123,11 @@ CLI 退出码：0 为命令成功，1 为输入/执行错误，2 为独立验证
 
 ```bash
 # 交付到本地/NAS 目录；前缀必须以 /<run_id>/ 结尾，且目录为空或是本运行未完成的续传
-venv/bin/python -m drone_pipeline.cli deliver --config drone_pipeline/configs/h20_review.yaml \
+venv/bin/python -m drone_pipeline.cli deliver --config runtime.local.yaml \
   --run-id UUID --delivery-uri file:///mnt/nas/drone-review/UUID/
 
 # 独立回读：列举对象，逐个核对大小和实际字节 SHA-256，重建产物树后重跑文件校验
-venv/bin/python -m drone_pipeline.cli verify-delivery --config drone_pipeline/configs/h20_review.yaml \
+venv/bin/python -m drone_pipeline.cli verify-delivery --config runtime.local.yaml \
   --run-id UUID --delivery-uri file:///mnt/nas/drone-review/UUID/
 ```
 
@@ -188,7 +188,7 @@ RUN_RAY_TEST=1 PYTHONPATH=. venv/bin/python -m pytest tests/test_drone_lineage.p
 
 # 真实 0125 bag + 真实 Marquez；会短暂停止、重启本项目的 API/数据库
 venv/bin/python -m drone_pipeline.deploy.acceptance \
-  --config drone_pipeline/configs/h20_review.yaml \
+  --config runtime.local.yaml \
   --env-file state/compose.env \
   --report /diff/workspace/miles-drone-lineage-repro/acceptance/real_acceptance.json
 
@@ -206,7 +206,7 @@ venv/bin/python -m drone_pipeline.deploy.environment \
 
 ## Managed 视频数据集导出
 
-`zerofoundry-managed-dataset-v1` 把一次批次输出为 `dataset_<id>/{manifest.json,training,reports,review}`：
+`zero-foundry`（旧标识 `zerofoundry-managed-dataset-v1` 仍可读取）把一次批次输出为 `dataset_<id>/{manifest.json,training,reports,review}`：
 
 - `training/` 由 `phase1_dataset.py` 写出，包含 `depth.npy`、`samples.npz`、`trajectory.npz` 和可选 `color.npy`；读取只依赖这个目录。
 - `phase1_windows.py` 按分析窗口、缺帧、时间断点和模型失败拆连续 clip，并从过去 0.5 秒轨迹拟合 25 维 State–Goal。
@@ -214,22 +214,26 @@ venv/bin/python -m drone_pipeline.deploy.environment \
 - `managed_publication.py` 只追加 `review/decisions.jsonl`，不修改冻结文件。
 - `managed_bundle.py` 在 staging 组装并校验后整体改名；`manifest_validate/managed_bundle.py` 独立校验两级库存与数组合同。
 
-命令（推荐统一 YAML；`--config-overlay` 可重复，按出现顺序 merge）：
+命令（推荐统一 YAML；`--config` 可指向 `extends:` 链，`--config-overlay` 可重复，按出现顺序 merge）：
 
 ```bash
 PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
-  --config runtime/drone_pipeline/configs/run.base.example.yaml \
-  --config-overlay runtime/drone_pipeline/configs/run.site.example.yaml \
+  --config configs/base.yaml \
+  --video /absolute/one_clip.mp4
+
+# extends 示例：直接继承 base，不需要额外 overlay
+PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
+  --config configs/example.yaml \
   --video /absolute/one_clip.mp4
 ```
 
-实际使用时把示例复制为自己的 `run.base.yaml` / `run.site.yaml`；base + overlay 解析后写入 `<work_root>/run_config.resolved.json`，各源文件路径与 SHA-256 写入 `<work_root>/run_config.sources.json`。旧 JSON 入口继续兼容：
+`configs/base.yaml` 是基础配置，`configs/example.yaml` 通过 `extends: base.yaml` 覆盖机器相关字段；`extends:` 相对声明它的文件解析，每一层的相对路径也按该层目录解析，最终配置写入 `<work_root>/run_config.resolved.json`，所有源文件路径与 SHA-256 写入 `<work_root>/run_config.sources.json`。旧 JSON 入口继续兼容：
 
 ```bash
 PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
   --runtime-config /absolute/runtime.local.json \
   --input-dir /absolute/input --work-root /absolute/processing \
-  --output-profile zerofoundry-managed-dataset-v1 \
+  --output-profile zero-foundry \
   --export-config /absolute/managed_dataset.json \
   --output-root /absolute/output
 ```
@@ -241,7 +245,7 @@ ViPE 缩放、多卡与显存检查配置：
 - `vipe.min_free_memory_mb`：每个 worker 需要的最小空闲显存（MiB），默认 4096，显式 `0` 关闭检查；2a100 站点（2×A100-PCIE-40GB）示例 20480。启动任何 ViPE 窗口前会先通过 `nvidia-smi` 检查每个指定 GPU，要求 `free_mb >= min_free_memory_mb * workers_per_gpu`；GPU 不可见、不存在、显存不足或检测失败时分别以 `gpu_not_visible`、`gpu_not_found`、`insufficient_gpu_memory`、`gpu_detection_failed` 快速失败，不跳过 GPU，也不降低 worker 数。
 - `vipe.workers_per_gpu`：默认 1、最大 2；多卡只并行分析窗口，不合并不同窗口的坐标系。
 
-导出策略示例见 `configs/tasks/managed_dataset.example.json`，完整运行配置示例见
-`runtime/drone_pipeline/configs/run.base.example.yaml` 与 `runtime/drone_pipeline/configs/run.site.example.yaml`；完整合同、配置说明与退出码见
+导出策略由统一配置的 `export` 段提供，示例见 `configs/base.yaml` 与
+`configs/example.yaml`（extends）；完整合同、配置说明与退出码见
 [`runtime/handbook/DATASET_FILE_MANAGEMENT.md`](../handbook/DATASET_FILE_MANAGEMENT.md)。
 旧候选包路径和旧复核页保持不变。

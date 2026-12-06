@@ -2,7 +2,7 @@
 
 日常主要改Prompt和参数，继续用现有接口与脚本。
 
-**改哪里：** `drone_pipeline/configs/tasks/game_art_variations.json`。
+**改哪里：** 派生 YAML 的 `tasks.game_art_variations`（默认值在 `configs/base.yaml`）。
 里面是主体、三种画风，以及外观、背景、天气变化的中英文描述。
 
 **怎么跑：** 在仓库根目录用 `scripts/generation/run_r2v_quality.sh`。

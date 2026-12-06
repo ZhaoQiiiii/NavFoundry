@@ -1,6 +1,6 @@
 # 训练 / 报告 / 复核文件管理（managed dataset v1）
 
-本文描述 `zerofoundry-managed-dataset-v1` 批次包。它把一个批次的训练片段、阶段报告和人工复核资源交付为三个并列目录：
+本文描述 `zero-foundry` 批次包（旧标识 `zerofoundry-managed-dataset-v1` 仍可读取）。它把一个批次的训练片段、阶段报告和人工复核资源交付为三个并列目录：
 
 ```text
 dataset_<id>/
@@ -51,7 +51,7 @@ dataset_<id>/
 | video id | 原始视频完整 SHA-256；相同内容只保存一组数组，所有路径别名进入 sources 表 |
 | clip id | `clip_` + 源身份、源帧半开范围、analysis window、坐标域与派生策略的摘要；color 开关不参与 |
 | sample id | `sample_` + clip id 与九个源帧索引的摘要 |
-| dataset id | 批次身份、输入/回执、模型与代码、导出策略（含 color 开关）及失败状态的摘要 |
+| dataset id | 批次身份、输入/回执、模型与代码、导出策略（含 color 开关）、导出规则版本及失败状态的摘要 |
 
 训练 split 按源视频/已知重复组分配；同一源视频的 clip 不会跨 `train`、`validation`、`test`。人工复核意见不参与 clip 或 dataset 身份。
 
@@ -85,7 +85,11 @@ batch["state_goal"]  # [B,25]
 
 - `geometry.json` 和 `sampling.json` 是末端派生报告，不属于 `VIDEO_ORDER`。
 - 预览优先复用既有 segments MP4；训练 clip 是预览子范围时，在证据目录写 `range_mapping_<clip_id>.json`。
-- 证据按 `(video_id, range_id, filename)` 去重；被拒绝且没有训练 clip 的范围仍可有 `reports/evidence/video_<id>/<range_id>/`。
+- 证据按 `(video_id, range_id, filename)` 去重；同一键只有字节哈希一致时才复用，内容不同仍报 `evidence_conflict`。边界证据使用源图各自的 basename，不按场景帧号重命名。被拒绝且没有训练 clip 的范围仍可有 `reports/evidence/video_<id>/<range_id>/`。
+- 输入 `reasons` 只列非空的异常类别；`metrics.anomalies` 中的空列表仍原样保留，便于区分“未检测到”和“未执行”。
+- 不足 2 帧的分析窗口在物化阶段跳过，写入 `segments.skipped_ranges`（含 `analysis_window_id`、范围与 `reason=too_short`）；managed 导出同样跳过其活动 preview 和训练候选，并在 `summary.segment_rejections` 记录原范围。
+- flicker 有效视图由 analysis 依据已检测硬切（`content`/`adaptive`）和时间断点派生：原始 `anomalies` 保留为 `raw_anomalies`，有效 `anomalies`/`status` 连同 `quality_refinement.excluded_transition_frames` 在 summary 与 review 的 `quality_info` 中展示。只抑制边界帧自身的单次亮度比较，不扩大到边界邻域；只有 `fade` 的候选不做硬切抑制。
+- 切片记录的 `start_pts`/`end_pts` 是首末源帧 PTS；两者差值不是媒体时长，单帧片段该差值为 0。覆盖验收要求物化范围与显式跳过范围恰好覆盖源帧且互不重叠。
 - 报告不复制完整 artifacts、runtime 或 code bundle；模型配置去凭据；JSON 不允许 NaN。
 
 ## 5. 复核服务
@@ -130,22 +134,28 @@ vipe:
 
 ### 统一 YAML 配置（推荐）
 
-`runtime/drone_pipeline/configs/run.base.example.yaml` 和 `run.site.example.yaml` 是可直接复制的完整示例：base 保存全部默认值，site overlay 只放机器相关字段。实际使用时先把两个示例复制为自己的 `run.base.yaml` / `run.site.yaml`，再修改机器相关字段；下面的命令直接使用仓库内的示例文件（在仓库根目录执行），用 `--config` 指定 base，重复 `--config-overlay` 按出现顺序叠加：
+`configs/base.yaml` 是基础配置，保存全部默认值；`configs/example.yaml` 通过 `extends: base.yaml` 只覆盖机器相关字段，可直接作为 `--config` 使用。下面的命令直接使用仓库内的文件（在仓库根目录执行），用 `--config` 指定基础配置或 extends 后的完整配置；如需额外覆盖，可重复 `--config-overlay` 按出现顺序叠加：
 
 ```bash
 PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
-  --config runtime/drone_pipeline/configs/run.base.example.yaml \
-  --config-overlay runtime/drone_pipeline/configs/run.site.example.yaml \
+  --config configs/base.yaml \
+  --video /absolute/one_clip.mp4
+
+# 或者直接使用 extends 示例，不需要额外 overlay
+PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
+  --config configs/example.yaml \
   --video /absolute/one_clip.mp4
 ```
 
 - 合并（merge）规则：map 深 merge，list 和 scalar 整体替换；没有用 `null` 删除键的语义，写 `null` 只是把该键替换为 null。
-- `schema_version`、`profile`、`contract` 是身份字段，overlay 修改会报 `overlay_identity_mutation`；`contract` 是固定合同，只读，必须与冻结值完全一致，否则报 `fixed_contract_not_configurable`。
+- `extends:` 写在配置顶部，路径相对声明它的文件解析，支持多层继承；循环报 `config_extends_cycle`，父文件缺失报 `config_not_found`。`--config-overlay` 只接受普通覆盖层，不能在 overlay 里写 `extends`（报 `config_extends_not_allowed_in_overlay`）。
+- 每一层的相对路径先按该层文件所在目录解析为绝对路径，再参与合并；最终 resolved 中路径均为绝对路径。`~` 不展开。
+- `schema_version` 和 `profile` 是身份字段，只能在 base 中定义；overlay 重复相同值会被剥离，改值报 `overlay_identity_mutation`。`contract` 是固定合同，只读，必须与冻结值完全一致，否则报 `fixed_contract_not_configurable`。
 - 命令行 `--video` / `--input-dir` / `--work-root` / `--output-root` 在 merge 之后覆盖配置文件。
-- 解析结果写入 `<work_root>/run_config.resolved.json`；`--config` 与每个 `--config-overlay` 的路径和 SHA-256 写入 `<work_root>/run_config.sources.json`。这两个文件是运行证据，不要手工修改。
+- 解析结果写入 `<work_root>/run_config.resolved.json`；`--config`、所有 `extends` 父文件和每个 `--config-overlay` 的路径和 SHA-256 写入 `<work_root>/run_config.sources.json`。这两个文件是运行证据，不要手工修改。
 - `work_root` 与 `output_root` 必须互不包含，输入不能位于 `work_root` 内。
 - 旧 `--runtime-config` + `--export-config` JSON 入口继续兼容，但不能与 `--config` 混用。
-- YAML 类型陷阱：YAML 1.1 会把裸写的 `yes` / `on` / `no` / `off` 解析为布尔值，需要字符串时加引号（如 `"yes"`）；版本号、纯数字 commit、`0.10` 这类以数字开头的字符串值也建议加引号。配置内路径必须是绝对路径，不能用 `~` 或相对路径。
+- YAML 类型陷阱：YAML 1.1 会把裸写的 `yes` / `on` / `no` / `off` 解析为布尔值，需要字符串时加引号（如 `"yes"`）；版本号、纯数字 commit、`0.10` 这类以数字开头的字符串值也建议加引号。
 - 密钥只写环境变量名（如 `api_key_env: QWEN_API_KEY`），不要写明文凭据；嵌入凭据会被拒绝。
 
 纯导出已有运行（`--run-config` 同样支持重复 `--config-overlay`；省略 `--output-root` 时使用配置中的 `output_root`）：
@@ -153,9 +163,10 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
 ```bash
 PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/export_managed_dataset.py \
   export --processing-root /absolute/processing --run-id RUN_ID \
-  --run-config runtime/drone_pipeline/configs/run.base.example.yaml \
-  --config-overlay runtime/drone_pipeline/configs/run.site.example.yaml
+  --run-config configs/base.yaml
 ```
+
+纯导出只读取已有 run 的 `results.json`、`state.json`、阶段回执、冻结 publication 和 review 资源，不调用 `Workflow.execute()`，不产生新的 ViPE/Qwen 调用。导出规则版本写入根清单 `batch.export_rules_version` 并参与 dataset id：同 run、同导出策略、同规则版本重复导出复用同一 `dataset_<id>`；只升级规则版本会产生新包，旧包及其中的人工意见保持不变。
 
 旧 JSON 入口（继续兼容）：
 
@@ -164,7 +175,7 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/export_managed_dataset.py
 PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
   --runtime-config /absolute/runtime.local.json \
   --input-dir /absolute/input --work-root /absolute/processing \
-  --output-profile zerofoundry-managed-dataset-v1 \
+  --output-profile zero-foundry \
   --export-config /absolute/managed_dataset.json \
   --output-root /absolute/output
 

@@ -418,9 +418,11 @@ systemctl --user is-active drone-lineage-drone_pipeline.publication
 
 ### 第三步 检查输入
 
+以下命令中的 `runtime.local.yaml` 需按实际部署准备；仓库不再附带 H20 专用配置。
+
 ```bash
 venv/bin/python -m drone_pipeline.cli inspect \
-  --config drone_pipeline/configs/h20_review.yaml
+  --config runtime.local.yaml
 ```
 
 它会检查输入文件哈希、ZIP 和 bag 容器、Topic、消息数量及时间范围。输入 ZIP 不会被修改；若解压缓存不存在，会在独立缓存目录解压，所以“原件只读”不等于整个命令完全不写文件。
@@ -433,7 +435,7 @@ venv/bin/python -m drone_pipeline.cli inspect \
 
 ```bash
 venv/bin/python -m drone_pipeline.cli run \
-  --config drone_pipeline/configs/h20_review.yaml \
+  --config runtime.local.yaml \
   --batch-id mine-0125-my-first-run
 ```
 
@@ -463,7 +465,7 @@ training_eligible: false
 
 ```bash
 venv/bin/python -m drone_pipeline.cli verify \
-  --config drone_pipeline/configs/h20_review.yaml \
+  --config runtime.local.yaml \
   --run-id 替换为本次UUID
 ```
 
@@ -495,7 +497,7 @@ Marquez 最新关系图的输出也会变成新的 `review_<UUID>`。旧运行�
 
 ```bash
 venv/bin/python -m drone_pipeline.cli replay-lineage \
-  --config drone_pipeline/configs/h20_review.yaml \
+  --config runtime.local.yaml \
   --run-id 替换为需要补发的UUID
 ```
 
@@ -505,7 +507,7 @@ venv/bin/python -m drone_pipeline.cli replay-lineage \
 
 ```bash
 venv/bin/python -m drone_pipeline.cli resume \
-  --config drone_pipeline/configs/h20_review.yaml \
+  --config runtime.local.yaml \
   --run-id 替换为中断运行的UUID
 ```
 
@@ -517,7 +519,7 @@ venv/bin/python -m drone_pipeline.cli resume \
 
 ```bash
 venv/bin/python -m drone_pipeline.cli run \
-  --config drone_pipeline/configs/h20_review.yaml \
+  --config runtime.local.yaml \
   --batch-id mine-0125-retry \
   --parent-run-id 替换为失败运行的UUID
 ```
@@ -705,7 +707,7 @@ common/storage/                         文件读写、哈希与原子写入
 ## 附录 维护入口
 
 - 项目运行与部署说明：[README](README.md)。
-- 当前配置：[h20_review.yaml](configs/h20_review.yaml)。
+- 当前配置：使用你自己的 `runtime.local.yaml`。
 - 命令入口：[cli.py](cli.py)。
 - 检查页面实现：[review_server.py](review_server.py)。
 - Marquez 服务配置：[compose.yaml](deploy/compose.yaml)。

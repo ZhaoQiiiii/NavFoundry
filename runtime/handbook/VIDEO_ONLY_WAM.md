@@ -15,7 +15,7 @@
 ```bash
 PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/prepare_video.py \
   --video /absolute/path/input.mp4 \
-  --template runtime/drone_pipeline/configs/tasks/wam_video.example.json \
+  --template configs/base.yaml \
   --work-root /absolute/path/video-run \
   --source-kind real \
   --reference "可选参考文本"

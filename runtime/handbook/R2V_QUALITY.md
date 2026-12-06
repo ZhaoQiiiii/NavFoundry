@@ -72,7 +72,7 @@ bash scripts/generation/run_r2v_quality.sh serve --root "$RUN/public" --host 0.0
 - `verify` 核对全部任务号、输入输出哈希、服务原收据、画质检查和交接合同。失败项或缺失文件不会被标为验收完成。
 - 本分支保留文件级来源链；未向血缘服务投递事件时不宣称已在 Marquez 可查。
 
-代码检查：`PYTHONPATH=runtime python -m unittest discover -s runtime/tests -t runtime -p test_r2v_quality.py`，以及 `PYTHONPATH=runtime python -m drone_pipeline.framework architecture`。测试里的伪服务只验恢复逻辑，不进入真实模型效果统计。
+代码检查：`PYTHONPATH=runtime python -m unittest discover -s runtime/tests -t runtime -p test_r2v_quality.py`。测试里的伪服务只验恢复逻辑，不进入真实模型效果统计。
 
 ## 排查主体被改画的问题
 
@@ -133,7 +133,7 @@ bash scripts/generation/run_r2v_quality.sh scene-verify --root "$BATCH"
 
 ## 独立游戏美术：直接采用完整参考生成视频
 
-`output_mode: direct_reference` 使用三段新建的虚构飞机模型展示底片：白模、风格化游戏、写实民用模型。飞机是放在展示台上的游戏道具；动作允许重生成。配置保存在 `drone_pipeline/configs/tasks/game_art_variations.json`，不读取历史目标视频或其标注。
+`output_mode: direct_reference` 使用三段新建的虚构飞机模型展示底片：白模、风格化游戏、写实民用模型。飞机是放在展示台上的游戏道具；动作允许重生成。配置在 `configs/base.yaml` 的 `tasks.game_art_variations`，可在派生 YAML 中覆盖，不读取历史目标视频或其标注。
 
 ```mermaid
 flowchart LR

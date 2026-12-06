@@ -20,7 +20,7 @@
 
 ## 模型与工作流
 
-任务配置：`drone_pipeline/configs/tasks/feedback_criteria.v2.json`。
+任务配置：`configs/base.yaml` 的 `tasks.feedback_criteria`；wrapper 通过 `--task feedback_criteria` 选择，也可用 `--settings` 指定旧独立配置。
 模型：已授权的共享 Qwen3.8-Flash-Next，三路独立请求，分别检查实体、几何运动、光学/时序问题。
 沿用上轮 4 FPS（最多 40 帧）及首中尾各 12 张连续原帧，保持首尾、原帧号和 PTS。连续小段外不能声称检查了高频抖动。
 原指令、人标标签和其他路回答不进入模型输入。没有“两轮必须一致”的强制合并；字段矛盾保留原回答并转为待确认。

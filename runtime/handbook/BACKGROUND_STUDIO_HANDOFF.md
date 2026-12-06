@@ -29,26 +29,32 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r runtime/drone_pipeline/requirements.txt
 mkdir -p work/background-studio-local
-python - <<'PY'
-import json
-from pathlib import Path
-config = json.loads(Path('runtime/drone_pipeline/configs/tasks/background_studio.example.json').read_text())
-config['vlm'] = json.loads(Path('runtime/drone_pipeline/configs/tasks/background_vlm.example.json').read_text())
-Path('work/background-studio-local/studio.json').write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
-PY
+cat > work/background-studio-local/studio.yaml <<'YAML'
+extends: /absolute/path/to/configs/base.yaml
+tasks:
+  background_studio:
+    root: /absolute/your/background-studio
+    public: /absolute/your/public/background-studio
+    service:
+      origin: https://YOUR_MAAS_HOST:8143
+      login_origin: https://YOUR_MAAS_HOST:8142
+      ca_file: /absolute/path/to/verified-server-certificate.pem
+    vlm:
+      enabled: true
+YAML
 ```
 
-编辑刚生成的 `work/background-studio-local/studio.json`：
+把 `extends` 改成实际 `configs/base.yaml` 的路径，再编辑刚生成的 `work/background-studio-local/studio.yaml`：
 
 - `root`、`public`：改成自己机器上的两个不同绝对目录，存任务和对照页面。
 - `service.origin`、`service.login_origin`：填平台确认的 Motion Lab 生成入口和登录入口；现有项目使用 8143 和 8142，`preview_port` 为 3020。这不是 VLM 的 8070 接口。
 - `service.ca_file`：填经平台确认的证书文件路径；不要关闭证书校验。
-- `vlm`：已合入现有 Qwen 与 DeepSeek 配置模板，启动前确认模型和固定实例仍可用。DeepSeek 配置要求返回 1017 身份，服务变更应明确修改配置，不冒充旧模型。
+- `vlm`：默认关闭；上面已显式设为 `enabled: true`。启用后才传入现有 Qwen 与 DeepSeek 配置，启动前确认模型和固定实例仍可用。DeepSeek 配置要求返回 1017 身份，服务变更应明确修改配置，不冒充旧模型。
 - 自己使用保留 `listen_host: "127.0.0.1"`；同 WiFi 分享改为 `"0.0.0.0"`，并把自己私网 IP 加到 `allowed_hosts`。IP 变了需更新配置。
 
 ```bash
 PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/generation/run_background_studio.sh \
-  --config "$PWD/work/background-studio-local/studio.json" --background --open
+  --config "$PWD/work/background-studio-local/studio.yaml" --background --open
 ```
 
 按提示隐藏输入账号、密码和 VLM Key，打开 `http://127.0.0.1:8151/`。同 WiFi 使用 `http://运行机器私网IP:8151/`。凭据只在服务端进程中，不发给网页。电脑关机或休眠会影响服务；重新启动需再次输入凭据。
@@ -65,7 +71,7 @@ PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/generation/run_background_s
 | Qwen 观察与 DeepSeek 改写要求 | `drone_pipeline/tasks/annotation/vlm_caption/background_studio.py` |
 | 原帧提取和参考区域裁剪 | `drone_pipeline/tasks/processing/standardize/r2v_reference.py` |
 | H3 登录、上传参考图、提交和查询 | `drone_pipeline/nav_generation/maas_v2v.py` |
-| 模型地址和身份约束 | `drone_pipeline/configs/tasks/background_vlm.example.json` |
+| 模型地址和身份约束 | `configs/base.yaml` 的 `tasks.background_studio.vlm`（可在派生 YAML 覆盖） |
 | 启动入口 | `scripts/generation/run_background_studio.sh` |
 | 回归测试 | `tests/test_background_studio.py` |
 
@@ -81,7 +87,6 @@ PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/generation/run_background_s
 
 ```bash
 PYTHONPATH=runtime python -m unittest tests.test_background_studio
-PYTHONPATH=runtime python -m drone_pipeline.framework architecture
 git diff --check
 ```
 

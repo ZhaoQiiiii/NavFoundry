@@ -38,7 +38,7 @@ asset_path("feedback_review.js")    # 绝对路径，位于 web/frontend/assets/
 | 路由 | 页面 |
 |---|---|
 | `/`、`/overview`、`/timing`、`/lineage`、`/intermediates` | `index.html`、`overview.html`、`timing.html`、`lineage.html`、`intermediates.html` |
-| `/architecture`、`/manual`、`/results` | `architecture.html`、`manual.html`、`results.html` |
+| `/manual`、`/results` | `manual.html`、`results.html` |
 | `/comparison`、`/specialists`、`/screening` | `annotation_comparison.html`、`specialists.html`、`physical_screening.html` |
 
 配套 JS/CSS 由服务端按裸文件名提供：仅当文件位于 `web/frontend/assets/` 时返回，MIME 由扩展名决定（`.js` → `text/javascript`，`.css` → `text/css`）。仓库其他目录不会作为静态目录开放。

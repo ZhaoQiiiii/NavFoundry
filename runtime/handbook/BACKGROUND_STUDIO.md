@@ -12,11 +12,13 @@
 
 ## 启动
 
-依赖：Python、OpenCV、Pillow、ffmpeg/ffprobe，以及本仓库依赖。复制配置模板 `drone_pipeline/configs/tasks/background_studio.example.json`，填入本机持久化目录、单独公开目录和已经核验的MaaS证书路径。不要把账号密码写进配置。
+依赖：Python、OpenCV、Pillow、ffmpeg/ffprobe，以及本仓库依赖。在派生 YAML 中覆盖 `tasks.background_studio`，填入本机持久化目录、单独公开目录和已经核验的MaaS证书路径；VLM 默认关闭，需要时设置 `tasks.background_studio.vlm.enabled: true`。不要把账号密码写进配置。
 
 ```bash
-PIPELINE_PYTHON=/absolute/path/to/python scripts/generation/run_background_studio.sh --config /absolute/path/to/studio.json
+PIPELINE_PYTHON=/absolute/path/to/python scripts/generation/run_background_studio.sh --config /absolute/path/to/studio.yaml
 ```
+
+`--config` 使用派生的统一 YAML；旧的独立 JSON 服务配置仍可读取。
 
 终端会隐藏输入账号、密码；也可由运行环境提供R2V_MAAS_USER、R2V_MAAS_PASSWORD。配置及数据留在work或其他非Git目录。默认只绑定127.0.0.1。需要同WiFi上传生成时，在配置中设置 `listen_host: "0.0.0.0"`、`allowed_hosts: ["本机私网IPv4"]`，然后访问 `http://本机私网IPv4:8151/`。不设置公网转发。最多12个等待或正在处理的任务，共用单队列，最多2个同时上传解码；每次最多3条。任务、原片和结果对团队可见，网页不包含MaaS凭据。
 
@@ -42,7 +44,7 @@ PIPELINE_PYTHON=/absolute/path/to/python scripts/generation/run_background_studi
 
 配置 `vlm.observer` 和 `vlm.rewriter` 后，改为 Qwen3.8 抽13张首中尾原帧写描述 → DeepSeek据描述和所选要求改写H3 Prompt → H3生成 → Qwen独立观察输出。DeepSeek接收的是描述与要求，不把它标成直接看过视频。默认观察不带生成要求，避免把要求当成事实。抽帧检查不能证明帧间没有异常。
 
-两个配置均沿用common.inference.SharedModelClient的endpoint、allowed_endpoints、mode、model、revision、api_key_env等字段；凭据只放启动进程环境。示例配置见 `drone_pipeline/configs/tasks/background_vlm.example.json`：固定通过8070的deepseek-h20实例，实际返回 `deepseek-v4.1-flash-1017-h20`，保存backend与模型回执。统一轮询池不保证每次命中该实例。默认不配置VLM时仍是历史模板模式，页面明确标注；本次实际部署已要求VLM，Key缺失时暂停提交；有效Key放在进程环境中，重启时须重新输入。
+两个配置均沿用common.inference.SharedModelClient的endpoint、allowed_endpoints、mode、model、revision、api_key_env等字段；凭据只放启动进程环境。`tasks.background_studio.vlm` 保留 Qwen 观察与 DeepSeek 改写配置：固定通过8070的deepseek-h20实例，实际返回 `deepseek-v4.1-flash-1017-h20`，保存backend与模型回执。统一轮询池不保证每次命中该实例。VLM 未启用时提取结果不含 `vlm`，服务保持历史模板模式，页面明确标注；启用后才向服务传入 observer/rewriter（不带 `enabled` 字段）。本次实际部署已要求VLM，Key缺失时暂停提交；有效Key放在进程环境中，重启时须重新输入。
 
 --background启动时会额外隐藏输入MaaS VLM Key；空输入可打开历史结果，但不能提交新生成。401属于API鉴权失败，与SSH known_hosts无关。
 

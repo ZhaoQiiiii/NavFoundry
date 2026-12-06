@@ -1,6 +1,6 @@
 # 无人机数据管线：可运行框架与接入说明
 
-完整职责树、各模块输入输出与扩展约束见 [代码架构指南](ARCHITECTURE.md)，交互入口为 `/architecture`。
+完整职责树与各模块说明见 [当前代码框架](CURRENT_CODE_FRAMEWORK.md)。
 
 需要直接配置 PoC 时，见 [算子规格、切分方式和 case 验证清单](OPERATOR_POC.md)。
 
@@ -45,9 +45,7 @@ common/
   utils/                     日志等通用工具
 drone_pipeline/
   framework/                 统一入口、配置校验、Asset→Episode→Segment 目录
-  configs/workflows/         视频、生成、ROS 三类流程配置
-  configs/tasks/             模型服务配置示例
-  configs/sources/           输入合同说明
+  configs/                   YAML 配置加载器（配置数据在仓库根目录 configs/）
   tasks/                     实际处理实现，按七类职责存放
     acquisition/             ROS 登记、视频导入
     processing/              完整性、画质、去重、分析窗口
@@ -60,6 +58,9 @@ drone_pipeline/
   video_curation/            旧导入路径的兼容入口；已迁出上述处理实现
   multisource/               已有数据集的来源适配
   workflows/                 web_video_to_dataset / generated_video_to_review / mine_rosbag_to_dataset
+configs/                     配置数据（仓库根目录）
+  base.yaml                  项目维护的默认值：来源、模型与主流程工作流
+  example.yaml               参照后派生自己的覆盖 YAML（extends: base.yaml）
 review/                      展示数据发布、复核、回查服务与新版本发布
 web/                         页面与静态资源：pages/ 与 assets/
 deploy/                      Marquez / PG 部署及本任务模型服务生命周期
@@ -108,15 +109,23 @@ python -m venv .venv
 不要直接安装根 pyproject 的全部依赖来启动 CPU 流程：它保留旧 WM/WAM CUDA 环境。
 模型环境由各模型官方版本单独准备，实际权重清单和环境锁定随 Run 保存；仓库不含权重或训练视频。
 
-复制 workflow 模板，修改 runtime_config 指向自己的 JSON 配置：
+优先使用统一配置：`--config` 指向派生 YAML，`--workflow` 选择 `video_to_review`、`generated_video_to_review` 或 `mine_rosbag_to_review`。配置从 `configs/base.yaml` 继承并按需覆盖；解析后的分支 runtime 固化到 `<root>/framework_configs/<workflow>.json`（视频/生成）或 `.yaml`（ROS），同内容复用、内容不同拒绝覆盖，`resume` 继续使用已冻结文件。
+
+```bash
+python -m drone_pipeline.framework plan --config configs/example.yaml --workflow video_to_review
+python -m drone_pipeline.framework inspect --config configs/example.yaml --workflow video_to_review
+python -m drone_pipeline.framework run --config configs/example.yaml --workflow video_to_review
+python -m drone_pipeline.framework resume --config configs/example.yaml --workflow video_to_review --run-id UUID
+python -m drone_pipeline.framework verify --config configs/example.yaml --workflow video_to_review --run-id UUID --require-complete
+python -m drone_pipeline.framework trace --config configs/example.yaml --workflow video_to_review --run-id UUID --sample-id SAMPLE --frame 0
+python -m drone_pipeline.framework serve --config configs/example.yaml --workflow video_to_review --run-id UUID --port 18125
+```
+
+旧 workflow profile（`schema_version: workflow-profile-1` + `runtime_config`）仍可用：
+
 ```bash
 python -m drone_pipeline.framework plan --profile /absolute/path/video.profile.json
-python -m drone_pipeline.framework inspect --profile /absolute/path/video.profile.json
 python -m drone_pipeline.framework run --profile /absolute/path/video.profile.json
-python -m drone_pipeline.framework resume --profile /absolute/path/video.profile.json --run-id UUID
-python -m drone_pipeline.framework verify --profile /absolute/path/video.profile.json --run-id UUID --require-complete
-python -m drone_pipeline.framework trace --profile /absolute/path/video.profile.json --run-id UUID --sample-id SAMPLE --frame 0
-python -m drone_pipeline.framework serve --profile /absolute/path/video.profile.json --run-id UUID --port 18125
 ```
 
 plan 展示的是“准备执行”，不是运行记录。inspect 只核对文件。run 新建批次，resume 必须指定原 Run；修改输入、参数或代码后必须新建 Run。新机器需要修改路径并重新核验输入，不能直接照抄服务器路径。

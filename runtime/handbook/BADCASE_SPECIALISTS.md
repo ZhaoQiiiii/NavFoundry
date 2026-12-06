@@ -36,7 +36,7 @@ bash scripts/screening/run_badcase_specialists.sh status --root "$BADCASE_ROOT"
 首次准备新批次时指定配置；不能把新配置套在旧输出目录：
 
 ```bash
-bash scripts/screening/run_badcase_specialists.sh prepare --root "$BADCASE_ROOT" --plan "$BADCASE_PLAN" --settings runtime/drone_pipeline/configs/tasks/generated_badcases.v4.json
+bash scripts/screening/run_badcase_specialists.sh prepare --root "$BADCASE_ROOT" --plan "$BADCASE_PLAN" --preset v4
 bash scripts/screening/run_badcase_specialists.sh run --root "$BADCASE_ROOT" --workers 128 --background
 ```
 
@@ -218,7 +218,7 @@ tail -n 20 "$BADCASE_ROOT/run.log"
 | 文件 | 负责什么 |
 |---|---|
 | `tasks/annotation/vlm_caption/badcase_specialists.py` | 五种 Prompt、实际请求、回答结构与证据校验 |
-| `configs/tasks/generated_badcases.v1.json` | 抽帧、图像大小、输出 token 上限及检查方向 |
+| `configs/base.yaml`（`tasks.badcase_specialists.presets.v1`） | 抽帧、图像大小、输出 token 上限及检查方向 |
 | `workflows/web_video_to_dataset/badcase_specialists.py` | 组织样本、全局并发、缓存与恢复、合并、发布和血缘 |
 | `tasks/evaluation/multimodal_consistency/badcase_specialists.py` | 独立读文件和服务验收 |
 | `web/backend/specialists.py`、`web/frontend/pages/specialists.html` | 只读结果、视频证据和五路耗时 |

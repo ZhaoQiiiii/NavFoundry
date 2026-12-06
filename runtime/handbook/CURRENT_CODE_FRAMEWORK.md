@@ -8,7 +8,7 @@
 
 本机源码仓库：`/Users/miles/Documents/Codex/repos/drone-data-pipeline`。
 
-早期工程、冻结实验、原帧和页面数据保留在旧工作区的 `work/` 中；旧工作区绝对路径见第 5 节。旧文档中的 `implementation/data_pipeline_new/` 是历史源码位置，当前读代码从本仓库开始。下面的树只列实际存在的主要目录；完整能力及规划项见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+早期工程、冻结实验、原帧和页面数据保留在旧工作区的 `work/` 中；旧工作区绝对路径见第 5 节。旧文档中的 `implementation/data_pipeline_new/` 是历史源码位置，当前读代码从本仓库开始。下面的树只列实际存在的主要目录；完整能力及规划项见[视频清洗流程](../../docs/pipeline.md)。
 
 ```text
 drone-data-pipeline/
@@ -21,8 +21,8 @@ drone-data-pipeline/
 │   ├── lineage/                  OpenLineage 事件、outbox、补发与查询
 │   └── utils/                    日志和耗时记录
 ├── drone_pipeline/
-│   ├── framework/                主 CLI、工作流选择、架构检查
-│   ├── configs/                  来源、模型参数、工作流与架构清单
+│   ├── framework/                主 CLI、工作流选择
+│   ├── configs/                  来源、模型参数与工作流配置
 │   ├── schemas/                  Asset / Episode / Segment / Dataset / Generation
 │   ├── nav_generation/           Prompt、生成服务、生成结果交接
 │   ├── multisource/              尚未完全收口的多来源适配
@@ -45,7 +45,7 @@ drone-data-pipeline/
 ├── deploy/                       环境检查、模型服务与局域网部署辅助
 ├── scripts/                      薄启动脚本和批次控制器
 ├── handbook/                     操作说明、方法与历史实验报告
-├── tests/                        合同、恢复、证据、页面与架构测试
+├── tests/                        合同、恢复、证据与页面测试
 ├── core/                         旧基类路径，仍有分支使用
 ├── wm_pipeline/、wam_pipeline/    旧业务线，未整体迁入新框架
 └── pyproject.toml                包定义及旧 WM 所需的完整依赖
@@ -171,7 +171,7 @@ flowchart LR
 | 想看什么 | 页面 / 路由 | 代码及数据来源 |
 |---|---|---|
 | 完整处理结果、单步过程 | `/results`、`/manual`、`/intermediates` | `web/backend/server.py`、`collection.py`、`service.py`；读取主线复核包 |
-| 主线架构、血缘、耗时 | `/architecture`、`/lineage`、`/timing` | `web/frontend/pages/architecture.html` 等；架构读同一份 `configs/architecture.json` |
+| 主线血缘、耗时 | `/lineage`、`/timing` | `web/frontend/pages/` 下的血缘与耗时页面 |
 | 中文 Prompt、人标、历史版本 | `prompt_human.html` | `publish_prompt_human.py` 生成 `prompt_human.json`、归档索引；页面按需读逐条历史结果 |
 | Terra 直接看帧版专页 | `terra_human.html` | `terra_human_summary.json` + `terra_visual` 归档 |
 | 本轮模型与人标逐条对照 | `live_human_compare.html` | `prompt_screening_human.py`；读取配置指定的各版本 |
@@ -201,7 +201,7 @@ flowchart LR
 
 这是结构示意，不要求所有实验使用同一文件名。恢复时核对视频、证据、模型、Prompt 和代码摘要；已成功且摘要匹配的结果才复用。冻结实验恢复应使用该批代码快照，不能直接用更新后的仓库覆盖执行。
 
-血缘事件由 [common/lineage/client.py](../common/lineage/client.py) 先写 outbox，再发 Marquez；PG 保存血缘服务元数据，视频和帧级映射仍在文件清单中。各分支血缘覆盖需要按自己的验收记录核实，不能因为网页能打开就视作全部补齐。业务数据库、LAS/EMR/VKE 等平台交付边界见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+血缘事件由 [common/lineage/client.py](../common/lineage/client.py) 先写 outbox，再发 Marquez；PG 保存血缘服务元数据，视频和帧级映射仍在文件清单中。各分支血缘覆盖需要按自己的验收记录核实，不能因为网页能打开就视作全部补齐。业务数据库、LAS/EMR/VKE 等平台交付边界另行确认。
 
 ## 8. 启动与检查入口
 
@@ -210,9 +210,7 @@ flowchart LR
 只读检查：
 
 ```bash
-PYTHONPATH=runtime python -m drone_pipeline.framework architecture
 PYTHONPATH=runtime python -m drone_pipeline.framework operators
-python scripts/maintenance/export_architecture_docs.py --check
 ```
 
 主线单步模板，先配置 `PIPELINE_PYTHON`、配置文件路径及已初始化的 `RUN_ID`：
@@ -247,10 +245,10 @@ bash scripts/pipeline/run_stage.sh result --config "$VIDEO_CONFIG" --run-id "$RU
 3. **再收口通用机制。** 逐步统一 MaaS 客户端、请求恢复、结果合同；旧版本保持冻结，适配后经回归再切换。
 4. **补部署缺口。** 核查安装包中的前端 JS 资源、可复现环境、业务元数据与平台接入；不把源码中“有文件”当成已部署可交付。
 
-新增来源看 `acquisition`；换模型看适配器和 `annotation/alignment`；新增流程看 `workflows`；新增指标看 `evaluation`；页面只消费结果。事件切分、自动删帧、真实动作对齐等规划能力见完整架构目录，当前不要作为已实现步骤启动。
+新增来源看 `acquisition`；换模型看适配器和 `annotation/alignment`；新增流程看 `workflows`；新增指标看 `evaluation`；页面只消费结果。事件切分、自动删帧、真实动作对齐等规划能力见[视频清洗流程](../../docs/pipeline.md)，当前不要作为已实现步骤启动。
 
 ## 10. 这次核对了什么
 
-核对注册表、实际 `Workflow.operations()`、各分支 argparse 入口、模型适配、页面发布器与历史 Terra 脚本。架构检查通过：128 个现有路径、24 个注册项，注册项包含明确标为未实现的能力。8 个 CLI 的帮助入口通过；本文本地链接及生成文档同步检查通过；`test_architecture.py`、`test_framework.py`、`test_layout.py` 共 22 项测试通过。
+核对注册表、实际 `Workflow.operations()`、各分支 argparse 入口、模型适配、页面发布器与历史 Terra 脚本。`test_framework.py`、`test_layout.py` 等框架测试通过。
 
-核验记录位于旧工作区 `work/Code_Framework_20261104/verification.json`。检查使用已有项目环境，没有新启动模型任务；入口可导入、架构检查通过不等于各模型服务均可用。
+核验记录位于旧工作区 `work/Code_Framework_20261104/verification.json`。检查使用已有项目环境，没有新启动模型任务；入口可导入、测试通过不等于各模型服务均可用。

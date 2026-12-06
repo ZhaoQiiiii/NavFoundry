@@ -21,7 +21,7 @@ bash scripts/pipeline/run_batch.sh run --plan /data/sekai-demo/plan.json
 bash scripts/reports/summarize_batch.sh --plan /data/sekai-demo/plan.json
 ```
 
-计划格式保持不变，在 `datasets` 里配置 `name: sekai_game`、输入清单和 `parameters: {scene_detector: adaptive, max_seconds: 20}`。模型环境、凭据和资源限制沿用自己的本地配置，不写进仓库。可直接改 `drone_pipeline/configs/workflows/caption_multisource.plan.example.json` 中的路径。
+计划格式保持不变，在派生 YAML 的 `workflows.caption_multisource.datasets` 里配置 `name: sekai_game`、输入清单和 `parameters: {scene_detector: adaptive, max_seconds: 20}`。模型环境、凭据和资源限制沿用自己的本地配置，不写进仓库。路径按声明它的 YAML 所在目录解析。
 
 ## 为什么这组关闭淡入淡出检测
 

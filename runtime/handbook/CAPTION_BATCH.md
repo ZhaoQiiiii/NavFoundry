@@ -47,7 +47,7 @@ bash scripts/review/serve_collection.sh --plan /absolute/plan.json --port 18139
 
 下载、运行和页面服务使用各自固定代码副本。运行启动后不修改该副本；UI 改动不会改变在跑批次的代码摘要。开发源码可继续修正，下一批次重新冻结。
 
-计划格式示例：`drone_pipeline/configs/workflows/caption_multisource.plan.example.json`。替换 root、template 和输入清单路径即可；template 应使用已核验的本机模型路径、共享模型地址和密钥环境变量名。不要把密钥写入 JSON。每组输入独立，增加新数据集时新增来源适配器并输出同一 inputs 合同，不复制整条工作流。
+计划在统一配置的 `workflows.caption_multisource` 段维护（默认见 `configs/base.yaml`）：`root`、可选的 `template` 和每组 `datasets` 的输入清单路径；不填 `template` 时默认使用同一份统一配置的视频模板。`datasets` 是列表，覆盖时整体替换。每组输入独立，增加新数据集时新增来源适配器并输出同一 inputs 合同，不复制整条工作流。不要把密钥写入配置。
 
 注意：仅有生成请求文件而未明确提供参考指令时，本轮照常输出观察 Caption 和轨迹，指令一致性保持无法判断。生成 Prompt 只能作为生成意图，不能当作画面已经做到的证明。
 

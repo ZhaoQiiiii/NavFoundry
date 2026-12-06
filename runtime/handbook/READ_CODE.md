@@ -81,4 +81,4 @@ flowchart TD
 
 完整调用示例在 [CAPTION_BATCH.md](CAPTION_BATCH.md)。先配置输入清单、模型位置和输出目录；密钥从环境变量取。改输入、模型、Prompt、参数或代码，应新建运行，不覆盖旧发布。GitHub 保存源码、示例和验证记录，视频、权重、密码与令牌留在部署环境。
 
-想加一个算法时，只改对应职责目录，再在注册表和配置里接入。不要把算法塞进页面，也不要为了一个新数据集复制整条工作流。扩展约束见 [AGENTS.md](../AGENTS.md) 和 [ARCHITECTURE.md](ARCHITECTURE.md)。
+想加一个算法时，只改对应职责目录，再在注册表和配置里接入。不要把算法塞进页面，也不要为了一个新数据集复制整条工作流。扩展约束见 [AGENTS.md](../AGENTS.md) 和 [当前代码框架](CURRENT_CODE_FRAMEWORK.md)。

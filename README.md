@@ -23,8 +23,6 @@ flowchart LR
 
 视频处理顺序是 **接入 → 预处理 → 对齐 → 标注 → 切分 → 发布**。预处理中的镜头检测只记录分析范围，不导出视频片段；正式切分在对齐和标注后进行。ROS 分支独立处理，不套用视频顺序。
 
-![代码架构](handbook/assets/code-architecture.png)
-
 ## 视频处理主线
 
 | 阶段 | 做什么 | 主要输出 |
@@ -45,7 +43,7 @@ flowchart LR
 
 - **生成与增强**：接入已有生成视频，或通过参考素材和 Prompt 生成变化版本；保留模型、参数、任务回执及来源。生成完成后仍需质量检查和复核。参见 [生成端说明](drone_pipeline/nav_generation/README.md)、[素材变化工作流](handbook/ASSET_VARIATIONS.md)和[视频换景操作页](handbook/BACKGROUND_STUDIO.md)。
 - **生成视频筛查**：提供画面异常、Prompt 一致性、连续帧复查和人标对照等实验入口。不同实验的模型、抽帧和规则不同，应按各自结果比较。参见 [当前代码框架](handbook/CURRENT_CODE_FRAMEWORK.md)和[五路专项检查](handbook/BADCASE_SPECIALISTS.md)。
-- **ROS bag → BEV**：解析 PointCloud2，生成俯视栅格、图片和源消息映射，并独立验收。参见[架构说明](handbook/ARCHITECTURE.md)。
+- **ROS bag → BEV**：解析 PointCloud2，生成俯视栅格、图片和源消息映射，并独立验收。参见[视频清洗流程](docs/pipeline.md)。
 - **血缘与回查**：处理事件经 OpenLineage outbox 发送至 Marquez；PostgreSQL 保存血缘服务元数据，视频和帧映射仍保存在文件产物中。
 
 ## 代码目录
@@ -59,7 +57,7 @@ common/                       共享合同、文件、模型接口、存储和�
 drone_pipeline/
   configs/                    来源、任务、工作流配置
   schemas/                    Asset / Episode / Segment / Dataset / Generation 清单
-  framework/                  统一入口、工作流选择和架构检查
+  framework/                  统一入口与工作流选择
   nav_generation/             生成任务、Prompt 和生成结果交接
   multisource/                不同数据来源的适配
   workflows/                  视频、生成视频、ROS 三条流程的编排
@@ -103,13 +101,12 @@ python -m pip install -r drone_pipeline/requirements.txt
 在仓库根目录执行：
 
 ```bash
-python -m drone_pipeline.framework architecture
 python -m drone_pipeline.framework operators
 bash scripts/pipeline/run_stage.sh --help
 bash scripts/pipeline/run_batch.sh --help
 ```
 
-`architecture` 检查目录、算子归属和执行顺序；检查通过不代表模型服务可用，也不代表数据已通过训练验收。
+`operators` 列出已注册算子；命令可执行不代表模型服务可用，也不代表数据已通过训练验收。
 
 ### 按步骤处理视频
 
@@ -139,7 +136,6 @@ python -m drone_pipeline.workflows.web_video_to_dataset result --config batch.lo
 
 - [中文代码阅读路线](handbook/READ_CODE.md)
 - [当前代码框架与实验入口](handbook/CURRENT_CODE_FRAMEWORK.md)
-- [完整架构与扩展指南](handbook/ARCHITECTURE.md)
 - [视频主线单步操作](handbook/MANUAL_STAGES.md)
 - [多来源样本与 Caption 批次](handbook/CAPTION_BATCH.md)
 - [生成视频画面筛查](handbook/GENERATED_VIDEO_AUDIT.md)

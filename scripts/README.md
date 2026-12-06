@@ -12,7 +12,7 @@
 | `feedback/` | 反馈报告、回归和复判 |
 | `review/` | 只读复核页面 |
 | `reports/` | 只读统计与导出 |
-| `maintenance/` | 架构文档、私有仓库导出和打包 |
+| `maintenance/` | 私有仓库导出和打包 |
 | `validation/` | CPU 单步冒烟验证 |
 | `backup/` | 原 ZeroFoundry 采集脚本备份，保持原样 |
 
@@ -27,14 +27,16 @@
 | `prepare_samples.sh` | 按计划有界取样，保存来源和哈希，不触发标注 |
 | `run_full_replay.sh` | 从原片执行全链路及五路检查 |
 | `import_video_report.sh` | 接入已有生成视频报告，输出清单交给 `run_batch.sh` |
-| `prepare_video.py` | 仅视频输入：校验 MP4，生成 run/step 使用的 runtime 配置 |
+| `prepare_video.py` | 仅视频输入：校验 MP4，生成 run/step 使用的 runtime 配置；`--template` 可读统一 YAML 或旧 JSON 模板，`--source-kind` 未给出时使用 `sources.video.source_kind` |
 | `build_wam_dataset.py` | 复核包派生：build 候选 / annotate 指令 / export 训练发布 |
-| `run_video_dataset.py` | 端到端入口：旧候选包流程，或 managed 训练/报告/复核包；managed 推荐 `--config` + 可重复 `--config-overlay`，按顺序 merge 后写入 `<work_root>/run_config.resolved.json` |
+| `run_video_dataset.py` | 端到端入口：旧候选包流程，或 managed 训练/报告/复核包；managed 推荐 `--config`（支持 `extends:` 链）+ 可重复 `--config-overlay`，按顺序 merge 后写入 `<work_root>/run_config.resolved.json` |
 | `export_managed_dataset.py` | managed 包的纯导出 / verify，不重跑模型；导出可用 `--run-config` + 可重复 `--config-overlay`（省略 `--output-root` 时使用配置中的 `output_root`） |
 | `export_dataset_bundle.py` | 已有冻结结果的候选包 export / verify，不重跑模型 |
 
 managed 批次的目录、训练读取、报告、复核服务和退出码见
 [`runtime/handbook/DATASET_FILE_MANAGEMENT.md`](../runtime/handbook/DATASET_FILE_MANAGEMENT.md)。
+
+用户配置入口是 `configs/base.yaml`；参照 `configs/example.yaml` 派生自己的覆盖 YAML（`extends: base.yaml`），只写需要覆盖的字段。字典深合并，列表整体替换，相对路径按声明它的 YAML 所在目录解析。
 
 managed YAML 的 ViPE GPU 配置：`models.vipe.gpus` 只接受显式物理 GPU 列表（如 `[0, 1]`），不支持 `"auto"`；旧 `vipe.gpu: N` 仍可用，两者都未设置时默认 `[0]`。`models.vipe.min_free_memory_mb` 指定每个 worker 需要的最小空闲显存（MiB，默认 4096，显式 `0` 关闭检查）；启动任何 ViPE 窗口前会通过 `nvidia-smi` 检查每个指定 GPU，要求 `free_mb >= min_free_memory_mb * workers_per_gpu`，GPU 不可见、不存在、显存不足或检测失败会分别以 `gpu_not_visible`、`gpu_not_found`、`insufficient_gpu_memory`、`gpu_detection_failed` 快速失败。站点示例（2a100，2×A100-PCIE-40GB）使用 `gpus: [0, 1]` 和 `min_free_memory_mb: 20480`。
 
@@ -42,9 +44,9 @@ managed YAML 的 ViPE GPU 配置：`models.vipe.gpus` 只接受显式物理 GPU 
 
 | 入口 | 做什么 |
 | --- | --- |
-| `prepare_asset_variations.py` | 由普通美术素材和变化配置准备计划 |
-| `run_asset_variations.sh` | 美术素材变化的执行、恢复、质检和发布 |
-| `prepare_game_art.py` | 准备独立游戏美术批次，只写计划 |
+| `prepare_asset_variations.py` | 由普通美术素材和变化配置准备计划；`--preset` 选择 `asset` / `civilian_flight` |
+| `run_asset_variations.sh` | 美术素材变化的执行、恢复、质检和发布；透传 `--preset` |
+| `prepare_game_art.py` | 准备独立游戏美术批次，只写计划；`--config` 可指定统一 YAML |
 | `prepare_local_reference_pilot.py` | 准备本地参考片的画面质量试跑 |
 | `run_background_studio.sh` | 视频换景操作页启动入口 |
 | `run_r2v_quality.sh` | 生成视频质量动作入口：`prepare` / `run` / `status` / `verify` 等 |
@@ -60,14 +62,14 @@ managed YAML 的 ViPE GPU 配置：`models.vipe.gpus` 只接受显式物理 GPU 
 | `run_caption_comparison.sh` | Caption 对照实验 |
 | `run_physical_screening.sh` | 已发布视频补做生成画面筛选 |
 | `run_prompt_video_screening.sh` | 已冻结 Prompt 筛查 |
-| `run_badcase_specialists.sh` | 五路专项检查 |
+| `run_badcase_specialists.sh` | 五路专项检查；`--preset v1/v2/v4` 选择检查配置 |
 | `prepare_pi3_demo.py` | 从已有视频运行冻结 Pi3 Demo 验证配置 |
 
 ### feedback
 
 | 入口 | 做什么 |
 | --- | --- |
-| `run_feedback_screening.sh` | 反馈标准影响检查 |
+| `run_feedback_screening.sh` | 反馈标准影响检查；默认选择 `tasks.feedback_criteria` |
 | `run_feedback_regression.sh` | 18 条回归和 2 条诊断 |
 | `feedback_batch_controller.py` | 独立批次后台执行与页面刷新 |
 | `build_feedback_book.sh` | 多页反馈报告整理 |
@@ -98,7 +100,6 @@ managed YAML 的 ViPE GPU 配置：`models.vipe.gpus` 只接受显式物理 GPU 
 
 | 入口 | 做什么 |
 | --- | --- |
-| `export_architecture_docs.py` | 生成或检查架构手册 |
 | `export_private_repository.py` | 只导出当前源码，不含历史对象和运行数据 |
 | `package_vendor.py` | 生成确定性的源码交接包 |
 
@@ -114,4 +115,4 @@ managed YAML 的 ViPE GPU 配置：`models.vipe.gpus` 只接受显式物理 GPU 
 
 ## 新增脚本
 
-先判断属于哪个用途，放入对应目录；Shell 入口统一 `source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"`，Python 入口用 `Path(__file__).resolve().parents[2] / "runtime"` 加入 `sys.path`；需要导入 `web.backend` 或根目录脚本包时，同时加入仓库根目录。同步更新 `runtime/drone_pipeline/configs/architecture.json`、相关文档和 `runtime/tests/test_script_entrypoints.py` 的入口清单。
+先判断属于哪个用途，放入对应目录；Shell 入口统一 `source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"`，Python 入口用 `Path(__file__).resolve().parents[2] / "runtime"` 加入 `sys.path`；需要导入 `web.backend` 或根目录脚本包时，同时加入仓库根目录。同步更新相关文档和 `runtime/tests/test_script_entrypoints.py` 的入口清单。
