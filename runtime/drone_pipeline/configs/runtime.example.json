@@ -25,7 +25,11 @@
   },
   "vipe": {
     "commit": null,
-    "weights_manifest": null
+    "weights_manifest": null,
+    "inference_long_edge": 512,
+    "gpus": [0],
+    "min_free_memory_mb": 4096,
+    "workers_per_gpu": 1
   },
   "inputs": [
     {

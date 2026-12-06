@@ -214,7 +214,16 @@ venv/bin/python -m drone_pipeline.deploy.environment \
 - `managed_publication.py` 只追加 `review/decisions.jsonl`，不修改冻结文件。
 - `managed_bundle.py` 在 staging 组装并校验后整体改名；`manifest_validate/managed_bundle.py` 独立校验两级库存与数组合同。
 
-命令：
+命令（推荐统一 YAML；`--config-overlay` 可重复，按出现顺序 merge）：
+
+```bash
+PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
+  --config runtime/drone_pipeline/configs/run.base.example.yaml \
+  --config-overlay runtime/drone_pipeline/configs/run.site.example.yaml \
+  --video /absolute/one_clip.mp4
+```
+
+实际使用时把示例复制为自己的 `run.base.yaml` / `run.site.yaml`；base + overlay 解析后写入 `<work_root>/run_config.resolved.json`，各源文件路径与 SHA-256 写入 `<work_root>/run_config.sources.json`。旧 JSON 入口继续兼容：
 
 ```bash
 PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
@@ -225,6 +234,14 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
   --output-root /absolute/output
 ```
 
-配置文件示例见 `configs/tasks/managed_dataset.example.json`；完整合同与退出码见
+ViPE 缩放、多卡与显存检查配置：
+
+- `vipe.inference_long_edge`：managed 批次未设置时默认 512，显式 `0` 关闭缩放，640 可作为质量优先的备选；它只缩放 ViPE 临时推理输入，最终深度仍下采样为 `[T,96,160]`。
+- `vipe.gpus`：必须显式列出要使用的物理 GPU（如 `[0, 1]`），不支持 `"auto"`；旧 `vipe.gpu: N` 继续可用，但不能与 `gpus` 同时设置；两者都未设置时默认 `[0]`。
+- `vipe.min_free_memory_mb`：每个 worker 需要的最小空闲显存（MiB），默认 4096，显式 `0` 关闭检查；2a100 站点（2×A100-PCIE-40GB）示例 20480。启动任何 ViPE 窗口前会先通过 `nvidia-smi` 检查每个指定 GPU，要求 `free_mb >= min_free_memory_mb * workers_per_gpu`；GPU 不可见、不存在、显存不足或检测失败时分别以 `gpu_not_visible`、`gpu_not_found`、`insufficient_gpu_memory`、`gpu_detection_failed` 快速失败，不跳过 GPU，也不降低 worker 数。
+- `vipe.workers_per_gpu`：默认 1、最大 2；多卡只并行分析窗口，不合并不同窗口的坐标系。
+
+导出策略示例见 `configs/tasks/managed_dataset.example.json`，完整运行配置示例见
+`runtime/drone_pipeline/configs/run.base.example.yaml` 与 `runtime/drone_pipeline/configs/run.site.example.yaml`；完整合同、配置说明与退出码见
 [`runtime/handbook/DATASET_FILE_MANAGEMENT.md`](../handbook/DATASET_FILE_MANAGEMENT.md)。
 旧候选包路径和旧复核页保持不变。

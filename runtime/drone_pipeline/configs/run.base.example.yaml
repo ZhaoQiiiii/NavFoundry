@@ -1,0 +1,66 @@
+# managed run 统一配置示例（base）：复制为 runtime/drone_pipeline/configs/run.base.yaml 后按需修改。
+# 机器相关项放到 run.site.yaml overlay；所有路径必须是绝对路径，不能用 ~ 或相对路径。
+schema_version: zerofoundry-managed-run-v1
+profile: zerofoundry-managed-dataset-v1
+
+run:
+  input_dir: /absolute/input
+  work_root: /absolute/processing
+  output_root: /absolute/output
+  namespace: zerofoundry_managed
+  gpu_enabled: true
+  lineage_endpoint: http://127.0.0.1:15000
+  batch_limit: 16
+  annotation_workers: 1
+
+cleaning:
+  quality:
+    blur_variance: 50
+    bright_ratio: 0.8
+    dark_ratio: 0.8
+    flicker_delta: 15
+  duplicates:
+    phash_distance: 8
+    time_gap_seconds: 1
+  segmentation:
+    strategy: scene
+    detector: content
+    scene_threshold: 27
+    max_seconds: 10
+    freeze_mae: 0.25
+    freeze_seconds: 1
+
+models:
+  trajectory_backend: vipe
+  vipe:
+    artifact_mode: depth_pose
+    inference_long_edge: 512
+    gpus: [0]
+    min_free_memory_mb: 4096
+    workers_per_gpu: 1
+    executable: /absolute/vipe/.venv/bin/vipe
+    python: /absolute/vipe/.venv/bin/python
+    weights_manifest: /absolute/vipe_weights.json
+    # commit 建议加引号，避免纯数字版本号被解析成数字
+    commit: "d48641590f1431963d7b5363b7acf7dcbea6ab4d"
+  qwen:
+    mode: local
+    endpoint: http://127.0.0.1:18124/v1/chat/completions
+    model: Qwen/Qwen3.5-9B
+
+export:
+  export_color: false
+  history_seconds: 0.5
+  history_min_points: 4
+  pts_tolerance_seconds: 0.04
+  color_pts_tolerance_seconds: 0.04
+  max_gap_factor: 1.5
+  split_seed: 0
+
+# 固定合同：只读，必须与代码中的冻结值完全一致，overlay 不能修改。
+contract:
+  depth_shape: [96, 160]
+  depth_normalization_meters: 20
+  state_goal_dim: 25
+  frame_offsets_seconds: [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6]
+  training_eligible: false

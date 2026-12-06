@@ -111,7 +111,53 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/review/serve_dataset.py \
 
 ## 6. 命令与退出码
 
-managed batch 的 runtime 配置需提供 `vipe.executable` 和 `vipe.python`（后者是能 import 官方 ViPE/OpenEXR 的解释器），并设置 `vipe.artifact_mode=depth_pose`。
+managed batch 的 runtime 配置需提供 `vipe.executable` 和 `vipe.python`（后者是能 import 官方 ViPE/OpenEXR 的解释器），并设置 `vipe.artifact_mode=depth_pose`。managed 示例：
+
+```yaml
+vipe:
+  commit: d48641590f1431963d7b5363b7acf7dcbea6ab4d
+  weights_manifest: /absolute/vipe_weights.json
+  executable: /inno/workspace/vipe/.venv/bin/vipe
+  python: /inno/workspace/vipe/.venv/bin/python
+  artifact_mode: depth_pose
+  inference_long_edge: 512
+  gpus: [0, 1]
+  min_free_memory_mb: 20480
+  workers_per_gpu: 1
+```
+
+说明：`inference_long_edge` 只影响 ViPE 临时输入，最终深度仍下采样到 `[T,96,160]`；managed 批次缺省 **512**，显式 `0` 关闭，legacy 直接调用未设置时仍为 0；640 可作为质量优先的备选。`gpus` 必须显式列出要使用的物理 GPU（如 `[0, 1]`），不再支持 `"auto"`；旧 `vipe.gpu: N` 仍可用，但不能与 `gpus` 同时设置，两者都未设置时默认 `[0]`。`min_free_memory_mb` 是每个 worker 需要的最小空闲显存（MiB），默认 **4096**，显式 `0` 关闭检查；上面的 **20480** 按 2a100 站点（2×A100-PCIE-40GB）设置。启动任何 ViPE 窗口前会先通过 `nvidia-smi` 检查每个指定 GPU，要求 `free_mb >= min_free_memory_mb * workers_per_gpu`；不满足时直接失败，不跳过 GPU，也不降低 worker 数。失败码：GPU 不在 `CUDA_VISIBLE_DEVICES` 中为 `gpu_not_visible`，`nvidia-smi` 列表中不存在为 `gpu_not_found`，空闲显存不足为 `insufficient_gpu_memory`，`nvidia-smi` 失败或超时为 `gpu_detection_failed`。检查通过后，空闲显存快照记录在 `vipe_pose` 结果的 `gpu_memory`（`{gpu_id: {"total_mb": ..., "free_mb": ...}}`；关闭检查时为 `{}`）。`workers_per_gpu` 默认 1、最大 2；多卡只并行窗口，不合并不同窗口的坐标系。
+
+### 统一 YAML 配置（推荐）
+
+`runtime/drone_pipeline/configs/run.base.example.yaml` 和 `run.site.example.yaml` 是可直接复制的完整示例：base 保存全部默认值，site overlay 只放机器相关字段。实际使用时先把两个示例复制为自己的 `run.base.yaml` / `run.site.yaml`，再修改机器相关字段；下面的命令直接使用仓库内的示例文件（在仓库根目录执行），用 `--config` 指定 base，重复 `--config-overlay` 按出现顺序叠加：
+
+```bash
+PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
+  --config runtime/drone_pipeline/configs/run.base.example.yaml \
+  --config-overlay runtime/drone_pipeline/configs/run.site.example.yaml \
+  --video /absolute/one_clip.mp4
+```
+
+- 合并（merge）规则：map 深 merge，list 和 scalar 整体替换；没有用 `null` 删除键的语义，写 `null` 只是把该键替换为 null。
+- `schema_version`、`profile`、`contract` 是身份字段，overlay 修改会报 `overlay_identity_mutation`；`contract` 是固定合同，只读，必须与冻结值完全一致，否则报 `fixed_contract_not_configurable`。
+- 命令行 `--video` / `--input-dir` / `--work-root` / `--output-root` 在 merge 之后覆盖配置文件。
+- 解析结果写入 `<work_root>/run_config.resolved.json`；`--config` 与每个 `--config-overlay` 的路径和 SHA-256 写入 `<work_root>/run_config.sources.json`。这两个文件是运行证据，不要手工修改。
+- `work_root` 与 `output_root` 必须互不包含，输入不能位于 `work_root` 内。
+- 旧 `--runtime-config` + `--export-config` JSON 入口继续兼容，但不能与 `--config` 混用。
+- YAML 类型陷阱：YAML 1.1 会把裸写的 `yes` / `on` / `no` / `off` 解析为布尔值，需要字符串时加引号（如 `"yes"`）；版本号、纯数字 commit、`0.10` 这类以数字开头的字符串值也建议加引号。配置内路径必须是绝对路径，不能用 `~` 或相对路径。
+- 密钥只写环境变量名（如 `api_key_env: QWEN_API_KEY`），不要写明文凭据；嵌入凭据会被拒绝。
+
+纯导出已有运行（`--run-config` 同样支持重复 `--config-overlay`；省略 `--output-root` 时使用配置中的 `output_root`）：
+
+```bash
+PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/export_managed_dataset.py \
+  export --processing-root /absolute/processing --run-id RUN_ID \
+  --run-config runtime/drone_pipeline/configs/run.base.example.yaml \
+  --config-overlay runtime/drone_pipeline/configs/run.site.example.yaml
+```
+
+旧 JSON 入口（继续兼容）：
 
 ```bash
 # 运行 managed 批次（GPU/模型环境）
@@ -126,8 +172,11 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
 PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/export_managed_dataset.py \
   export --processing-root /absolute/processing --run-id RUN_ID \
   --output-root /absolute/output --config /absolute/managed_dataset.json
+```
 
-# 独立校验
+独立校验：
+
+```bash
 PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/export_managed_dataset.py \
   verify --dataset-dir /absolute/output/dataset_<id>
 ```

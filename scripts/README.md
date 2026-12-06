@@ -29,12 +29,14 @@
 | `import_video_report.sh` | 接入已有生成视频报告，输出清单交给 `run_batch.sh` |
 | `prepare_video.py` | 仅视频输入：校验 MP4，生成 run/step 使用的 runtime 配置 |
 | `build_wam_dataset.py` | 复核包派生：build 候选 / annotate 指令 / export 训练发布 |
-| `run_video_dataset.py` | 端到端入口：旧候选包流程，或 managed 训练/报告/复核包 |
-| `export_managed_dataset.py` | managed 包的纯导出 / verify，不重跑模型 |
+| `run_video_dataset.py` | 端到端入口：旧候选包流程，或 managed 训练/报告/复核包；managed 推荐 `--config` + 可重复 `--config-overlay`，按顺序 merge 后写入 `<work_root>/run_config.resolved.json` |
+| `export_managed_dataset.py` | managed 包的纯导出 / verify，不重跑模型；导出可用 `--run-config` + 可重复 `--config-overlay`（省略 `--output-root` 时使用配置中的 `output_root`） |
 | `export_dataset_bundle.py` | 已有冻结结果的候选包 export / verify，不重跑模型 |
 
 managed 批次的目录、训练读取、报告、复核服务和退出码见
 [`runtime/handbook/DATASET_FILE_MANAGEMENT.md`](../runtime/handbook/DATASET_FILE_MANAGEMENT.md)。
+
+managed YAML 的 ViPE GPU 配置：`models.vipe.gpus` 只接受显式物理 GPU 列表（如 `[0, 1]`），不支持 `"auto"`；旧 `vipe.gpu: N` 仍可用，两者都未设置时默认 `[0]`。`models.vipe.min_free_memory_mb` 指定每个 worker 需要的最小空闲显存（MiB，默认 4096，显式 `0` 关闭检查）；启动任何 ViPE 窗口前会通过 `nvidia-smi` 检查每个指定 GPU，要求 `free_mb >= min_free_memory_mb * workers_per_gpu`，GPU 不可见、不存在、显存不足或检测失败会分别以 `gpu_not_visible`、`gpu_not_found`、`insufficient_gpu_memory`、`gpu_detection_failed` 快速失败。站点示例（2a100，2×A100-PCIE-40GB）使用 `gpus: [0, 1]` 和 `min_free_memory_mb: 20480`。
 
 ### generation
 
