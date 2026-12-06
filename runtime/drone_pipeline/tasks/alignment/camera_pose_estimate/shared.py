@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 
-from common.storage.local import atomic_json, read_json, digest, inventory, check_files
+from common.storage.local import atomic_json, read_json, digest, inventory, check_files, sha256
 
 
 from common.io.video import extract_clip
@@ -25,12 +25,22 @@ def segment_cache(folder, source, segment, model, stage):
     return folder.parents[3]/"checkpoint_parts"/source["sample_id"]/stage/digest([source,segment,model])
 
 
-def restore_part(cache, output):
+def restore_part(cache, output, require_mode=None):
+    """Reuse a verified cached shot; depth mode additionally requires its prediction manifest."""
     if not (cache/"receipt.json").exists():return None
     receipt=read_json(cache/"receipt.json")
     try:check_files(cache/"files",receipt["files"])
     except (OSError,ValueError):return None
-    if receipt["result"]["execution"]!="succeeded":return None
+    result=receipt["result"]
+    if result["execution"]!="succeeded":return None
+    if require_mode is not None:
+        saved_mode=result.get("artifact_mode","pose_only")
+        if saved_mode!=require_mode:return None
+        if require_mode=="depth_pose":
+            manifest=cache/"files"/"prediction"/"prediction.json"
+            if (not manifest.is_file()
+                    or result.get("prediction_manifest_sha256")!=sha256(manifest)):
+                return None
     shutil.copytree(cache/"files",output,dirs_exist_ok=True)
     return receipt["result"]
 
