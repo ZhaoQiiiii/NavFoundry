@@ -29,8 +29,12 @@
 | `import_video_report.sh` | 接入已有生成视频报告，输出清单交给 `run_batch.sh` |
 | `prepare_video.py` | 仅视频输入：校验 MP4，生成 run/step 使用的 runtime 配置 |
 | `build_wam_dataset.py` | 复核包派生：build 候选 / annotate 指令 / export 训练发布 |
-| `run_video_dataset.py` | 推荐端到端入口：清洗/发布 → WAM/VLA 派生 → 标准候选包 |
+| `run_video_dataset.py` | 端到端入口：旧候选包流程，或 managed 训练/报告/复核包 |
+| `export_managed_dataset.py` | managed 包的纯导出 / verify，不重跑模型 |
 | `export_dataset_bundle.py` | 已有冻结结果的候选包 export / verify，不重跑模型 |
+
+managed 批次的目录、训练读取、报告、复核服务和退出码见
+[`runtime/handbook/DATASET_FILE_MANAGEMENT.md`](../runtime/handbook/DATASET_FILE_MANAGEMENT.md)。
 
 ### generation
 
@@ -76,6 +80,7 @@
 | --- | --- |
 | `serve_results.sh` | 单次运行复核页面 |
 | `serve_collection.sh` | 多数据集只读复核页面 |
+| `serve_dataset.py` | managed 包复核页面：training / reports / review |
 
 ### reports
 

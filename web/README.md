@@ -11,6 +11,7 @@ web/
     ├── resources.py   统一资源定位：page_path() / asset_path()
     ├── server.py      页面、API 与媒体服务
     ├── collection.py  多批次只读入口
+    ├── dataset_review.py  managed 包复核服务（页面/数组/证据/意见）
     └── ...            展示、导出和复核接口模块
 ```
 
@@ -52,9 +53,29 @@ PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/review/serve_results.sh --c
 
 # 多数据集只读页
 PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/review/serve_collection.sh --plan /absolute/plan.json --port 18139
+
+# managed 数据集包（training/reports/review）
+PYTHONPATH=runtime:. .venv/bin/python scripts/review/serve_dataset.py \
+  --dataset-dir /absolute/output/dataset_<id> --port 18140
 ```
 
 `scripts/common.sh` 会设置 `runtime/` 与仓库根目录的 `PYTHONPATH`；页面和资源通过 `resources.py` 定位，因此从其他工作目录启动服务也能读取。
+
+## Managed 数据集复核
+
+`dataset_review.html` 与 `dataset_review.{js,css}` 随 managed 包复制到 `review/index.html`、`review/assets/`。服务只绑定 `127.0.0.1`，所有读取都通过包内清单和 `safe_child` 定位：
+
+| 路由 | 用途 |
+| --- | --- |
+| `/review/index.html`、`/review/assets/*` | 包内静态页面与资源 |
+| `/api/dataset`、`/api/sample` | 清单、训练索引、九帧索引与 State–Goal |
+| `/api/reports?stage=...` | 阶段报告 |
+| `/api/frame?...&kind=depth|color` | 按需生成深度/RGB PNG，不写回包 |
+| `/api/trajectory` | 轨迹 JSON |
+| `/media?path=...` | 清单内证据/预览，支持 Range |
+| GET/POST `/api/decisions` | 读取/追加人工意见（同源提交，追加式） |
+
+页面不使用外部 CDN；`review/decisions.jsonl` 与运行期锁不属于冻结清单，追加意见不会改变包完整性。
 
 ## 静态部署
 

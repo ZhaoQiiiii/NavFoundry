@@ -5,6 +5,12 @@ Ray 只负责 CPU 分块调度；检查算子和 Marquez 解耦。不是训练�
 
 第一次使用请先看[逐步使用教程](TUTORIAL.zh-CN.md)：从当前 Marquez 页面开始，逐帧查来源，再到手动运行、断点恢复和排错。
 
+视频数据集的 managed 批次交付（`training/`、`reports/`、`review/`）见
+[`runtime/handbook/DATASET_FILE_MANAGEMENT.md`](../handbook/DATASET_FILE_MANAGEMENT.md)；
+实现位于 `tasks/conversion/dataset_export/{managed_bundle,phase1_dataset,phase1_contract}.py`、
+`tasks/segmentation/phase1_windows.py`、`tasks/evaluation/dataset_statistics/managed_reports.py`、
+`managed_publication.py` 和 `web/backend/dataset_review.py`。
+
 ## 本次交付记录（2026-10-13）
 
 - 演示运行：`257ccd9d-b75e-43c2-ad12-eecda590154a`，批次 `mine-0125-delivery-20261013`。
@@ -197,3 +203,28 @@ venv/bin/python -m drone_pipeline.deploy.environment \
 
 参考：[Marquez 0.50.0](https://github.com/MarquezProject/marquez/tree/0.50.0)、[OpenLineage 对象模型](https://openlineage.io/docs/spec/object-model/)、[Ray](https://docs.ray.io/en/latest/)。
 杜军令完整源码未取得，本项目复现技术链路，不声称复现其 normal_light 渲染效果。
+
+## Managed 视频数据集导出
+
+`zerofoundry-managed-dataset-v1` 把一次批次输出为 `dataset_<id>/{manifest.json,training,reports,review}`：
+
+- `training/` 由 `phase1_dataset.py` 写出，包含 `depth.npy`、`samples.npz`、`trajectory.npz` 和可选 `color.npy`；读取只依赖这个目录。
+- `phase1_windows.py` 按分析窗口、缺帧、时间断点和模型失败拆连续 clip，并从过去 0.5 秒轨迹拟合 25 维 State–Goal。
+- `managed_reports.py` 写全部阶段报告和 `summary.json`，证据按源身份/范围去重。
+- `managed_publication.py` 只追加 `review/decisions.jsonl`，不修改冻结文件。
+- `managed_bundle.py` 在 staging 组装并校验后整体改名；`manifest_validate/managed_bundle.py` 独立校验两级库存与数组合同。
+
+命令：
+
+```bash
+PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
+  --runtime-config /absolute/runtime.local.json \
+  --input-dir /absolute/input --work-root /absolute/processing \
+  --output-profile zerofoundry-managed-dataset-v1 \
+  --export-config /absolute/managed_dataset.json \
+  --output-root /absolute/output
+```
+
+配置文件示例见 `configs/tasks/managed_dataset.example.json`；完整合同与退出码见
+[`runtime/handbook/DATASET_FILE_MANAGEMENT.md`](../handbook/DATASET_FILE_MANAGEMENT.md)。
+旧候选包路径和旧复核页保持不变。
