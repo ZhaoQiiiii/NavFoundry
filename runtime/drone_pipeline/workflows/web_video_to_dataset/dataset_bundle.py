@@ -5,10 +5,13 @@ annotate.ok=false 都不输出声明 complete 的候选包；导出目录与处�
 Managed profile 直接导出 training/reports/review，不运行旧的 WAM/VLA 派生。
 """
 import json
+from copy import deepcopy
 from pathlib import Path
 
+from common.io.video import validate_long_edge
 from common.storage.local import digest, read_json, safe_child, sha256
 from common.utils.timing import report as timing_report
+from deploy.models.gpu_devices import DEFAULT_MIN_FREE_MEMORY_MB, validate_vipe_gpu_config
 from drone_pipeline.tasks.alignment.camera_pose_estimate.geometry_quality import (
     check_geometry,
 )
@@ -87,6 +90,24 @@ def prepare_video_dataset_bundle(runtime_config, derivation_config, output_root)
             "counts": exported["counts"], "missing": exported["missing"]}
 
 
+def apply_managed_vipe_defaults(runtime_config):
+    """Return a copy with the managed ViPE scaling and memory defaults applied.
+
+    Accepts either the unified run config (``models.vipe``) or the compiled
+    runtime config (``vipe``), so the resolved snapshot and the workflow see
+    the same effective default.
+    """
+    config = deepcopy(runtime_config)
+    models = config.get("models")
+    section = models if isinstance(models, dict) else config
+    vipe = section.get("vipe")
+    if not isinstance(vipe, dict):
+        vipe = section["vipe"] = {}
+    vipe.setdefault("inference_long_edge", 512)
+    vipe.setdefault("min_free_memory_mb", DEFAULT_MIN_FREE_MEMORY_MB)
+    return config
+
+
 def validate_managed_preflight(runtime_config):
     """Reject configurations the managed depth/state export cannot honor."""
     strategy = (runtime_config.get("parameters") or {}).get("segmentation_strategy")
@@ -95,9 +116,12 @@ def validate_managed_preflight(runtime_config):
     backend = (runtime_config.get("trajectory") or {}).get("backend", "vipe")
     if backend != "vipe":
         raise ValueError("managed_profile_requires_vipe_backend")
-    validate_artifact_mode_for_profile(MANAGED_PROFILE, runtime_config.get("vipe") or {})
-    if not (runtime_config.get("vipe") or {}).get("python"):
+    vipe = runtime_config.get("vipe") or {}
+    validate_artifact_mode_for_profile(MANAGED_PROFILE, vipe)
+    if not vipe.get("python"):
         raise ValueError("managed_profile_requires_vipe_python")
+    validate_vipe_gpu_config(vipe)
+    validate_long_edge(vipe.get("inference_long_edge", 0))
     if runtime_config.get("gpu_enabled") is not True:
         raise ValueError("managed_profile_requires_gpu")
     return True
@@ -483,6 +507,9 @@ def managed_run_snapshot(workflow, verification, policy):
 def prepare_managed_dataset(runtime_config, export_config, output_root,
                             review_resources, run_id=None):
     """Run the current workflow and export the managed package from its own receipts."""
+    runtime_config = apply_managed_vipe_defaults(runtime_config)
+    vipe = runtime_config["vipe"]
+    vipe["inference_long_edge"] = validate_long_edge(vipe["inference_long_edge"])
     validate_managed_preflight(runtime_config)
     processing_root = Path(runtime_config["root"]).resolve()
     output_root = Path(output_root).resolve()

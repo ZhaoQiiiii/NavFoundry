@@ -98,15 +98,23 @@ def unit_reference(record):
 
 
 @contextmanager
-def inference_video(source, window, qc, segment_dir, output):
+def inference_video(source, window, qc, segment_dir, output, long_edge=0):
     """ViPE-only temporary media. Dataset clips are not exported here."""
     if "window_id" not in window:  # Old frozen records retain their original layout.
         yield segment_dir / window["media"]
-    elif window["start_frame"] == 0 and window["end_frame_exclusive"] == len(qc["pts"]):
+        return
+    stream = qc.get("stream") or {}
+    source_size = ((stream["width"], stream["height"])
+                   if "width" in stream and "height" in stream else None)
+    full_window = (window["start_frame"] == 0
+                   and window["end_frame_exclusive"] == len(qc["pts"]))
+    if full_window and (long_edge == 0 or
+                        (source_size is not None and max(source_size) <= long_edge)):
         yield Path(source["path"])
-    else:
-        with tempfile.TemporaryDirectory(prefix="model-input-", dir=output) as tmp:
-            path = Path(tmp) / (window["window_id"] + ".mp4")
-            extract_clip(source["path"], path, window["start_frame"], window["end_frame_exclusive"])
-            yield path
+        return
+    with tempfile.TemporaryDirectory(prefix="model-input-", dir=output) as tmp:
+        path = Path(tmp) / (window["window_id"] + ".mp4")
+        extract_clip(source["path"], path, window["start_frame"], window["end_frame_exclusive"],
+                     long_edge=long_edge, source_size=source_size)
+        yield path
 

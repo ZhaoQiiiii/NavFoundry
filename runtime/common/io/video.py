@@ -40,12 +40,37 @@ def probe(path):
     return stream, pts
 
 
+def validate_long_edge(value):
+    if value is None or value == 0:
+        return 0
+    if not isinstance(value, int) or value < 64:
+        raise ValueError("invalid_inference_long_edge")
+    return value
+
+
+def scale_filter(width, height, long_edge):
+    if max(width, height) <= long_edge:
+        return None
+    target = long_edge - long_edge % 2
+    if width >= height:
+        return f"scale={target}:-2"
+    return f"scale=-2:{target}"
+
+
 @timed('segments.transcode_and_validate')
-def extract_clip(source_path, output, start, end):
+def extract_clip(source_path, output, start, end, long_edge=None, source_size=None):
     # Keep source-frame order without a container edit list trimming the final
     # frame on some FFmpeg versions. Do not force CFR or silently duplicate frames.
+    filters = f"trim=start_frame={start}:end_frame={end},setpts=PTS-STARTPTS"
+    if long_edge:
+        if source_size is None:
+            stream, _ = probe(source_path)
+            source_size = (stream["width"], stream["height"])
+        scale = scale_filter(source_size[0], source_size[1], long_edge)
+        if scale:
+            filters += f",{scale}"
     command(["ffmpeg", "-v", "error", "-threads", "2", "-i", str(source_path), "-vf",
-             f"trim=start_frame={start}:end_frame={end},setpts=PTS-STARTPTS",
+             filters,
              "-vsync", "0", "-an", "-c:v", "libx264", "-threads", "2",
              "-preset", "fast", "-crf", "18", "-bf", "0", "-use_editlist", "0",
              "-movflags", "+faststart", "-y", str(output)])

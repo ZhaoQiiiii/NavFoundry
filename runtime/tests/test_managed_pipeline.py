@@ -43,6 +43,60 @@ def test_fixed_strategy_or_unsupported_backend_fails_preflight():
         validate_managed_preflight(no_python)
 
 
+def test_managed_preflight_accepts_explicit_vipe_gpus():
+    config = runtime_config()
+    config["vipe"].update({"gpus": [0, 1], "workers_per_gpu": 1,
+                           "inference_long_edge": 512,
+                           "min_free_memory_mb": 4096})
+    assert validate_managed_preflight(config) is True
+
+
+def test_managed_defaults_long_edge_to_512():
+    from drone_pipeline.workflows.web_video_to_dataset.dataset_bundle import (
+        apply_managed_vipe_defaults,
+    )
+    config = runtime_config()
+    normalized = apply_managed_vipe_defaults(config)
+    assert normalized is not config
+    assert normalized["vipe"]["inference_long_edge"] == 512
+    assert "inference_long_edge" not in config["vipe"]
+    assert normalized["vipe"]["min_free_memory_mb"] == 4096
+    assert "min_free_memory_mb" not in config["vipe"]
+
+
+def test_managed_explicit_zero_disables_scaling():
+    from drone_pipeline.workflows.web_video_to_dataset.dataset_bundle import (
+        apply_managed_vipe_defaults,
+    )
+    config = runtime_config()
+    config["vipe"]["inference_long_edge"] = 0
+    config["vipe"]["min_free_memory_mb"] = 0
+    normalized = apply_managed_vipe_defaults(config)
+    assert normalized["vipe"]["inference_long_edge"] == 0
+    assert normalized["vipe"]["min_free_memory_mb"] == 0
+
+
+def test_managed_preflight_rejects_invalid_vipe_runtime_config():
+    for key, value, error in [
+        ("gpus", [], "invalid_vipe_gpus"),
+        ("gpus", "auto", "invalid_vipe_gpus"),
+        ("gpus", [0, 0], "duplicate_vipe_gpu"),
+        ("workers_per_gpu", 0, "invalid_vipe_workers_per_gpu"),
+        ("inference_long_edge", 32, "invalid_inference_long_edge"),
+        ("inference_long_edge", "512", "invalid_inference_long_edge"),
+        ("min_free_memory_mb", -1, "invalid_min_free_memory"),
+        ("min_free_memory_mb", "4096", "invalid_min_free_memory"),
+    ]:
+        config = runtime_config()
+        config["vipe"][key] = value
+        with pytest.raises(ValueError, match=error):
+            validate_managed_preflight(config)
+    ambiguous = runtime_config()
+    ambiguous["vipe"].update({"gpu": 0, "gpus": [0]})
+    with pytest.raises(ValueError, match="ambiguous_vipe_gpu_config"):
+        validate_managed_preflight(ambiguous)
+
+
 def test_managed_exit_codes():
     assert managed_exit_code({"ok": False}) == 2
     assert managed_exit_code({"ok": True, "processing_complete": False,

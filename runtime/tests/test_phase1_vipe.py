@@ -1,14 +1,16 @@
 """ViPE artifact modes: default stays pose-only, depth mode is explicit and cached by mode."""
+import json
 import os
 import sys
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
-from common.storage.local import atomic_json, inventory, read_json
+from common.storage.local import atomic_json, inventory, read_json, sha256
 from drone_pipeline.tasks.alignment.camera_pose_estimate.shared import restore_part
-from drone_pipeline.tasks.alignment.camera_pose_estimate.vipe import run_logged
+from drone_pipeline.tasks.alignment.camera_pose_estimate.vipe import run_logged, vipe_pose
 from drone_pipeline.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
     assemble_prediction,
     build_timeline,
@@ -20,6 +22,14 @@ from drone_pipeline.tasks.conversion.dataset_export.phase1_contract import (
     validate_artifact_mode_for_profile,
     vipe_command,
 )
+
+
+def write_test_video(path, width=64, height=48, frames=10):
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 10, (width, height))
+    assert writer.isOpened()
+    for index in range(frames):
+        writer.write(np.full((height, width, 3), index, dtype=np.uint8))
+    writer.release()
 
 
 def test_pose_only_default_is_unchanged(tmp_path):
@@ -224,7 +234,8 @@ else:
     config = {"gpu_enabled": True, "vipe": {
         "commit": "fake", "weights_manifest": str(weights),
         "executable": str(fake), "python": str(fake),
-        "artifact_mode": "depth_pose", "timeout_seconds": 20}}
+        "artifact_mode": "depth_pose", "timeout_seconds": 20,
+        "min_free_memory_mb": 0}}
     result = vipe_pose(source, segments, qc, tmp_path, folder, config)
     assert result["execution"] == "succeeded"
     shot = result["shots"][0]
@@ -260,3 +271,184 @@ def test_read_native_depth_prefers_official_package_over_adapter(tmp_path):
             if name == "vipe" or name.startswith("vipe."):
                 del sys.modules[name]
         sys.modules.update(saved_modules)
+
+
+def test_inference_video_scales_full_source(tmp_path):
+    from drone_pipeline.tasks.alignment.camera_pose_estimate.shared import inference_video
+    from common.io.video import probe
+
+    video = tmp_path / "source.mp4"
+    write_test_video(video)  # 64x48, 10 frames
+    qc = {"pts": [index / 10 for index in range(10)],
+          "stream": {"width": 64, "height": 48}}
+    source = {"kind": "video", "path": str(video), "sample_id": "video_1"}
+    window = {"window_id": "window_1", "start_frame": 0, "end_frame_exclusive": 10}
+    with inference_video(source, window, qc, tmp_path, tmp_path, long_edge=32) as path:
+        assert path != video
+        stream, pts = probe(path)
+    assert (stream["width"], stream["height"]) == (32, 24)
+    assert len(pts) == 10
+
+
+def test_inference_video_keeps_small_full_source(tmp_path):
+    from drone_pipeline.tasks.alignment.camera_pose_estimate.shared import inference_video
+
+    video = tmp_path / "source.mp4"
+    write_test_video(video)
+    qc = {"pts": [index / 10 for index in range(10)],
+          "stream": {"width": 64, "height": 48}}
+    source = {"kind": "video", "path": str(video), "sample_id": "video_1"}
+    window = {"window_id": "window_1", "start_frame": 0, "end_frame_exclusive": 10}
+    with inference_video(source, window, qc, tmp_path, tmp_path, long_edge=128) as path:
+        assert path == video
+
+
+def test_inference_video_does_not_scale_legacy_segment(tmp_path):
+    from drone_pipeline.tasks.alignment.camera_pose_estimate.shared import inference_video
+
+    legacy = tmp_path / "legacy.mp4"
+    legacy.write_bytes(b"legacy")
+    with inference_video({"kind": "video", "path": "unused.mp4"}, {"media": "legacy.mp4"},
+                         {"pts": [0.0]}, tmp_path, tmp_path, long_edge=32) as path:
+        assert path == legacy
+
+
+def make_vipe_gpu_case(tmp_path, delays=None, fail_window=None):
+    fake = tmp_path / "fake_vipe.py"
+    fake.write_text(f"""#!{sys.executable}
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+delays = json.loads(r'''{json.dumps(delays or {})}''')
+fail_window = json.loads(r'''{json.dumps(fail_window)}''')
+arguments = sys.argv
+source = Path(arguments[arguments.index("infer") + 1])
+output = Path(arguments[arguments.index("-o") + 1])
+output.mkdir(parents=True, exist_ok=True)
+capture = cv2.VideoCapture(str(source))
+count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
+shape = dict(count=count, width=int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)),
+             height=int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+capture.release()
+(output / "shape.json").write_text(json.dumps(shape))
+(output / "gpu.txt").write_text(os.environ["CUDA_VISIBLE_DEVICES"])
+time.sleep(delays.get(output.name, 0))
+if output.name == fail_window:
+    sys.exit(3)
+(output / "pose").mkdir(parents=True, exist_ok=True)
+(output / "intrinsics").mkdir()
+np.savez(output / "pose" / (source.stem + ".npz"),
+         data=np.tile(np.eye(4), (count, 1, 1)), inds=np.arange(count))
+np.savez(output / "intrinsics" / (source.stem + ".npz"),
+         data=np.tile(np.array([320.0, 320.0, 160.0, 120.0]), (count, 1)),
+         inds=np.arange(count))
+""")
+    fake.chmod(0o755)
+    video = tmp_path / "video.mp4"
+    write_test_video(video)
+    weights = tmp_path / "weights.json"
+    atomic_json(weights, {"files": [{"path": str(fake), "sha256": sha256(fake)}]})
+    source = {"kind": "video", "sample_id": "video_1", "sha256": "a" * 64,
+              "path": str(video)}
+    windows = {"windows": [
+        {"window_id": "window_1", "start_frame": 0, "end_frame_exclusive": 5},
+        {"window_id": "window_2", "start_frame": 5, "end_frame_exclusive": 10},
+    ]}
+    qc = {"readable": True, "pts": [index / 10 for index in range(10)],
+          "stream": {"width": 64, "height": 48}}
+    config = {"gpu_enabled": True, "vipe": {
+        "commit": "fake", "weights_manifest": str(weights),
+        "executable": str(fake), "python": str(fake),
+        "artifact_mode": "pose_only", "gpus": [0, 1], "workers_per_gpu": 1,
+        "inference_long_edge": 32, "timeout_seconds": 20,
+        "min_free_memory_mb": 0}}
+    folder = tmp_path / "run/artifacts/video_1/vipe"
+    folder.mkdir(parents=True)
+    return source, windows, qc, config, folder
+
+
+def read_gpu(folder, window_id):
+    return (folder / window_id / "gpu.txt").read_text()
+
+
+def test_vipe_pose_distributes_windows_across_gpus(tmp_path):
+    source, windows, qc, config, folder = make_vipe_gpu_case(tmp_path)
+    result = vipe_pose(source, windows, qc, tmp_path, folder, config)
+    assert result["execution"] == "succeeded"
+    assert result["gpu_ids"] == [0, 1]
+    assert {read_gpu(folder, "window_1"), read_gpu(folder, "window_2")} == {"0", "1"}
+    assert [shot["analysis_window_id"] for shot in result["shots"]] == ["window_1", "window_2"]
+    shape = read_json(folder / "window_1" / "shape.json")
+    invocation = read_json(folder / "window_1" / "invocation.json")
+    assert (shape["width"], shape["height"]) == (32, 24)
+    assert invocation["inference_long_edge"] == 32
+
+
+def test_vipe_pose_preserves_order_with_out_of_order_completion(tmp_path):
+    source, windows, qc, config, folder = make_vipe_gpu_case(
+        tmp_path, delays={"window_1": 0.3, "window_2": 0.05})
+    result = vipe_pose(source, windows, qc, tmp_path, folder, config)
+    assert result["execution"] == "succeeded"
+    assert [shot["analysis_window_id"] for shot in result["shots"]] == ["window_1", "window_2"]
+
+
+def test_vipe_pose_marks_one_failed_window(tmp_path):
+    source, windows, qc, config, folder = make_vipe_gpu_case(tmp_path, fail_window="window_2")
+    result = vipe_pose(source, windows, qc, tmp_path, folder, config)
+    assert result["execution"] == "failed"
+    assert result["shots"][0]["execution"] == "succeeded"
+    assert result["shots"][1]["execution"] == "failed"
+    assert result["successful_segments"] == 1
+
+
+def test_vipe_pose_rejects_auto_gpus(tmp_path):
+    source, windows, qc, config, folder = make_vipe_gpu_case(tmp_path)
+    config["vipe"]["min_free_memory_mb"] = 4096
+    config["vipe"]["gpus"] = "auto"
+    with pytest.raises(ValueError, match="invalid_vipe_gpus"):
+        vipe_pose(source, windows, qc, tmp_path, folder, config)
+    assert not (folder / "window_1" / "gpu.txt").exists()
+
+
+def test_vipe_pose_fails_before_running_when_gpu_memory_low(tmp_path, monkeypatch):
+    source, windows, qc, config, folder = make_vipe_gpu_case(tmp_path)
+    config["vipe"].update({"gpus": [0, 1], "min_free_memory_mb": 6000})
+    monkeypatch.setattr("deploy.models.gpu_devices.detect_gpu_ids",
+                        lambda environment=None: [0, 1])
+    monkeypatch.setattr("deploy.models.gpu_devices.detect_gpu_memory",
+                        lambda environment=None: {
+                            0: {"total_mb": 8192, "free_mb": 1000},
+                            1: {"total_mb": 40960, "free_mb": 26105}})
+    with pytest.raises(ValueError, match="insufficient_gpu_memory"):
+        vipe_pose(source, windows, qc, tmp_path, folder, config)
+    assert not (folder / "window_1" / "gpu.txt").exists()
+    assert not (folder / "window_2" / "gpu.txt").exists()
+
+
+def test_vipe_pose_records_gpu_memory_when_check_enabled(tmp_path, monkeypatch):
+    source, windows, qc, config, folder = make_vipe_gpu_case(tmp_path)
+    config["vipe"]["min_free_memory_mb"] = 4096
+    memory = {0: {"total_mb": 8192, "free_mb": 7000},
+              1: {"total_mb": 40960, "free_mb": 26105}}
+    monkeypatch.setattr("deploy.models.gpu_devices.detect_gpu_ids",
+                        lambda environment=None: [0, 1])
+    monkeypatch.setattr("deploy.models.gpu_devices.detect_gpu_memory",
+                        lambda environment=None: memory)
+    result = vipe_pose(source, windows, qc, tmp_path, folder, config)
+    assert result["execution"] == "succeeded"
+    assert result["gpu_memory"] == memory
+    assert list(result["gpu_memory"]) == [0, 1]
+
+
+def test_vipe_pose_allows_two_workers_on_one_gpu(tmp_path):
+    source, windows, qc, config, folder = make_vipe_gpu_case(tmp_path)
+    config["vipe"].update({"gpus": [0], "workers_per_gpu": 2})
+    result = vipe_pose(source, windows, qc, tmp_path, folder, config)
+    assert result["execution"] == "succeeded"
+    assert {read_gpu(folder, "window_1"), read_gpu(folder, "window_2")} == {"0"}
