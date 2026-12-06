@@ -63,7 +63,7 @@ def test_server_serves_migrated_pages_and_assets(tmp_path):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         conn = http.client.HTTPConnection("127.0.0.1", server.server_port)
-        for route in ("/architecture", "/manual", "/results"):
+        for route in ("/manual", "/results"):
             conn.request("GET", route)
             response = conn.getresponse()
             body = response.read()

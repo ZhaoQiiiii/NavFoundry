@@ -8,7 +8,7 @@ from deploy.lan_readonly import add_notice, handler
 
 
 class ReadOnlyGatewayTest(unittest.TestCase):
-    def test_architecture_notice_does_not_become_a_grid_column(self):
+    def test_notice_does_not_become_a_grid_column(self):
         class Structure(HTMLParser):
             def __init__(self):
                 super().__init__()
@@ -31,8 +31,8 @@ class ReadOnlyGatewayTest(unittest.TestCase):
                         self.stack = self.stack[:i]
                         break
 
-        from web.backend.resources import page_path
-        source = page_path('architecture.html').read_text()
+        source = ('<html><body><div class="layout">'
+                  '<aside>side</aside><main>main</main></div></body></html>')
         parsed = Structure()
         parsed.feed(add_notice(source))
         self.assertEqual(parsed.notice_parent, 'body')

@@ -95,11 +95,6 @@ def handler(root, run_id):
                         return self.send_file(asset_path(asset))
                     except FileNotFoundError:
                         return self.reply(404, {"error": "asset_not_found"})
-                if url.path == "/architecture":
-                    return self.send_file(page_path("architecture.html"))
-                if url.path == "/api/architecture":
-                    from drone_pipeline.framework.architecture import architecture, code_tree
-                    return self.reply(200, dict(architecture(), code_tree=code_tree()))
                 if url.path == '/manual':
                     return self.send_file(page_path('manual.html'))
                 if url.path == '/results':

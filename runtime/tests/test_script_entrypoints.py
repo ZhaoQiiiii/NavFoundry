@@ -39,7 +39,6 @@ def test_shell_entrypoint_finds_runtime_from_another_directory(script, tmp_path)
     "generation/prepare_game_art.py",
     "screening/prepare_pi3_demo.py",
     "validation/manual_stage_smoke.py",
-    "maintenance/export_architecture_docs.py",
 ])
 def test_python_entrypoint_finds_runtime_from_another_directory(script, tmp_path):
     environment = os.environ.copy()

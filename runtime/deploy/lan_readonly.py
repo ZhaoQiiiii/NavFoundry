@@ -11,9 +11,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 
-PAGES = {'/comparison', '/specialists', '/screening', '/manual', '/results', '/intermediates', '/architecture', '/overview', '/timing', '/lineage'}
+PAGES = {'/comparison', '/specialists', '/screening', '/manual', '/results', '/intermediates', '/overview', '/timing', '/lineage'}
 READS = {'/api/annotation-comparison', '/comparison-video', '/comparison-frame', '/api/badcase-specialists', '/specialists-media', '/specialists-video', '/api/physical-screening', '/screening-media', '/screening-video', '/api/collections', '/api/catalog', '/api/stages', '/api/stage-result', '/api/stage-preview',
-         '/api/architecture', '/api/trace', '/api/benchmark-comparison', '/media', '/stage-media'}
+         '/api/trace', '/api/benchmark-comparison', '/media', '/stage-media'}
 NOTICE = ('<div id="lan-readonly-notice" role="note" style="padding:10px 18px;background:#fff4da;color:#694b15;'
           'font:13px/1.6 sans-serif">公司 Wi-Fi · 只读演示。可查看视频、阶段结果与单帧来源；'
           '不可修改复核、发布或启动计算。独立 Marquez 页面未开放。'
@@ -24,7 +24,7 @@ def add_notice(html):
     """Insert as a body-level sibling, never inside an application's grid.
 
     The compact manual pages omit body/head tags and begin their body with main.
-    Pages with an explicit body (notably architecture) can nest main in a grid.
+    Pages with an explicit body can nest main in a grid.
     """
     body = re.search(r'<body\b[^>]*>', html, re.IGNORECASE)
     if body:
