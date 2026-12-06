@@ -20,6 +20,9 @@ from common.storage.local import atomic_bytes, atomic_json, canonical, check_fil
 
 from drone_pipeline.video_curation import VERSION
 
+from drone_pipeline.tasks.processing.filter.media_quality_filter.scene_refinement import (
+    effective_quality,
+)
 from drone_pipeline.tasks.alignment.camera_pose_estimate import shared as models
 from drone_pipeline.tasks.annotation.vlm_caption import local_endpoint, parse_annotation
 models.local_endpoint = local_endpoint
@@ -63,7 +66,10 @@ def publish(root, run_id, rows=None, config=None, history=None, code_hash=None):
                 row["human_caption"] = decisions[row["sample_id"]]["caption"]
             row["is_valid"] = row["register"]["execution"] == "succeeded" and row["quality"].get("readable",False)
             row["invalid_reason"] = [] if row["is_valid"] else row["quality"].get("reasons") or [row["quality"].get("reason","unreadable_source")]
-            row["quality_info"] = {k:row["quality"].get(k) for k in ("status","readable","frame_count","anomalies","hard_boundaries","thresholds")}
+            effective = effective_quality(row["quality"], row.get("analysis") or {})
+            row["quality_info"] = {k:effective.get(k) for k in ("status","readable","frame_count","anomalies","hard_boundaries","thresholds")}
+            row["quality_info"]["raw_anomalies"] = effective.get("raw_anomalies")
+            row["quality_info"]["quality_refinement"] = effective.get("quality_refinement")
             row["disposition"] = "rejected" if not row["is_valid"] or decision == "reject" else "candidate" if decision == "keep" else "needs_review"
             row["usage_eligibility"] = {"video_wm":"blocked", "geometry_wm":"blocked", "action_wma":"blocked", "review":"passed" if row["register"]["execution"] == "succeeded" else "rejected"}
         from .media_bundle import export_bundles

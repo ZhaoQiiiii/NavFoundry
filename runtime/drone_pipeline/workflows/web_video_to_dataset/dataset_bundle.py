@@ -22,15 +22,20 @@ from drone_pipeline.tasks.conversion.dataset_export.managed_bundle import (
     export_managed_dataset,
 )
 from drone_pipeline.tasks.conversion.dataset_export.phase1_contract import (
+    MANAGED_PROFILE,
     load_prediction,
     validate_artifact_mode_for_profile,
 )
 from drone_pipeline.tasks.conversion.dataset_export.wam_dataset import build_wam_dataset
 from drone_pipeline.tasks.evaluation.dataset_statistics.managed_reports import STAGE_ORDER
+from drone_pipeline.tasks.processing.filter.media_quality_filter.scene_refinement import (
+    effective_quality,
+)
+from drone_pipeline.tasks.segmentation.clip_policy import review_range_rejection
 from drone_pipeline.tasks.segmentation.phase1_windows import split_phase1_clips
 from drone_pipeline.workflows.web_video_to_dataset.workflow import Workflow
 
-MANAGED_PROFILE = "zerofoundry-managed-dataset-v1"
+MANAGED_EXPORT_RULES_VERSION = "video-cleaning-export-v2"
 
 
 def required_stages_complete(verification):
@@ -175,6 +180,8 @@ def _quality_metrics(quality):
             "quality_status": quality.get("status"),
             "quality_reasons": list(quality.get("reasons") or []),
             "anomalies": anomalies,
+            "raw_anomalies": quality.get("raw_anomalies"),
+            "quality_refinement": quality.get("quality_refinement"),
             "hard_boundaries": len(quality.get("hard_boundaries") or [])}
 
 
@@ -212,13 +219,14 @@ def _input_status(row, failed_stage=None, error_code=None):
         status, reasons = "rejected", quality_reasons or ["quality_rejected"]
     elif quality_status == "needs_review":
         status = "needs_review"
-        reasons = ["quality_needs_review"] + sorted((quality.get("anomalies") or {}))
+        reasons = ["quality_needs_review"] + sorted(
+            name for name, spans in (quality.get("anomalies") or {}).items() if spans)
     else:
         status, reasons = "succeeded", []
     return status, [reason for reason in reasons if reason], stages
 
 
-def _stage_aggregates(run, rows, failed_stage=None, error_code=None):
+def _stage_aggregates(run, rows, failed_stage=None, error_code=None, vipe_results=None):
     stages = {}
     duplicates_path = run / "duplicates.json"
     if duplicates_path.is_file():
@@ -267,6 +275,8 @@ def _stage_aggregates(run, rows, failed_stage=None, error_code=None):
                 {"sample_id": row.get("sample_id"),
                  "results": (row.get(name) or {}).get("results") or []}
                 for row in rows if isinstance(row.get(name), dict)]
+        if name == "vipe" and vipe_results is not None:
+            payload["results"] = vipe_results
         thresholds = next((value.get("thresholds") for value in values
                            if value.get("thresholds") is not None), None)
         if thresholds is not None:
@@ -294,6 +304,11 @@ def _evidence(run, rows):
             for segment in segments.get("segments") or []:
                 media = segment.get("media")
                 if not media:
+                    continue
+                start = segment.get("start_frame")
+                end = segment.get("end_frame_exclusive")
+                if (isinstance(start, int) and isinstance(end, int)
+                        and review_range_rejection(start, end)):
                     continue
                 try:
                     path = safe_child(run, Path(segments["artifact_dir"]) / media)
@@ -323,7 +338,7 @@ def _evidence(run, rows):
                             "video_id": video_id,
                             "range_id": f"analysis_{frame}",
                             "kind": "frame",
-                            "filename": f"boundary_{frame}.jpg",
+                            "filename": Path(image["path"]).name,
                             "source_path": str(path), "stage": "analysis"})
     return evidence
 
@@ -391,19 +406,52 @@ def managed_run_snapshot(workflow, verification, policy):
     inputs = []
     for source in sources:
         row = by_sample.get(source.get("sample_id"))
-        status, reasons, stages = _input_status(row, failed_stage, error_code)
         quality = (row or {}).get("quality") or {}
+        effective = effective_quality(quality, (row or {}).get("analysis") or {})
+        view_row = dict(row) if isinstance(row, dict) else row
+        if isinstance(view_row, dict):
+            view_row["quality"] = effective
+        status, reasons, stages = _input_status(view_row, failed_stage, error_code)
         inputs.append({"sample_id": source.get("sample_id"),
                        "source": {"sha256": source.get("sha256"),
                                   "origin_name": source.get("origin_name")
                                   or Path(source.get("path", "")).name},
                        "status": status, "reasons": reasons,
                        "stages": stages,
-                       "metrics": _quality_metrics(quality)})
+                       "metrics": _quality_metrics(effective)})
     clips, evidence, geometry_rejections = [], _evidence(run, rows), []
+    vipe_results, segment_rejections = [], []
+    seen_segment_rejections = set()
+
+    def reject_segment(sample_id, analysis_window_id, start, end, reason):
+        key = (sample_id, analysis_window_id, start, end, reason)
+        if key in seen_segment_rejections:
+            return
+        seen_segment_rejections.add(key)
+        segment_rejections.append({
+            "sample_id": sample_id, "analysis_window_id": analysis_window_id,
+            "start_frame": start, "end_frame_exclusive": end, "reason": reason})
+
     for row in rows:
+        row_segments = row.get("segments") or {}
+        for item in row_segments.get("skipped_ranges") or []:
+            if isinstance(item, dict):
+                reject_segment(row.get("sample_id"), item.get("analysis_window_id"),
+                               item.get("start_frame"), item.get("end_frame_exclusive"),
+                               item.get("reason") or "too_short")
+        for segment in row_segments.get("segments") or []:
+            if not isinstance(segment, dict):
+                continue
+            start = segment.get("start_frame")
+            end = segment.get("end_frame_exclusive")
+            if isinstance(start, int) and isinstance(end, int):
+                reason = review_range_rejection(start, end)
+                if reason:
+                    reject_segment(row.get("sample_id"),
+                                   segment.get("analysis_window_id"),
+                                   start, end, reason)
         vipe = row.get("vipe") or {}
-        if vipe.get("execution") != "succeeded" or not vipe.get("artifact_dir"):
+        if not vipe.get("artifact_dir"):
             continue
         source = row.get("source") or {}
         source_row = next((item for item in sources
@@ -418,26 +466,43 @@ def managed_run_snapshot(workflow, verification, policy):
         for shot_result in vipe.get("shots") or []:
             relative = shot_result.get("prediction_manifest")
             window_id = shot_result.get("analysis_window_id")
-            if (shot_result.get("execution") != "succeeded"
-                    or not isinstance(relative, str) or not window_id):
+            result = {"sample_id": row.get("sample_id"),
+                      "analysis_window_id": window_id or shot_result.get("segment_id"),
+                      "execution": shot_result.get("execution") or "not_executed",
+                      "reason": shot_result.get("reason")}
+            if shot_result.get("execution") != "succeeded":
+                vipe_results.append(result)
+                continue
+            if not isinstance(relative, str) or not window_id:
+                result["reason"] = "prediction_manifest_missing"
+                vipe_results.append(result)
                 continue
             try:
                 manifest_path = safe_child(run, Path(vipe["artifact_dir"]) / relative)
             except ValueError:
+                result["reason"] = "prediction_manifest_missing"
+                vipe_results.append(result)
                 continue
             if not manifest_path.is_file():
+                result["reason"] = "prediction_manifest_missing"
+                vipe_results.append(result)
                 continue
             if sha256(manifest_path) != shot_result.get("prediction_manifest_sha256"):
+                result["reason"] = "prediction_manifest_hash_mismatch"
+                vipe_results.append(result)
                 continue
             prediction = load_prediction(manifest_path)
             geometry = _shot_geometry(row, source, prediction, window_id)
             if geometry.get("status") == "rejected":
+                result["reason"] = geometry.get("missing") or "geometry_rejected"
+                vipe_results.append(result)
                 geometry_rejections.append({
                     "sample_id": row.get("sample_id"),
                     "analysis_window_id": window_id,
                     "reason": geometry.get("missing") or "geometry_rejected",
                     "checks": geometry.get("checks")})
                 continue
+            vipe_results.append(result)
             shot_records.append({
                 "analysis_window_id": window_id,
                 "coordinate_domain": "domain_" + digest(
@@ -455,6 +520,12 @@ def managed_run_snapshot(workflow, verification, policy):
             predictions[window_id] = prediction
         shot_by_window = {shot["analysis_window_id"]: shot for shot in shot_records}
         for clip in split_phase1_clips(sample, {"shots": shot_records}, policy):
+            source_start, source_end = clip["source_frame_range"]
+            rejection = review_range_rejection(source_start, source_end)
+            if rejection:
+                reject_segment(row.get("sample_id"), clip.get("analysis_window_id"),
+                               source_start, source_end, rejection)
+                continue
             prediction = predictions.get(clip["analysis_window_id"])
             shot = shot_by_window.get(clip["analysis_window_id"])
             if prediction is None or shot is None:
@@ -489,6 +560,7 @@ def managed_run_snapshot(workflow, verification, policy):
         "batch": {"batch_id": workflow.id,
                   "inputs_sha256": digest(workflow.config.get("inputs") or []),
                   "code_sha256": workflow.code_hash,
+                  "export_rules_version": MANAGED_EXPORT_RULES_VERSION,
                   "models": models,
                   "failure_state": "none" if processing_complete else "partial"},
         "sources": sources,
@@ -498,8 +570,10 @@ def managed_run_snapshot(workflow, verification, policy):
         "reports": {"run_id": workflow.id,
                     "elapsed_seconds": _elapsed_seconds(run),
                     "inputs": inputs,
-                    "stages": _stage_aggregates(run, rows, failed_stage, error_code),
+                    "stages": _stage_aggregates(run, rows, failed_stage, error_code,
+                                                vipe_results),
                     "sampling": {}, "evidence": evidence,
+                    "segment_rejections": segment_rejections,
                     "geometry_rejections": geometry_rejections},
     }
 

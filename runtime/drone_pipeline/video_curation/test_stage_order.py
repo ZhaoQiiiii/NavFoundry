@@ -72,6 +72,56 @@ def test_new_segment_carries_annotation_reference_not_copied_truth(config,tmp_pa
         assert seg["pose_status"]=="failed" and not seg["training_eligible"]
 
 
+def test_segment_pose_status_uses_matching_window(config,tmp_path):
+    src=config["inputs"][0];qc=media.quality(src,tmp_path/"qc",config["parameters"])
+    analysis=media.prepare_analysis(src,qc,tmp_path/"analysis",config["parameters"])
+    windows=[w["window_id"] for w in analysis["windows"]]
+    annotations={"execution":"not_executed","results":[]}
+    pose={"execution":"failed","shots":[
+        {"analysis_window_id":windows[0],"execution":"succeeded"},
+        {"analysis_window_id":windows[1],"execution":"failed"}]}
+    result=media.segmentation(src,qc,tmp_path/"segments",config["parameters"],analysis,annotations,pose)
+    statuses={seg["analysis_window_id"]:seg["pose_status"] for seg in result["segments"]}
+    assert statuses=={windows[0]:"succeeded",windows[1]:"failed",windows[2]:"not_executed"}
+    legacy=media.segmentation(src,qc,tmp_path/"legacy",config["parameters"],analysis,
+                              annotations,{"execution":"failed"})
+    assert {seg["pose_status"] for seg in legacy["segments"]}=={"failed"}
+
+
+def test_single_frame_windows_are_not_materialized(config,tmp_path,monkeypatch):
+    import drone_pipeline.tasks.segmentation.fixed_clip as fixed_clip
+    src=config["inputs"][0];qc=media.quality(src,tmp_path/"qc",config["parameters"])
+    analysis={"execution":"succeeded",
+              "windows":[{"window_id":"window_short","start_frame":0,"end_frame_exclusive":1,"shot_start":0},
+                         {"window_id":"window_ok","start_frame":1,"end_frame_exclusive":3,"shot_start":1}],
+              "scene_candidates":[],"boundary_policy":"test","detector":"test"}
+    calls=[]
+    def fake_extract(path,output,start,end):
+        calls.append((start,end));return [0.0]*(end-start)
+    monkeypatch.setattr(fixed_clip,"extract_clip",fake_extract)
+    result=media.segmentation(src,qc,tmp_path/"segments",config["parameters"],analysis,
+                              {"execution":"not_executed","results":[]},{"execution":"failed"})
+    assert calls==[(1,3)]
+    assert [seg["analysis_window_id"] for seg in result["segments"]]==["window_ok"]
+    assert result["skipped_ranges"]==[{"analysis_window_id":"window_short",
+        "start_frame":0,"end_frame_exclusive":1,"reason":"too_short"}]
+
+
+def test_video_with_only_one_frame_is_not_materialized(config,tmp_path,monkeypatch):
+    import drone_pipeline.tasks.segmentation.fixed_clip as fixed_clip
+    src=config["inputs"][0];qc=media.quality(src,tmp_path/"qc",config["parameters"])
+    analysis={"execution":"succeeded",
+              "windows":[{"window_id":"window_only","start_frame":0,"end_frame_exclusive":1,"shot_start":0}],
+              "scene_candidates":[],"boundary_policy":"test","detector":"test"}
+    calls=[]
+    monkeypatch.setattr(fixed_clip,"extract_clip",lambda *args:calls.append(args))
+    result=media.segmentation(src,qc,tmp_path/"segments",config["parameters"],analysis,
+                              {"execution":"not_executed","results":[]},{"execution":"failed"})
+    assert calls==[] and result["segments"]==[]
+    assert result["skipped_ranges"]==[{"analysis_window_id":"window_only",
+        "start_frame":0,"end_frame_exclusive":1,"reason":"too_short"}]
+
+
 def test_vipe_temporary_input_removed_and_source_indices_restored(config,tmp_path,monkeypatch):
     src=config["inputs"][0];qc=media.quality(src,tmp_path/"qc",config["parameters"])
     analysis=media.prepare_analysis(src,qc,tmp_path/"analysis",config["parameters"])

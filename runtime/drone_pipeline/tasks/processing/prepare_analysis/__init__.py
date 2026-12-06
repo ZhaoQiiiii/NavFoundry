@@ -15,6 +15,9 @@ from common.storage.local import atomic_json, digest
 
 
 from drone_pipeline.tasks.processing.filter.media_quality_filter import DEFAULTS
+from drone_pipeline.tasks.processing.filter.media_quality_filter.scene_refinement import (
+    effective_quality,
+)
 from common.utils.timing import timed, span
 
 @timed('analysis.partition_ranges')
@@ -106,6 +109,9 @@ def prepare_analysis(source, qc, folder, config):
                   algorithm_scope='visual_shot_changes_and_fades_not_semantic_event_segmentation',
                   score_files=[method+'_scores.csv' for method,_ in detectors],
                   materialized_clips=False)
+    refined = effective_quality(qc, result)
+    if "quality_refinement" in refined:
+        result["quality_refinement"] = refined["quality_refinement"]
     result['segmentation_strategy']=strategy
     atomic_json(folder / "analysis_windows.json", result)
     return result

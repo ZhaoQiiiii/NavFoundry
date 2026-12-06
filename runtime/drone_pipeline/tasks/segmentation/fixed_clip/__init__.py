@@ -13,7 +13,23 @@ from common.storage.local import atomic_json, atomic_bytes, canonical, digest
 from common.io.video import extract_clip
 from drone_pipeline.tasks.processing.filter.media_quality_filter import DEFAULTS
 from drone_pipeline.tasks.processing.prepare_analysis import prepare_analysis
+from drone_pipeline.tasks.segmentation.clip_policy import review_range_rejection
 from common.utils.timing import timed, span
+
+
+def pose_status_for_window(pose, window_id):
+    """Return the pose execution for one window; legacy poses have no shots list."""
+    shots = pose.get("shots")
+    if not isinstance(shots, list):
+        return pose.get("execution", "not_executed")
+    for shot in shots:
+        if not isinstance(shot, dict):
+            continue
+        if (shot.get("analysis_window_id") == window_id
+                or shot.get("window_id") == window_id):
+            return shot.get("execution") or "not_executed"
+    return "not_executed"
+
 
 @timed('segments.materialize')
 def segmentation(source, qc, folder, config, analysis=None, annotations=None, pose=None):
@@ -30,12 +46,17 @@ def segmentation(source, qc, folder, config, analysis=None, annotations=None, po
     cfg = DEFAULTS | config
     annotations = annotations or {"execution": "not_executed", "results": []}
     pose = pose or {"execution": "not_executed"}
-    result = []
+    result, skipped_ranges = [], []
     folder.mkdir(parents=True, exist_ok=True)
     atomic_json(folder / "annotation_snapshot.json", annotations)
     for window in analysis["windows"]:
         a, b, shot = window["start_frame"], window["end_frame_exclusive"], window["shot_start"]
         wid = window["window_id"]
+        rejection = review_range_rejection(a, b)
+        if rejection:
+            skipped_ranges.append({"analysis_window_id": wid, "start_frame": a,
+                                   "end_frame_exclusive": b, "reason": rejection})
+            continue
         references = [dict(analysis_window_id=wid, execution=r["execution"],
                            source_frame_range=[a, b],
                            evidence_frames=[e["source_frame_index"] for e in r.get("evidence", [])],
@@ -54,9 +75,11 @@ def segmentation(source, qc, folder, config, analysis=None, annotations=None, po
             kind="review_clip_not_task_action", media=output.name, mapping=sid+".jsonl",
             analysis_window_id=wid, annotation_references=references,
             start_reason=window.get('start_reason'),end_reason=window.get('end_reason'),
-            annotation_status=annotations["execution"], pose_status=pose["execution"],
+            annotation_status=annotations["execution"],
+            pose_status=pose_status_for_window(pose, wid),
             training_eligible=False))
-    return dict(execution="succeeded", segments=result, scene_candidates=analysis["scene_candidates"],
+    return dict(execution="succeeded", segments=result, skipped_ranges=skipped_ranges,
+                scene_candidates=analysis["scene_candidates"],
                 boundary_policy=analysis["boundary_policy"], detector=analysis["detector"], thresholds=cfg,
                 materialization_stage="after_alignment_and_annotation",
                 annotation_status=annotations["execution"], annotation_sha256=digest(annotations),

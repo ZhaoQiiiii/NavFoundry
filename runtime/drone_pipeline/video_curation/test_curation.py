@@ -177,6 +177,30 @@ def test_resume_after_files_published_before_terminal_event(config,monkeypatch):
     assert result['cpu_processing_passed'] and sha256(folder/'samples.jsonl')==before
 
 
+def test_review_quality_info_uses_effective_quality(config):
+    from drone_pipeline.tasks.processing.filter.media_quality_filter.scene_refinement import effective_quality
+    w=Workflow(config);w.execute()
+    rows=read_json(w.run/'results.json')
+    row=rows[0];pts=row['quality']['pts'];frame=10
+    row['analysis']['scene_candidates']=[{'frame':frame,'pts':pts[frame],
+        'reason':'scene_change_candidate','detectors':['adaptive'],'evidence_images':[]}]
+    row['quality']['anomalies']={'flicker':[{'start_frame':frame,'end_frame':frame,
+        'start_pts':pts[frame],'end_pts':pts[frame]}]}
+    row['quality']['hard_boundaries']=[]
+    row['quality']['status']='needs_review'
+    effective=effective_quality(row['quality'],row['analysis'])
+    assert effective['status']=='passed'
+    row['analysis']['quality_refinement']=effective['quality_refinement']
+    atomic_json(w.run/'results.json',rows)
+    result=publish(w.root,w.id)
+    frozen=load_publication(w.root,w.id,result['dataset_version'])[2][0]
+    info=frozen['quality_info']
+    assert info['status']=='passed'
+    assert info['anomalies']['flicker']==[]
+    assert info['raw_anomalies']['flicker']==row['quality']['anomalies']['flicker']
+    assert info['quality_refinement']==effective['quality_refinement']
+
+
 def test_human_review_updates_new_version_not_old(config):
     w=Workflow(config);w.execute()
     old=load_publication(w.root,w.id)[0]

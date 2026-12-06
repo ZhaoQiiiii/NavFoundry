@@ -210,6 +210,35 @@ def test_evidence_conflict_is_rejected(tmp_path):
         write(tmp_path, run_snapshot(evidence=evidence))
 
 
+def test_summary_keeps_raw_and_effective_quality(tmp_path):
+    snapshot = run_snapshot()
+    snapshot["inputs"][0]["metrics"] = {
+        "readable": True, "frame_count": 30, "quality_status": "passed",
+        "quality_reasons": [], "anomalies": {"flicker": []},
+        "raw_anomalies": {"flicker": [{"start_frame": 28, "end_frame": 29}]},
+        "quality_refinement": {"version": "scene-aware-flicker-v1",
+                               "excluded_transition_frames": [29]},
+        "hard_boundaries": 0}
+    _, reports, _ = write(tmp_path, snapshot)
+    summary = json.loads((reports / "summary.json").read_text())
+    row = next(item for item in summary["quality"]
+               if item["sample_id"] == "video_1")
+    assert row["anomalies"] == {"flicker": []}
+    assert row["raw_anomalies"] == {"flicker": [{"start_frame": 28,
+                                                 "end_frame": 29}]}
+    assert row["quality_refinement"]["excluded_transition_frames"] == [29]
+
+
+def test_summary_passes_through_segment_rejections(tmp_path):
+    snapshot = run_snapshot()
+    snapshot["segment_rejections"] = [
+        {"sample_id": "video_1", "analysis_window_id": "window_1",
+         "start_frame": 2014, "end_frame_exclusive": 2015, "reason": "too_short"}]
+    _, reports, _ = write(tmp_path, snapshot)
+    summary = json.loads((reports / "summary.json").read_text())
+    assert summary["segment_rejections"] == snapshot["segment_rejections"]
+
+
 def test_qwen_answers_are_kept_and_credentials_redacted(tmp_path):
     snapshot = run_snapshot()
     snapshot["stages"]["qwen"] = {

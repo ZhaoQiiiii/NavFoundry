@@ -25,7 +25,63 @@ from drone_pipeline.tasks.annotation.vlm_caption import parse_annotation
 
 
 from drone_pipeline.publication import load_publication, trace
+from drone_pipeline.tasks.processing.filter.media_quality_filter.scene_refinement import (
+    SCENE_REFINEMENT_VERSION,
+    effective_quality,
+)
 from drone_pipeline.workflows.web_video_to_dataset.stages import STAGES
+
+
+def validate_quality_refinement(row):
+    """Recompute scene-aware quality and reject a tampered refinement or verdict.
+
+    Only the current rule version is re-derivable. A stored other version is a
+    legacy frozen record: this verifier cannot reproduce its rule set, so it
+    does not compare it against current rules.
+    """
+    analysis = row.get("analysis") or {}
+    refinement = analysis.get("quality_refinement")
+    if refinement is None:
+        return
+    if refinement.get("version") != SCENE_REFINEMENT_VERSION:
+        return
+    effective = effective_quality(row.get("quality") or {}, analysis)
+    if refinement != effective.get("quality_refinement"):
+        raise ValueError("quality_refinement_mismatch")
+    info = row.get("quality_info")
+    if isinstance(info, dict):
+        if info.get("status") != effective.get("status"):
+            raise ValueError("quality_refinement_mismatch")
+        if info.get("anomalies") != effective.get("anomalies"):
+            raise ValueError("quality_refinement_mismatch")
+
+
+def validate_segmentation_coverage(frames, segments, skipped_ranges, analysis_windows):
+    """Materialized and explicitly skipped ranges must exactly cover the source."""
+    windows = {window.get("window_id"): window for window in analysis_windows or []}
+    materialized = []
+    for segment in segments or []:
+        start = segment.get("start_frame")
+        end = segment.get("end_frame_exclusive")
+        if type(start) is not int or type(end) is not int or end <= start:
+            raise ValueError("segmentation_coverage_mismatch")
+        materialized.extend(range(start, end))
+    skipped = []
+    for item in skipped_ranges or []:
+        start = item.get("start_frame")
+        end = item.get("end_frame_exclusive")
+        if item.get("reason") != "too_short":
+            raise ValueError("segmentation_coverage_mismatch")
+        if type(start) is not int or type(end) is not int or end - start != 1:
+            raise ValueError("segmentation_coverage_mismatch")
+        window = windows.get(item.get("analysis_window_id"))
+        if not window or (window.get("start_frame"),
+                          window.get("end_frame_exclusive")) != (start, end):
+            raise ValueError("segmentation_coverage_mismatch")
+        skipped.extend(range(start, end))
+    if sorted(materialized + skipped) != list(range(frames)):
+        raise ValueError("segmentation_coverage_mismatch")
+
 
 def verify(root,run_id,live=False,version=None):
     root=Path(root); run=root/"runs"/str(uuid.UUID(run_id))
@@ -43,11 +99,11 @@ def verify(root,run_id,live=False,version=None):
     for row in rows:
         if row["register"]["execution"] == "succeeded" and sha256(row["source"]["path"]) != row["source"]["sha256"]:
             raise ValueError("source_changed")
+        validate_quality_refinement(row)
         frames=row["quality"].get("frame_count",0)
         if row["quality"].get("readable"):
             for i in sorted(set([0,frames//2,frames-1])):
                 trace(root,run_id,row["sample_id"],i,version); checked_frames+=1
-            covered=[]
             for s in row["segments"].get("segments",[]):
                 mapping=safe_child(folder,row["segments"]["artifact_dir"]+"/"+s["mapping"])
                 mapped=[json.loads(line) for line in mapping.read_text().splitlines()]
@@ -73,9 +129,11 @@ def verify(root,run_id,live=False,version=None):
                     expected = [r for r in annotation_snapshot.get("results",[]) if r.get("analysis_window_id")==window["window_id"]]
                     if len(references)!=len(expected) or any(ref["evidence_frames"] != [e["source_frame_index"] for e in ann.get("evidence",[])] for ref,ann in zip(references,expected)):
                         raise ValueError("segment_annotation_reference_mismatch")
-                covered+=indexes
-            if row["segments"]["execution"] == "succeeded" and covered != list(range(frames)):
-                raise ValueError("segmentation_coverage_mismatch")
+            if row["segments"]["execution"] == "succeeded":
+                validate_segmentation_coverage(
+                    frames, row["segments"].get("segments") or [],
+                    row["segments"].get("skipped_ranges") or [],
+                    (row.get("analysis") or {}).get("windows") or [])
         if row["source"]["kind"] == "spatialvid" and row["quality"].get("readable") and row["source_pose"]["execution"] != "succeeded":
             raise ValueError("source_pose_import_not_verified")
     history=read_json(run/"stage_history.json")

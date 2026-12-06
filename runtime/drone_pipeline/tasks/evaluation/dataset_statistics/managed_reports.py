@@ -245,6 +245,9 @@ def _summary(snapshot, training_manifest, evidence):
                         "quality_reasons": _sanitize(metrics.get("quality_reasons")),
                         "hard_boundaries": metrics.get("hard_boundaries"),
                         "anomalies": _sanitize(metrics.get("anomalies")),
+                        "raw_anomalies": _sanitize(metrics.get("raw_anomalies")),
+                        "quality_refinement": _sanitize(
+                            _redact(metrics.get("quality_refinement"))),
                         "reason": None if metrics else "quality_metrics_not_reported"})
         questions.extend(f"{sample_id}: {reason}" for reason in reasons)
     for name in STAGE_ORDER:
@@ -294,6 +297,8 @@ def _summary(snapshot, training_manifest, evidence):
                                               if not clip.get("windows")],
                               "rejected_windows": rejected_windows,
                               "rejected_windows_reason": rejected_reason},
+            "segment_rejections": _sanitize(
+                _redact(snapshot.get("segment_rejections") or [])),
             "rejection_reasons": dict(sorted(Counter(
                 reason for row in inputs for reason in row["reasons"]).items())),
             "data_bytes": data_bytes,
