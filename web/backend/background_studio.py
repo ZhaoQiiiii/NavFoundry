@@ -18,6 +18,7 @@ import time
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlsplit, unquote
 from common.storage.local import atomic_json, read_json, locked
+from drone_pipeline.configs.sections import load_task_settings
 from web.backend.resources import page_path
 from web.backend.static_server import Handler as RangeHandler
 from drone_pipeline.workflows.generated_video_to_review.background_studio import options, inspect_upload, prepare, execute, validate_choices, prompt_for
@@ -200,7 +201,7 @@ def network_config(c):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--config',required=True);p.add_argument('--port',type=int,default=8151);p.add_argument('--open',action='store_true');p.add_argument('--background',action='store_true',help='隐藏输入凭据后脱离终端运行，凭据只传入子进程环境');a=p.parse_args()
-    c=read_json(a.config);root=Path(c['root']);root.mkdir(parents=True,exist_ok=True)
+    c=load_task_settings(a.config,'background_studio');root=Path(c['root']);root.mkdir(parents=True,exist_ok=True)
     bind,hosts=network_config(c)
     if a.background:
         # 只检查锁，不初始化Studio，避免把仍在生成的任务误标为中断。

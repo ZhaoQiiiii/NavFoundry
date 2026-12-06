@@ -15,12 +15,13 @@ import uuid
 
 from common.inference import SharedModelClient, validate_shared_model
 from common.storage.local import atomic_json, digest, locked, read_json, sha256
+from drone_pipeline.configs.sections import load_task_settings
 from drone_pipeline.tasks.annotation.vlm_caption import visual_criteria as op
 from drone_pipeline.tasks.evaluation.dataset_statistics import visual_criteria as evaluation
 from web.backend.resources import page_path
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT = ROOT/"drone_pipeline/configs/tasks/visual_criteria.v1.json"
+DEFAULT = ROOT.parent/"configs/base.yaml"
 
 
 def now():
@@ -67,9 +68,10 @@ def evidence_indices(pts, settings):
     return overview, dense
 
 
-def prepare(root, human_file, video_root, settings_path=DEFAULT):
+def prepare(root, human_file, video_root, settings_path=DEFAULT,
+            task="visual_criteria"):
+    settings = load_task_settings(settings_path, task); validate_shared_model(settings["model"])
     root = Path(root).resolve(); root.mkdir(parents=True, exist_ok=True)
-    settings = read_json(settings_path); validate_shared_model(settings["model"])
     operator, stats = modules(settings)
     rows = stats.select_rows(read_json(human_file)["rows"])
     if not rows:
@@ -307,11 +309,12 @@ def main():
     parser.add_argument("action", choices=["prepare", "run", "resume", "report", "verify", "replay-lineage"])
     parser.add_argument("--root", required=True); parser.add_argument("--human"); parser.add_argument("--videos")
     parser.add_argument("--settings", default=str(DEFAULT)); parser.add_argument("--workers", type=int); parser.add_argument("--ask-key", action="store_true")
+    parser.add_argument("--task", choices=["visual_criteria", "feedback_criteria"], default="visual_criteria")
     args = parser.parse_args()
     if args.ask_key and not os.environ.get("PIPELINE_MODEL_API_KEY"):
         import getpass
         os.environ["PIPELINE_MODEL_API_KEY"] = getpass.getpass("模型 API Key（不回显、不保存）: ")
-    if args.action == "prepare": result = prepare(args.root, args.human, args.videos, args.settings)
+    if args.action == "prepare": result = prepare(args.root, args.human, args.videos, args.settings, args.task)
     elif args.action in {"run", "resume"}: result = run(args.root, args.workers)
     elif args.action == "report": result = report(args.root)["summary"]
     elif args.action == "verify": result = verify(args.root)

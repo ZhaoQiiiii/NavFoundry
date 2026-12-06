@@ -1,8 +1,0 @@
-run:
-  work_root: /data/zerofoundry/work
-  output_root: /data/zerofoundry/output
-models:
-  vipe:
-    gpus: [0, 1]
-    min_free_memory_mb: 20480
-    inference_long_edge: 512

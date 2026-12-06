@@ -95,9 +95,9 @@ def build_package(tmp_path, export_color=False):
     asset_paths = sorted(row["path"] for row in files
                          if row["path"].startswith("review/assets/"))
     manifest = {
-        "schema_version": "zerofoundry-managed-dataset-v1",
+        "schema_version": "zero-foundry",
         "dataset_id": DATASET_ID,
-        "profile": "zerofoundry-managed-dataset-v1",
+        "profile": "zero-foundry",
         "training_eligible": False,
         "artifact_complete": True,
         "processing_complete": True,

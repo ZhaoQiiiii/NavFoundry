@@ -9,11 +9,12 @@ from collections import Counter
 from pathlib import Path
 
 from common.storage.local import atomic_json, read_json
+from drone_pipeline.configs.sections import load_batch_plan
 import json
 
 
 def summarize(plan):
-    base = Path(read_json(plan)['root'])
+    base = Path(load_batch_plan(plan)['root'])
     groups = []; formal_hashes = set()
     for job in read_json(base / 'jobs.json')['jobs']:
         root = Path(job['root']); run = root / 'runs' / job['run_id']

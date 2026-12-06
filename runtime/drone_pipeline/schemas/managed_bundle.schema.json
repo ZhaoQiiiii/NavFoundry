@@ -4,6 +4,7 @@
   "title": "managed_dataset_manifest",
   "type": "object",
   "additionalProperties": false,
+  "$comment": "zero-foundry is canonical; zerofoundry-managed-dataset-v1 is the legacy alias accepted for old frozen bundles.",
   "required": [
     "schema_version",
     "dataset_id",
@@ -20,9 +21,9 @@
     "files"
   ],
   "properties": {
-    "schema_version": {"const": "zerofoundry-managed-dataset-v1"},
+    "schema_version": {"enum": ["zero-foundry", "zerofoundry-managed-dataset-v1"]},
     "dataset_id": {"type": "string", "pattern": "^dataset_[a-f0-9]{24}$"},
-    "profile": {"const": "zerofoundry-managed-dataset-v1"},
+    "profile": {"enum": ["zero-foundry", "zerofoundry-managed-dataset-v1"]},
     "training_eligible": {"const": false},
     "artifact_complete": {"type": "boolean"},
     "processing_complete": {"type": "boolean"},

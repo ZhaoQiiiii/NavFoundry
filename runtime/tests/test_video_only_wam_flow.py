@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from common.storage.local import read_json
+from drone_pipeline.configs.sections import load_video_template
 from drone_pipeline.tasks.acquisition.web_video_ingest.video_input import prepare_video_input
 from drone_pipeline.tasks.conversion.dataset_export.wam_dataset import build_wam_dataset
 from tests.wam_fixtures import (
@@ -16,13 +17,13 @@ from tests.wam_fixtures import (
     sample_rows,
 )
 
-TEMPLATE = Path(__file__).resolve().parents[1] / "drone_pipeline/configs/tasks/wam_video.example.json"
+TEMPLATE = Path(__file__).resolve().parents[2] / "configs/base.yaml"
 
 
 def test_video_only_config_feeds_a_derived_candidate(tmp_path):
     bundle, sample_id = make_bundle(tmp_path, instruction="沿街道向前飞行。")
     source = tmp_path / "source.mp4"
-    template = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    template = load_video_template(TEMPLATE)
     config = prepare_video_input(source, template, tmp_path / "work", source_kind="real",
                                  reference="沿街道向前飞行。")
     assert config["inputs"][0]["kind"] == "video"

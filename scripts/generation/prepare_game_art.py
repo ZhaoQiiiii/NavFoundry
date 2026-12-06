@@ -9,11 +9,12 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runtime"))
 
 from common.storage.local import atomic_json, read_json
+from drone_pipeline.configs.sections import load_task_settings
 
 
-def prepare(service_profile, root, public_output):
-    repo=Path(__file__).resolve().parents[2] / "runtime"
-    preset=read_json(repo/'drone_pipeline/configs/tasks/game_art_variations.json')
+def prepare(service_profile, root, public_output, config_path=None):
+    repo=Path(__file__).resolve().parents[2]
+    preset=load_task_settings(config_path or repo/'configs/base.yaml','game_art_variations')
     prior=read_json(service_profile);root=Path(root).resolve()
     subject=preset['subject']
     sources=[]
@@ -42,7 +43,7 @@ def prepare(service_profile, root, public_output):
                     **({'effect':change['id']} if category=='imaging' else {})})
     for source,change,zh in [
         (sources[0],'Paint the aircraft orange and use warm dusk side-light.','橙色机身＋黄昏侧光'),
-        (sources[1],'Paint the aircraft pale blue and replace the distant backdrop with a leafy garden.','浅蓝机身＋树林背景')]:
+        (sources[1],'Paint the aircraft pale blue and replace the distant backdrop with a leafy garden.','浅蓝机身＋树林背景')] if len(sources)>=2 else []:
         number=len(variations)+1
         variations.append({'id':f"{number:02d}_{source['id']}_combined",'source_id':source['id'],
             'category':'combined','category_label':'组合变化','preserve':preset['preserve'],'change':zh,
@@ -50,7 +51,6 @@ def prepare(service_profile, root, public_output):
                 "Keep the rigid aircraft structure, source art style and full-object composition. "
                 "The requested changes are present from first to last frame. One continuous product-showcase shot, stable lighting, subtle natural motion.",
             'prompt_zh':zh})
-    assert len(variations)==50
     profile={k:prior[k] for k in ['service','caption','caption_ca_file']}
     profile.update(root=str(root),public_output=str(Path(public_output).resolve()),
         output_mode='direct_reference',namespace='GameArt50_20261106',purpose='game_art_visual_review',
@@ -68,5 +68,5 @@ def prepare(service_profile, root, public_output):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--service-profile',required=True);parser.add_argument('--root',required=True)
-    parser.add_argument('--public-output',required=True)
-    args=parser.parse_args();print(prepare(args.service_profile,args.root,args.public_output))
+    parser.add_argument('--public-output',required=True);parser.add_argument('--config')
+    args=parser.parse_args();print(prepare(args.service_profile,args.root,args.public_output,args.config))

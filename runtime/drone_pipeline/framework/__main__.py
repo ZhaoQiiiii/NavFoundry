@@ -6,15 +6,26 @@ import sys
 from pathlib import Path
 
 from common.storage.local import read_json
-from .config import FAMILIES, describe, load_profile
+from .config import (
+    FAMILIES,
+    describe,
+    freeze_runtime,
+    frozen_runtime_path,
+    load_profile,
+    load_project_profile,
+    materialize_video_inputs,
+)
 from drone_pipeline.tasks.registry import REGISTRY
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description="统一数据管线；配置计划与实际运行证据分开")
-    p.add_argument("action", choices=["architecture", "operators", "plan", "inspect", "run", "resume", "verify", "trace",
+    p.add_argument("action", choices=["operators", "plan", "inspect", "run", "resume", "verify", "trace",
         "review", "publish", "lineage", "replay-lineage", "serve", "prepare", "text", "generate", "curate", "init", "stages", "step", "result"])
-    p.add_argument("--profile")
+    source = p.add_mutually_exclusive_group()
+    source.add_argument("--profile")
+    source.add_argument("--config")
+    p.add_argument("--workflow", choices=sorted(FAMILIES))
     p.add_argument("--run-id")
     p.add_argument("--sample-id")
     p.add_argument("--frame", type=int)
@@ -26,17 +37,20 @@ def main(argv=None):
     p.add_argument("--stage")
     p.add_argument("--require-complete", action="store_true", help="视频实跑必须通过完整模型、文件和血缘验收，否则返回非零")
     args = p.parse_args(argv)
-    if args.action == "architecture":
-        from .architecture import architecture
-        result = architecture()
-        print(json.dumps(result, ensure_ascii=False, indent=2))
-        return 0 if result["verification"]["passed"] else 2
     if args.action == "operators":
         print(json.dumps(REGISTRY.describe(), ensure_ascii=False, indent=2))
         return 0
-    if not args.profile:
-        p.error("--profile required")
-    profile, path, runtime = load_profile(args.profile)
+    if args.config:
+        if not args.workflow:
+            p.error("--workflow required with --config")
+        profile, runtime = load_project_profile(args.config, args.workflow)
+        path = None
+    elif args.profile:
+        if args.workflow:
+            p.error("--workflow requires --config")
+        profile, path, runtime = load_profile(args.profile)
+    else:
+        p.error("--profile or --config required")
     family = profile["workflow"]
     if args.require_complete and (family != "video_to_review" or args.action not in {"run", "resume", "verify"} or args.stop_after):
         p.error("--require-complete requires a full video run, resume or verify")
@@ -52,6 +66,14 @@ def main(argv=None):
     }
     if args.action not in allowed[family]:
         p.error("action not supported by this workflow")
+    if path is None:
+        frozen = frozen_runtime_path(runtime, args.workflow)
+        if args.action == "resume" and frozen.exists():
+            path = frozen
+        else:
+            if args.workflow == "video_to_review":
+                runtime = materialize_video_inputs(args.config, runtime)
+            path = freeze_runtime(runtime, args.workflow)
     # Existing video/generation branches freeze JSON configs; reject ambiguous YAML here.
     if family != "mine_rosbag_to_review":
         read_json(path)

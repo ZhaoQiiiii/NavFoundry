@@ -1,7 +1,8 @@
-import json,tempfile,unittest
+import json,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
 from common.storage.local import read_json
+from drone_pipeline.configs.sections import load_task_settings
 from drone_pipeline.tasks.annotation.vlm_caption.background_studio import rewrite
 
 class FakeClient:
@@ -37,5 +38,100 @@ class RewriteTests(unittest.TestCase):
             writer.release();out=Path(temp)/'observation'
             with self.assertRaisesRegex(ValueError,'caption_response_truncated'):caption_video(video,out,Truncated(),purpose='background_studio',samples=13)
             self.assertEqual(read_json(out/'raw_response.json')['choices'][0]['finish_reason'],'length')
+
+
+def test_unified_background_config_controls_service_network_and_vlm(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    base = root / "configs/base.yaml"
+    child = tmp_path / "site.yaml"
+    child.write_text(
+        f"extends: {base}\n"
+        "tasks:\n  background_studio:\n"
+        "    root: studio\n    public: studio-public\n"
+        "    listen_host: 0.0.0.0\n    allowed_hosts: [192.168.1.9]\n"
+        "    max_pending: 3\n"
+        "    service: {ca_file: certs/ca.pem}\n")
+    settings = load_task_settings(child, "background_studio")
+    assert settings["root"] == str(tmp_path / "studio")
+    assert settings["public"] == str(tmp_path / "studio-public")
+    assert settings["service"]["origin"] == "https://YOUR_MAAS_HOST:8143"
+    assert settings["service"]["ca_file"] == str(tmp_path / "certs/ca.pem")
+    assert settings["listen_host"] == "0.0.0.0"
+    assert settings["allowed_hosts"] == ["192.168.1.9"]
+    assert settings["max_pending"] == 3
+    assert "vlm" not in settings
+
+    enabled_child = tmp_path / "site-vlm.yaml"
+    enabled_child.write_text(
+        f"extends: {base}\n"
+        "tasks:\n  background_studio:\n    vlm:\n      enabled: true\n")
+    enabled = load_task_settings(enabled_child, "background_studio")
+    assert enabled["vlm"]["observer"]["revision"] == "maas-qwen38"
+    assert enabled["vlm"]["rewriter"]["api_key_env"] == "BACKGROUND_MAAS_API_KEY"
+    assert enabled["vlm"]["rewriter"]["accepted_response_models"] == [
+        "deepseek-v4.1-flash-1017-h20"]
+    assert "enabled" not in enabled["vlm"]
+
+
+def test_background_studio_main_passes_config_and_vlm(tmp_path, monkeypatch):
+    from web.backend import background_studio as module
+    captured = {}
+
+    def extracted(vlm_enabled):
+        value = {
+            "root": str(tmp_path / "studio-root"),
+            "public": str(tmp_path / "public"), "service": {},
+            "listen_host": "127.0.0.1", "allowed_hosts": [],
+            "max_pending": 2}
+        if vlm_enabled:
+            value["vlm"] = {"observer": {"model": "observer"},
+                            "rewriter": {"model": "rewriter"}}
+        return value
+
+    class FakeStudio:
+        def __init__(self, *args, **kwargs):
+            captured["studio"] = args
+
+        def worker(self):
+            pass
+
+    class FakeServer:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def serve_forever(self):
+            pass
+
+    class FakeThread:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(module, "Studio", FakeStudio)
+    monkeypatch.setattr(module, "ThreadingHTTPServer", FakeServer)
+    monkeypatch.setattr(module.threading, "Thread", FakeThread)
+    monkeypatch.setenv("R2V_MAAS_USER", "user")
+    monkeypatch.setenv("R2V_MAAS_PASSWORD", "secret")
+    config = tmp_path / "site.yaml"
+    config.write_text("placeholder: true\n")
+    for enabled in (False, True):
+        captured.clear()
+        monkeypatch.setattr(
+            module, "load_task_settings",
+            lambda path, task, vlm=enabled: captured.update(
+                path=path, task=task) or extracted(vlm))
+        monkeypatch.setattr(sys, "argv",
+                            ["background_studio", "--config", str(config)])
+        module.main()
+        assert captured["task"] == "background_studio"
+        assert captured["path"] == str(config)
+        vlm = captured["studio"][5]
+        assert (vlm is None) is (not enabled)
+        if enabled:
+            assert vlm["observer"]["model"] == "observer"
+            assert vlm["rewriter"]["model"] == "rewriter"
+
 
 if __name__=='__main__':unittest.main()

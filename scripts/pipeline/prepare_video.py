@@ -3,7 +3,10 @@ import argparse
 import json
 from pathlib import Path
 
-from common.storage.local import read_json
+from drone_pipeline.configs.sections import (
+    load_video_source_kind,
+    load_video_template,
+)
 from drone_pipeline.tasks.acquisition.web_video_ingest.video_input import (
     prepare_video_input,
     write_input_config,
@@ -15,13 +18,15 @@ def main(argv=None):
     parser.add_argument("--video", required=True)
     parser.add_argument("--template", required=True)
     parser.add_argument("--work-root", required=True)
-    parser.add_argument("--source-kind", default="unknown", choices=["real", "generated", "unknown"])
+    parser.add_argument("--source-kind", choices=["real", "generated", "unknown"])
     parser.add_argument("--reference")
     args = parser.parse_args(argv)
     try:
-        template = read_json(args.template)
+        template = load_video_template(args.template)
         config = prepare_video_input(Path(args.video), template, Path(args.work_root),
-                                     source_kind=args.source_kind, reference=args.reference)
+                                     source_kind=(args.source_kind
+                                                  or load_video_source_kind(args.template)),
+                                     reference=args.reference)
         output = write_input_config(config, Path(args.work_root))
     except (ValueError, OSError, json.JSONDecodeError) as error:
         print(json.dumps({"error": str(error)}, ensure_ascii=False))

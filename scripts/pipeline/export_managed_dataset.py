@@ -66,7 +66,7 @@ def main(argv=None):
     export.add_argument("--output-root")
     export.add_argument("--config")
     export.add_argument("--run-config")
-    export.add_argument("--config-overlay", dest="config_overlays",
+    export.add_argument("--config-overlay", "--overlay", dest="config_overlays",
                         action="append", default=[])
     verify = subparsers.add_parser("verify")
     verify.add_argument("--dataset-dir", required=True)

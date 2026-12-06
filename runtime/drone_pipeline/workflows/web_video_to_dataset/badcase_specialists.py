@@ -13,10 +13,11 @@ import cv2
 from common.storage.local import atomic_json,read_json,sha256,digest,locked
 from common.io.video import sample_indices
 from common.lineage.client import Outbox,make_event,query_run,validate_event
+from drone_pipeline.configs.sections import load_task_settings
 from drone_pipeline.tasks.annotation.vlm_caption import badcase_specialists as op
 from drone_pipeline.tasks.annotation.vlm_caption import badcase_evidence as ev
 
-DEFAULT=Path(__file__).resolve().parents[2]/'configs/tasks/generated_badcases.v1.json'
+DEFAULT=Path(__file__).resolve().parents[4]/'configs/base.yaml'
 
 def code_hash():return digest([sha256(Path(__file__)),sha256(Path(op.__file__)),sha256(Path(ev.__file__))])
 
@@ -59,13 +60,14 @@ def require_current(root):
     if cfg['code_sha256']!=code_hash():raise ValueError('code_changed_use_frozen_snapshot_or_new_output')
     return cfg
 
-def prepare(root,plan,settings_path=DEFAULT,ids=None,limit=None):
-    root=Path(root);root.mkdir(parents=True,exist_ok=True);settings=read_json(settings_path)
+def prepare(root,plan,settings_path=DEFAULT,ids=None,limit=None,preset=None):
+    settings=load_task_settings(settings_path,'badcase_specialists',preset)
     if settings.get('evidence_protocol') not in {None,ev.PROTOCOL}:raise ValueError('unsupported_evidence_protocol_use_frozen_snapshot')
     if not 1<=settings['max_frames']<=48 or not 1<=settings['sample_fps']<=10:raise ValueError('invalid_sampling_config')
     if settings.get('evidence_protocol') == ev.PROTOCOL:
         if not 2<=settings['verification_max_frames']<=64 or not 1<=settings['verification_fps']<=12:
             raise ValueError('invalid_verification_sampling')
+    root=Path(root);root.mkdir(parents=True,exist_ok=True)
     jobs=read_json(Path(read_json(plan)['root'])/'jobs.json')['jobs'];rows=[];refs=[];models=[];endpoints=set()
     for job in jobs:
         run=Path(job['root'])/'runs'/job['run_id'];pub=read_json(run/'publication.json');folder=Path(job['root'])/'published'/pub['dataset_version'];cfg=read_json(job['config']);models.append(cfg['qwen']);endpoints.add(cfg['lineage_endpoint'])
@@ -252,10 +254,10 @@ def run_all(root,workers=12):
 def main():
     p=argparse.ArgumentParser();p.add_argument('command',choices=['prepare','check','merge','publish','verify','replay-lineage','run','status']);p.add_argument('--root',required=True)
     p.add_argument('--plan');p.add_argument('--settings',default=str(DEFAULT));p.add_argument('--samples',default='');p.add_argument('--limit',type=int);p.add_argument('--lane',choices=['all',*op.LANES],default='all')
-    p.add_argument('--workers',type=int,default=12);p.add_argument('--retry-failed',action='store_true');p.add_argument('--background',action='store_true');a=p.parse_args();root=Path(a.root).resolve()
+    p.add_argument('--workers',type=int,default=12);p.add_argument('--retry-failed',action='store_true');p.add_argument('--background',action='store_true');p.add_argument('--preset',choices=['v1','v2','v4']);a=p.parse_args();root=Path(a.root).resolve()
     if a.command=='prepare':
         if not a.plan:p.error('prepare requires --plan')
-        print(prepare(root,a.plan,a.settings,a.samples.split(',') if a.samples else None,a.limit))
+        print(prepare(root,a.plan,a.settings,a.samples.split(',') if a.samples else None,a.limit,a.preset))
     elif a.command=='check':check(root,list(op.LANES) if a.lane=='all' else [a.lane],a.workers,a.retry_failed)
     elif a.command=='merge':print(json.dumps({k:v for k,v in summarize(root).items() if k!='rows'}))
     elif a.command=='publish':print(publish(root))

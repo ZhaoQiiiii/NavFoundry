@@ -69,6 +69,35 @@ class GameArtTests(unittest.TestCase):
             self.assertEqual(len(profile['sources']),3)
             self.assertTrue(all('path' not in source for source in profile['sources']))
 
+    def test_custom_unified_config_controls_sources_and_variations(self):
+        import yaml
+        from scripts.generation.prepare_game_art import prepare
+        from tests.test_run_config import sectioned_config, valid_config
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);service=root/'service.json'
+            atomic_json(service,{'service':{},'caption':{},'caption_ca_file':'ca',
+                'generation':{'width':768,'height':432,'fps':24,'num_frames':73,'steps':4,'model':'h3'}})
+            config=valid_config();config.update(sectioned_config())
+            config['run']['work_root']=str(root/'work')
+            config['run']['output_root']=str(root/'out')
+            art=config['tasks']['game_art_variations']
+            all_sources=[
+                {'id':'white_model','label':'白模小飞机',
+                 'style':'a clean untextured matte-white 3D clay render','seed':1},
+                {'id':'stylized','label':'风格化小飞机',
+                 'style':'a polished stylized 3D game asset','seed':2}]
+            art['sources']=all_sources[:1]
+            for key in ('material','background','lighting','imaging'):
+                art[key]=art[key][:1]
+            one=root/'site.yaml';one.write_text(yaml.safe_dump(config,sort_keys=False))
+            profile=read_json(prepare(service,root/'batch',root/'public',config_path=one))
+            self.assertEqual(len(profile['sources']),1)
+            self.assertEqual(len(profile['variations']),4)
+            art['sources']=all_sources[:2]
+            two=root/'site2.yaml';two.write_text(yaml.safe_dump(config,sort_keys=False))
+            profile=read_json(prepare(service,root/'batch2',root/'public2',config_path=two))
+            self.assertEqual(len(profile['variations']),10)
+
     def test_stale_summary_cannot_claim_a_missing_caption_is_complete(self):
         from web.backend.r2v_quality import publish
         with tempfile.TemporaryDirectory() as tmp:

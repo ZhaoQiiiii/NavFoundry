@@ -1,4 +1,0 @@
-schema_version: workflow-profile-1
-workflow: mine_rosbag_to_review
-description: 独立矿下分支；只共享存储和血缘，不混入视频主线
-runtime_config: ../mine.local.yaml

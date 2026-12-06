@@ -7,11 +7,12 @@ from pathlib import Path
 import pytest
 
 from common.storage.local import read_json, sha256
+from drone_pipeline.configs.sections import load_video_template
 from drone_pipeline.tasks.acquisition.web_video_ingest.video_input import prepare_video_input
 from drone_pipeline.video_curation.test_curation import config  # noqa: F401  (pytest fixture)
 from drone_pipeline.workflows.web_video_to_dataset.workflow import validate_config
 
-TEMPLATE = Path(__file__).resolve().parents[1] / "drone_pipeline/configs/tasks/wam_video.example.json"
+TEMPLATE = Path(__file__).resolve().parents[2] / "configs/base.yaml"
 
 
 def make_video(path, duration=0.4):
@@ -25,7 +26,7 @@ def make_video(path, duration=0.4):
 
 
 def template():
-    return json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    return load_video_template(TEMPLATE)
 
 
 def test_prepare_video_input_creates_valid_runtime_config(tmp_path):

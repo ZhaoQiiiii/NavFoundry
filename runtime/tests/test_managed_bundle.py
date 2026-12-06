@@ -116,6 +116,30 @@ def test_identical_export_reuses_verified_package(tmp_path):
     assert second["dataset_dir"] == first["dataset_dir"]
 
 
+def test_export_rules_upgrade_does_not_reuse_previous_bundle(tmp_path):
+    v1 = snapshot([make_clip()])
+    v1["batch"]["export_rules_version"] = "video-cleaning-export-v1"
+    output, first = export(tmp_path, v1)
+    assert first["status"] == "created"
+    old_manifest = read_json(Path(first["dataset_dir"]) / "manifest.json")
+    assert old_manifest["batch"]["export_rules_version"] == "video-cleaning-export-v1"
+    old_inventory = old_manifest["files"]
+    _, repeated = export(tmp_path, v1)
+    assert repeated["status"] == "reused"
+    assert repeated["dataset_dir"] == first["dataset_dir"]
+    v2 = snapshot([make_clip()])
+    v2["batch"]["export_rules_version"] = "video-cleaning-export-v2"
+    _, upgraded = export(tmp_path, v2)
+    assert upgraded["status"] == "created"
+    assert upgraded["dataset_dir"] != first["dataset_dir"]
+    upgraded_manifest = read_json(Path(upgraded["dataset_dir"]) / "manifest.json")
+    assert upgraded_manifest["batch"]["export_rules_version"] == "video-cleaning-export-v2"
+    assert verify_managed_dataset(Path(upgraded["dataset_dir"]))["passed"] is True
+    unchanged = read_json(Path(first["dataset_dir"]) / "manifest.json")
+    assert unchanged["files"] == old_inventory
+    assert verify_managed_dataset(Path(first["dataset_dir"]))["passed"] is True
+
+
 def test_corrupt_existing_package_is_rejected(tmp_path):
     output, first = export(tmp_path, snapshot([make_clip()]))
     summary = Path(first["dataset_dir"]) / "reports/summary.json"

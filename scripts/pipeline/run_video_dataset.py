@@ -5,7 +5,7 @@ from pathlib import Path
 
 from drone_pipeline.configs.run_config import (
     export_config,
-    load_run_config,
+    load_run_config_with_sources,
     read_config,
     run_paths,
     runtime_template,
@@ -15,8 +15,10 @@ from drone_pipeline.tasks.acquisition.web_video_ingest.video_input import (
     collect_video_inputs,
     input_videos,
 )
+from drone_pipeline.tasks.conversion.dataset_export.phase1_contract import (
+    MANAGED_PROFILES,
+)
 from drone_pipeline.workflows.web_video_to_dataset.dataset_bundle import (
-    MANAGED_PROFILE,
     apply_managed_vipe_defaults,
     managed_exit_code,
     prepare_managed_dataset,
@@ -68,8 +70,11 @@ def select_videos(run):
 
 
 def run_from_config(args):
-    config = load_run_config(args.config, args.config_overlays)
-    if args.output_profile is not None and args.output_profile != config["profile"]:
+    config, sources = load_run_config_with_sources(
+        args.config, args.config_overlays)
+    if (args.output_profile is not None
+            and args.output_profile != config["profile"]
+            and {args.output_profile, config["profile"]} - MANAGED_PROFILES):
         raise ValueError("output_profile_conflict")
     run = apply_cli_overrides(config, args)
     paths = run_paths(config)
@@ -78,8 +83,7 @@ def run_from_config(args):
     template = runtime_template(config)
     runtime = collect_video_inputs(videos, template, paths["work_root"])
     export = export_config(config)
-    write_resolved_config(
-        config, [Path(args.config), *args.config_overlays], paths["work_root"])
+    write_resolved_config(config, sources, paths["work_root"])
     return prepare_managed_dataset(
         runtime, export, paths["output_root"], review_resources())
 
@@ -96,7 +100,7 @@ def main(argv=None):
     parser.add_argument("--video", action="append", default=[])
     parser.add_argument("--input-dir")
     parser.add_argument("--config")
-    parser.add_argument("--config-overlay", dest="config_overlays",
+    parser.add_argument("--config-overlay", "--overlay", dest="config_overlays",
                         action="append", default=[])
     args = parser.parse_args(argv)
     try:
@@ -112,11 +116,11 @@ def main(argv=None):
             raise ValueError("config_or_runtime_config_required")
         runtime_config = read_config(args.runtime_config)
         output_profile = args.output_profile or "candidate-bundle"
-        if output_profile not in {MANAGED_PROFILE, "candidate-bundle"}:
+        if output_profile not in MANAGED_PROFILES | {"candidate-bundle"}:
             raise ValueError("unknown_output_profile")
         if not args.output_root:
             raise ValueError("output_root_required")
-        if output_profile == MANAGED_PROFILE:
+        if output_profile in MANAGED_PROFILES:
             if not args.export_config:
                 raise ValueError("export_config_required")
             if bool(args.video) == bool(args.input_dir):

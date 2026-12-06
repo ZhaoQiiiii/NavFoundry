@@ -92,3 +92,36 @@ def test_complete_flag_uses_independent_verifier(tmp_path, monkeypatch, complete
     rid=str(uuid.uuid4())
     assert cli.main(["verify","--profile",str(profile),"--run-id",rid,"--require-complete"])==expected
     assert calls==[(str(tmp_path),rid,True)]
+
+
+def test_project_config_requires_matching_workflow_flags():
+    from drone_pipeline.framework import __main__ as cli
+    for argv in (
+            ["plan", "--profile", "p", "--config", "c",
+             "--workflow", "video_to_review"],
+            ["plan", "--config", "c"],
+            ["plan", "--profile", "p", "--workflow", "video_to_review"]):
+        with pytest.raises(SystemExit) as error:
+            cli.main(argv)
+        assert error.value.code == 2
+
+
+def test_unified_project_plan_uses_registry_order_without_subprocess(
+        tmp_path, monkeypatch, capsys):
+    import yaml
+    from drone_pipeline.framework import __main__ as cli
+    from tests.test_run_config import sectioned_config, valid_config
+    config = valid_config()
+    config.update(sectioned_config())
+    config["run"]["work_root"] = str(tmp_path / "work")
+    path = tmp_path / "site.yaml"
+    path.write_text(yaml.safe_dump(config, sort_keys=False))
+    monkeypatch.setattr(cli.subprocess, "run",
+                        lambda *args, **kwargs: pytest.fail(
+                            "plan must not start a subprocess"))
+    assert cli.main(["plan", "--config", str(path),
+                     "--workflow", "video_to_review"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["workflow"] == "video_to_review"
+    assert [stage["name"] for stage in result["stages"]] == list(VIDEO_ORDER)
+    assert not (tmp_path / "work/framework_configs").exists()

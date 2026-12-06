@@ -148,6 +148,19 @@ def test_color_changes_dataset_identity():
     assert failed["dataset_id"] != without_color["dataset_id"]
 
 
+def test_export_rules_version_changes_dataset_identity():
+    batch = {"batch_id": "batch_1", "inputs_sha256": "c" * 64,
+             "code_sha256": "d" * 64, "models": {"vipe": "v1"},
+             "failure_state": "none", "export_rules_version": "video-cleaning-export-v1"}
+    first = build_dataset_identity(batch, {"export_color": False})
+    same = build_dataset_identity(dict(batch), {"export_color": False})
+    upgraded = build_dataset_identity(
+        {**batch, "export_rules_version": "video-cleaning-export-v2"},
+        {"export_color": False})
+    assert first["dataset_id"] == same["dataset_id"]
+    assert upgraded["dataset_id"] != first["dataset_id"]
+
+
 def test_training_inventory_is_owned_only_by_training_manifest():
     validate_training_manifest(training_manifest())
 

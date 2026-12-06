@@ -11,7 +11,7 @@ import jsonschema
 
 from common.storage.local import digest, read_json, safe_child
 
-MANAGED_SCHEMA_VERSION = "zerofoundry-managed-dataset-v1"
+MANAGED_SCHEMA_VERSION = "zero-foundry"
 TRAINING_SCHEMA_VERSION = "zerofoundry-phase1-training-v1"
 MANIFEST_PATH = "manifest.json"
 TRAINING_MANIFEST_PATH = "training/dataset.json"

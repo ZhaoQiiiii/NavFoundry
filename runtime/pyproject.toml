@@ -88,7 +88,7 @@ include = ["wm_pipeline*", "wam_pipeline*", "drone_pipeline*", "core*", "common*
 # 展示后端及 HTML/JS/CSS 位于仓库根目录的 web/，随完整源码部署交付；
 # 当前不支持把 web 后端和资源打包进 wheel/sdist，详见 web/README.md。
 deploy = ["*.yaml", "*.conf", "*.service", "*.cjs"]
-drone_pipeline = ["schemas/*.json", "configs/*.yaml", "configs/*.json", "configs/workflows/*.yaml", "configs/workflows/*.json", "configs/tasks/*.yaml", "configs/tasks/*.json", "configs/sources/*.md", "deploy/*.yaml", "deploy/*.conf", "deploy/*.service", "deploy/*.cjs", "requirements*.txt", "video_curation/*.html", "multisource/*.html", "nav_generation/vendor/nav_t2v_source_20261022.zip", "nav_generation/vendor/*.provenance.json"]
+drone_pipeline = ["schemas/*.json", "configs/*.yaml", "configs/*.json", "deploy/*.yaml", "deploy/*.conf", "deploy/*.service", "deploy/*.cjs", "requirements*.txt", "video_curation/*.html", "multisource/*.html", "nav_generation/vendor/nav_t2v_source_20261022.zip", "nav_generation/vendor/*.provenance.json"]
 
 [build-system]
 requires = ["setuptools>=40.8.0", "wheel"]

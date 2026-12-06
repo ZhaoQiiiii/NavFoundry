@@ -14,6 +14,7 @@ import sys
 import time
 
 from common.storage.local import atomic_json, read_json, sha256, locked
+from drone_pipeline.configs.sections import load_batch_plan, load_video_template
 from drone_pipeline.tasks.registry import VIDEO_ORDER
 from .manual import initialize
 
@@ -22,9 +23,9 @@ def prepare(plan_path):
     """把数据集计划转换为固定配置和 Run ID。
     已存在的配置内容必须相同；新的输入/参数用新的输出 root，避免混入旧批次。
     """
-    plan=read_json(plan_path);base=Path(plan['root']);jobs=[]
+    plan=load_batch_plan(plan_path);base=Path(plan['root']);jobs=[]
     for group in plan['datasets']:
-        cfg=read_json(group.get('template',plan['template']))
+        cfg=load_video_template(group.get('template',plan['template']))
         inputs=read_json(group['inputs'])['inputs']
         if not 1<=len(inputs)<=64:raise ValueError('batch_group_scope_invalid')
         cfg.update(root=str(base/group['name']),namespace=group.get('namespace',group['name']+'_Caption_v1_20261026'),
@@ -101,7 +102,7 @@ def run_group(job, stages=VIDEO_ORDER):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('action',choices=['prepare','run','status']);p.add_argument('--plan',required=True)
-    p.add_argument('--dataset');args=p.parse_args();plan=read_json(args.plan);root=Path(plan['root'])
+    p.add_argument('--dataset');args=p.parse_args();plan=load_batch_plan(args.plan);root=Path(plan['root'])
     if args.action=='prepare':print(json.dumps(prepare(args.plan)));return
     jobs=read_json(root/'jobs.json')['jobs'];jobs=[j for j in jobs if not args.dataset or j['name']==args.dataset]
     if not jobs: p.error('没有匹配的数据集，请检查 --dataset 和计划中的 name。')

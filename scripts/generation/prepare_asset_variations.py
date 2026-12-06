@@ -10,13 +10,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runtime"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from common.storage.local import atomic_json, read_json, sha256
+from drone_pipeline.configs.sections import load_task_settings
 from drone_pipeline.workflows.generated_video_to_review.r2v_quality import probe, index
 from drone_pipeline.workflows.generated_video_to_review.scene_variations import extract_frame
 from web.backend.r2v_quality import publish
 
 
-def prepare(config_path, service_profile, root, public):
-    config_path=Path(config_path).resolve(); spec=read_json(config_path)
+def prepare(config_path, service_profile, root, public, preset=None):
+    config_path=Path(config_path).resolve(); spec=load_task_settings(config_path,'asset_variations',preset)
     root=Path(root).resolve(); root.mkdir(parents=True,exist_ok=True)
     frozen=root/'variation_config.json'
     if frozen.exists() and read_json(frozen)!=spec: raise ValueError('variation_config_changed_use_new_batch')
@@ -82,4 +83,5 @@ def prepare(config_path, service_profile, root, public):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ['config','service-profile','root','public']:p.add_argument('--'+name,required=True)
-    a=p.parse_args();print(prepare(a.config,a.service_profile,a.root,a.public))
+    p.add_argument('--preset')
+    a=p.parse_args();print(prepare(a.config,a.service_profile,a.root,a.public,a.preset))
