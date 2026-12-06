@@ -91,6 +91,16 @@ def test_conflicting_negative_is_not_automatic_rejection():
     assert assess(r,'向前移动')['effective_decision']=='uncertain'
 
 
+def test_no_reference_stays_needs_review_after_cleaning_fixes():
+    r=record(caption="镜头穿过带有靴子浮雕的柱子，进入空旷大厅。",decision="uncertain")
+    r.pop("comparison")
+    v=assess(r,"")
+    assert v["status"]=="needs_review"
+    assert v["candidate_pass"] is False
+    assert v["training_eligible"] is False
+    assert "solid_passage_claim" in {f["code"] for f in v["findings"]}
+
+
 def test_rescreen_is_new_version_not_gpu_replay(config,monkeypatch):
     old=Workflow(config);old.execute()
     original,manifest,rows=load_publication(old.root,old.id)
