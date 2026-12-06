@@ -75,3 +75,57 @@ def write_input_config(config, work_root):
         return output
     atomic_json(output, config)
     return output
+
+
+def input_videos(input_dir):
+    """Scan only the first level of a directory for MP4 inputs."""
+    root = Path(input_dir)
+    if not root.is_dir():
+        raise ValueError("input_dir_not_found")
+    return sorted(path for path in root.iterdir()
+                  if path.suffix.lower() == ".mp4" and path.is_file())
+
+
+def collect_video_inputs(videos, template, work_root, source_kind="unknown"):
+    """Build one runtime config for a hash-deduplicated video batch."""
+    videos, work_root = [Path(video) for video in videos], Path(work_root)
+    if source_kind not in SOURCE_KINDS:
+        raise ValueError("unknown_source_kind")
+    if not videos:
+        raise ValueError("no_video_inputs")
+    limit = template.get("batch_limit", 16)
+    if type(limit) is not int or limit < 1:
+        raise ValueError("invalid_batch_limit")
+    rows, by_sha = [], {}
+    for video in videos:
+        if not video.is_absolute():
+            raise ValueError("video_path_must_be_absolute")
+        if video.is_symlink():
+            raise ValueError("video_symlink_not_allowed")
+        if not video.is_file():
+            raise ValueError("video_not_found")
+        if video.suffix.lower() != ".mp4":
+            raise ValueError("unsupported_container")
+        if video.resolve().is_relative_to(work_root.resolve()):
+            raise ValueError("video_inside_processing_root")
+        probe_mp4(video)
+        content = sha256(video)
+        row = by_sha.get(content)
+        if row is None:
+            row = dict(sample_id="video_" + content[:16], kind="video",
+                       path=str(video.resolve()), sha256=content,
+                       source_kind=source_kind, source_type="local_video_file",
+                       origin_name=video.name, readonly=True, sidecars=[],
+                       aliases=[str(video.resolve())])
+            by_sha[content] = row
+            rows.append(row)
+        elif str(video.resolve()) not in row["aliases"]:
+            row["aliases"].append(str(video.resolve()))
+    if len(rows) > limit:
+        raise ValueError("batch_limit_exceeded")
+    config = json.loads(json.dumps(template))
+    config["root"] = str(work_root.resolve())
+    config["inputs"] = rows
+    from drone_pipeline.workflows.web_video_to_dataset.workflow import validate_config
+    validate_config(config)
+    return config
