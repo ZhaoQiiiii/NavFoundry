@@ -13,11 +13,10 @@ collection:
 
 task:
   groups: 2
-  executions: 1
   targets: 3
 
 wam_export:
   enabled: true
   phases: [1, 2]
-  v_cmd_mps: null
+  v_cmd_mps: 3.0
   output_dir: ""

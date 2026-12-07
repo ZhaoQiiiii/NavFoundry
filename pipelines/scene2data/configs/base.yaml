@@ -9,7 +9,7 @@ profile: zero-foundry-collection
 container:
   name: zero-foundry
   image: zero-foundry:scene2data              # 采集主流程（roscore/SUPER/RViz/数据保存）
-  renderer_image: robokit:latest   # gsplat/lidar 渲染器 sidecar 镜像
+  renderer_image: robokit:latest   # gsplat/lidar 渲染服务镜像
   visualization_mode: local      # local | off
 
 paths:
@@ -30,15 +30,15 @@ preprocess:
 
 collection:
   max_scenes: 10
+  max_vel: 3.0                   # 规划器速度上限 (m/s)；文档 3–10 m/s 范围下沿
   lidar_render_enabled: true
 
 task:
   groups: 10
-  executions: 3
   targets: 5                     # 必填
 
 wam_export:
   enabled: true                  # 成功归档后自动导出 WAM 训练包
   phases: [1, 2]                 # 1=Video Expert, 2=Video+Action
-  v_cmd_mps: null                # 显式速度指令；null 时只允许 Phase 1
+  v_cmd_mps: 3.0                 # 显式速度指令；与 collection.max_vel 对齐
   output_dir: ""                 # 空 = <data_output_dir>/wam

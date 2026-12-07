@@ -78,6 +78,8 @@
 - 无效/超距深度应按传感器真实行为处理(置最大距离或 NaN→最大值),不要在数据清洗时伪装成有效近距。
 - VAE 输入形状 `[B,9,1,96,160]`,内部映射到 `[-1,1]` 并复制 3 通道。
 
+ZeroFoundry 当前采集为 640×480(4:3)。导出时先中心裁剪到 5:3(640×384),再用 4×4 面积平均缩放到 96×160;输出内参随裁剪修正,该源尺寸下 `fx=fy` 时保持方形像素。非整数比例按实际覆盖面积重采样。无效深度(非有限或 ≤0)不参与深度均值;目标像素的有效面积权重 <0.5 时填 20 m(`1.0`),单帧中此类目标像素占比 >0.5 时丢弃窗口。这两个阈值不是同一个量;保留阈值边界值。训练与推理必须使用同一裁剪、重采样和无效深度规则;目标张量尺寸本身不强制中心裁剪。
+
 ### 2.3 state-goal(25 维)
 
 ```text
@@ -261,6 +263,8 @@ has_action   uint8 = 1
 - Phase 2:专家数据规模较小,可物化 shard 以简化训练 I/O;
 - 如果训练 GPU 侧 VAE 编码成为瓶颈,可额外缓存冻结 VAE 的 latent;但缓存 latent 会失去深度噪声/丢点增广,需保留原始深度路径。
 
+当前 ZeroFoundry 导出还会附带可选诊断字段:`dataset.json` 的 `preprocessing`、clip entry 的 `quality`,以及 `phase2_samples.npz` 的 `fit_position_error` / `fit_velocity_error` / `fit_acceleration_error`。这些字段不改变上面的核心张量契约,定义见 §6。
+
 ### 4.3 索引与统计量
 
 ```text
@@ -342,7 +346,7 @@ target_points.csv          # 目标位姿
 | `data.csv` 时间戳 | `/time` | 秒 |
 | `data.csv` 位置 | `/state[:,0:3]` | 世界系 |
 | `data.csv` 四元数 | `/quat` | 现有为 `xyzw`,需转 `wxyz` |
-| `depth_images/front/*.png` | `/depth` | 16-bit 毫米,需 resize 到 96×160 |
+| `depth_images/front/*.png` | `/depth` | 16-bit 毫米;中心裁剪到 5:3 后面积平均到 96×160;无效→20 m |
 | `target_points.csv` 位置 | `/goal` | 位姿中的位置部分 |
 
 主要缺口:
@@ -353,6 +357,20 @@ target_points.csv          # 目标位姿
 4. **没有相机 pitch/外参**。FlowPilot 使用 `-15°`,必须记录并与推理对齐。
 5. **真机没有专家动作标签**,只能进 Phase 1,不能直接进 Phase 2。
 6. 现有 `new_arch.md` 的 Phase 1 候选格式(`depth.npy + samples.npz + dataset.json`)已经符合 9 帧/`state_goal [25]` 契约,但其 State 是 `camera_proxy` 且 `training_eligible=false`;正式训练前仍需确认相机状态到 ZeroWAM 所需状态定义的适配。
+
+当前 gsplat 相机为 640×480、`fx=fy=618.6`(约 54.7°×42.4°),光轴沿机体 +x、无下俯;上述 FOV 为裁剪前的原始相机。中心裁剪会缩小有效垂直 FOV,以导出 `crop` 和 `output_K` 为准。FlowPilot 为原生 160×90、pitch -15°,当前用 `INTER_LINEAR` resize 到 160×96;复用权重前需评估这项相机/预处理差异。
+
+导出包还包含以下可选诊断字段(不改变上述核心张量契约):
+
+| 位置 | 字段 | 说明 |
+| --- | --- | --- |
+| `dataset.json` | `preprocessing` | revision、裁剪/重采样约定、深度上限、两级阈值和实际生效的 `allow_legacy_assumed` |
+| clip entry | `quality` | render pose 验证来源、Phase 1 接收策略;`legacy_assumed` 不等于 verified |
+| `phase2_samples.npz` | `fit_position_error [K]` | float32,拟合采样点上的最大位置欧氏误差,m |
+| `phase2_samples.npz` | `fit_velocity_error [K]` | float32,最大速度欧氏误差,m/s |
+| `phase2_samples.npz` | `fit_acceleration_error [K]` | float32,最大加速度欧氏误差,m/s² |
+
+legacy 采集默认拒绝;只有导出 JSON config 的 `allow_legacy_assumed=true` 才允许其进入 Phase 1,且始终不能用于 Phase 2。残差表只覆盖通过 `fit_action` 阈值的样本,不能代表被拒绝窗口的误差分布。
 
 建议流水线:
 

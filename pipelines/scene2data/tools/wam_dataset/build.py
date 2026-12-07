@@ -35,6 +35,9 @@ ANCHOR_PERIOD_S = 0.2
 MAX_DEPTH_ERROR_S = 0.04
 MAX_STATE_ERROR_S = 0.02
 MAX_DEPTH_M = 20.0
+PREPROCESSING_REVISION = "scene2data-wam-export-v2"
+MIN_VALID_AREA_WEIGHT = 0.5
+MAX_INVALID_FRACTION = 0.5
 MM_PER_M = 0.001
 MOTION_WINDOW_S = 0.5
 MIN_MOTION_POINTS = 4
@@ -49,6 +52,25 @@ class BuildError(RuntimeError):
     def __init__(self, reason: str, message: str = ""):
         super().__init__(message or reason)
         self.reason = reason
+
+
+def preprocessing_metadata(config: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "revision": PREPROCESSING_REVISION,
+        "depth_crop": "center_to_5x3",
+        "depth_resample": "area_coverage",
+        "max_depth_m": MAX_DEPTH_M,
+        "min_valid_area_weight": MIN_VALID_AREA_WEIGHT,
+        "max_invalid_fraction": MAX_INVALID_FRACTION,
+        "allow_legacy_assumed": config.get("allow_legacy_assumed", False),
+    }
+
+
+def _validate_config(config: Dict[str, Any]) -> None:
+    value = config.get("allow_legacy_assumed", False)
+    if not isinstance(value, bool):
+        raise BuildError(
+            "invalid_config", "allow_legacy_assumed must be a bool")
 
 
 def _sha256_file(path: Path) -> str:
@@ -135,9 +157,12 @@ def _legacy_rows(path: Path) -> List[List[str]]:
 
 def _legacy_scene(directory: Path) -> str:
     for ancestor in [directory] + list(directory.parents):
-        if ancestor.name == "point":
-            return ancestor.parent.name
-    return directory.parent.name
+        if ancestor.name in ("point", "object"):
+            scene = ancestor.parent.name
+            if scene:
+                return scene
+    raise BuildError(
+        "legacy_scene_unknown", "unknown legacy layout: %s" % directory)
 
 
 def _legacy_goal_events(directory: Path) -> List[Dict[str, Any]]:
@@ -200,7 +225,8 @@ def _load_legacy(directory: Path) -> Dict[str, Any]:
             "render_pose_stamp_ns": int(round(timestamp * 1e9)),
             "state_source": "odom",
             "render_state_source": "legacy_csv",
-            "render_pose_verified": True,
+            "render_pose_verified": False,
+            "render_pose_verified_source": "legacy_assumed",
             "position": position,
             "orientation": orientation,
             "orientation_order": "xyzw",
@@ -271,12 +297,52 @@ def _discover(source: Path) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
         try:
             recordings.append(_load_legacy(directory))
             rejected["legacy_recording"] += 1
-        except BuildError:
+        except BuildError as exc:
             rejected["invalid_recording"] += 1
+            rejected[exc.reason] = rejected.get(exc.reason, 0) + 1
     return recordings, rejected
 
 
-def _load_depth(path: Path) -> np.ndarray:
+def crop_box(width: int, height: int) -> Tuple[int, int, int, int]:
+    target = DEPTH_WIDTH / DEPTH_HEIGHT
+    if width / height > target:
+        crop_w = max(1, min(width, int(round(height * target))))
+        crop_h = height
+    else:
+        crop_w = width
+        crop_h = max(1, min(height, int(round(width / target))))
+    return (width - crop_w) // 2, (height - crop_h) // 2, crop_w, crop_h
+
+
+def area_weights(source_size: int, output_size: int) -> np.ndarray:
+    scale = source_size / output_size
+    target_left = np.arange(output_size, dtype=np.float64) * scale
+    source_left = np.arange(source_size, dtype=np.float64)
+    overlap = np.maximum(
+        0.0,
+        np.minimum(target_left[:, None] + scale, source_left[None, :] + 1.0)
+        - np.maximum(target_left[:, None], source_left[None, :]))
+    return (overlap / scale).astype(np.float32)
+
+
+def resize_to_net(array: np.ndarray) -> np.ndarray:
+    array = np.asarray(array, dtype=np.float32)
+    x0, y0, crop_w, crop_h = crop_box(array.shape[1], array.shape[0])
+    cropped = array[y0:y0 + crop_h, x0:x0 + crop_w]
+    if cropped.shape == (DEPTH_HEIGHT, DEPTH_WIDTH):
+        return cropped
+    if crop_h % DEPTH_HEIGHT == 0 and crop_w % DEPTH_WIDTH == 0:
+        step_y = crop_h // DEPTH_HEIGHT
+        step_x = crop_w // DEPTH_WIDTH
+        return cropped.reshape(
+            DEPTH_HEIGHT, step_y, DEPTH_WIDTH, step_x).mean(
+                axis=(1, 3), dtype=np.float32)
+    weights_y = area_weights(crop_h, DEPTH_HEIGHT)
+    weights_x = area_weights(crop_w, DEPTH_WIDTH)
+    return (weights_y @ cropped @ weights_x.T).astype(np.float32)
+
+
+def _load_depth(path: Path) -> Tuple[np.ndarray, float]:
     try:
         image = Image.open(path)
         array = np.asarray(image)
@@ -295,20 +361,16 @@ def _load_depth(path: Path) -> np.ndarray:
         raise BuildError(
             "unsupported_depth_dtype", "%s: %s" % (path, array.dtype))
 
-    if depth_m.shape != (DEPTH_HEIGHT, DEPTH_WIDTH):
-        y = (np.arange(DEPTH_HEIGHT, dtype=np.float32)
-             * depth_m.shape[0] / DEPTH_HEIGHT).astype(np.int64)
-        x = (np.arange(DEPTH_WIDTH, dtype=np.float32)
-             * depth_m.shape[1] / DEPTH_WIDTH).astype(np.int64)
-        y = np.clip(y, 0, depth_m.shape[0] - 1)
-        x = np.clip(x, 0, depth_m.shape[1] - 1)
-        depth_m = depth_m[np.ix_(y, x)]
-
-    depth01 = depth_m / MAX_DEPTH_M
-    depth01 = np.clip(depth01, 0.0, 1.0).astype(np.float32)
-    invalid = (~np.isfinite(depth_m)) | (depth_m <= 0.0)
-    depth01[invalid] = np.nan
-    return depth01
+    valid = np.isfinite(depth_m) & (depth_m > 0.0)
+    weighted = resize_to_net(np.where(valid, depth_m, 0.0))
+    weight = resize_to_net(valid.astype(np.float32))
+    depth_m = np.divide(
+        weighted, weight,
+        out=np.zeros_like(weighted), where=weight > 0.0)
+    invalid = weight < MIN_VALID_AREA_WEIGHT
+    depth_m[invalid] = MAX_DEPTH_M
+    depth01 = np.clip(depth_m / MAX_DEPTH_M, 0.0, 1.0).astype(np.float32)
+    return depth01, float(invalid.mean())
 
 
 def _orientation_wxyz(frame: Dict[str, Any], render: bool = False) -> np.ndarray:
@@ -370,6 +432,14 @@ def _sync_ok(frame: Dict[str, Any]) -> bool:
     if state_ns is None or depth_ns is None:
         return False
     return abs(int(state_ns) - int(depth_ns)) <= int(MAX_STATE_ERROR_S * 1e9)
+
+
+def render_pose_ok(frame: Dict[str, Any]) -> bool:
+    return (
+        frame.get("render_pose_verified") is True
+        and frame.get("render_pose_stamp_ns") is not None
+        and frame.get("render_pose_stamp_ns") == frame.get("state_stamp_ns")
+    )
 
 
 def _motion(candidates: Sequence[Dict[str, Any]], index: int,
@@ -576,6 +646,18 @@ def _phase2_row(candidates: Sequence[Dict[str, Any]],
     if not fitted["valid"]:
         raise BuildError(fitted.get("reason") or "phase2_fit_invalid")
 
+    errors = fitted.get("errors") or {}
+    fit_errors = {}
+    for key in ("position_max", "velocity_max", "acceleration_max"):
+        raw = errors.get(key)
+        if isinstance(raw, bool) or not isinstance(
+                raw, (int, float, np.floating)):
+            raise BuildError("invalid_fit_errors", key)
+        value = float(raw)
+        if not np.isfinite(value) or value < 0.0:
+            raise BuildError("invalid_fit_errors", key)
+        fit_errors[key] = value
+
     origin_ns = int(round(candidates[0]["time"] * 1e9))
     events = _relative_events(recording["events"], origin_ns)
     previous = previous_condition(
@@ -587,6 +669,7 @@ def _phase2_row(candidates: Sequence[Dict[str, Any]],
         "action_free": fitted["free"],
         "prev_ctrl": previous["ctrl"],
         "prev_available": previous["available"],
+        "fit_errors": fit_errors,
     }
 
 
@@ -600,12 +683,34 @@ def _with_output_intrinsics(camera: Any) -> Any:
     width = source.get("width")
     height = source.get("height")
     intrinsics = source.get("K")
-    if not width or not height or not isinstance(intrinsics, list) \
-            or len(intrinsics) != 9:
+    if isinstance(width, bool) or not isinstance(width, int) or width <= 0:
         return camera
-    scale_x = DEPTH_WIDTH / float(width)
-    scale_y = DEPTH_HEIGHT / float(height)
+    if isinstance(height, bool) or not isinstance(height, int) or height <= 0:
+        return camera
+    if not isinstance(intrinsics, list) or len(intrinsics) != 9:
+        return camera
+    values = []
+    for value in intrinsics:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return camera
+        value = float(value)
+        if not np.isfinite(value):
+            return camera
+        values.append(value)
+    fx, skew, cx, zero, fy, cy, zero2, zero3, last = values
+    if fx <= 0.0 or fy <= 0.0 or last != 1.0:
+        return camera
+    if any(value != 0.0 for value in (skew, zero, zero2, zero3)):
+        return camera
+
+    x0, y0, crop_w, crop_h = crop_box(width, height)
+    scale_x = DEPTH_WIDTH / float(crop_w)
+    scale_y = DEPTH_HEIGHT / float(crop_h)
     result = dict(camera)
+    result["crop"] = {
+        "x": int(x0), "y": int(y0),
+        "width": int(crop_w), "height": int(crop_h),
+    }
     result["resize"] = {
         "source_width": int(width),
         "source_height": int(height),
@@ -613,8 +718,8 @@ def _with_output_intrinsics(camera: Any) -> Any:
         "output_height": DEPTH_HEIGHT,
     }
     result["output_K"] = [
-        intrinsics[0] * scale_x, 0.0, intrinsics[2] * scale_x,
-        0.0, intrinsics[4] * scale_y, intrinsics[5] * scale_y,
+        fx * scale_x, 0.0, (cx - x0) * scale_x,
+        0.0, fy * scale_y, (cy - y0) * scale_y,
         0.0, 0.0, 1.0,
     ]
     return result
@@ -641,7 +746,7 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
             bump("depth_missing")
             continue
         try:
-            depth01 = _load_depth(path)
+            depth01, invalid_fraction = _load_depth(path)
         except BuildError:
             bump("depth_load_failed")
             continue
@@ -649,6 +754,7 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
             "frame": frame,
             "time": _frame_depth_ns(frame) / 1e9,
             "depth": depth01,
+            "invalid_fraction": invalid_fraction,
         })
     if not candidates:
         raise BuildError("no_depth_frames")
@@ -661,9 +767,14 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
         recording_v_cmd = None
     phase2_for_recording = bool(
         phase2_enabled and v_cmd is not None and recording_v_cmd is not None
-        and abs(recording_v_cmd - float(v_cmd)) <= 1e-9)
+        and abs(recording_v_cmd - float(v_cmd)) <= 1e-9
+        and recording["manifest"].get("legacy") is not True)
     if phase2_enabled and not phase2_for_recording:
         bump("phase2_v_cmd_mismatch")
+
+    legacy_allowed = (
+        recording["manifest"].get("legacy") is True
+        and config.get("allow_legacy_assumed", False) is True)
 
     times = np.asarray([item["time"] for item in candidates], dtype=np.float64)
     depth_array = np.stack([item["depth"] for item in candidates]).astype(
@@ -699,6 +810,9 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
     phase2_action_free: List[np.ndarray] = []
     phase2_prev_ctrl: List[np.ndarray] = []
     phase2_prev_available: List[bool] = []
+    phase2_fit_position: List[float] = []
+    phase2_fit_velocity: List[float] = []
+    phase2_fit_acceleration: List[float] = []
     first_time = float(times[0])
 
     for segment in np.unique(segment_ids):
@@ -734,9 +848,17 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
                 bump("state_sync")
                 anchor += ANCHOR_PERIOD_S
                 continue
-            if any(np.any(~np.isfinite(candidates[item]["depth"]))
+            if not all(
+                    render_pose_ok(candidates[item]["frame"])
+                    or (legacy_allowed and candidates[item]["frame"].get(
+                        "render_pose_verified_source") == "legacy_assumed")
+                    for item in selected):
+                bump("unverified_render_pose")
+                anchor += ANCHOR_PERIOD_S
+                continue
+            if any(candidates[item]["invalid_fraction"] > MAX_INVALID_FRACTION
                    for item in selected):
-                bump("zero_depth")
+                bump("invalid_depth")
                 anchor += ANCHOR_PERIOD_S
                 continue
             try:
@@ -757,13 +879,8 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
             sample_index = len(sample_ids) - 1
             if phase2_for_recording and v_cmd is not None:
                 verified = all(
-                    frame.get("render_pose_verified") is True
-                    and frame.get("render_pose_stamp_ns") is not None
-                    and frame.get("render_pose_stamp_ns")
-                    == frame.get("state_stamp_ns")
-                    for item in selected
-                    for frame in [candidates[item]["frame"]]
-                )
+                    render_pose_ok(candidates[item]["frame"])
+                    for item in selected)
                 if not verified:
                     bump("phase2_unverified_render_pose")
                 else:
@@ -779,6 +896,12 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
                         phase2_action_free.append(row["action_free"])
                         phase2_prev_ctrl.append(row["prev_ctrl"])
                         phase2_prev_available.append(row["prev_available"])
+                        phase2_fit_position.append(
+                            row["fit_errors"]["position_max"])
+                        phase2_fit_velocity.append(
+                            row["fit_errors"]["velocity_max"])
+                        phase2_fit_acceleration.append(
+                            row["fit_errors"]["acceleration_max"])
             previous_anchor = anchor - first_time
             anchor += ANCHOR_PERIOD_S
 
@@ -823,6 +946,12 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
             prev_ctrl=np.stack(phase2_prev_ctrl).astype(np.float32),
             prev_available=np.asarray(
                 phase2_prev_available, dtype=np.bool_),
+            fit_position_error=np.asarray(
+                phase2_fit_position, dtype=np.float32),
+            fit_velocity_error=np.asarray(
+                phase2_fit_velocity, dtype=np.float32),
+            fit_acceleration_error=np.asarray(
+                phase2_fit_acceleration, dtype=np.float32),
         )
     entry = {
         "clip_id": clip_id,
@@ -835,6 +964,16 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
         "scene_id": scene,
         "split": split,
         "camera": camera,
+        "quality": {
+            "render_pose_verified_source": (
+                "legacy_assumed"
+                if recording["manifest"].get("legacy") is True
+                else "recorded_frame_flags"),
+            "phase1_pose_policy": (
+                "legacy_assumed_allowed"
+                if legacy_allowed else "verified_required"),
+            "allow_legacy_assumed": config.get("allow_legacy_assumed", False),
+        },
         "files": {
             depth_rel: _sha256_file(export_root / depth_rel),
             samples_rel: _sha256_file(export_root / samples_rel),
@@ -851,6 +990,9 @@ def _export_digest(recordings: Sequence[Dict[str, Any]],
     digest = hashlib.sha256()
     digest.update(SCHEMA_VERSION.encode("utf-8"))
     digest.update(json.dumps(config, sort_keys=True, default=str).encode("utf-8"))
+    digest.update(json.dumps(
+        preprocessing_metadata(config), sort_keys=True,
+        default=str).encode("utf-8"))
     for recording in recordings:
         digest.update(recording["recording_id"].encode("utf-8"))
         for path in sorted(recording["directory"].rglob("*")):
@@ -885,7 +1027,8 @@ def _write_splits(output: Path, frozen: Dict[str, str]) -> None:
     os.replace(temp, path)
 
 
-def _dataset_manifest(clips: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+def _dataset_manifest(clips: Sequence[Dict[str, Any]],
+                      config: Dict[str, Any]) -> Dict[str, Any]:
     model = dict(MODEL_CONTRACT)
     model["window_offsets_s"] = list(WINDOW_OFFSETS_S)
     phase2 = any(int(clip.get("K", 0)) > 0 for clip in clips)
@@ -893,6 +1036,7 @@ def _dataset_manifest(clips: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
         "schema_version": SCHEMA_VERSION,
         "profile": PROFILE,
         "model": model,
+        "preprocessing": preprocessing_metadata(config),
         "conventions": {
             "depth": "clip(depth_m/20,0,1)",
             "state_frame": "body",
@@ -927,6 +1071,7 @@ def build_dataset(source: Path, output: Path, config: Dict[str, Any]) -> Dict[st
     source = Path(source)
     output = Path(output)
     config = dict(config or {})
+    _validate_config(config)
     recordings, rejected = _discover(source)
     if not recordings:
         return {
@@ -957,6 +1102,10 @@ def build_dataset(source: Path, output: Path, config: Dict[str, Any]) -> Dict[st
     if final_dir.is_dir():
         try:
             manifest = validate_dataset(final_dir)
+            if manifest.get("preprocessing") != preprocessing_metadata(config):
+                raise BuildError(
+                    "export_exists_invalid",
+                    "preprocessing metadata mismatch: %s" % final_dir)
             total_phase2 = sum(clip["K"] for clip in manifest["clips"])
             return _result(
                 export_id, final_dir, len(recordings),
@@ -1030,7 +1179,7 @@ def build_dataset(source: Path, output: Path, config: Dict[str, Any]) -> Dict[st
                 "status": "no_samples",
             }
 
-        manifest = _dataset_manifest(clips)
+        manifest = _dataset_manifest(clips, config)
         (temp_dir / "dataset.json").write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True),
             encoding="utf-8")

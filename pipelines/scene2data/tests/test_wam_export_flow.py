@@ -47,7 +47,6 @@ collection:
   lidar_render_enabled: true
 task:
   groups: 2
-  executions: 1
   targets: 3
 wam_export:
   enabled: true
@@ -63,7 +62,9 @@ def write_depth(path, value=5000):
 
 
 def make_recording(source, name="rec", frames=25, closed=True,
-                   render_verified=True, with_plan=False):
+                   render_verified=True, with_plan=False,
+                   positions=None, velocities=None,
+                   accelerations=None, jerks=None):
     rec_dir = source / name
     rec = WamRecorder(rec_dir, {
         "record_identity": {"scene": "scene_a"},
@@ -101,12 +102,20 @@ def make_recording(source, name="rec", frames=25, closed=True,
             "state_source": "odom",
             "render_state_source": "render_pose",
             "render_pose_verified": render_verified,
-            "position": [0.0, 0.0, 0.0],
+            "position": (
+                list(positions[index]) if positions is not None
+                else [0.0, 0.0, 0.0]),
             "orientation": [0.0, 0.0, 0.0, 1.0],
             "orientation_order": "xyzw",
-            "velocity": [0.0, 0.0, 0.0],
-            "acceleration": [0.0, 0.0, 0.0],
-            "jerk": [0.0, 0.0, 0.0],
+            "velocity": (
+                list(velocities[index]) if velocities is not None
+                else [0.0, 0.0, 0.0]),
+            "acceleration": (
+                list(accelerations[index]) if accelerations is not None
+                else [0.0, 0.0, 0.0]),
+            "jerk": (
+                list(jerks[index]) if jerks is not None
+                else [0.0, 0.0, 0.0]),
             "valid": True,
             "sync_error_ns": 0,
         })
@@ -150,7 +159,7 @@ class ExportFlowTests(unittest.TestCase):
 
     def run_script(self, config, source=None, output=None):
         return subprocess.run([
-            "bash", str(ROOT / "scripts" / "build_wam_dataset.sh"),
+            "bash", str(ROOT / "runtime" / "utils" / "build_wam_dataset.sh"),
             "--config", str(config),
             "--source", str(source or self.source),
             "--output", str(output or self.output),
@@ -227,12 +236,93 @@ class ExportFlowTests(unittest.TestCase):
         self.assertTrue(depth_path.is_file())
         samples = np.load(export / clip["samples"])
         phase2 = np.load(export / clip["phase2_samples"])
+        for key in ("fit_position_error", "fit_velocity_error",
+                    "fit_acceleration_error"):
+            self.assertIn(key, phase2.files)
+            values = phase2[key]
+            self.assertEqual(values.dtype, np.float32)
+            self.assertEqual(values.shape, (len(phase2["sample_indices"]),))
+            self.assertTrue(np.all(np.isfinite(values)))
+            self.assertTrue(np.all(values >= 0.0))
         self.assertEqual(
             len(list(export.glob("clips/*/depth.npy"))), 1)
         self.assertLess(
             int(samples["frame_indices"].max()),
             int(np.load(depth_path, mmap_mode="r").shape[0]))
         self.assertTrue(np.all(phase2["sample_indices"] < len(samples["sample_ids"])))
+
+    def test_phase2_fit_errors_match_fit_action(self):
+        times = [index / 15.0 for index in range(25)]
+        t = np.asarray(times)
+        zero = np.zeros_like(t)
+        positions = np.stack(
+            [2.0 * t + 1e-4 * t ** 8, zero, zero], axis=1)
+        velocities = np.stack(
+            [2.0 + 8e-4 * t ** 7, zero, zero], axis=1)
+        accelerations = np.stack(
+            [56e-4 * t ** 6, zero, zero], axis=1)
+        jerks = np.stack(
+            [336e-4 * t ** 5, zero, zero], axis=1)
+        make_recording(
+            self.source, with_plan=True, positions=positions,
+            velocities=velocities, accelerations=accelerations,
+            jerks=jerks)
+        from wam_dataset import build as build_module
+        real_fit = build_module.fit_action
+        recorded = []
+
+        def wrapped(*args, **kwargs):
+            result = real_fit(*args, **kwargs)
+            if result.get("valid"):
+                recorded.append(dict(result["errors"]))
+            return result
+
+        with mock.patch(
+                "wam_dataset.build.fit_action", side_effect=wrapped):
+            result = build_dataset(
+                self.source, self.output,
+                {"phases": [1, 2], "v_cmd_mps": 6.0})
+        self.assertGreater(result["phase2_samples"], 0)
+        export = Path(result["output_dir"])
+        manifest = validate_dataset(export)
+        phase2 = np.load(export / manifest["clips"][0]["phase2_samples"])
+        self.assertEqual(len(recorded), len(phase2["sample_indices"]))
+        for index, errors in enumerate(recorded):
+            self.assertAlmostEqual(
+                float(phase2["fit_position_error"][index]),
+                errors["position_max"], delta=1e-6)
+            self.assertAlmostEqual(
+                float(phase2["fit_velocity_error"][index]),
+                errors["velocity_max"], delta=1e-6)
+            self.assertAlmostEqual(
+                float(phase2["fit_acceleration_error"][index]),
+                errors["acceleration_max"], delta=1e-6)
+        self.assertTrue(np.all(phase2["fit_position_error"] > 0.0))
+
+    def test_phase2_invalid_fit_errors_rejected(self):
+        make_recording(self.source, with_plan=True)
+        from wam_dataset import build as build_module
+        real_fit = build_module.fit_action
+
+        def broken(*args, **kwargs):
+            result = real_fit(*args, **kwargs)
+            if result.get("valid"):
+                result = dict(result)
+                result["errors"] = {
+                    "position_max": float("nan"),
+                    "velocity_max": 0.0,
+                    "acceleration_max": 0.0,
+                }
+            return result
+
+        with mock.patch(
+                "wam_dataset.build.fit_action", side_effect=broken):
+            result = build_dataset(
+                self.source, self.output,
+                {"phases": [1, 2], "v_cmd_mps": 6.0})
+        self.assertEqual(result["phase2_samples"], 0)
+        self.assertGreater(
+            result["rejected"].get("phase2_invalid_fit_errors", 0), 0)
 
     def test_phase2_requested_but_empty_fails(self):
         make_recording(self.source, with_plan=True)
@@ -246,7 +336,7 @@ class ExportFlowTests(unittest.TestCase):
         self.assertFalse(manifest["phases"]["2"])
 
     def test_batch_uses_collection_python(self):
-        text = (ROOT / "scripts" / "cli" / "batch.sh").read_text(
+        text = (ROOT / "runtime" / "utils" / "batch.sh").read_text(
             encoding="utf-8")
         self.assertIn('"$COLLECTION_PYTHON_BIN" "$SCHEDULER"', text)
 
