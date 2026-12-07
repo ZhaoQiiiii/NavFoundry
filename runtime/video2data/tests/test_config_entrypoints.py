@@ -225,7 +225,7 @@ def test_freeze_runtime_formats_match_each_branch(tmp_path):
 
 
 def test_prepare_video_uses_unified_source_kind_and_cli_override(tmp_path):
-    from scripts.pipeline.prepare_video import main
+    from scripts.video2data.pipeline.prepare_video import main
     video = make_video(tmp_path / "clip.mp4")
     config = unified_config(tmp_path)
     work = tmp_path / "video-work"
@@ -242,7 +242,7 @@ def test_prepare_video_uses_unified_source_kind_and_cli_override(tmp_path):
 
 
 def test_prepare_video_keeps_legacy_json_template_behavior(tmp_path):
-    from scripts.pipeline.prepare_video import main
+    from scripts.video2data.pipeline.prepare_video import main
     video = make_video(tmp_path / "clip.mp4")
     template = {
         "root": "/old", "namespace": "old", "gpu_enabled": False,
@@ -449,7 +449,7 @@ def test_feedback_wrapper_selects_feedback_task_and_keeps_user_settings(
     env = {**os.environ, "PIPELINE_PYTHON": str(fake),
            "ARGS_FILE": str(args_file)}
     result = subprocess.run(
-        ["bash", str(ROOT / "scripts/feedback/run_feedback_screening.sh"),
+        ["bash", str(ROOT / "scripts/video2data/feedback/run_feedback_screening.sh"),
          "--settings", user_settings],
         env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
@@ -472,7 +472,7 @@ def test_asset_wrapper_forwards_preset_and_required_paths(tmp_path):
     env = {**os.environ, "PIPELINE_PYTHON": str(fake),
            "CALLS_FILE": str(calls_file)}
     result = subprocess.run(
-        ["bash", str(ROOT / "scripts/generation/run_asset_variations.sh"),
+        ["bash", str(ROOT / "scripts/video2data/generation/run_asset_variations.sh"),
          "--config", str(tmp_path / "asset.yaml"),
          "--service-profile", str(tmp_path / "service.json"),
          "--root", str(tmp_path / "batch"),

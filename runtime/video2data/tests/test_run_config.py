@@ -234,7 +234,7 @@ def test_resolved_config_snapshot_has_hashes(tmp_path):
 
 
 def test_run_cli_uses_yaml_overlay_and_cli_override(tmp_path, monkeypatch, capsys):
-    from scripts.pipeline import run_video_dataset as cli
+    from scripts.video2data.pipeline import run_video_dataset as cli
 
     base = tmp_path / "base.yaml"
     overlay = tmp_path / "overlay.yaml"
@@ -297,7 +297,7 @@ def test_legacy_identity_still_loads(tmp_path):
 
 
 def test_run_cli_accepts_extends_config_and_records_sources(tmp_path, monkeypatch):
-    from scripts.pipeline import run_video_dataset as cli
+    from scripts.video2data.pipeline import run_video_dataset as cli
 
     base = write_config(tmp_path / "base.yaml", full_config_yaml())
     child = write_config(tmp_path / "child.yaml",
@@ -327,7 +327,7 @@ def test_run_cli_accepts_extends_config_and_records_sources(tmp_path, monkeypatc
 
 def test_managed_cli_video_override_removes_input_dir_and_applies_overlay(
         tmp_path, monkeypatch):
-    from scripts.pipeline import run_video_dataset as cli
+    from scripts.video2data.pipeline import run_video_dataset as cli
 
     base = write_config(tmp_path / "base.yaml", full_config_yaml())
     overlay = write_config(tmp_path / "overlay.yaml",
@@ -357,7 +357,7 @@ def test_managed_cli_video_override_removes_input_dir_and_applies_overlay(
 
 
 def test_run_cli_rejects_mixed_config_modes(tmp_path, capsys):
-    from scripts.pipeline import run_video_dataset as cli
+    from scripts.video2data.pipeline import run_video_dataset as cli
     runtime = tmp_path / "runtime.json"
     runtime.write_text("{}")
     code = cli.main(["--config", str(tmp_path / "x.yaml"),

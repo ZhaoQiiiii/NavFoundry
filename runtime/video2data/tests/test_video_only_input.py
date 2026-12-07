@@ -91,7 +91,7 @@ def test_prepare_records_source_kind_and_reference_without_inventing_eligibility
 
 
 def test_cli_writes_config_and_reuses_identical_input(tmp_path):
-    from scripts.pipeline.prepare_video import main
+    from scripts.video2data.pipeline.prepare_video import main
     video = make_video(tmp_path / "clip.mp4")
     work_root = tmp_path / "work"
     arguments = ["--video", str(video), "--template", str(TEMPLATE), "--work-root", str(work_root),

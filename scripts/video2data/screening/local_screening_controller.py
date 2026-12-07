@@ -5,8 +5,8 @@ import os
 from pathlib import Path
 import sys
 import time
-sys.path.insert(0,str(Path(__file__).resolve().parents[2] / "runtime"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[3] / "runtime"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from video2data.common.storage.local import atomic_json
 from video2data.workflows.web_video_to_dataset import local_screening as workflow
 

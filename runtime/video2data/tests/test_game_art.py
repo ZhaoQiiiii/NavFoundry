@@ -57,7 +57,7 @@ class GameArtTests(unittest.TestCase):
                 apply_video_effect(video,base/'blur','noise')
 
     def test_prepared_batch_has_fifty_cases_without_external_source_media(self):
-        from scripts.generation.prepare_game_art import prepare
+        from scripts.video2data.generation.prepare_game_art import prepare
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);service=root/'service.json'
             atomic_json(service,{'service':{},'caption':{},'caption_ca_file':'ca',
@@ -71,7 +71,7 @@ class GameArtTests(unittest.TestCase):
 
     def test_custom_unified_config_controls_sources_and_variations(self):
         import yaml
-        from scripts.generation.prepare_game_art import prepare
+        from scripts.video2data.generation.prepare_game_art import prepare
         from video2data.tests.test_run_config import sectioned_config, valid_config
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);service=root/'service.json'

@@ -195,7 +195,7 @@ def test_candidate_output_must_be_separate_from_processing_root(tmp_path, monkey
 
 
 def test_run_cli_reports_failure_and_success(tmp_path, monkeypatch, capsys):
-    from scripts.pipeline import run_video_dataset as cli
+    from scripts.video2data.pipeline import run_video_dataset as cli
 
     runtime = tmp_path / "runtime.json"
     derivation = tmp_path / "derivation.json"
@@ -227,7 +227,7 @@ def test_run_cli_reports_failure_and_success(tmp_path, monkeypatch, capsys):
 
 
 def test_verify_cli_rejects_semantic_mismatch(tmp_path, capsys):
-    from scripts.pipeline.export_dataset_bundle import main
+    from scripts.video2data.pipeline.export_dataset_bundle import main
 
     bundle, sample_id = make_bundle(tmp_path)
     add_outputs(bundle, caption="街道与路口。")
@@ -284,7 +284,7 @@ def test_export_cli_uses_existing_artifacts_without_inference(tmp_path, monkeypa
     monkeypatch.setattr(navigation_goal, "annotate_navigation_tasks", forbidden)
     monkeypatch.setattr(navigation_goal, "SharedModelClient", forbidden)
 
-    from scripts.pipeline.export_dataset_bundle import main
+    from scripts.video2data.pipeline.export_dataset_bundle import main
     code = main(["export", "--review-dir", str(bundle), "--derived-dir", str(derived),
                  "--output-root", str(tmp_path / "candidates")])
     assert code == 0

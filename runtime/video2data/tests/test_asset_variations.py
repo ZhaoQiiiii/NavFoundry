@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 from video2data.common.storage.local import sha256
-from scripts.generation.prepare_asset_variations import prepare
+from scripts.video2data.generation.prepare_asset_variations import prepare
 from video2data.tests.test_run_config import sectioned_config, valid_config
 
 
@@ -33,11 +33,11 @@ def service_profile(path):
 def fake_media(facts):
     def frame(source, target, at):
         Path(target).write_bytes(b"frame")
-    return (patch('scripts.generation.prepare_asset_variations.probe',
+    return (patch('scripts.video2data.generation.prepare_asset_variations.probe',
                   return_value=facts),
-            patch('scripts.generation.prepare_asset_variations.extract_frame',
+            patch('scripts.video2data.generation.prepare_asset_variations.extract_frame',
                   side_effect=frame),
-            patch('scripts.generation.prepare_asset_variations.publish'))
+            patch('scripts.video2data.generation.prepare_asset_variations.publish'))
 
 
 def test_generic_asset_uses_own_identity_and_local_dimensions(tmp_path):
@@ -52,9 +52,9 @@ def test_generic_asset_uses_own_identity_and_local_dimensions(tmp_path):
         'num_frames':73,'fps':24,'steps':4}}))
     facts={'streams':[{'codec_type':'video','width':1280,'height':720,'r_frame_rate':'30/1','nb_read_frames':'16'}]}
     def frame(source,target,at):Path(target).write_bytes(b'frame')
-    with patch('scripts.generation.prepare_asset_variations.probe',return_value=facts), \
-         patch('scripts.generation.prepare_asset_variations.extract_frame',side_effect=frame), \
-         patch('scripts.generation.prepare_asset_variations.publish'):
+    with patch('scripts.video2data.generation.prepare_asset_variations.probe',return_value=facts), \
+         patch('scripts.video2data.generation.prepare_asset_variations.extract_frame',side_effect=frame), \
+         patch('scripts.video2data.generation.prepare_asset_variations.publish'):
         path=prepare(config,service,tmp_path/'run',tmp_path/'public')
         plan=json.loads(path.read_text());generated,local=plan['cases']
         assert 'ceramic mug' in generated['prompt']
@@ -81,9 +81,9 @@ def test_reference_time_selection(tmp_path,times):
     profile=tmp_path/'profile.json';profile.write_text(json.dumps({'service':{},'generation':{
         'model':'minimax-h3-pro5000-1-dynamic','seed':1}}))
     facts={'streams':[{'codec_type':'video','width':768,'height':432,'r_frame_rate':'24/1','nb_read_frames':'120'}]}
-    with patch('scripts.generation.prepare_asset_variations.probe',return_value=facts), \
-         patch('scripts.generation.prepare_asset_variations.extract_frame',side_effect=lambda s,t,a:Path(t).write_bytes(b'frame')), \
-         patch('scripts.generation.prepare_asset_variations.publish'):
+    with patch('scripts.video2data.generation.prepare_asset_variations.probe',return_value=facts), \
+         patch('scripts.video2data.generation.prepare_asset_variations.extract_frame',side_effect=lambda s,t,a:Path(t).write_bytes(b'frame')), \
+         patch('scripts.video2data.generation.prepare_asset_variations.publish'):
         if times==[0,1,2]:
             result=prepare(config,profile,tmp_path/'run',tmp_path/'public')
             assert json.loads(result.read_text())['cases'][0]['reference_frame_times']==times

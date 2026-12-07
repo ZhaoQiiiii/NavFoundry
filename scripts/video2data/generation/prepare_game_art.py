@@ -6,14 +6,14 @@ import argparse
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runtime"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "runtime"))
 
 from video2data.common.storage.local import atomic_json, read_json
 from video2data.configs.sections import load_task_settings
 
 
 def prepare(service_profile, root, public_output, config_path=None):
-    repo=Path(__file__).resolve().parents[2]
+    repo=Path(__file__).resolve().parents[3]
     preset=load_task_settings(config_path or repo/'configs/base.yaml','game_art_variations')
     prior=read_json(service_profile);root=Path(root).resolve()
     subject=preset['subject']

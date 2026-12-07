@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from video2data.common.storage.local import atomic_json, sha256
-from scripts.validation import benchmark_video_motion as benchmark
+from scripts.video2data.validation import benchmark_video_motion as benchmark
 
 
 def write_manifest(directory, samples, vipe=None, **extra):
