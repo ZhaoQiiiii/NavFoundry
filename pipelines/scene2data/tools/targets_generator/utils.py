@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import copy
 import random
 import time
 
@@ -20,6 +21,7 @@ VIRTUAL_Z_MIN = VIRTUAL_GROUND_HEIGHT + INFLATION_RESOLUTION * (1 + INFLATION_ST
 VIRTUAL_Z_MAX = VIRTUAL_CEIL_HEIGHT - INFLATION_RESOLUTION * (1 + INFLATION_STEP)  # 5.6
 
 GROUND_SUPPORT_GAP_M = 3.0
+HEIGHT_BAND_EPS = 1e-9  # 排除仅因浮点误差接触高度带边界的体素
 
 
 def _origin_index(grid_ctx):
@@ -53,28 +55,65 @@ def world_to_grid(point, grid_ctx, dimension="3D"):
     return None, None, None
 
 
+def _spherical_inflation(mask, steps):
+    # 与 mesh_grid.inflate_obstacles 相同的球形核语义
+    mask = np.asarray(mask, dtype=bool)
+    if steps <= 0:
+        return mask.copy()
+    if steps == 1:
+        return ndimage.binary_dilation(
+            mask, structure=np.ones((3, 3, 3), dtype=bool)
+        )
+    distances = ndimage.distance_transform_edt(~mask)
+    return distances <= float(steps)
+
+
 def prepare_navigation_space(grid_ctx, deadline=None):
-    # 在膨胀栅格上预计算安全掩码与 6 邻域连通标签 (每次启动只构建一次)
+    # 在导航域上预计算安全掩码、6 邻域连通标签与目标候选池 (每次启动只构建一次)
+
+    if "navigation_mask" not in grid_ctx or "floor_mask" not in grid_ctx:
+        raise ValueError(
+            "缺少 navigation_mask/floor_mask：导航域必须由 collision GLB 几何推断提供"
+        )
 
     occ_inf = np.asarray(grid_ctx["occ_inflated"], dtype=bool)
+    navigation_mask = np.asarray(grid_ctx["navigation_mask"], dtype=bool)
+    floor_mask = np.asarray(grid_ctx["floor_mask"], dtype=bool)
     dims = tuple(occ_inf.shape)
+    if navigation_mask.shape != dims or floor_mask.shape != dims:
+        raise ValueError("navigation_mask/floor_mask 形状必须与 occ_inflated 一致")
+
     res = float(grid_ctx["resolution"])
     origin = np.asarray(grid_ctx["origin"], dtype=np.float64)
 
     _check_deadline(deadline)
     # 额外一格净空: 膨胀图再做一次 26 邻域闭包
-    clearance_blocked = ndimage.binary_dilation(
+    obstacle_clearance = ndimage.binary_dilation(
         occ_inf, structure=np.ones((3, 3, 3), dtype=bool)
     )
     _check_deadline(deadline)
 
-    # 逐列最近占据查询, 避免每个候选向下重扫整列
+    # 域边界禁入带: 与障碍相同的 3 格球形膨胀 + 1 格 26 邻域净空;
+    # 数组外部按禁入处理, 因此先按净空宽度做 False padding。
+    steps = INFLATION_STEP
+    padded_navigation = np.pad(
+        navigation_mask, steps + 1, mode="constant", constant_values=False
+    )
+    boundary_clearance_padded = ndimage.binary_dilation(
+        _spherical_inflation(~padded_navigation, steps),
+        structure=np.ones((3, 3, 3), dtype=bool),
+    )
+    pad = steps + 1
+    boundary_clearance = boundary_clearance_padded[pad:-pad, pad:-pad, pad:-pad]
+    _check_deadline(deadline)
+
+    # 逐列最近地板查询; 支撑只来自原始地板覆盖, 不来自已膨胀的障碍
     support = np.zeros(dims, dtype=bool)
     support_gap_voxels = int(np.floor(GROUND_SUPPORT_GAP_M / res + 1e-9))
     nearest = np.full(dims[:2], -10**9, dtype=np.int64)
     for k in range(dims[2]):
+        nearest[floor_mask[:, :, k]] = k
         support[:, :, k] = (k - nearest) <= support_gap_voxels
-        nearest[occ_inf[:, :, k]] = k
         if k % 8 == 0:
             _check_deadline(deadline)
 
@@ -84,28 +123,45 @@ def prepare_navigation_space(grid_ctx, deadline=None):
     z_centers = origin[2] + (np.arange(dims[2]) + 0.5) * res
     z_valid = (z_centers > VIRTUAL_Z_MIN) & (z_centers < VIRTUAL_Z_MAX)
 
-    safe_mask = interior & ~clearance_blocked & support & z_valid[None, None, :]
+    safe_mask = (
+        interior
+        & ~boundary_clearance
+        & ~obstacle_clearance
+        & support
+        & z_valid[None, None, :]
+    )
     grid_ctx["safe_mask"] = safe_mask
     grid_ctx["component_labels"] = ndimage.label(
         safe_mask, structure=ndimage.generate_binary_structure(3, 1)
     )[0]
+
+    z_low = origin[2] + np.arange(dims[2]) * res
+    z_high = z_low + res
+    height_band = (z_high > DEFAULT_HEIGHT_RANGE[0] + HEIGHT_BAND_EPS) & (
+        z_low < DEFAULT_HEIGHT_RANGE[1] - HEIGHT_BAND_EPS
+    )
+    grid_ctx["target_pool"] = np.argwhere(
+        safe_mask & height_band[None, None, :]
+    ).astype(np.int64)
     _check_deadline(deadline)
 
 
 def is_point_safe(pos, grid_ctx, clearance_voxels=1):
-    # 检查点是否位于可飞自由空间
+    # 检查点是否位于可飞自由空间; 任何净空参数都不能绕过导航域
 
-    if "safe_mask" not in grid_ctx and clearance_voxels == 1:
+    if "safe_mask" not in grid_ctx:
         prepare_navigation_space(grid_ctx)
 
     ix, iy, iz = world_to_grid(pos, grid_ctx)
     if ix is None:
         return False
 
-    if clearance_voxels == 1 and "safe_mask" in grid_ctx:
-        return bool(grid_ctx["safe_mask"][ix, iy, iz])
+    if not grid_ctx["safe_mask"][ix, iy, iz]:
+        return False
+    if clearance_voxels == 1:
+        return True
 
-    # 非默认净空时沿用直接邻域检查
+    # 非默认净空时在安全掩码之上叠加直接邻域检查
     occ_inf = grid_ctx["occ_inflated"]
     dims = grid_ctx["dims"]
     c = clearance_voxels
@@ -244,6 +300,39 @@ def are_points_connected(start, goal, grid_ctx, disturb=(0.20, 0.20, 0.0), deadl
     return start_component == goal_component
 
 
+def validate_output_path(path, grid_ctx, deadline=None):
+    # 把路径位置规范化为任务文本的三位小数, 再对规范化结果复查全路径
+
+    normalized = copy.deepcopy(path)
+    for node in normalized:
+        node["pos"] = [float(f"{value:.3f}") for value in node["pos"]]
+
+    min_dist, max_dist = calc_distance_constraints(grid_ctx)
+    positions = [node["pos"] for node in normalized]
+
+    for index, pos in enumerate(positions):
+        _check_deadline(deadline)
+        if not (DEFAULT_HEIGHT_RANGE[0] <= pos[2] <= DEFAULT_HEIGHT_RANGE[1]):
+            return None
+        if not is_point_safe(pos, grid_ctx):
+            return None
+        if not is_disturb_zone_safe(pos, DEFAULT_DISTURB, grid_ctx, deadline=deadline):
+            return None
+        if index == 0:
+            continue
+
+        previous = positions[index - 1]
+        distance = float(np.linalg.norm(np.asarray(pos) - np.asarray(previous)))
+        if distance < min_dist or distance > max_dist:
+            return None
+        if not are_points_connected(
+            previous, pos, grid_ctx, disturb=DEFAULT_DISTURB, deadline=deadline
+        ):
+            return None
+
+    return normalized
+
+
 def sample_start_position(grid_ctx, deadline=None):
     # 两阶段初始位置生成: 首次构建候选池, 后续顺序取用直至耗尽
 
@@ -321,19 +410,22 @@ def sample_start_position(grid_ctx, deadline=None):
 
 
 def check_ground_below(pos, grid_ctx, max_gap=3.0):
-    # 检查目标点下方是否存在支撑面 (不悬空超过 max_gap 米)
+    # 检查目标点下方是否存在原始地板支撑 (不悬空超过 max_gap 米)
+
+    if "floor_mask" not in grid_ctx:
+        raise ValueError("缺少 floor_mask：地板支撑必须来自原始地板覆盖")
 
     ix, iy, iz = world_to_grid(pos, grid_ctx)
     if ix is None:
         return False
 
-    occ_inf = grid_ctx["occ_inflated"]
+    floor_mask = grid_ctx["floor_mask"]
     origin = grid_ctx["origin"]
     res = grid_ctx["resolution"]
 
-    # 向下扫描找最近的障碍体素
-    for iz2 in range(iz - 1, -1, -1):
-        if occ_inf[ix, iy, iz2]:
+    # 向下扫描找最近的地板覆盖体素; 墙或膨胀空隙不算地板
+    for iz2 in range(iz, -1, -1):
+        if floor_mask[ix, iy, iz2]:
             floor_z = origin[2] + (iz2 + 0.5) * res
             if abs(pos[2] - floor_z) > max_gap:
                 return False

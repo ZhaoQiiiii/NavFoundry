@@ -46,6 +46,8 @@ class PointTarget:
             for _ in range(100):
                 utils._check_deadline(deadline)
                 cur_pos = self.generate_random_point()
+                if cur_pos is None:
+                    return None
 
                 # Check 1: 位置安全检查
                 if not utils.is_point_safe(cur_pos, self.grid_ctx):
@@ -104,17 +106,30 @@ class PointTarget:
             prev_pos = cur_pos
 
         #
-        # 4. 路径去重 (基于位置哈希, 四舍五入到小数点后 2 位)
+        # 4. 写出前按三位小数复查规范化路径, 再登记去重
         #
 
-        pos_key = tuple((round(p[0], 2), round(p[1], 2), round(p[2], 2)) for p in path_points)
+        validated_path = utils.validate_output_path(
+            targets_path, self.grid_ctx, deadline=deadline
+        )
+        if validated_path is None:
+            return []
+
+        pos_key = tuple(
+            (
+                round(node["pos"][0], 2),
+                round(node["pos"][1], 2),
+                round(node["pos"][2], 2),
+            )
+            for node in validated_path[1:]
+        )
 
         seen_orders = self.grid_ctx.setdefault("seen_orders", set())
         if pos_key in seen_orders:
             return []
         seen_orders.add(pos_key)
 
-        return targets_path
+        return validated_path
 
     def generate_raw_prompts(self, group_id, targets_path):
         prompts = ["Group " + str(group_id)]
@@ -126,21 +141,39 @@ class PointTarget:
         return "\n".join(prompts)
 
     def generate_random_point(self):
-        # 在占据栅格的 XY 范围内随机采样一个点
-        height_range = utils.DEFAULT_HEIGHT_RANGE
-        origin = self.grid_ctx["origin"]
-        dims = self.grid_ctx["dims"]
-        res = self.grid_ctx["resolution"]
+        # 从安全候选池随机选一格, 在格内部与合法高度的交集中采样
+        pool = self.grid_ctx.get("target_pool")
+        if pool is None or len(pool) == 0:
+            return None
 
-        x_min = origin[0]
-        x_max = origin[0] + dims[0] * res
-        y_min = origin[1]
-        y_max = origin[1] + dims[1] * res
+        origin = np.asarray(self.grid_ctx["origin"], dtype=np.float64)
+        res = float(self.grid_ctx["resolution"])
+        height_low, height_high = utils.DEFAULT_HEIGHT_RANGE
+        index = pool[random.randrange(len(pool))]
 
-        wx = random.uniform(x_min, x_max)
-        wy = random.uniform(y_min, y_max)
-        wz = random.uniform(*height_range)
-        return [wx, wy, wz]
+        low = origin + np.asarray(index, dtype=np.float64) * res
+        high = low + res
+        low = np.array([low[0], low[1], max(low[2], height_low)])
+        high = np.array([high[0], high[1], min(high[2], height_high)])
+
+        margin = res * 1e-6
+        if np.any(high - low <= 2.0 * margin):
+            point = 0.5 * (low + high)
+        else:
+            point = np.array(
+                [
+                    random.uniform(low[axis] + margin, high[axis] - margin)
+                    for axis in range(3)
+                ]
+            )
+
+        expected = tuple(int(value) for value in index)
+        if utils.world_to_grid(point, self.grid_ctx) != expected:
+            # 数值上仍落在体素边界时向格中心调整
+            point = 0.5 * (low + high)
+            if utils.world_to_grid(point, self.grid_ctx) != expected:
+                return None
+        return [float(value) for value in point]
 
     @staticmethod
     def calculate_target_yaw(p1, p2):
@@ -187,7 +220,12 @@ def main():
     print(f"[Point Target] 地图 GLB: {glb_path}")
 
     try:
-        grid_ctx = mesh_grid.load_mesh_grid(scene_path)
+        grid_ctx = mesh_grid.load_mesh_grid(
+            scene_path,
+            height_range=tuple(utils.DEFAULT_HEIGHT_RANGE),
+            max_support_gap=utils.GROUND_SUPPORT_GAP_M,
+            deadline=deadline,
+        )
         utils._check_deadline(deadline)
     except TimeoutError:
         print(f"\n[Point Target] 生成超时 ({timeout}s), 未能完成 GLB 构图")
@@ -207,11 +245,26 @@ def main():
         return 0
 
     prepared_at = time.monotonic()
+    domain_stats = grid_ctx["boundary_stats"]
+    target_pool = grid_ctx["target_pool"]
+    print(
+        f"[Point Target] 导航域: 围合区域={domain_stats['enclosed_regions']} "
+        f"地板patch={domain_stats['floor_patches']} "
+        f"域体素={domain_stats['navigation_voxels']}"
+    )
     print(
         f"[Point Target] 栅格 dims={grid_ctx['dims']} "
         f"占据={int(np.count_nonzero(grid_ctx['occ']))} "
-        f"安全={int(np.count_nonzero(grid_ctx['safe_mask']))}"
+        f"安全={int(np.count_nonzero(grid_ctx['safe_mask']))} "
+        f"候选={len(target_pool)}"
     )
+    if domain_stats["empty_reason"]:
+        print(f"[Point Target] 无可用导航域: {domain_stats['empty_reason']}")
+    elif len(target_pool) == 0:
+        print(
+            "[Point Target] 无可用导航域: "
+            "导航域被边界/障碍净空或高度/支撑约束完全排除"
+        )
     print(
         f"[Point Target] 构图 {loaded_at - started:.2f}s, "
         f"连通预计算 {prepared_at - loaded_at:.2f}s"
