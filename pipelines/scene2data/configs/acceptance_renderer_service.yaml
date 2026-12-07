@@ -1,0 +1,23 @@
+# Renderer service 真实验收：单场景、1 组、1 个目标。
+# 渲染器使用常驻 service。
+extends: base.yaml
+
+container:
+  name: zero-foundry-acceptance
+
+paths:
+  data_output_dir: /home/wzq/workspace/ZeroFoundry/pipelines/scene2data/data/acceptance_renderer_service_20261207
+
+dataset:
+  name: InteriorGS
+  target_scene: "0001_839920"
+
+collection:
+  max_scenes: 1
+
+task:
+  groups: 1
+  targets: 1
+
+wam_export:
+  enabled: false

@@ -11,8 +11,8 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-COMPARE = REPO_ROOT / "pipelines/scene2data/scripts/experiments/compare_map_sources.sh"
-RUN_ATTEMPT = REPO_ROOT / "pipelines/scene2data/scripts/host/run_attempt.sh"
+COMPARE = REPO_ROOT / "pipelines/scene2data/runtime/utils/compare_map_sources.sh"
+RUN_ATTEMPT = REPO_ROOT / "pipelines/scene2data/runtime/utils/run_attempt.sh"
 CONFIGS = REPO_ROOT / "pipelines/scene2data/configs"
 
 
@@ -48,7 +48,6 @@ def write_plan(plan_dir):
         "target_type": "point",
         "yaw_mode": "LOOK_TARGET",
         "discrete": True,
-        "executions_num": 1,
         "targets_num": 1,
         "groups_requested": 1,
         "groups": [{"group_id": "1", "targets_in_group": 1, "expected_samples": 1}],
@@ -63,7 +62,10 @@ def write_fake_docker(stub_bin):
         "#!/bin/bash\n"
         'if [ "$1" = "image" ]; then exit 0; fi\n'
         'if [ "$1" = "ps" ]; then [ -f "' + str(marker) + '" ] && echo fake-container; exit 0; fi\n'
-        'if [ "$1" = "run" ]; then touch "' + str(marker) + '"; exit 0; fi\n'
+        'if [ "$1" = "run" ]; then\n'
+        '  case "$*" in *--name\\ zero-foundry-robokit-service*) exit 0 ;; esac\n'
+        '  touch "' + str(marker) + '"; exit 0\n'
+        'fi\n'
         'if [ "$1" = "inspect" ]; then\n'
         '  case "$*" in\n'
         '    *State.Running*) echo false ;;\n'
@@ -223,7 +225,7 @@ class NavigationEvalPropagationTests(unittest.TestCase):
         self.assertIn("--nav-eval", text)
         self.assertIn('--target-type "$TARGET_TYPE"', text)
         self.assertIn('--yaw-mode "$YAW_MODE"', text)
-        for token in ('--groups "$GROUPS_REQUESTED"', '--executions "$EXECUTIONS"', '--targets "$TARGETS"'):
+        for token in ('--groups "$GROUPS_REQUESTED"', '--targets "$TARGETS"'):
             self.assertIn(token, text, token)
         attempt_text = RUN_ATTEMPT.read_text(encoding="utf-8")
         for token in ("--candidate-pcd", "--map-pcd", "--map-source"):

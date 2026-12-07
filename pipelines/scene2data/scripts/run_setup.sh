@@ -4,10 +4,11 @@
 # 用法: bash pipelines/scene2data/scripts/run_setup.sh [scene2data|robokit|splat-transform|all] [--force] [--no-proxy]
 #
 #   scene2data       构建 Dockerfile.scene2data（zero-foundry:scene2data）
-#   robokit          构建渲染 sidecar 镜像 robokit:latest
+#   robokit          构建渲染服务镜像 robokit:latest
 #   splat-transform  构建 Dockerfile.splat-transform（splat-transform:latest）
 #   all / 缺省       三个都构建（scene2data → robokit → splat-transform）
-#   --force, -f      已存在的镜像也重建
+# 镜像构建完成后，最后创建/更新宿主机 .venv（preprocess 需要）。
+#   --force, -f      已存在的镜像也重建，并重建宿主机 .venv
 #   --no-proxy       直连构建，不使用代理
 set -euo pipefail
 
@@ -127,7 +128,7 @@ BUILD_ARGS=()
     --build-arg "HTTPS_PROXY=$HTTPS_PROXY_ARG"
 )
 
-# 渲染 sidecar 镜像由 renderer_sidecar.sh 在运行时使用，不参与 scene2data 镜像构建。
+# 渲染服务镜像由 renderer_service.sh 在运行时使用，不参与 scene2data 镜像构建。
 build_robokit() {
     if docker image inspect "$ROBOKIT_IMAGE" >/dev/null 2>&1 && [ "$FORCE" -eq 0 ]; then
         skip_build "$ROBOKIT_IMAGE"
@@ -190,6 +191,56 @@ build_image() {
     finish_build "$image"
 }
 
+setup_host_venv() {
+    local venv_dir="$COLLECTION_ROOT/.venv"
+    local pip_mirror="https://pypi.tuna.tsinghua.edu.cn/simple"
+
+    echo "🚀 准备宿主机 Python 环境: $venv_dir"
+    if ! command -v uv &>/dev/null; then
+        echo "[info] 未找到 uv，自动安装..."
+        curl -LsSf https://astral.sh/uv/install.sh | sh
+        export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+        if ! command -v uv &>/dev/null; then
+            echo "错误: uv 安装失败，请手动安装" >&2
+            echo " curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
+            exit 1
+        fi
+    fi
+
+    if [ "$FORCE" -eq 1 ] && [ -d "$venv_dir" ]; then
+        echo "[info] --force: 删除旧虚拟环境"
+        rm -rf "$venv_dir"
+    fi
+
+    if [ -d "$venv_dir" ] && [ ! -x "$venv_dir/bin/python" ]; then
+        echo "错误: $venv_dir 已存在但不是有效虚拟环境，请加 --force 删除重建" >&2
+        exit 1
+    fi
+
+    if [ -x "$venv_dir/bin/python" ]; then
+        echo "[info] 复用已有虚拟环境: $venv_dir"
+    else
+        echo "[info] 创建虚拟环境: $venv_dir"
+        uv venv --python "$(command -v python3)" "$venv_dir"
+    fi
+
+    echo "[info] 安装依赖 (镜像: $pip_mirror)"
+    VIRTUAL_ENV="$venv_dir" uv pip install \
+        --index-url "$pip_mirror" \
+        numpy==2.2.6 \
+        scipy==1.15.3 \
+        trimesh==5.2.2 \
+        rtree==1.4.1 \
+        matplotlib \
+        "openai>=1.0" \
+        "Pillow>=9.0" \
+        plyfile \
+        pyyaml \
+        tqdm
+    echo "⭐ 完成宿主机 Python 环境"
+    echo
+}
+
 for target in "${TARGETS[@]}"; do
     case "$target" in
         scene2data) build_image "$BASE_IMAGE" Dockerfile.scene2data ;;
@@ -197,3 +248,5 @@ for target in "${TARGETS[@]}"; do
         splat-transform) build_image "$SPLAT_IMAGE" Dockerfile.splat-transform ;;
     esac
 done
+
+setup_host_venv

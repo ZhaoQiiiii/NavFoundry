@@ -1,7 +1,7 @@
 # pipelines/scene2data/tools/splat-transform_tools — 点云加工(预处理核心)
 
-> 把压缩的 3DGS 点云加工成可采集/建图的形式,对应 `run_collect.sh` 的预处理阶段(由 `pipelines/scene2data/scripts/host/preprocess.sh` 执行)。
-> 由 `pipelines/scene2data/scripts/host/preprocess.sh` 与 `pipelines/scene2data/scripts/shared/splat-transform_tools.sh` 调度。
+> 把压缩的 3DGS 点云加工成可采集/建图的形式,对应 `run_collect.sh` 的预处理阶段(由 `pipelines/scene2data/runtime/utils/preprocess.sh` 执行)。
+> 由 `pipelines/scene2data/runtime/utils/preprocess.sh` 与 `pipelines/scene2data/runtime/utils/splat-transform_tools.sh` 调度。
 
 ## 定位
 
@@ -41,4 +41,4 @@
 
 > 正式采集固定读取 `output/mesh_surface.pcd`;`3dgs.pcd` 不再是导航输入。
 
-> 原始点云始终保留,去噪只产新文件不覆盖。`pipelines/scene2data/scripts/run_collect.sh all --clean` 只删除选中场景的 `output/`;已完成/已失败场景仍会按进度记录跳过,换参重跑需先清理 `progress/finished_*.txt` 与 `failed_*.txt` 中对应场景。
+> 原始点云始终保留,去噪只产新文件不覆盖。`pipelines/scene2data/scripts/run_collect.sh dataset --clean` 只删除选中场景的 `output/`;已完成/已失败场景仍会按进度记录跳过,换参重跑需先清理 `progress/finished_*.txt` 与 `failed_*.txt` 中对应场景。

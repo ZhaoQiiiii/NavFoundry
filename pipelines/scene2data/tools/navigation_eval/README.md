@@ -10,11 +10,11 @@
 最终导航地图由 mesh 生成且固定读取，用户不需要选择地图：
 
 ```bash
-# 首次准备宿主机依赖（含 trimesh/rtree）
-bash pipelines/scene2data/scripts/host/setup_venv.sh
+# 首次准备镜像与宿主机依赖（含 trimesh/rtree）
+bash pipelines/scene2data/scripts/run_setup.sh
 
 # 预处理（run_collect.sh 在产物不齐时也会自动调用）
-bash pipelines/scene2data/scripts/host/preprocess.sh --scene 0001_839920
+bash pipelines/scene2data/runtime/utils/preprocess.sh --scene 0001_839920
 
 # 正常采集
 bash pipelines/scene2data/scripts/run_collect.sh --scene 0001_839920
@@ -135,7 +135,7 @@ odom 缺口不当作已知线段。
 ## 开发对比脚本（Task 5，仅实现期间使用）
 
 ```bash
-bash pipelines/scene2data/scripts/experiments/compare_map_sources.sh \
+bash pipelines/scene2data/runtime/utils/compare_map_sources.sh \
   --scene-dir SCENE_DIR \
   --plan-dir FROZEN_PLAN_DIR \
   --candidate-pcd gaussian.pcd \

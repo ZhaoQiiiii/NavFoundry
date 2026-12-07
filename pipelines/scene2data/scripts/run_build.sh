@@ -47,7 +47,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$REPO_ROOT/pipelines/scene2data/config.sh"
 
 # 编译固定使用开发镜像；create 会终止容器内所有进程（包括采集）后重建。
-bash "$SCRIPTS_ROOT/host/container.sh" create --image zero-foundry:scene2data
+bash "$RUNTIME_ROOT/utils/container.sh" create --image zero-foundry:scene2data
 
 if [[ "$MODE" == "clean" || "$MODE" == "rebuild" ]]; then
     echo "[info] 清理编译产物"

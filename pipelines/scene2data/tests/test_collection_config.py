@@ -6,7 +6,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-LIB = Path(__file__).resolve().parents[1] / "scripts" / "lib"
+LIB = Path(__file__).resolve().parents[1] / "runtime" / "utils"
 sys.path.insert(0, str(LIB))
 
 from collection_config import (  # noqa: E402
@@ -21,7 +21,7 @@ dataset: {name: InteriorGS, target_scene: "", target_type: point}
 preprocess:
   denoise: {max_size: 3.0, min_opacity: 0.1, sor_neighbors: 20, sor_std_ratio: 2.0}
 collection: {max_scenes: 10, lidar_render_enabled: true}
-task: {groups: 10, executions: 3, targets: 5}
+task: {groups: 10, targets: 5}
 """
 
 
@@ -63,6 +63,20 @@ class CollectionConfigTests(unittest.TestCase):
         path = self.write_config(text=MINIMAL + "typo: 1\n")
         with self.assertRaisesRegex(ConfigError, "collection_config_unknown_key"):
             load_collection_config(path)
+
+    def test_task_executions_is_rejected(self):
+        text = MINIMAL.replace(
+            "task: {groups: 10, targets: 5}",
+            "task: {groups: 10, executions: 3, targets: 5}",
+        )
+        path = self.write_config(text=text)
+        with self.assertRaisesRegex(
+                ConfigError, "collection_config_unknown_key: task.executions"):
+            load_collection_config(path)
+
+    def test_emit_shell_has_no_execution_count(self):
+        config, _ = load_collection_config(self.write_config())
+        self.assertNotIn("EXECUTIONS_NUM", "\n".join(emit_shell(config)))
 
     def test_schema_version_is_unknown(self):
         path = self.write_config(
@@ -122,6 +136,31 @@ class CollectionConfigTests(unittest.TestCase):
                                  "visualization_mode: off"))
         merged, _ = load_collection_config(path)
         self.assertEqual(merged["container"]["visualization_mode"], "off")
+
+    def test_max_vel_defaults_to_document_lower_bound(self):
+        merged, _ = load_collection_config(self.write_config())
+        self.assertEqual(merged["collection"]["max_vel"], 3.0)
+        self.assertIn("export MAX_VEL=3.0", "\n".join(emit_shell(merged)))
+
+    def test_max_vel_override_is_emitted(self):
+        path = self.write_config(
+            text=MINIMAL.replace(
+                "lidar_render_enabled: true}",
+                "lidar_render_enabled: true, max_vel: 2.0}"))
+        merged, _ = load_collection_config(path)
+        self.assertEqual(merged["collection"]["max_vel"], 2.0)
+        self.assertIn("export MAX_VEL=2.0", "\n".join(emit_shell(merged)))
+
+    def test_invalid_max_vel_rejected(self):
+        for value in ("0", "-1", "fast", ".nan"):
+            with self.subTest(value=value):
+                path = self.write_config(
+                    text=MINIMAL.replace(
+                        "lidar_render_enabled: true}",
+                        "lidar_render_enabled: true, max_vel: %s}" % value))
+                with self.assertRaisesRegex(
+                        ConfigError, "collection.max_vel"):
+                    load_collection_config(path)
 
     def test_extends_outside_within_rejected(self):
         within = self.root / "configs"

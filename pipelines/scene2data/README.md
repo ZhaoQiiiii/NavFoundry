@@ -1,6 +1,6 @@
 # scene2data — 场景数据采集模块
 
-独立于视频清洗流程的场景数据采集模块。自带 `scripts/`、`tools/`、`configs/`、`vendor/` 和测试，运行环境不与 `pipelines/video2data/` 共享。
+独立于视频清洗流程的场景数据采集模块。自带 `scripts/`、`runtime/`、`tools/`、`configs/`、`vendor/` 和测试，运行环境不与 `pipelines/video2data/` 共享。
 
 ## 来源
 
@@ -11,9 +11,9 @@
 
 公开入口都在仓库根目录的 `pipelines/scene2data/scripts/`：
 
-- [`run_collect.sh`](../../pipelines/scene2data/scripts/run_collect.sh)：采集与管理
+- [`run_collect.sh`](../../pipelines/scene2data/scripts/run_collect.sh)：采集（单场景 / 整个数据集）
 - [`run_build.sh`](../../pipelines/scene2data/scripts/run_build.sh)：在采集容器内编译 SUPER 工作区（首次采集前必须执行一次）
-- [`run_setup.sh`](../../pipelines/scene2data/scripts/run_setup.sh)：构建采集与预处理镜像
+- [`run_setup.sh`](../../pipelines/scene2data/scripts/run_setup.sh)：构建镜像并准备宿主机 `.venv`
 
 ```bash
 bash pipelines/scene2data/scripts/run_collect.sh --help
@@ -23,7 +23,7 @@ bash pipelines/scene2data/scripts/run_build.sh
 bash pipelines/scene2data/scripts/run_build.sh --rebuild
 ```
 
-`run_collect.sh` 支持的模式：`scene`（默认）、`all`、`batch`、`manager`；编译与镜像构建使用独立入口 `run_build.sh` 和 `run_setup.sh`。
+`run_collect.sh` 只保留两种模式：`scene`（默认，单场景）和 `dataset`（遍历整个数据集）。批量采集与数据管理使用独立入口 `runtime/utils/batch.sh`、`runtime/utils/manager.sh`；编译与镜像构建使用 `run_build.sh` 和 `run_setup.sh`。
 
 ## 运行标识
 
@@ -40,7 +40,8 @@ bash pipelines/scene2data/scripts/run_build.sh --rebuild
 | 路径 | 用途 |
 | --- | --- |
 | `configs/` | 采集 YAML 配置（`base.yaml` 与覆盖示例） |
-| `scripts/` | 宿主机与容器内脚本 |
+| `scripts/` | 宿主入口（`run_collect.sh` / `run_build.sh` / `run_setup.sh`） |
+| `runtime/` | 采集运行时（`collect_*`）、工具脚本（`utils/`）与渲染服务（`renderer_service/`） |
 | `tools/` | 批量调度、导航评估与点云加工工具 |
 | `tests/` | `unittest` 测试 |
 | `vendor/SUPER/` | SUPER 规划器源码（git submodule，分支 `foundry`） |
@@ -50,12 +51,47 @@ bash pipelines/scene2data/scripts/run_build.sh --rebuild
 
 运行日志写到模块内的 `pipelines/scene2data/logs/<时间戳>/`（已 git 忽略）。
 
+## 采集数据布局
+
+离散任务（`target_type: point`）按 `Group → Target` 归档，不再有 `point/` 和 `execution/` 层：
+
+```text
+data/staging/InteriorGS/0001_839920/1/1
+```
+
+每组默认 5 个目标，即 5 个样本；单场景默认 10 组，即 50 个样本。连续任务每组只产生 1 个样本。
+
+## 渲染器服务模式
+
+默认使用常驻 service：一个 `zero-foundry-robokit-service` 容器为单个或多个采集容器提供 gsplat/lidar 渲染。采集容器通过 HTTP/JSON 会话 API 创建 session，并在自己容器内运行本地 ROS bridge：
+
+```bash
+bash pipelines/scene2data/scripts/run_collect.sh \
+  --scene 0001_839920 --yes --no-attach
+```
+
+服务容器加入私有网络 `zero-foundry-render`，默认最多 2 个并发 session，可通过 `ZW_RENDERER_SERVICE_MAX_SESSIONS` 调整。
+
+`--rviz` 会在宿主机启动一个 host-network RViz sidecar（`zero-foundry-rviz-<采集容器名>`），通过采集容器在 render network 上的 ROS master 连接；采集容器保持无头，不挂载 X11。RViz sidecar 启动失败只警告，不中断采集。batch 暂不支持 `--rviz`。
+
+常用环境变量：
+
+| 变量 | 默认 |
+| --- | --- |
+| `ZW_RENDERER_NETWORK` | `zero-foundry-render` |
+| `ZW_RENDERER_SERVICE_CONTAINER` | `zero-foundry-robokit-service` |
+| `ZW_RENDERER_SERVICE_PORT` | `8080` |
+| `ZW_RENDERER_SERVICE_MAX_SESSIONS` | `2` |
+| `ZW_RENDERER_SERVICE_URL` | `http://zero-foundry-robokit-service:8080` |
+
+详细 API、client 命令、容量/TTL 和验收步骤见 [`runtime/renderer_service/README.md`](runtime/renderer_service/README.md)。
+
 ## 环境与测试
 
 宿主机依赖放在模块自己的 `.venv`，不要使用仓库根 `.venv`：
 
 ```bash
-bash pipelines/scene2data/scripts/host/setup_venv.sh
+bash pipelines/scene2data/scripts/run_setup.sh
 pipelines/scene2data/.venv/bin/python -m unittest discover -s pipelines/scene2data/tests -v
 ```
 
@@ -66,9 +102,9 @@ pipelines/scene2data/.venv/bin/python -m unittest discover -s pipelines/scene2da
 采集成功归档后，`collect_scene.sh` 会自动调用独立入口生成 Phase 1/Phase 2 训练包：
 
 ```bash
-bash pipelines/scene2data/scripts/build_wam_dataset.sh \
+bash pipelines/scene2data/runtime/utils/build_wam_dataset.sh \
   --config pipelines/scene2data/configs/base.yaml \
-  --source pipelines/scene2data/data/staging/<dataset>/<scene>/point \
+  --source pipelines/scene2data/data/staging/<dataset>/<scene> \
   --output pipelines/scene2data/data/wam
 ```
 

@@ -17,6 +17,7 @@ bin/
 
 __pycache__/
 temp/
+pipelines/scene2data/renderer/
 datasets/
 /data/
 pipelines/scene2data/data/

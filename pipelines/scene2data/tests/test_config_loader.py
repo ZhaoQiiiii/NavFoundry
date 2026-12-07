@@ -4,7 +4,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-LIB = Path(__file__).resolve().parents[1] / "scripts" / "lib"
+LIB = Path(__file__).resolve().parents[1] / "runtime" / "utils"
 sys.path.insert(0, str(LIB))
 
 from config_loader import (  # noqa: E402

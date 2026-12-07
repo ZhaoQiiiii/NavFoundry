@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "data_collection"))
-sys.path.insert(0, str(ROOT / "scripts" / "lib"))
+sys.path.insert(0, str(ROOT / "runtime" / "utils"))
 
 from wam_recorder import RecordingError, WamRecorder  # noqa: E402
 from collection_config import (  # noqa: E402
@@ -24,7 +24,7 @@ dataset: {name: InteriorGS, target_scene: "", target_type: point}
 preprocess:
   denoise: {max_size: 3.0, min_opacity: 0.1, sor_neighbors: 20, sor_std_ratio: 2.0}
 collection: {max_scenes: 10, lidar_render_enabled: true}
-task: {groups: 10, executions: 3, targets: 5}
+task: {groups: 10, targets: 5}
 """
 
 
@@ -299,22 +299,29 @@ class WamCollectionIntegrationTests(unittest.TestCase):
         self.assertIn("WamRecorder", text)
         self.assertIn("ZW_WAM_RECORD_METADATA", text)
 
+    def test_data_saver_does_not_shadow_pathlib_path(self):
+        text = (ROOT / "tools" / "data_collection" / "data_saver.py").read_text(
+            encoding="utf-8")
+        self.assertIn("from nav_msgs.msg import Odometry, Path as RosPath", text)
+        self.assertIn('rospy.Subscriber("/goals_list", RosPath', text)
+        self.assertIn("WamRecorder(Path(output_dir), metadata)", text)
+
     def test_run_data_saver_checks_closed_recording(self):
-        text = (ROOT / "scripts" / "container" / "run_data_saver.sh").read_text(
+        text = (ROOT / "runtime" / "utils" / "run_data_saver.sh").read_text(
             encoding="utf-8")
         self.assertIn("recording.json", text)
         self.assertIn("wam_recording_closed", text)
         self.assertIn("ZW_WAM_RECORD", text)
 
     def test_collect_group_propagates_wam_environment(self):
-        text = (ROOT / "scripts" / "container" / "collect_group.sh").read_text(
+        text = (ROOT / "runtime" / "collect_group.sh").read_text(
             encoding="utf-8")
         for key in ("ZW_WAM_RECORD", "ZW_WAM_RECORD_METADATA",
                     "ZW_WAM_GROUP_ID", "ZW_WAM_CYCLE", "ZW_WAM_SCENE_NAME"):
             self.assertIn(key, text)
 
     def test_goal_sender_multi_waits_for_data_saver(self):
-        text = (ROOT / "scripts" / "container" / "run_goal_sender.sh").read_text(
+        text = (ROOT / "runtime" / "utils" / "run_goal_sender.sh").read_text(
             encoding="utf-8")
         self.assertNotIn('touch "$DATA_SAVER_READY_FILE"', text)
         self.assertIn('while [ ! -f "$DATA_SAVER_READY_FILE" ]', text)
@@ -325,9 +332,9 @@ class WamCollectionIntegrationTests(unittest.TestCase):
                       encoding="utf-8")
         self.assertIn('pose_seq = int(header["pose_seq"])', bridge)
         self.assertIn("rgb_raw.header.seq = pose_seq", bridge)
-        sidecar = (ROOT / "scripts" / "host" / "renderer_sidecar.sh").read_text(
-            encoding="utf-8")
-        self.assertIn("/opt/gsplat-render/runtime", sidecar)
+        protocol = (ROOT / "runtime" / "renderer_service"
+                    / "protocol.py").read_text(encoding="utf-8")
+        self.assertIn("/opt/gsplat-render/runtime", protocol)
         data_saver = (ROOT / "tools" / "data_collection"
                       / "data_saver.py").read_text(encoding="utf-8")
         self.assertIn("render_pose_verified", data_saver)

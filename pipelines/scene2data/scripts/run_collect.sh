@@ -1,12 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
-# ZeroFoundry scene2data 采集与管理入口。
+# ZeroFoundry scene2data 采集入口（单场景 / 整个数据集）。
 # 旧用法 `run_collect.sh --scene NAME ...` 仍然等价于 `run_collect.sh scene --scene NAME ...`。
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 SCRIPTS_ROOT="$SCRIPT_DIR"
+COLLECTION_ROOT="$REPO_ROOT/pipelines/scene2data"
+RUNTIME_ROOT="$COLLECTION_ROOT/runtime"
 
 usage() {
     cat <<'EOF'
@@ -14,18 +16,18 @@ usage() {
 
 模式:
   scene         单场景采集（默认）
-  all           全场景循环采集
-  batch         批量调度采集
-  manager       采集数据管理
+  dataset       遍历整个数据集，逐场景采集
 
 全局选项:
   --config FILE  scene2data YAML（必须在 pipelines/scene2data/configs/ 下，默认 base.yaml）
 
+其它入口:
+  批量采集: bash pipelines/scene2data/runtime/utils/batch.sh --help
+  数据管理: bash pipelines/scene2data/runtime/utils/manager.sh --help
+
 示例:
   run_collect.sh --scene 0001_839920 --rviz
-  run_collect.sh all --limit 5 --dry-run
-  run_collect.sh batch --batch-id batch_demo
-  run_collect.sh manager all
+  run_collect.sh dataset --limit 5 --dry-run
 EOF
 }
 
@@ -81,15 +83,15 @@ case "$mode" in
         ;;
     scene)
         shift
-        exec bash "$SCRIPTS_ROOT/cli/scene.sh" "$@"
+        exec bash "$RUNTIME_ROOT/utils/scene.sh" "$@"
         ;;
-    all|batch|manager)
+    dataset)
         shift
-        exec bash "$SCRIPTS_ROOT/cli/$mode.sh" "$@"
+        exec bash "$RUNTIME_ROOT/utils/all.sh" "$@"
         ;;
     -*)
         # 兼容旧用法：run_collect.sh --scene ... / --rviz ...
-        exec bash "$SCRIPTS_ROOT/cli/scene.sh" "$@"
+        exec bash "$RUNTIME_ROOT/utils/scene.sh" "$@"
         ;;
     *)
         echo "错误: 未知模式 '$mode'" >&2

@@ -18,7 +18,8 @@ def run_config(config_path, env=None):
           "$TARGET_TYPE" "$LIDAR_RENDER_ENABLED" "$TASK_GROUPS_NUM" \\
           "$DATA_OUTPUT_DIR" "$REPO_ROOT" "$COLLECTION_ROOT" "$SCRIPTS_ROOT" "$TOOLS_ROOT" \\
           "$TARGET_SCENE_NAME" "$VISUALIZATION_MODE" "$LIDAR_RENDER_ENABLED" \\
-          "${{TARGETS_NUM-unset}}" "$CONTAINER_IMAGE" "$CONTAINER_RENDERER_IMAGE"
+          "${{TARGETS_NUM-unset}}" "$CONTAINER_IMAGE" "$CONTAINER_RENDERER_IMAGE" \\
+          "$RENDERER_NETWORK" "$RENDERER_SERVICE_URL"
     """)
     full_env = os.environ.copy()
     full_env["COLLECTION_CONFIG"] = str(config_path)
@@ -104,6 +105,28 @@ class ConfigShTests(unittest.TestCase):
         self.assertEqual(lines[8], str(REPO_ROOT / "pipelines/scene2data"))
         self.assertEqual(lines[9], str(REPO_ROOT / "pipelines/scene2data/scripts"))
         self.assertEqual(lines[10], str(REPO_ROOT / "pipelines/scene2data/tools"))
+
+    def test_config_sh_exposes_renderer_defaults(self):
+        result = run_config(CONFIGS / "base.yaml")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[17], "zero-foundry-render")
+        self.assertEqual(
+            lines[18], "http://zero-foundry-robokit-service:8080")
+
+    def test_config_sh_applies_renderer_env_overrides(self):
+        result = run_config(
+            CONFIGS / "base.yaml",
+            {
+                "ZW_RENDERER_SERVICE_PORT": "9090",
+                "ZW_RENDERER_SERVICE_CONTAINER": "renderer-test",
+            },
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[17], "zero-foundry-render")
+        self.assertEqual(
+            lines[18], "http://renderer-test:9090")
 
 
 if __name__ == "__main__":

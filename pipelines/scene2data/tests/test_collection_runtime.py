@@ -7,20 +7,26 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPTS = REPO_ROOT / "pipelines/scene2data/scripts"
-COLLECT_DATASET = SCRIPTS / "container/collect_dataset.sh"
-COLLECT_GROUP = SCRIPTS / "container/collect_group.sh"
-ATTEMPT_ENTRY = SCRIPTS / "container/attempt_entry.sh"
-MANAGER = SCRIPTS / "cli/manager.sh"
-SCENE = SCRIPTS / "cli/scene.sh"
-RUN_ATTEMPT = SCRIPTS / "host/run_attempt.sh"
+COLLECTION = REPO_ROOT / "pipelines/scene2data"
+SCRIPTS = COLLECTION / "scripts"
+RUNTIME = COLLECTION / "runtime"
+UTILS = RUNTIME / "utils"
+COLLECT_DATASET = RUNTIME / "collect_dataset.sh"
+COLLECT_GROUP = RUNTIME / "collect_group.sh"
+ATTEMPT_ENTRY = UTILS / "attempt_entry.sh"
+MANAGER = UTILS / "manager.sh"
+SCENE = UTILS / "scene.sh"
+RUN_ATTEMPT = UTILS / "run_attempt.sh"
+RUN_SUPER = UTILS / "run_super.sh"
+BATCH = UTILS / "batch.sh"
+COLLECT_SCENE = RUNTIME / "collect_scene.sh"
 
 
 class CollectionRuntimeTests(unittest.TestCase):
     def test_collect_dataset_sources_config_before_dataset_check(self):
         text = COLLECT_DATASET.read_text(encoding="utf-8")
         self.assertLess(
-            text.index('source "$SCRIPT_DIR/../../config.sh"'),
+            text.index('source "$SCRIPT_DIR/../config.sh"'),
             text.index("数据集目录不存在"),
         )
 
@@ -43,46 +49,76 @@ class CollectionRuntimeTests(unittest.TestCase):
     def test_collect_group_forwards_runtime_overrides_to_tmux(self):
         text = COLLECT_GROUP.read_text(encoding="utf-8")
         self.assertIn("ZW_LIDAR_RENDER_ENABLED ZW_VISUALIZATION_MODE", text)
+        self.assertIn("COLLECTION_CONFIG", text)
 
-    def test_collect_group_uses_renderer_sidecar_control_files(self):
+    def test_run_super_passes_configured_max_vel(self):
+        text = RUN_SUPER.read_text(encoding="utf-8")
+        self.assertIn('--max-vel "$MAX_VEL"', text)
+        self.assertIn('MAX_VEL="${MAX_VEL:-3.0}"', text)
+
+    def test_collect_group_uses_service_session(self):
         text = COLLECT_GROUP.read_text(encoding="utf-8")
-        self.assertIn('RENDERER_CONTROL_DIR="$TEMP_DIR/renderer_control"', text)
-        for key in ("token=", "scene_dir=", "ros_master_uri=", "ros_ip=",
-                    "lidar=", "log_dir="):
-            self.assertIn(key, text)
-        self.assertIn('"$RENDERER_CONTROL_DIR/ready"', text)
-        self.assertIn('"$RENDERER_CONTROL_DIR/stop"', text)
-        self.assertIn('"$RENDERER_CONTROL_DIR/stopped"', text)
+        self.assertIn(
+            'RENDERER_DIR="${ZW_RENDERER_DIR:-$(dirname "$TEMP_DIR")/renderer}"',
+            text,
+        )
+        self.assertIn("renderer_service/client.py", text)
+        self.assertIn("RENDERER_SESSION_ID", text)
+        self.assertIn("renderer_service_failure_state", text)
         self.assertIn("exit 5", text)
+        self.assertNotIn("renderer_sidecar.sh", text)
+
+    def test_renderer_status_dirs_live_outside_temp(self):
+        scene_text = SCENE.read_text(encoding="utf-8")
+        self.assertIn('RENDERER_DIR="$COLLECTION_ROOT/renderer"', scene_text)
+        self.assertIn('"$RENDERER_DIR/status"', scene_text)
+
+        attempt_text = RUN_ATTEMPT.read_text(encoding="utf-8")
+        self.assertIn('RENDERER_DIR="$ATTEMPT_DIR/work/renderer"', attempt_text)
+        self.assertIn('"$RENDERER_DIR/status"', attempt_text)
+
+    def test_scene_paths_do_not_include_target_type(self):
+        for path in (COLLECT_SCENE, COLLECT_DATASET):
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn('$SCENE_NAME/$TARGET_TYPE', text)
+        manager_text = MANAGER.read_text(encoding="utf-8")
+        self.assertIn("for scene_dir in $READY/*;", manager_text)
+        self.assertNotIn("$READY/*/$TARGET_TYPE", manager_text)
+
+    def test_execution_plumbing_removed(self):
+        for path in (BATCH, RUN_ATTEMPT, COLLECT_DATASET, COLLECT_SCENE, SCENE, MANAGER):
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("EXECUTIONS_NUM", text)
+            self.assertNotIn("--executions", text)
+        plan_text = (
+            REPO_ROOT / "pipelines/scene2data/tools/batch_collection/scene_plan.py"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("--executions", plan_text)
+        self.assertIn("legacy executions_num is not supported", plan_text)
+
+    def test_successful_group_reports_one_pass(self):
+        text = COLLECT_SCENE.read_text(encoding="utf-8")
+        self.assertIn(
+            'write_group_result "$GROUP_ID" complete "$TARGET_FILES" '
+            '"$ACTUAL_SAMPLES" "$cycle"', text)
 
     def test_collect_group_no_longer_launches_inprocess_renderers(self):
         text = COLLECT_GROUP.read_text(encoding="utf-8")
         self.assertNotIn("run_gsplat_render.sh", text)
         self.assertNotIn("run_lidar_render.sh", text)
 
-    def test_scene_starts_and_stops_renderer_supervisor(self):
+    def test_scene_ensures_renderer_service(self):
         text = SCENE.read_text(encoding="utf-8")
-        self.assertIn('host/renderer_sidecar.sh" supervise', text)
-        self.assertIn('--container "$CONTAINER_NAME"', text)
-        self.assertIn('--renderer-image "$CONTAINER_RENDERER_IMAGE"', text)
-        self.assertIn('--mount-map "/workspace/ZeroFoundry=$REPO_ROOT"', text)
-        self.assertIn("RENDERER_SUPERVISOR_PID", text)
-        self.assertLess(
-            text.index('kill "$RENDERER_SUPERVISOR_PID"'),
-            text.index('host/container.sh" stop'),
-        )
+        self.assertIn('renderer_service.sh" ensure', text)
+        self.assertNotIn("renderer_sidecar.sh", text)
+        self.assertNotIn("RENDERER_SUPERVISOR_PID", text)
+        self.assertIn("rviz_sidecar.sh", text)
 
-    def test_run_attempt_starts_and_stops_renderer_supervisor(self):
+    def test_run_attempt_ensures_renderer_service(self):
         text = RUN_ATTEMPT.read_text(encoding="utf-8")
-        self.assertIn('host/renderer_sidecar.sh" supervise', text)
-        self.assertIn('--container "$CONTAINER"', text)
-        self.assertIn('--gpu "$GPU"', text)
-        self.assertIn('--mount-map "/workspace/attempt=$ATTEMPT_DIR"', text)
-        self.assertIn("RENDERER_SUPERVISOR_PID", text)
-        self.assertLess(
-            text.index('kill "$RENDERER_SUPERVISOR_PID"'),
-            text.index('docker rm -f "$CONTAINER"'),
-        )
+        self.assertIn('renderer_service.sh" ensure', text)
+        self.assertNotIn("renderer_sidecar.sh", text)
+        self.assertNotIn("RENDERER_SUPERVISOR_PID", text)
 
     def test_scene_forwards_lidar_runtime_override(self):
         text = SCENE.read_text(encoding="utf-8")
@@ -93,17 +129,15 @@ class CollectionRuntimeTests(unittest.TestCase):
         cases = (
             (REPO_ROOT / "pipelines/scene2data/scripts/run_build.sh",
              'CONTAINER_NAME="${CONTAINER_NAME:-zero-foundry}"'),
-            (SCRIPTS / "cli/batch.sh",
+            (UTILS / "batch.sh",
              'TARGET_SCENE="${TARGET_SCENE_NAME:-}"'),
-            (SCRIPTS / "cli/batch.sh",
+            (UTILS / "batch.sh",
              '${LIDAR_RENDER_ENABLED:-True}'),
-            (SCRIPTS / "cli/scene.sh",
+            (UTILS / "scene.sh",
              '${LIDAR_RENDER_ENABLED:-True}'),
-            (SCRIPTS / "container/run_super.sh",
+            (UTILS / "run_super.sh",
              '${LIDAR_RENDER_ENABLED:-False}'),
-            (SCRIPTS / "container/run_rviz.sh",
-             '${VISUALIZATION_MODE:-local}'),
-            (SCRIPTS / "container/collect_group.sh",
+            (COLLECT_GROUP,
              '${LIDAR_RENDER_ENABLED:-False}'),
         )
         for path, token in cases:
@@ -135,23 +169,21 @@ class CollectionRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             collection = root / "pipelines/scene2data"
-            scripts = collection / "scripts"
-            container = scripts / "container"
-            shared = scripts / "shared"
-            lib = scripts / "lib"
+            runtime = collection / "runtime"
+            utils = runtime / "utils"
             configs = collection / "configs"
-            for path in (container, shared, lib, configs):
-                path.mkdir(parents=True)
+            for path in (utils, runtime, configs):
+                path.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(
-                SCRIPTS / "container/collect_dataset.sh",
-                container / "collect_dataset.sh",
+                COLLECT_DATASET,
+                runtime / "collect_dataset.sh",
             )
             shutil.copyfile(
                 REPO_ROOT / "pipelines/scene2data/config.sh",
                 collection / "config.sh",
             )
             for name in ("config_loader.py", "collection_config.py", "read_config.py"):
-                shutil.copyfile(SCRIPTS / "lib" / name, lib / name)
+                shutil.copyfile(UTILS / name, utils / name)
             datasets = root / "datasets"
             for scene in ("scene_a", "scene_b"):
                 (datasets / "InteriorGS" / scene / "output").mkdir(parents=True)
@@ -163,12 +195,12 @@ class CollectionRuntimeTests(unittest.TestCase):
                 preprocess:
                   denoise: {{max_size: 3.0, min_opacity: 0.1, sor_neighbors: 20, sor_std_ratio: 2.0}}
                 collection: {{max_scenes: 10, lidar_render_enabled: true}}
-                task: {{groups: 1, executions: 1, targets: 1}}
+                task: {{groups: 1, targets: 1}}
             """), encoding="utf-8")
-            (shared / "data_manager.sh").write_text(
+            (utils / "data_manager.sh").write_text(
                 "#!/bin/bash\nexit 0\n", encoding="utf-8")
             scene_log = root / "selected_scenes.log"
-            collect_scene_stub = container / "collect_scene.sh"
+            collect_scene_stub = runtime / "collect_scene.sh"
             collect_scene_stub.write_text(
                 "#!/bin/bash\n"
                 'printf "%s\\n" "$2" >> "$SCENE_LOG"\n'
@@ -184,7 +216,7 @@ class CollectionRuntimeTests(unittest.TestCase):
                 "SCENE_LOG": str(scene_log),
             })
             result = subprocess.run(
-                ["bash", str(container / "collect_dataset.sh")],
+                ["bash", str(runtime / "collect_dataset.sh")],
                 env=env, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

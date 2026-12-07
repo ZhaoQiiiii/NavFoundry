@@ -17,7 +17,7 @@ import trimesh
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MESH_TO_PCD = REPO_ROOT / "pipelines/scene2data/tools/splat-transform_tools/mesh_to_pcd.py"
-PREPROCESS = REPO_ROOT / "pipelines/scene2data/scripts/host/preprocess.sh"
+PREPROCESS = REPO_ROOT / "pipelines/scene2data/runtime/utils/preprocess.sh"
 VENV_PYTHON = REPO_ROOT / "pipelines/scene2data/.venv/bin/python"
 
 PLAIN_PLY = (
@@ -347,7 +347,7 @@ class PreprocessTests(unittest.TestCase):
             preprocess:
               denoise: {{max_size: 3.0, min_opacity: 0.1, sor_neighbors: 20, sor_std_ratio: 2.0}}
             collection: {{max_scenes: 10, lidar_render_enabled: true}}
-            task: {{groups: 10, executions: 3, targets: 5}}
+            task: {{groups: 10, targets: 5}}
         """), encoding="utf-8")
         env = os.environ.copy()
         env["DATASETS_DIR"] = "/tmp/should-be-ignored"

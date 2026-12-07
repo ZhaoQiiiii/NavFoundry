@@ -17,12 +17,12 @@
 
 ## Scene2Data
 
-将重建后的 3DGS 场景（`3dgs.ply`）预处理成导航地图，在采集容器中运行 `roscore`、SUPER 规划器和 perfect_drone 仿真，由宿主机 RoboKit sidecar 渲染 RGB / 深度 / LiDAR 数据，最终归档为导航采集样本。
+将重建后的 3DGS 场景（`3dgs.ply`）预处理成导航地图，在采集容器中运行 `roscore`、SUPER 规划器和 perfect_drone 仿真，由 RoboKit 渲染服务渲染 RGB / 深度 / LiDAR 数据，最终归档为导航采集样本。`--rviz` 使用宿主机上的 host-network RViz sidecar，采集容器保持无头。
 
 | 阶段 | 做什么 | 产物 |
 | --- | --- | --- |
 | 预处理 | 解压压缩 PLY、去噪、体素化 | `mesh_surface.pcd`、`3dgs.collision.glb` |
-| 采集 | 主容器 + RoboKit 渲染 sidecar，逐任务组驱动仿真 | RGB、深度、点云、里程计与目标轨迹 |
+| 采集 | 主容器 + RoboKit 渲染服务，逐任务组驱动仿真 | RGB、深度、点云、里程计与目标轨迹 |
 | 归档 | 按任务组整理到 staging / ready | `pipelines/scene2data/data/` |
 
 入口脚本（均在 `pipelines/scene2data/scripts/`）：

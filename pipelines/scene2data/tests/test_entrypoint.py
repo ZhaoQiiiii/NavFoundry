@@ -8,6 +8,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ENTRYPOINT = REPO_ROOT / "pipelines" / "scene2data" / "scripts" / "run_collect.sh"
 BUILD_ENTRYPOINT = REPO_ROOT / "pipelines" / "scene2data" / "scripts" / "run_build.sh"
+SETUP_ENTRYPOINT = REPO_ROOT / "pipelines" / "scene2data" / "scripts" / "run_setup.sh"
+OLD_VENV_SCRIPT = REPO_ROOT / "pipelines" / "scene2data" / "runtime" / "utils" / "setup_venv.sh"
 
 
 class EntrypointTests(unittest.TestCase):
@@ -34,6 +36,21 @@ class BuildEntrypointTests(unittest.TestCase):
             )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("run_build.sh", result.stderr)
+
+
+class SetupEntrypointTests(unittest.TestCase):
+    def test_provisions_host_venv_after_image_builds(self):
+        text = SETUP_ENTRYPOINT.read_text(encoding="utf-8")
+        self.assertIn('$COLLECTION_ROOT/.venv', text)
+        self.assertIn("uv venv", text)
+        self.assertIn("uv pip install", text)
+        self.assertLess(
+            text.index('for target in "${TARGETS[@]}"'),
+            text.rindex("setup_host_venv"),
+        )
+
+    def test_legacy_setup_venv_script_is_removed(self):
+        self.assertFalse(OLD_VENV_SCRIPT.exists())
 
 
 if __name__ == "__main__":

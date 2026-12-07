@@ -15,9 +15,9 @@ class RunCollectConfigTests(unittest.TestCase):
         self.entry = self.root / "pipelines/scene2data/scripts/run_collect.sh"
         self.entry.parent.mkdir(parents=True)
         shutil.copyfile(REPO_ROOT / "pipelines/scene2data/scripts/run_collect.sh", self.entry)
-        self.cli = self.root / "pipelines/scene2data/scripts/cli"
-        self.cli.mkdir(parents=True)
-        (self.cli / "scene.sh").write_text(
+        self.utils = self.root / "pipelines/scene2data/runtime/utils"
+        self.utils.mkdir(parents=True)
+        (self.utils / "scene.sh").write_text(
             '#!/bin/bash\nprintf "%s\\n" "${COLLECTION_CONFIG:-unset}"\n',
             encoding="utf-8",
         )
@@ -59,6 +59,20 @@ class RunCollectConfigTests(unittest.TestCase):
         result = self.run_entry("--scene", "x")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "unset")
+
+    def test_dataset_mode_dispatches_to_all_script(self):
+        (self.utils / "all.sh").write_text(
+            '#!/bin/bash\nprintf "dataset-mode\\n"\n', encoding="utf-8")
+        result = self.run_entry("dataset")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "dataset-mode")
+
+    def test_batch_and_manager_modes_are_not_dispatched(self):
+        for mode in ("batch", "manager"):
+            with self.subTest(mode=mode):
+                result = self.run_entry(mode)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("未知模式", result.stderr)
 
 
 if __name__ == "__main__":

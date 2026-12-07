@@ -13,8 +13,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RECORD_RUN = REPO_ROOT / "pipelines/scene2data/tools/navigation_eval/record_run.py"
 PUB_GOAL = REPO_ROOT / "pipelines/scene2data/tools/data_collection/pub_goal.py"
-COLLECT_GROUP = REPO_ROOT / "pipelines/scene2data/scripts/container/collect_group.sh"
-COLLECT_SCENE = REPO_ROOT / "pipelines/scene2data/scripts/container/collect_scene.sh"
+COLLECT_GROUP = REPO_ROOT / "pipelines/scene2data/runtime/collect_group.sh"
+COLLECT_SCENE = REPO_ROOT / "pipelines/scene2data/runtime/collect_scene.sh"
 
 
 def load_record_module():
