@@ -7,8 +7,27 @@ import re
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 from scipy.spatial.transform import Rotation
+
+
+def parse_target_pose(csv_path):
+    """取 target_points.csv 中编号最大、且最后出现的一行的位姿。"""
+    rows = []
+    with open(csv_path, "r", encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            parts = [part for part in re.split(r"[,\s]+", line.strip()) if part]
+            if len(parts) < 9:
+                continue
+            try:
+                index = float(parts[0])
+                values = np.array([float(part) for part in parts[2:9]])
+            except ValueError:
+                continue
+            rows.append((index, values))
+    if not rows:
+        return None
+    max_index = max(row[0] for row in rows)
+    return [row for row in rows if row[0] == max_index][-1][1]
 
 
 def main():
@@ -86,34 +105,29 @@ def main():
 
     target_csv_map = {}
     images_path_map = {}
-    scenes = [d for d in os.listdir(scene_dir) if d.isdigit() and 1 <= int(d)]
+    groups = [d for d in os.listdir(scene_dir) if d.isdigit() and 1 <= int(d)]
 
     # 遍历 Group 文件夹
-    for scene in sorted(scenes, key=int):
-        scene_path = os.path.join(scene_dir, scene)
+    for group in sorted(groups, key=int):
+        group_path = os.path.join(scene_dir, group)
 
-        # 遍历 Execution 文件夹
-        groups = [d for d in os.listdir(scene_path) if d.isdigit() and 1 <= int(d)]
-        for group in sorted(groups, key=int):
-            group_path = os.path.join(scene_path, group)
+        # 遍历 Target 文件夹
+        targets = [
+            d for d in os.listdir(group_path) if os.path.isdir(os.path.join(group_path, d)) and d.isdigit()
+        ]
+        for target in sorted(targets, key=int):
+            task_dir = os.path.join(group_path, target)
+            key = f"{group}/{target}"
 
-            # 遍历 Target 文件夹
-            sub_tasks = [
-                d for d in os.listdir(group_path) if os.path.isdir(os.path.join(group_path, d)) and d.isdigit()
-            ]
-            for sub_task in sorted(sub_tasks, key=int):
-                task_dir = os.path.join(group_path, sub_task)
-                key = f"{scene}/{group}/{sub_task}"
+            # target_points.csv
+            target_csv = os.path.join(task_dir, "target_points.csv")
+            if os.path.exists(target_csv):
+                target_csv_map[key] = target_csv
 
-                # target_points.csv
-                target_csv = os.path.join(task_dir, "target_points.csv")
-                if os.path.exists(target_csv):
-                    target_csv_map[key] = target_csv
-
-                # images path
-                images_dir = os.path.join(task_dir, "images")
-                if os.path.isdir(images_dir):
-                    images_path_map[key] = os.path.relpath(images_dir, parent_dir)
+            # images path
+            images_dir = os.path.join(task_dir, "images")
+            if os.path.isdir(images_dir):
+                images_path_map[key] = os.path.relpath(images_dir, parent_dir)
 
     #
     # 4. Process Targets CSV (Get Abs & Rel Coord)
@@ -123,51 +137,41 @@ def main():
     targets_RelPose_map = {}
 
     for i, _ in enumerate(prompts_data):
-        scene_idx = i + 1
-        scene_str = str(scene_idx)
+        group_idx = i + 1
+        group_str = str(group_idx)
 
-        if scene_idx not in start_points_map:
+        if group_idx not in start_points_map:
             continue
 
-        initial_pose = start_points_map[scene_idx]
-        current_scene_keys = [k for k in target_csv_map.keys() if k.startswith(f"{scene_str}/")]
-        all_execs = sorted(list(set(int(k.split("/")[1]) for k in current_scene_keys)))
+        last_pose = start_points_map[group_idx]
+        matched_keys = sorted(
+            [k for k in target_csv_map.keys() if k.startswith(f"{group_str}/")],
+            key=lambda key: int(key.split("/")[1]),
+        )
 
-        for exec_idx in all_execs:
-            exec_str = str(exec_idx)
-            last_pose = initial_pose
+        for key in matched_keys:
+            current_vals = parse_target_pose(target_csv_map[key])
+            if current_vals is None:
+                continue
 
-            key_prefix = f"{scene_str}/{exec_str}/"
-            matched_keys = sorted([k for k in target_csv_map.keys() if k.startswith(key_prefix)])
+            # 1. 计算位移差 (Translation Delta)
+            pos_relative = current_vals[:3] - last_pose[:3]
 
-            for key in matched_keys:
-                csv_path = target_csv_map[key]
-                df = pd.read_csv(csv_path, sep=r"\s+|,", engine="python", header=None)
-                df[df.columns[0]] = pd.to_numeric(df.iloc[:, 0], errors="coerce")
-                df = df.dropna(subset=[df.columns[0]])
+            # 2. 计算旋转差 (Rotation Delta)
+            r_last = Rotation.from_quat(last_pose[3:])
+            r_current = Rotation.from_quat(current_vals[3:])
+            r_relative = r_current * r_last.inv()
+            quat_relative = r_relative.as_quat()
+            if quat_relative[3] < 0:
+                quat_relative *= -1
 
-                if not df.empty:
-                    max_row = df[df.iloc[:, 0] == df.iloc[:, 0].max()].iloc[-1]
-                    current_vals = max_row.iloc[2:].values.astype(float)
-
-                    # 1. 计算位移差 (Translation Delta)
-                    pos_relative = current_vals[:3] - last_pose[:3]
-
-                    # 2. 计算旋转差 (Rotation Delta)
-                    r_last = Rotation.from_quat(last_pose[3:])
-                    r_current = Rotation.from_quat(current_vals[3:])
-                    r_relative = r_current * r_last.inv()
-                    quat_relative = r_relative.as_quat()
-                    if quat_relative[3] < 0:
-                        quat_relative *= -1
-
-                    rel_array = np.concatenate([pos_relative, quat_relative])
-                    targets_AbsPose_map[key] = " ".join([f"{v:.4f}" for v in current_vals])
-                    targets_RelPose_map[key] = " ".join([f"{v:.4f}" for v in rel_array])
-                    last_pose = current_vals
+            rel_array = np.concatenate([pos_relative, quat_relative])
+            targets_AbsPose_map[key] = " ".join([f"{v:.4f}" for v in current_vals])
+            targets_RelPose_map[key] = " ".join([f"{v:.4f}" for v in rel_array])
+            last_pose = current_vals
 
     #
-    # 5. Generata Instruction JSON
+    # 5. Generate Instruction JSON
     #
 
     json_data = {}
@@ -175,42 +179,35 @@ def main():
 
     # 遍历 Group
     for i, current_group_prompts in enumerate(prompts_data):
-        scene_idx = i + 1
-        scene_key = f"Group {scene_idx}"
-        scene_str = str(scene_idx)
-        json_data[scene_key] = {}
+        group_idx = i + 1
+        group_key = f"Group {group_idx}"
+        group_str = str(group_idx)
+        json_data[group_key] = {}
 
-        current_scene_keys = [k for k in images_path_map.keys() if k.startswith(f"{scene_str}/")]
-        executions = sorted(list(set(int(k.split("/")[1]) for k in current_scene_keys)))
+        # 1. 写入 Start
+        start_pose_str = ""
+        if group_idx in start_points_map:
+            start_pose_array = start_points_map[group_idx]
+            start_pose_str = " ".join([f"{v:.4f}" for v in start_pose_array])
+        json_data[group_key]["Start"] = {"AbsPose": start_pose_str}
 
-        # 遍历 Execution
-        for exec_idx in executions:
-            exec_key = f"Execution {exec_idx}"
-            exec_str = str(exec_idx)
-            json_data[scene_key][exec_key] = {}
+        # 2. 写入 Targets
+        matched_keys = sorted(
+            [k for k in images_path_map.keys() if k.startswith(f"{group_str}/")],
+            key=lambda key: int(key.split("/")[1]),
+        )
 
-            # 1. 写入 Start
-            start_pose_str = ""
-            if scene_idx in start_points_map:
-                start_pose_array = start_points_map[scene_idx]
-                start_pose_str = " ".join([f"{v:.4f}" for v in start_pose_array])
-            json_data[scene_key][exec_key]["Start"] = {"AbsPose": start_pose_str}
-
-            # 2. 写入 Targets
-            key_prefix = f"{scene_str}/{exec_str}/"
-            matched_keys = sorted([k for k in images_path_map.keys() if k.startswith(key_prefix)])
-
-            for j, key in enumerate(matched_keys):
-                target_key = f"Target {j + 1}"
-                if j < len(current_group_prompts):
-                    abs_pose = targets_AbsPose_map.get(key, "")
-                    rel_pose = targets_RelPose_map.get(key, "")
-                    json_data[scene_key][exec_key][target_key] = {
-                        "AbsPose": abs_pose,
-                        "RelPose": rel_pose,
-                        "Prompt": current_group_prompts[j],
-                        "ImagePath": images_path_map[key],
-                    }
+        for j, key in enumerate(matched_keys):
+            target_key = f"Target {j + 1}"
+            if j < len(current_group_prompts):
+                abs_pose = targets_AbsPose_map.get(key, "")
+                rel_pose = targets_RelPose_map.get(key, "")
+                json_data[group_key][target_key] = {
+                    "AbsPose": abs_pose,
+                    "RelPose": rel_pose,
+                    "Prompt": current_group_prompts[j],
+                    "ImagePath": images_path_map[key],
+                }
 
     with open(json_save_path, "w", encoding="utf-8") as f:
         json.dump(json_data, f, indent=4, ensure_ascii=False)

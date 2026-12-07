@@ -1,16 +1,16 @@
 # pipelines/scene2data/tools/data_manager — 采集数据管理
 
-> 管理采集产出数据的组织、跟踪、索引与校验。由 `pipelines/scene2data/scripts/shared/data_manager.sh` 统一调度
+> 管理采集产出数据的组织、跟踪、索引与校验。由 `pipelines/scene2data/runtime/utils/data_manager.sh` 统一调度
 > (`scan|move|update|organize|index`)。
 
 ## 定位
 
-采集阶段的"数据管家":把散落的采集产出按 任务组/执行/目标点 结构化归档,并跟踪进度、生成索引、校验完整性。
+采集阶段的"数据管家":把散落的采集产出按 `任务组/目标点` 结构化归档,并跟踪进度、生成索引、校验完整性。
 
 ## 文件组成 与 调度映射
 
 - `scene_tracker.py` — 场景进度跟踪。承接 `scan` / `move` / `update` 三个子命令(扫描待采集、移动、更新状态)。
-- `data_organizer.py` — 承接 `organize`。按数量把采集数据分组,命名为 `任务组-执行-(目标点)`(如 `1-2-4` = 第1组/第2次执行/第4个目标点)。
+- `data_organizer.py` — 承接 `organize`。把采集数据按 `任务组/<目标点>` 扁平归档，不再创建执行层。
 - `index_generator.py` — 承接 `index`。生成数据集索引。
 
 ## 心智模型

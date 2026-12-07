@@ -57,12 +57,14 @@ def save_scenes_to_file(scenes, scene_file, task_groups_num=10, dataset_name="",
     print(f"[Scene Tracker] 总计记录场景: {total_scenes} 个")
 
 
-def count_task_groups(scene_path, target_type):
-    """scene_path/target_type/ 下的编号目录数 (仅统计纯数字目录)"""
-    d = os.path.join(scene_path, target_type)
-    if not os.path.exists(d):
+def count_task_groups(scene_path):
+    """统计 <scene>/ 下的编号任务组目录。"""
+    if not os.path.isdir(scene_path):
         return 0
-    return sum(1 for x in os.listdir(d) if x.isdigit() and os.path.isdir(os.path.join(d, x)))
+    return sum(
+        1 for name in os.listdir(scene_path)
+        if name.isdigit() and os.path.isdir(os.path.join(scene_path, name))
+    )
 
 
 def scan_and_print_stats(args):
@@ -86,7 +88,7 @@ def scan_and_print_stats(args):
         [d for d in os.listdir(base_dir) if os.path.isdir(os.path.join(base_dir, d)) and d != PROGRESS_DIR_NAME]
     )
     for scene_name in scenes:
-        n = count_task_groups(os.path.join(base_dir, scene_name), target_type)
+        n = count_task_groups(os.path.join(base_dir, scene_name))
         status = "✅" if n >= threshold else ""
         print(f"[Scene Tracker]   {scene_name}: {n} 个任务组 {status}")
         (finished if n >= threshold else unfinished).append(scene_name)
@@ -115,7 +117,7 @@ def move_scenes(args):
         [d for d in os.listdir(base_dir) if os.path.isdir(os.path.join(base_dir, d)) and d != PROGRESS_DIR_NAME]
     )
     for scene_name in all_source_scenes:
-        n = count_task_groups(os.path.join(base_dir, scene_name), target_type)
+        n = count_task_groups(os.path.join(base_dir, scene_name))
         if n >= threshold:
             new_scenes.append(scene_name)
 
@@ -125,26 +127,19 @@ def move_scenes(args):
 
     moved_count = 0
     for scene_name in new_scenes:
-        source_path = os.path.join(base_dir, scene_name, target_type)
-        dest_path = os.path.join(dest_dir, scene_name, target_type)
+        source_path = os.path.join(base_dir, scene_name)
+        dest_path = os.path.join(dest_dir, scene_name)
         if os.path.exists(dest_path):
             print(f"[Scene Tracker] 跳过 {scene_name}: ❌ 目标已存在")
             continue
         try:
             os.makedirs(os.path.dirname(dest_path), exist_ok=True)
             shutil.move(source_path, dest_path)
-            print(f"[Scene Tracker] 移动 {scene_name}/{target_type}: ✅")
+            print(f"[Scene Tracker] 移动 {scene_name}: ✅")
             moved_count += 1
         except Exception as e:
             print(f"[Scene Tracker] 移动 {scene_name}: ❌ 错误: {e}")
             continue
-
-        # 类型目录搬走后, 场景目录为空则清理
-        scene_dir = os.path.join(base_dir, scene_name)
-        try:
-            os.rmdir(scene_dir)
-        except OSError:
-            pass
 
     print(f"[Scene Tracker] 移动完成: {moved_count} 个场景")
     existing = load_existing_scenes(scene_file)
@@ -169,7 +164,7 @@ def update_only(args):
         [d for d in os.listdir(base_dir) if os.path.isdir(os.path.join(base_dir, d)) and d != PROGRESS_DIR_NAME]
     )
     for scene_name in all_source_scenes:
-        n = count_task_groups(os.path.join(base_dir, scene_name), target_type)
+        n = count_task_groups(os.path.join(base_dir, scene_name))
         if n >= threshold:
             new_scenes.append(scene_name)
 
