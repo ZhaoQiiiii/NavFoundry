@@ -421,16 +421,23 @@ class NavigationDomainTests(unittest.TestCase):
     def test_closed_room_center_is_navigable(self):
         domain, origin = self.domain_for_quads(closed_room_quads())
         self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), True)
-        self.assertEqual(domain["boundary_stats"]["enclosed_regions"], 1)
+        self.assertEqual(
+            domain["boundary_stats"]["domain_source"], "dominant_floor_coverage"
+        )
+        self.assertEqual(domain["boundary_stats"]["floor_layer"], 0)
+        self.assertAlmostEqual(domain["boundary_stats"]["floor_height"], 0.0)
+        self.assertEqual(domain["boundary_stats"]["domain_components"], 1)
         self.assertGreater(domain["boundary_stats"]["floor_patches"], 0)
         self.assertGreater(domain["boundary_stats"]["navigation_voxels"], 0)
 
-    def test_floor_extension_outside_room_is_rejected(self):
+    def test_floor_extension_is_limited_to_support_coverage(self):
         quads = closed_room_quads(floor_quads=[floor_quad(2.0, 3.5, -2.0, 2.0)])
         domain, origin = self.domain_for_quads(quads)
         self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), True)
-        # 室外点有地板支撑，但不在围合内部
-        self.assert_navigation(domain, origin, (2.6, 0.0, 1.5), False)
+        # 方案 A：同一支撑层连续重建的墙外地面也在候选范围内
+        self.assert_navigation(domain, origin, (2.6, 0.0, 1.5), True)
+        # 覆盖终止之外仍拒绝
+        self.assert_navigation(domain, origin, (4.0, 0.0, 1.5), False)
 
     def test_l_shaped_missing_floor_corner_is_rejected(self):
         l_floor = [floor_quad(-2.0, 2.0, -2.0, 0.0), floor_quad(-2.0, 0.0, 0.0, 2.0)]
@@ -465,24 +472,27 @@ class NavigationDomainTests(unittest.TestCase):
 
     # ---- Step 4: 开口与异常几何 ----
 
-    def test_open_exterior_door_has_no_domain(self):
+    def test_open_exterior_door_preserves_support_domain(self):
         east = wall_x_with_door(
             2.0, -2.0, 2.0, 0.0, 3.0, door_y0=-0.5, door_y1=0.5, door_top=2.5
         )
         domain, origin = self.domain_for_quads(closed_room_quads(east_quads=east))
-        self.assertEqual(domain["boundary_stats"]["enclosed_regions"], 0)
-        self.assertFalse(domain["navigation_mask"].any())
-        self.assertIsNotNone(domain["boundary_stats"]["empty_reason"])
-        self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), False)
+        self.assertEqual(
+            domain["boundary_stats"]["domain_source"], "dominant_floor_coverage"
+        )
+        self.assertGreater(domain["boundary_stats"]["navigation_voxels"], 0)
+        self.assertIsNone(domain["boundary_stats"]["empty_reason"])
+        self.assertNotIn("enclosed_regions", domain["boundary_stats"])
+        self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), True)
 
-    def test_missing_wall_has_no_domain(self):
+    def test_missing_wall_preserves_support_domain(self):
         domain, origin = self.domain_for_quads(closed_room_quads(east_quads=[]))
-        self.assertEqual(domain["boundary_stats"]["enclosed_regions"], 0)
-        self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), False)
+        self.assertGreater(domain["boundary_stats"]["navigation_voxels"], 0)
+        self.assertEqual(domain["boundary_stats"]["floor_layer"], 0)
+        self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), True)
 
-    def test_diagonal_gap_stays_open(self):
-        # 东墙上下两段在 x 方向错开一格、y 方向留下一格对角裂缝；
-        # 8 邻域外部 flood fill 必须能穿过该裂缝。
+    def test_diagonal_gap_does_not_remove_support_domain(self):
+        # 墙体裂缝保持原样；方案 A 不自动补墙，地板支撑域也不因裂缝消失。
         quads = [
             floor_quad(-2.0, 2.0, -2.0, 2.0),
             wall_y_quad(-2.02, -2.05, 2.10, 0.0, 3.0),
@@ -492,8 +502,9 @@ class NavigationDomainTests(unittest.TestCase):
             wall_x_quad(2.15, 1.04, 2.02, 0.0, 3.0),
         ]
         domain, origin = self.domain_for_quads(quads)
-        self.assertEqual(domain["boundary_stats"]["enclosed_regions"], 0)
-        self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), False)
+        self.assertNotIn("enclosed_regions", domain["boundary_stats"])
+        self.assertGreater(domain["boundary_stats"]["navigation_voxels"], 0)
+        self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), True)
 
     def test_internal_door_preserves_domain(self):
         internal_wall = [
@@ -502,7 +513,7 @@ class NavigationDomainTests(unittest.TestCase):
             wall_x_quad(0.0, -0.4, 0.4, 2.5, 3.0),
         ]
         domain, origin = self.domain_for_quads(closed_room_quads() + internal_wall)
-        self.assertEqual(domain["boundary_stats"]["enclosed_regions"], 1)
+        self.assertEqual(domain["boundary_stats"]["domain_components"], 1)
         self.assert_navigation(domain, origin, (-1.0, 0.0, 1.5), True)
         self.assert_navigation(domain, origin, (1.0, 0.0, 1.5), True)
 
@@ -537,16 +548,154 @@ class NavigationDomainTests(unittest.TestCase):
 
     def test_room_without_ceiling_preserves_domain(self):
         domain, origin = self.domain_for_quads(closed_room_quads(ceiling=False))
-        self.assertEqual(domain["boundary_stats"]["enclosed_regions"], 1)
+        self.assertEqual(domain["boundary_stats"]["domain_components"], 1)
         self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), True)
 
     def test_two_separate_rooms_preserve_domain(self):
         left = translated_quads(closed_room_quads(half=1.0), dx=-3.0)
         right = translated_quads(closed_room_quads(half=1.0), dx=3.0)
         domain, origin = self.domain_for_quads(left + right)
-        self.assertEqual(domain["boundary_stats"]["enclosed_regions"], 2)
+        self.assertEqual(domain["boundary_stats"]["domain_components"], 2)
         self.assert_navigation(domain, origin, (-3.0, 0.0, 1.5), True)
         self.assert_navigation(domain, origin, (3.0, 0.0, 1.5), True)
+
+
+class FloorCoverageDomainTests(unittest.TestCase):
+    """候选方案 A：主导支撑层几何覆盖，不依赖墙体围合。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.module = load_mesh_grid_module()
+
+    def domain_for_mesh(self, mesh, height_range=(1.0, 2.0), max_support_gap=3.0):
+        occ, origin = self.module.voxelize_surface(mesh, RESOLUTION)
+        domain = self.module.build_floor_coverage_domain(
+            mesh,
+            origin,
+            occ.shape,
+            RESOLUTION,
+            height_range=height_range,
+            max_support_gap=max_support_gap,
+        )
+        return domain, origin
+
+    def domain_for_quads(self, quads, **kwargs):
+        # 纯地板 mesh 的 Z 上界不足以容纳 3 m 导航域；补一段远处高墙撑开栅格。
+        extent = wall_x_quad(10.0, -1.0, 1.0, 0.0, 3.0)
+        return self.domain_for_mesh(quads_mesh(quads + [extent]), **kwargs)
+
+    def index_of(self, point, origin):
+        origin_idx = np.rint(np.asarray(origin) / RESOLUTION).astype(np.int64)
+        return tuple(
+            int(np.floor(value / RESOLUTION)) - int(offset)
+            for value, offset in zip(point, origin_idx)
+        )
+
+    def navigation_at(self, domain, origin, point):
+        return bool(domain["navigation_mask"][self.index_of(point, origin)])
+
+    def assert_navigation(self, domain, origin, point, expected):
+        self.assertEqual(
+            self.navigation_at(domain, origin, point),
+            expected,
+            f"point={point} index={self.index_of(point, origin)}",
+        )
+
+    def test_floor_domain_survives_open_wall(self):
+        domain, origin = self.domain_for_quads(closed_room_quads(east_quads=[]))
+        self.assertTrue(domain["navigation_mask"].any())
+        self.assertEqual(
+            domain["boundary_stats"]["domain_source"], "dominant_floor_coverage"
+        )
+        self.assertIsNone(domain["boundary_stats"]["empty_reason"])
+        self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), True)
+
+    def test_dominant_floor_beats_low_sliver(self):
+        quads = [
+            floor_quad(-2.0, 2.0, -2.0, 2.0, z=0.0),
+            floor_quad(3.0, 4.5, -0.75, 0.75, z=-0.3),
+        ]
+        domain, origin = self.domain_for_quads(quads)
+        self.assertEqual(domain["boundary_stats"]["floor_layer"], 0)
+        self.assertAlmostEqual(domain["boundary_stats"]["floor_height"], 0.0)
+        self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), True)
+        self.assert_navigation(domain, origin, (3.75, 0.0, 1.5), False)
+
+    def test_upper_table_does_not_fill_floor_hole(self):
+        hole_floor = floor_with_hole_quads(-2.0, 2.0, -2.0, 2.0, -0.3, 0.3, -0.3, 0.3)
+        table = floor_quad(-0.6, 0.6, -0.6, 0.6, z=0.7)
+        domain, origin = self.domain_for_quads(hole_floor + [table])
+        self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), False)
+        self.assert_navigation(domain, origin, (1.0, 1.0, 1.5), True)
+
+        table_k = self.index_of((0.0, 0.0, 0.7), origin)[2]
+        self.assertFalse(domain["floor_mask"][:, :, table_k].any())
+
+    def test_unreachable_lower_floor_is_not_selected(self):
+        quads = [
+            floor_quad(-2.0, 2.0, -2.0, 2.0, z=0.0),
+            floor_quad(3.0, 9.0, -3.0, 3.0, z=-4.4),
+        ]
+        domain, origin = self.domain_for_quads(quads)
+        self.assertEqual(domain["boundary_stats"]["floor_layer"], 0)
+        self.assertAlmostEqual(domain["boundary_stats"]["floor_height"], 0.0)
+        self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), True)
+        self.assert_navigation(domain, origin, (6.0, 0.0, 1.5), False)
+
+    def test_equal_floor_scores_choose_lower_layer(self):
+        quads = [
+            floor_quad(-1.0, 1.0, -1.0, 1.0, z=0.0),
+            floor_quad(-1.0, 1.0, -1.0, 1.0, z=0.5),
+        ]
+        domain, origin = self.domain_for_quads(quads)
+        self.assertEqual(domain["boundary_stats"]["floor_layer"], 0)
+        self.assertAlmostEqual(domain["boundary_stats"]["floor_height"], 0.0)
+
+        lower_k = self.index_of((0.0, 0.0, 0.0), origin)[2]
+        upper_k = self.index_of((0.0, 0.0, 0.5), origin)[2]
+        self.assertTrue(domain["floor_mask"][:, :, lower_k].any())
+        self.assertFalse(domain["floor_mask"][:, :, upper_k].any())
+
+    def test_l_shaped_floor_keeps_missing_corner_uncovered(self):
+        quads = [
+            floor_quad(-2.0, 2.0, -2.0, 0.0),
+            floor_quad(-2.0, 0.0, 0.0, 2.0),
+        ]
+        domain, origin = self.domain_for_quads(quads)
+        self.assert_navigation(domain, origin, (-1.0, -1.0, 1.5), True)
+        self.assert_navigation(domain, origin, (-1.0, 1.0, 1.5), True)
+        self.assert_navigation(domain, origin, (1.0, 1.0, 1.5), False)
+
+    def test_reversed_winding_preserves_floor_coverage(self):
+        mesh = quads_mesh(
+            [
+                floor_quad(-2.0, 2.0, -2.0, 2.0),
+                wall_x_quad(10.0, -1.0, 1.0, 0.0, 3.0),
+            ]
+        )
+        reversed_mesh = trimesh.Trimesh(
+            vertices=np.array(mesh.vertices),
+            faces=np.array(mesh.faces)[:, [0, 2, 1]],
+            process=False,
+        )
+        domain, origin = self.domain_for_mesh(reversed_mesh)
+        self.assert_navigation(domain, origin, (0.0, 0.0, 1.5), True)
+
+    def test_negative_coordinates_are_supported(self):
+        domain, origin = self.domain_for_quads(
+            [floor_quad(-6.0, -2.0, -6.0, -2.0)]
+        )
+        self.assert_navigation(domain, origin, (-4.0, -4.0, 1.5), True)
+
+    def test_vertical_only_mesh_reports_empty_floor_reason(self):
+        domain, origin = self.domain_for_quads(
+            [wall_x_quad(0.0, -1.0, 1.0, 0.0, 3.0)]
+        )
+        self.assertFalse(domain["navigation_mask"].any())
+        self.assertFalse(domain["floor_mask"].any())
+        self.assertIsNotNone(domain["boundary_stats"]["empty_reason"])
+        self.assertIsNone(domain["boundary_stats"]["floor_layer"])
+        self.assertIsNone(domain["boundary_stats"]["floor_height"])
 
 
 class NavigationDomainLoaderTests(unittest.TestCase):

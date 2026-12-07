@@ -15,6 +15,7 @@ import utils
 
 GLB_RELATIVE_PATH = os.path.join("output", "3dgs.collision.glb")
 DISTURB = [0.20, 0.20, 0.0]
+TARGET_RETRY_ATTEMPTS = 1000  # 每层回溯的随机目标尝试次数；有效目标稀疏时需要
 
 
 class PointTarget:
@@ -43,7 +44,7 @@ class PointTarget:
             if depth == self.targets_num:
                 return []
 
-            for _ in range(100):
+            for _ in range(TARGET_RETRY_ATTEMPTS):
                 utils._check_deadline(deadline)
                 cur_pos = self.generate_random_point()
                 if cur_pos is None:
@@ -248,7 +249,10 @@ def main():
     domain_stats = grid_ctx["boundary_stats"]
     target_pool = grid_ctx["target_pool"]
     print(
-        f"[Point Target] 导航域: 围合区域={domain_stats['enclosed_regions']} "
+        f"[Point Target] 导航域: 来源={domain_stats['domain_source']} "
+        f"主层={domain_stats['floor_layer']} "
+        f"层高={domain_stats['floor_height']} "
+        f"分量={domain_stats['domain_components']} "
         f"地板patch={domain_stats['floor_patches']} "
         f"域体素={domain_stats['navigation_voxels']}"
     )
@@ -325,6 +329,10 @@ def main():
 
     sampling_elapsed = time.monotonic() - sampling_started
     write_outputs(tasks_path, task_contents, prompts_content)
+    print(
+        f"[Point Target] 起点池: 来源={grid_ctx.get('start_pool_source')} "
+        f"数量={len(grid_ctx.get('start_pool', []))}"
+    )
     print(
         f"[Point Target] 选点 {sampling_elapsed:.2f}s, "
         f"生成 {valid_groups_num}/{groups_num} 组"

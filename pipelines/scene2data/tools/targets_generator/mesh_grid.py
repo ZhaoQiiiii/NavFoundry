@@ -24,7 +24,6 @@ EPS = 1e-12
 HORIZONTAL_MAX_ANGLE_DEG = 15.0
 MIN_FLOOR_PATCH_AREA_M2 = 1.0
 FOUR_NEIGHBORS_2D = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=bool)
-EIGHT_NEIGHBORS_2D = np.ones((3, 3), dtype=bool)
 
 
 def _load_world_mesh_function():
@@ -303,81 +302,15 @@ def _rasterize_footprints(triangles, dims_xy, origin, origin_index, resolution):
     return coverage
 
 
-def _rasterize_wall_band(
-    triangles, barrier, origin, origin_index, resolution, band_low, band_high
-):
-    """把与端点高度带实际相交的墙体三角形投影到 XY 屏障。"""
-    selected, triangle_index, cells = _xy_candidate_cells(
-        triangles, barrier.shape, origin_index, resolution
-    )
-    if selected is None:
-        return
-
-    centers = origin[:2] + (cells + 0.5) * resolution
-    band_center = 0.5 * (band_low + band_high)
-    half = np.array(
-        [resolution * 0.5, resolution * 0.5, 0.5 * (band_high - band_low)],
-        dtype=np.float64,
-    )
-    a0 = np.column_stack(
-        [selected[triangle_index, 0, :2] - centers, selected[triangle_index, 0, 2] - band_center]
-    )
-    a1 = np.column_stack(
-        [selected[triangle_index, 1, :2] - centers, selected[triangle_index, 1, 2] - band_center]
-    )
-    a2 = np.column_stack(
-        [selected[triangle_index, 2, :2] - centers, selected[triangle_index, 2, 2] - band_center]
-    )
-    overlap = _triangle_box_overlap(a0, a1, a2, half)
-    if np.any(overlap):
-        flat = cells[overlap, 0] * int(barrier.shape[1]) + cells[overlap, 1]
-        barrier.reshape(-1)[flat] = True
-
-
-def _enclosed_interior(barrier):
-    """从带 padding 的数组外缘对屏障补集做 8 邻域 flood fill。"""
-    padded = np.pad(
-        np.asarray(barrier, dtype=bool), 1, mode="constant", constant_values=False
-    )
-    free = ~padded
-    labels, _ = ndimage.label(free, structure=EIGHT_NEIGHBORS_2D)
-    outside = int(labels[0, 0])
-    return (free & (labels != outside))[1:-1, 1:-1]
-
-
-def _components_touching_regions(
-    barrier_labels, barrier_count, region_labels, region_count
-):
-    """返回每个围合区域相邻的墙体屏障连通分量编号。"""
-    touching = {}
-    if barrier_count == 0 or region_count == 0:
-        return touching
-
-    boxes = ndimage.find_objects(barrier_labels)
-    for component, box in enumerate(boxes, start=1):
-        if box is None:
-            continue
-        x0 = max(box[0].start - 1, 0)
-        x1 = min(box[0].stop + 1, barrier_labels.shape[0])
-        y0 = max(box[1].start - 1, 0)
-        y1 = min(box[1].stop + 1, barrier_labels.shape[1])
-
-        component_mask = barrier_labels[x0:x1, y0:y1] == component
-        adjacent = ndimage.binary_dilation(component_mask, structure=FOUR_NEIGHBORS_2D)
-        adjacent_regions = region_labels[x0:x1, y0:y1][adjacent]
-        for region_id in np.unique(adjacent_regions):
-            if region_id > 0:
-                touching.setdefault(int(region_id), []).append(component)
-    return touching
-
-
-def build_navigation_domain(
+def build_floor_coverage_domain(
     mesh, origin, dims, resolution, height_range, max_support_gap, deadline=None
 ):
-    """由世界帧 mesh 推断保守导航域。
+    """候选方案 A：由主导支撑层的真实几何覆盖构建导航域。
 
-    地板层取围合区域内 z < height_range[0] 的最低有效水平层；
-    导航域从该层向上延伸 max_support_gap，且只覆盖地板覆盖的 XY。
+    每层按 4 邻域形成 patch，面积至少 MIN_FLOOR_PATCH_AREA_M2；只考虑层高度
+    低于端点高度带下界、且向上 max_support_gap 的支撑范围与端点带有正长度
+    交集的层。按该层最大 patch 的格子数选择主导层，并列时取较低层；保留该层
+    全部达标分量，不合并其他高度层，也不依赖墙体围合。
     """
     resolution = float(resolution)
     if not np.isfinite(resolution) or resolution <= 0.0:
@@ -399,6 +332,22 @@ def build_navigation_domain(
     if not np.isfinite(max_support_gap) or max_support_gap < 0.0:
         raise ValueError(f"max_support_gap 必须为非负有限值: {max_support_gap}")
 
+    def empty_domain(reason):
+        return {
+            "floor_mask": np.zeros(dims, dtype=bool),
+            "navigation_mask": np.zeros(dims, dtype=bool),
+            "boundary_stats": {
+                "domain_source": "dominant_floor_coverage",
+                "domain_components": 0,
+                "floor_layer": None,
+                "floor_height": None,
+                "floor_patches": 0,
+                "floor_voxels": 0,
+                "navigation_voxels": 0,
+                "empty_reason": reason,
+            },
+        }
+
     origin_index = np.rint(origin / resolution).astype(np.int64)
     triangles = _valid_triangles(mesh)
     _check_deadline(deadline)
@@ -407,24 +356,33 @@ def build_navigation_domain(
         triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
     )
     normal_z_ratio = np.abs(normals[:, 2]) / np.linalg.norm(normals, axis=1)
-    cos_limit = np.cos(np.deg2rad(HORIZONTAL_MAX_ANGLE_DEG))
-    sin_limit = np.sin(np.deg2rad(HORIZONTAL_MAX_ANGLE_DEG))
-    horizontal = normal_z_ratio >= cos_limit
-    vertical = normal_z_ratio <= sin_limit
-
+    horizontal = normal_z_ratio >= np.cos(
+        np.deg2rad(HORIZONTAL_MAX_ANGLE_DEG)
+    )
     mean_z = triangles[:, :, 2].mean(axis=1)
     layer_index = np.floor(mean_z / resolution).astype(np.int64)
+    horizontal_layers = np.unique(layer_index[horizontal])
+    if len(horizontal_layers) == 0:
+        return empty_domain("没有水平三角形")
 
-    valid_layer_coverage = {}
-    floor_patch_count = 0
-    below_height = horizontal & (mean_z < height_low)
-    for layer in np.unique(layer_index[below_height]):
+    candidates_in_window = 0
+    valid_candidates = []
+    for layer in horizontal_layers:
         _check_deadline(deadline)
-        layer_triangles = triangles[below_height & (layer_index == layer)]
+        layer_height = float(layer) * resolution
+        if layer_height >= height_low:
+            continue
+        if not (layer_height + max_support_gap > height_low + EPS):
+            continue
+        candidates_in_window += 1
+
+        layer_triangles = triangles[horizontal & (layer_index == layer)]
         coverage = _rasterize_footprints(
             layer_triangles, dims[:2], origin, origin_index, resolution
         )
-        labels, component_count = ndimage.label(coverage, structure=FOUR_NEIGHBORS_2D)
+        labels, component_count = ndimage.label(
+            coverage, structure=FOUR_NEIGHBORS_2D
+        )
         component_count = int(component_count)
         if component_count == 0:
             continue
@@ -435,96 +393,73 @@ def build_navigation_domain(
         valid_labels = [
             label
             for label, cell_count in zip(range(1, component_count + 1), areas)
-            if float(cell_count) * resolution * resolution + EPS >= MIN_FLOOR_PATCH_AREA_M2
+            if float(cell_count) * resolution * resolution + EPS
+            >= MIN_FLOOR_PATCH_AREA_M2
         ]
         if not valid_labels:
             continue
-        valid = np.isin(labels, valid_labels)
-        valid_layer_coverage[int(layer)] = valid
-        floor_patch_count += len(valid_labels)
 
-    _check_deadline(deadline)
-
-    tri_z_min = triangles[:, :, 2].min(axis=1)
-    tri_z_max = triangles[:, :, 2].max(axis=1)
-    band_overlap = (tri_z_max > height_low + EPS) & (tri_z_min < height_high - EPS)
-    wall_triangles = triangles[vertical & band_overlap]
-
-    barrier = np.zeros(dims[:2], dtype=bool)
-    for start in range(0, len(wall_triangles), TRIANGLE_CHUNK):
-        _check_deadline(deadline)
-        _rasterize_wall_band(
-            wall_triangles[start : start + TRIANGLE_CHUNK],
-            barrier,
-            origin,
-            origin_index,
-            resolution,
-            height_low,
-            height_high,
+        valid_candidates.append(
+            {
+                "layer": int(layer),
+                "height": layer_height,
+                "coverage": np.isin(labels, valid_labels),
+                "patches": len(valid_labels),
+                "score": max(int(areas[label - 1]) for label in valid_labels),
+            }
         )
-    _check_deadline(deadline)
 
-    interior = _enclosed_interior(barrier)
-    region_labels, region_count = ndimage.label(interior, structure=FOUR_NEIGHBORS_2D)
-    region_count = int(region_count)
-    barrier_labels, barrier_count = ndimage.label(barrier, structure=FOUR_NEIGHBORS_2D)
-    barrier_count = int(barrier_count)
-    touching_components = _components_touching_regions(
-        barrier_labels, barrier_count, region_labels, region_count
-    )
+    _check_deadline(deadline)
+    if not valid_candidates:
+        if candidates_in_window == 0:
+            return empty_domain("没有与端点高度带支撑区间相交的水平层")
+        return empty_domain("水平层没有达到面积阈值的地板 patch")
+
+    selected = valid_candidates[0]
+    for candidate in valid_candidates[1:]:
+        if candidate["score"] > selected["score"]:
+            selected = candidate
+
+    floor_voxel = int(selected["layer"] - origin_index[2])
+    if not 0 <= floor_voxel < dims[2]:
+        return empty_domain("主导地板层不在栅格 Z 范围内")
 
     floor_mask = np.zeros(dims, dtype=bool)
     navigation_mask = np.zeros(dims, dtype=bool)
+    coverage = selected["coverage"]
+    floor_mask[:, :, floor_voxel] = coverage
     support_voxels = int(np.floor(max_support_gap / resolution + 1e-9))
-    regions_with_floor = 0
-
-    for region_id in range(1, region_count + 1):
-        _check_deadline(deadline)
-        region = region_labels == region_id
-        candidate_layers = sorted(
-            layer
-            for layer, coverage in valid_layer_coverage.items()
-            if np.any(coverage & region)
-        )
-        if not candidate_layers:
-            continue
-
-        regions_with_floor += 1
-        floor_layer = candidate_layers[0]
-        floor_voxel = int(floor_layer - origin_index[2])
-        if not 0 <= floor_voxel < dims[2]:
-            continue
-
-        envelope = region.copy()
-        for component in touching_components.get(region_id, []):
-            envelope |= barrier_labels == component
-        floor_coverage = valid_layer_coverage[floor_layer] & envelope
-
-        floor_mask[:, :, floor_voxel] |= floor_coverage
-        upper = min(dims[2], floor_voxel + support_voxels + 1)
-        navigation_mask[:, :, floor_voxel:upper] |= floor_coverage[:, :, None]
+    upper = min(dims[2], floor_voxel + support_voxels + 1)
+    navigation_mask[:, :, floor_voxel:upper] = coverage[:, :, None]
 
     navigation_voxels = int(np.count_nonzero(navigation_mask))
     floor_voxels = int(np.count_nonzero(floor_mask))
-    if navigation_voxels > 0:
-        empty_reason = None
-    elif region_count == 0:
-        empty_reason = "没有由墙体围合的内部区域"
-    elif not valid_layer_coverage:
-        empty_reason = f"没有低于 {height_low:.2f} m 的有效水平地板层"
-    elif regions_with_floor == 0:
-        empty_reason = "围合区域内没有有效地板覆盖"
-    else:
-        empty_reason = "地板层不在栅格 Z 范围内"
-
     return {
         "floor_mask": floor_mask,
         "navigation_mask": navigation_mask,
         "boundary_stats": {
-            "enclosed_regions": region_count,
-            "floor_patches": floor_patch_count,
-            "navigation_voxels": navigation_voxels,
+            "domain_source": "dominant_floor_coverage",
+            "domain_components": int(selected["patches"]),
+            "floor_layer": int(selected["layer"]),
+            "floor_height": float(selected["height"]),
+            "floor_patches": int(selected["patches"]),
             "floor_voxels": floor_voxels,
-            "empty_reason": empty_reason,
+            "navigation_voxels": navigation_voxels,
+            "empty_reason": None,
         },
     }
+
+
+def build_navigation_domain(
+    mesh, origin, dims, resolution, height_range, max_support_gap, deadline=None
+):
+    """生产建域入口：由主导支撑层的真实覆盖推断导航域（方案 A）。"""
+    return build_floor_coverage_domain(
+        mesh,
+        origin,
+        dims,
+        resolution,
+        height_range=height_range,
+        max_support_gap=max_support_gap,
+        deadline=deadline,
+    )

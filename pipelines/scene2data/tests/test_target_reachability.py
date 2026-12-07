@@ -474,5 +474,55 @@ class OutputValidationTests(unittest.TestCase):
                 self.assertEqual(value, float(f"{value:.3f}"))
 
 
+def start_pool_ctx(x0, x1, y0, y1):
+    """15×15×6 栅格，仅一块 5×5/3×3 的安全 XY 区域位于 z=1.05 m。"""
+    dims = (15, 15, 6)
+    safe_mask = np.zeros(dims, dtype=bool)
+    safe_mask[x0:x1, y0:y1, 3] = True
+    return {
+        "occ": np.zeros(dims, dtype=bool),
+        "occ_inflated": np.zeros(dims, dtype=bool),
+        "origin": np.asarray([0.0, 0.0, 0.7], dtype=np.float64),
+        "resolution": RESOLUTION,
+        "dims": dims,
+        "safe_mask": safe_mask,
+        "target_pool": np.argwhere(safe_mask),
+    }
+
+
+class StartPoolFallbackTests(unittest.TestCase):
+    def test_start_pool_falls_back_when_stride_misses_safe_region(self):
+        ctx = start_pool_ctx(5, 10, 5, 10)
+
+        start = utils.sample_start_position(ctx)
+
+        self.assertIsNotNone(start)
+        self.assertEqual(ctx["start_pool_source"], "safe_pool_fallback")
+        self.assertEqual(utils.world_to_grid(start, ctx), (7, 7, 3))
+        self.assertTrue(utils.is_point_safe(start, ctx))
+        self.assertTrue(
+            utils.is_disturb_zone_safe(start, utils.DEFAULT_DISTURB, ctx)
+        )
+
+    def test_fallback_rejects_unsafe_disturbance_zone(self):
+        ctx = start_pool_ctx(6, 9, 6, 9)
+
+        self.assertIsNone(utils.sample_start_position(ctx))
+        self.assertEqual(ctx["start_pool_source"], "empty")
+
+    def test_fallback_preserves_used_and_tried_starts(self):
+        ctx = start_pool_ctx(5, 10, 5, 10)
+        start = utils.sample_start_position(ctx)
+        self.assertIsNotNone(start)
+        key = tuple(round(value, 4) for value in start)
+
+        ctx.setdefault("used_start_positions", set()).add(key)
+        self.assertIsNone(utils.sample_start_position(ctx))
+
+        ctx["used_start_positions"].clear()
+        ctx.setdefault("tried_this_group", set()).add(key)
+        self.assertIsNone(utils.sample_start_position(ctx))
+
+
 if __name__ == "__main__":
     unittest.main()

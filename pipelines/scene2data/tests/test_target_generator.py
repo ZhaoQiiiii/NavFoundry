@@ -9,6 +9,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import trimesh
@@ -393,6 +394,52 @@ class GeneratorConstraintTests(unittest.TestCase):
             for value in node["pos"]:
                 self.assertEqual(value, float(f"{value:.3f}"))
 
+    def test_backtracking_retries_beyond_one_hundred_attempts(self):
+        reference_ctx = dict(self.ctx)
+        for key in (
+            "start_pool",
+            "start_pool_idx",
+            "used_start_positions",
+            "tried_this_group",
+            "seen_orders",
+        ):
+            reference_ctx.pop(key, None)
+        random.seed(0)
+        reference = generator_main.PointTarget(
+            2, reference_ctx
+        ).generate_targets_path()
+        self.assertEqual(len(reference), 3)
+        start, first, second = (node["pos"] for node in reference)
+
+        ctx = dict(self.ctx)
+        for key in (
+            "start_pool",
+            "start_pool_idx",
+            "used_start_positions",
+            "tried_this_group",
+            "seen_orders",
+        ):
+            ctx.pop(key, None)
+        ctx["start_pool"] = [list(start)]
+        generator = generator_main.PointTarget(2, ctx)
+        calls = {"count": 0}
+
+        def fake_generate_random_point():
+            calls["count"] += 1
+            if calls["count"] < 101:
+                return [0.0, 0.0, 0.0]
+            if calls["count"] == 101:
+                return list(first)
+            return list(second)
+
+        with mock.patch.object(
+            generator, "generate_random_point", side_effect=fake_generate_random_point
+        ):
+            path = generator.generate_targets_path()
+
+        self.assertEqual(calls["count"], 102)
+        self.assertEqual(len(path), 3)
+
     def test_empty_target_pool_stops_backtracking(self):
         ctx = dict(self.ctx)
         ctx["target_pool"] = np.empty((0, 3), dtype=np.int64)
@@ -453,21 +500,40 @@ class ZeroDomainCliTests(unittest.TestCase):
         self.assertIn("无可用导航域", result.stdout)
         self.assertIn(reason_fragment, result.stdout)
 
-    def test_open_floor_has_no_domain(self):
+    def test_open_floor_preserves_support_domain(self):
         scene = make_scene(
             self.root, "open_floor", [quads_mesh([floor_quad(-2.0, 2.0, -2.0, 2.0)])]
         )
-        self.assert_shortfall(scene, "open_floor", "没有由墙体围合的内部区域")
+        ctx = load_grid(scene)
+        self.assertGreater(ctx["boundary_stats"]["navigation_voxels"], 0)
+        self.assertEqual(ctx["boundary_stats"]["floor_layer"], 0)
+        self.assertGreater(int(ctx["navigation_mask"].sum()), 0)
 
-    def test_missing_wall_has_no_domain(self):
+        tasks = self.root / "open_floor_tasks"
+        result = run_cli(
+            scene, tasks, groups=1, targets=1, timeout="30", process_timeout=30
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("来源=dominant_floor_coverage", result.stdout)
+
+    def test_missing_wall_preserves_support_domain(self):
         scene = make_scene(
             self.root, "missing_wall", [room_shell_mesh(omit_east=True)]
         )
-        self.assert_shortfall(scene, "missing_wall", "没有由墙体围合的内部区域")
+        ctx = load_grid(scene)
+        self.assertGreater(ctx["boundary_stats"]["navigation_voxels"], 0)
+        self.assertEqual(ctx["boundary_stats"]["floor_layer"], 0)
+
+        tasks = self.root / "missing_wall_tasks"
+        result = run_cli(
+            scene, tasks, groups=1, targets=1, timeout="30", process_timeout=30
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("来源=dominant_floor_coverage", result.stdout)
 
     def test_no_valid_floor_layer_has_no_domain(self):
         scene = make_scene(self.root, "no_floor", [room_shell_mesh(floor=False)])
-        self.assert_shortfall(scene, "no_floor", "没有低于")
+        self.assert_shortfall(scene, "no_floor", "没有水平三角形")
 
     def test_space_eliminated_by_clearance_reports_shortfall(self):
         corridor = quads_mesh(
@@ -509,7 +575,7 @@ class EndToEndDomainTests(unittest.TestCase):
                 utils.is_disturb_zone_safe(pos, [0.2, 0.2, 0.0], ctx), pos
             )
 
-    def test_closed_room_with_outdoor_floor_keeps_tasks_inside(self):
+    def test_outdoor_floor_tasks_stay_within_support_coverage(self):
         quads = room_walls_quads() + [
             floor_quad(-2.0, 2.0, -2.0, 2.0),
             floor_quad(2.0, 3.5, -2.0, 2.0),  # 地板延伸到围合之外
@@ -525,10 +591,18 @@ class EndToEndDomainTests(unittest.TestCase):
         positions = self.positions_of(groups)
         self.assert_point_and_zone_valid(ctx, positions)
         for pos in positions:
-            self.assertLess(abs(pos[0]), 2.0)
-            self.assertLess(abs(pos[1]), 2.0)
+            index = utils.world_to_grid(pos, ctx)
+            self.assertTrue(ctx["navigation_mask"][index], pos)
         for first, second in zip(positions, positions[1:]):
             self.assertTrue(utils.are_points_connected(first, second, ctx))
+
+        # 覆盖终止之外与完整扰动越界仍拒绝
+        self.assertFalse(utils.is_point_safe([4.0, 0.0, 1.5], ctx))
+        self.assertFalse(utils.is_disturb_zone_safe([3.3, 0.0, 1.5], [0.2, 0.2, 0.0], ctx))
+        # 墙体仍阻断室内与墙外地板的穿越
+        self.assertFalse(
+            utils.are_points_connected([-1.5, 0.0, 1.5], [2.6, 0.0, 1.5], ctx)
+        )
 
     def test_l_shaped_room_rejects_missing_corner(self):
         # GLB 坐标经 SPLAT_TO_WORLD 翻转 X/Y：GLB 的 SW 缺角在世界帧为 NE 缺角
@@ -554,7 +628,7 @@ class EndToEndDomainTests(unittest.TestCase):
         for pos in positions:
             self.assertFalse(pos[0] > 0.05 and pos[1] > 0.05, pos)
 
-    def test_open_exterior_door_produces_no_tasks(self):
+    def test_open_exterior_door_produces_tasks(self):
         east_wall = [
             wall_x_quad(2.0, -2.0, -0.5, 0.0, 3.0),
             wall_x_quad(2.0, 0.5, 2.0, 0.0, 3.0),
@@ -571,9 +645,13 @@ class EndToEndDomainTests(unittest.TestCase):
         result = run_cli(scene, tasks, groups=1, targets=1, seed=0)
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertTrue((tasks / "all_tasks.txt").exists())
-        self.assertEqual(parse_tasks(tasks / "all_tasks.txt"), [])
-        self.assertIn("无可用导航域", result.stdout)
+        groups = parse_tasks(tasks / "all_tasks.txt")
+        self.assertEqual(len(groups), 1)
+        ctx = load_grid(scene)
+        positions = self.positions_of(groups)
+        self.assert_point_and_zone_valid(ctx, positions)
+        for first, second in zip(positions, positions[1:]):
+            self.assertTrue(utils.are_points_connected(first, second, ctx))
 
     def test_two_rooms_with_internal_door_preserve_domain(self):
         quads = room_walls_quads(half_x=3.0, half_y=2.0) + [
@@ -585,7 +663,10 @@ class EndToEndDomainTests(unittest.TestCase):
         scene = make_scene(self.root, "two_rooms", [quads_mesh(quads)])
         ctx = load_grid(scene)
 
-        self.assertEqual(ctx["boundary_stats"]["enclosed_regions"], 1)
+        self.assertEqual(
+            ctx["boundary_stats"]["domain_source"], "dominant_floor_coverage"
+        )
+        self.assertEqual(ctx["boundary_stats"]["domain_components"], 1)
         left = [-1.5, 0.0, 1.55]
         right = [1.5, 0.0, 1.55]
         self.assertTrue(utils.is_point_safe(left, ctx))

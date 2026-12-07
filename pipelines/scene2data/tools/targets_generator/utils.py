@@ -333,6 +333,47 @@ def validate_output_path(path, grid_ctx, deadline=None):
     return normalized
 
 
+def build_start_pool_from_targets(grid_ctx, deadline=None):
+    # stride 池为空时，只对目标候选体素中心执行与起点相同的安全检查
+    target_pool = grid_ctx.get("target_pool")
+    if target_pool is None or len(target_pool) == 0:
+        return []
+
+    origin = np.asarray(grid_ctx["origin"], dtype=np.float64)
+    res = float(grid_ctx["resolution"])
+    height_low, height_high = DEFAULT_HEIGHT_RANGE
+    pool = []
+    seen = set()
+    chunk_size = 1024
+
+    for start in range(0, len(target_pool), chunk_size):
+        _check_deadline(deadline)
+        for index in target_pool[start : start + chunk_size]:
+            index = tuple(int(value) for value in index)
+            pos = [
+                float(origin[0] + (index[0] + 0.5) * res),
+                float(origin[1] + (index[1] + 0.5) * res),
+                float(origin[2] + (index[2] + 0.5) * res),
+            ]
+            if pos[2] < height_low or pos[2] > height_high:
+                continue
+
+            key = tuple(round(value, 4) for value in pos)
+            if key in seen:
+                continue
+            if not is_point_safe(pos, grid_ctx):
+                continue
+            if not is_disturb_zone_safe(
+                pos, DEFAULT_DISTURB, grid_ctx, deadline=deadline
+            ):
+                continue
+
+            seen.add(key)
+            pool.append(pos)
+
+    return pool
+
+
 def sample_start_position(grid_ctx, deadline=None):
     # 两阶段初始位置生成: 首次构建候选池, 后续顺序取用直至耗尽
 
@@ -386,6 +427,14 @@ def sample_start_position(grid_ctx, deadline=None):
                         continue
 
                     pool.append(pos)
+
+        if pool:
+            grid_ctx["start_pool_source"] = "stride"
+        else:
+            pool = build_start_pool_from_targets(grid_ctx, deadline=deadline)
+            grid_ctx["start_pool_source"] = (
+                "safe_pool_fallback" if pool else "empty"
+            )
 
         random.shuffle(pool)
         grid_ctx[pool_key] = pool
