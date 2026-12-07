@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from common.storage.local import atomic_json, read_json, sha256
+from video2data.common.storage.local import atomic_json, read_json, sha256
 
 SCHEMA_VERSION = "video-motion-benchmark-v1"
 SOURCE_KINDS = {"real", "generated", "unknown"}
@@ -236,13 +236,13 @@ def bounded_frame_range(pts, max_seconds, max_frames=None):
 def model_command(vipe, clip, output):
     args = ["infer", str(clip), "-p", "pose_only", "-o", str(output)]
     if vipe.get("python"):
-        entry = Path(__file__).resolve().parents[2] / "runtime/drone_pipeline/tasks/alignment/camera_pose_estimate/vipe_entry.py"
+        entry = Path(__file__).resolve().parents[2] / "runtime/video2data/tasks/alignment/camera_pose_estimate/vipe_entry.py"
         return [vipe["python"], str(entry), *args]
     return [vipe["executable"], *args]
 
 
 def run_one_sample(sample, manifest, output_dir):
-    from common.io.video import extract_clip, probe
+    from video2data.common.io.video import extract_clip, probe
     import numpy as np
     output_dir.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()

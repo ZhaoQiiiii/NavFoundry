@@ -3,11 +3,11 @@ import argparse
 import json
 from pathlib import Path
 
-from drone_pipeline.configs.sections import (
+from video2data.configs.sections import (
     load_video_source_kind,
     load_video_template,
 )
-from drone_pipeline.tasks.acquisition.web_video_ingest.video_input import (
+from video2data.tasks.acquisition.web_video_ingest.video_input import (
     prepare_video_input,
     write_input_config,
 )

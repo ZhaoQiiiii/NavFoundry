@@ -21,5 +21,5 @@ preset_args=()
 "${PIPELINE_PYTHON:-python3}" -m scripts.generation.prepare_asset_variations \
   --config "$config" --service-profile "$service_profile" --root "$batch_root" --public "$public_dir" \
   "${preset_args[@]}"
-exec "${PIPELINE_PYTHON:-python3}" -m drone_pipeline.workflows.generated_video_to_review.r2v_quality \
+exec "${PIPELINE_PYTHON:-python3}" -m video2data.workflows.generated_video_to_review.r2v_quality \
   auto --config "$batch_root/plan.json" --public "$public_dir"

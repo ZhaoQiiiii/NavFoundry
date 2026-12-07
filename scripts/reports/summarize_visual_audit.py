@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runtime"))
 
-from common.storage.local import read_json,atomic_json,sha256
+from video2data.common.storage.local import read_json,atomic_json,sha256
 import json
 
 

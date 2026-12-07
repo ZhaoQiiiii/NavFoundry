@@ -3,8 +3,8 @@ import argparse
 import json
 from pathlib import Path
 
-from common.storage.local import read_json, sha256
-from drone_pipeline.tasks.conversion.dataset_export.wam_dataset import build_wam_dataset
+from video2data.common.storage.local import read_json, sha256
+from video2data.tasks.conversion.dataset_export.wam_dataset import build_wam_dataset
 
 
 def main(argv=None):

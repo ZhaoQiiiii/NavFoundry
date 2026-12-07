@@ -13,10 +13,10 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runtime"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from common.storage.local import atomic_json, read_json, sha256
-from drone_pipeline.workflows.generated_video_to_review.scene_variations import extract_frame
-from drone_pipeline.workflows.generated_video_to_review.r2v_quality import index
-from web.backend.r2v_quality import publish
+from video2data.common.storage.local import atomic_json, read_json, sha256
+from video2data.workflows.generated_video_to_review.scene_variations import extract_frame
+from video2data.workflows.generated_video_to_review.r2v_quality import index
+from video2data.web.backend.r2v_quality import publish
 
 
 def environment_only(text):

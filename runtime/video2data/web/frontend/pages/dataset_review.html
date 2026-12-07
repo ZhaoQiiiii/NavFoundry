@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZeroFoundry 数据集复核</title>
+  <link rel="stylesheet" href="/review/assets/dataset_review.css">
+</head>
+<body>
+  <header>
+    <h1>ZeroFoundry 数据集复核</h1>
+    <p id="dataset-meta" class="muted">正在读取清单…</p>
+  </header>
+  <main>
+    <section class="panel controls">
+      <label>源视频<select id="video-select"></select></label>
+      <label>Clip<select id="clip-select"></select></label>
+      <label>Sample<select id="sample-select"></select></label>
+      <label>帧行号<input id="frame-index" type="number" min="0" value="0"></label>
+      <div class="buttons">
+        <button id="load-depth">深度预览</button>
+        <button id="load-color">RGB 预览</button>
+        <button id="load-trajectory">轨迹</button>
+      </div>
+      <p id="status" class="muted"></p>
+      <div class="decision">
+        <label>复核人<input id="reviewer" maxlength="128" placeholder="姓名"></label>
+        <label>备注<textarea id="comment" maxlength="4000" rows="3"></textarea></label>
+        <div class="buttons">
+          <button data-decision="keep">保留</button>
+          <button data-decision="reject">拒绝</button>
+          <button data-decision="pending">待定</button>
+        </div>
+        <p id="decision-status" class="muted"></p>
+      </div>
+      <h2>已记录意见</h2>
+      <pre id="decisions-json">[]</pre>
+    </section>
+    <section class="panel">
+      <h2>帧预览</h2>
+      <div class="frames">
+        <figure><figcaption>深度</figcaption><img id="depth-image" alt="depth preview"></figure>
+        <figure><figcaption>RGB</figcaption><img id="color-image" alt="RGB preview"></figure>
+      </div>
+      <h2>State–Goal</h2>
+      <pre id="sample-json">{}</pre>
+    </section>
+    <section class="panel">
+      <h2>阶段报告</h2>
+      <label>阶段<select id="stage-select"></select></label>
+      <pre id="report-json">{}</pre>
+      <h2>轨迹摘要</h2>
+      <pre id="trajectory-json">{}</pre>
+    </section>
+  </main>
+  <script src="/review/assets/dataset_review.js"></script>
+</body>
+</html>

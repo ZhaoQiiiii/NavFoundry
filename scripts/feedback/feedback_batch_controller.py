@@ -15,9 +15,9 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runtime"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from common.storage.local import atomic_json, locked
-from drone_pipeline.workflows.web_video_to_dataset import visual_criteria as workflow
-from drone_pipeline.tasks.evaluation.dataset_statistics.feedback_review import build
+from video2data.common.storage.local import atomic_json, locked
+from video2data.workflows.web_video_to_dataset import visual_criteria as workflow
+from video2data.tasks.evaluation.dataset_statistics.feedback_review import build
 
 
 def main():
@@ -42,7 +42,7 @@ def main():
                 time.sleep(5)
             verification=workflow.verify(root)
             # 血缘交付单独核验，不能用文件校验冒充已回查。
-            from common.lineage.client import Outbox
+            from video2data.common.lineage.client import Outbox
             cfg=workflow.read_json(root/'input.json')
             try: delivery=Outbox(root/'outbox',cfg['settings']['lineage_endpoint']).drain()
             except Exception as exc: delivery=dict(error=type(exc).__name__)

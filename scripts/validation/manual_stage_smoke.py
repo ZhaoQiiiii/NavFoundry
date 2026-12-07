@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runtime"))
 
-from common.storage.local import atomic_json, read_json, sha256
+from video2data.common.storage.local import atomic_json, read_json, sha256
 
 
 def main():
@@ -32,7 +32,7 @@ def main():
     cfg.update(root=str(root),namespace=args.namespace,gpu_enabled=False,lineage_naming='zh_v1')
     config=root/'manual.local.json'
     atomic_json(config,cfg)
-    prefix=[sys.executable,'-m','drone_pipeline.workflows.web_video_to_dataset']
+    prefix=[sys.executable,'-m','video2data.workflows.web_video_to_dataset']
     def invoke(action,*extra,expected=0):
         started=time.monotonic()
         environment = os.environ.copy()

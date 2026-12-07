@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
-exec "${PIPELINE_PYTHON:-python3}" -m drone_pipeline.tasks.evaluation.dataset_statistics.feedback_review "$@"
+exec "${PIPELINE_PYTHON:-python3}" -m video2data.tasks.evaluation.dataset_statistics.feedback_review "$@"

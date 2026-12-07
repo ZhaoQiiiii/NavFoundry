@@ -8,8 +8,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runtime"))
 
-from common.storage.local import atomic_json, read_json
-from drone_pipeline.configs.sections import load_task_settings
+from video2data.common.storage.local import atomic_json, read_json
+from video2data.configs.sections import load_task_settings
 
 
 def prepare(service_profile, root, public_output, config_path=None):

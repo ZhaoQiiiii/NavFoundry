@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runtime"))
 
-from common.storage.local import atomic_json, read_json, sha256, digest
+from video2data.common.storage.local import atomic_json, read_json, sha256, digest
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--base',required=True);p.add_argument('--output',required=True)

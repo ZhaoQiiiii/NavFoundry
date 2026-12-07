@@ -5,26 +5,26 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
-from common.storage.local import read_json, safe_child
-from drone_pipeline.configs.run_config import (
+from video2data.common.storage.local import read_json, safe_child
+from video2data.configs.run_config import (
     export_config,
     load_run_config,
     read_config,
 )
-from drone_pipeline.tasks.conversion.dataset_export.managed_bundle import (
+from video2data.tasks.conversion.dataset_export.managed_bundle import (
     export_managed_dataset,
 )
-from drone_pipeline.tasks.evaluation.manifest_validate.managed_bundle import (
+from video2data.tasks.evaluation.manifest_validate.managed_bundle import (
     verify_managed_dataset,
 )
-from drone_pipeline.workflows.web_video_to_dataset.dataset_bundle import (
+from video2data.workflows.web_video_to_dataset.dataset_bundle import (
     managed_exit_code,
     managed_run_snapshot,
 )
 
 
 def review_resources():
-    from web.backend.resources import asset_path, page_path
+    from video2data.web.backend.resources import asset_path, page_path
     return {"review/index.html": page_path("dataset_review.html"),
             "review/assets/dataset_review.js": asset_path("dataset_review.js"),
             "review/assets/dataset_review.css": asset_path("dataset_review.css")}

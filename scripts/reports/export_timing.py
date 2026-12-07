@@ -6,8 +6,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2] / "runtime"))
-from drone_pipeline.publication import load_publication
-from drone_pipeline.tasks.evaluation.dataset_statistics import benchmark_report
+from video2data.publication import load_publication
+from video2data.tasks.evaluation.dataset_statistics import benchmark_report
 
 
 def export(root,run_id,output):

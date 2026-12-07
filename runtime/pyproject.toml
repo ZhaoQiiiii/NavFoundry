@@ -1,7 +1,7 @@
 [project]
-name = "wm_pipeline"
+name = "video2data"
 version = "2.0.0"
-description = "World Model 数据流水线 — 视频分割、质量过滤、相机位姿估计、VLM 标注"
+description = "视频到数据集流水线 — 视频分割、质量过滤、相机位姿估计、VLM 标注"
 requires-python = ">=3.10"
 dependencies = [
     # Pinned to the CUDA 12.8 build to match the system toolkit (nvcc 12.8) and
@@ -59,16 +59,6 @@ docs = [
     "omegaconf",
     "pydantic>=2,<3",
 ]
-# wam_pipeline runtime deps. The data-convert operator (and the wam core/common
-# fork) only need hdf5 + video + array + yaml — none of the heavy GPU/vipe stack
-# in the top-level dependencies. Install with: uv sync --group wam
-wam = [
-    "numpy>=1.24",
-    "opencv-python>=4.8",
-    "h5py>=3.9",
-    "pyyaml>=6.0",
-]
-
 # torch/torchvision come from the PyTorch CUDA 12.8 wheel index; everything else
 # stays on the default index. explicit=true => only the packages named in
 # [tool.uv.sources] are pulled from this index.
@@ -82,13 +72,16 @@ torch = { index = "pytorch-cu128" }
 torchvision = { index = "pytorch-cu128" }
 
 [tool.setuptools.packages.find]
-include = ["wm_pipeline*", "wam_pipeline*", "drone_pipeline*", "core*", "common*", "deploy*"]
+include = ["video2data*"]
+exclude = ["video2data.tests*", "video2data.handbook*"]
+
+[tool.pytest.ini_options]
+testpaths = ["video2data/tests"]
 
 [tool.setuptools.package-data]
-# 展示后端及 HTML/JS/CSS 位于仓库根目录的 web/，随完整源码部署交付；
-# 当前不支持把 web 后端和资源打包进 wheel/sdist，详见 web/README.md。
-deploy = ["*.yaml", "*.conf", "*.service", "*.cjs"]
-drone_pipeline = ["schemas/*.json", "configs/*.yaml", "configs/*.json", "deploy/*.yaml", "deploy/*.conf", "deploy/*.service", "deploy/*.cjs", "requirements*.txt", "video_curation/*.html", "multisource/*.html", "nav_generation/vendor/nav_t2v_source_20261022.zip", "nav_generation/vendor/*.provenance.json"]
+# 展示后端与页面已随 video2data.web 一起打包；静态资源在这里声明。
+video2data = ["schemas/*.json", "configs/*.yaml", "configs/*.json", "deploy/*.yaml", "deploy/*.conf", "deploy/*.service", "deploy/*.cjs", "deploy/*.json", "deploy/*.js", "requirements*.txt", "video_curation/*.html", "multisource/*.html", "nav_generation/vendor/nav_t2v_source_20261022.zip", "nav_generation/vendor/*.provenance.json"]
+"video2data.web" = ["frontend/pages/*", "frontend/assets/*", "README.md"]
 
 [build-system]
 requires = ["setuptools>=40.8.0", "wheel"]

@@ -7,10 +7,10 @@ import argparse
 import json
 from pathlib import Path
 
-from drone_pipeline.tasks.conversion.dataset_export.candidate_bundle import (
+from video2data.tasks.conversion.dataset_export.candidate_bundle import (
     export_candidate_bundle,
 )
-from drone_pipeline.tasks.evaluation.manifest_validate.candidate_bundle import (
+from video2data.tasks.evaluation.manifest_validate.candidate_bundle import (
     verify_candidate_bundle,
 )
 

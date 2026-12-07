@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from drone_pipeline.configs.run_config import (
+from video2data.configs.run_config import (
     export_config,
     load_run_config_with_sources,
     read_config,
@@ -11,14 +11,14 @@ from drone_pipeline.configs.run_config import (
     runtime_template,
     write_resolved_config,
 )
-from drone_pipeline.tasks.acquisition.web_video_ingest.video_input import (
+from video2data.tasks.acquisition.web_video_ingest.video_input import (
     collect_video_inputs,
     input_videos,
 )
-from drone_pipeline.tasks.conversion.dataset_export.phase1_contract import (
+from video2data.tasks.conversion.dataset_export.phase1_contract import (
     MANAGED_PROFILES,
 )
-from drone_pipeline.workflows.web_video_to_dataset.dataset_bundle import (
+from video2data.workflows.web_video_to_dataset.dataset_bundle import (
     apply_managed_vipe_defaults,
     managed_exit_code,
     prepare_managed_dataset,
@@ -27,7 +27,7 @@ from drone_pipeline.workflows.web_video_to_dataset.dataset_bundle import (
 
 
 def review_resources():
-    from web.backend.resources import asset_path, page_path
+    from video2data.web.backend.resources import asset_path, page_path
     return {"review/index.html": page_path("dataset_review.html"),
             "review/assets/dataset_review.js": asset_path("dataset_review.js"),
             "review/assets/dataset_review.css": asset_path("dataset_review.css")}

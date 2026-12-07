@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from web.backend.dataset_review import serve_dataset
+from video2data.web.backend.dataset_review import serve_dataset
 
 
 def main(argv=None):

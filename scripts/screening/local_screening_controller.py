@@ -7,8 +7,8 @@ import sys
 import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[2] / "runtime"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from common.storage.local import atomic_json
-from drone_pipeline.workflows.web_video_to_dataset import local_screening as workflow
+from video2data.common.storage.local import atomic_json
+from video2data.workflows.web_video_to_dataset import local_screening as workflow
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -23,7 +23,7 @@ def main():
                 # 先测输入图片最多的一次调用，确认接口能接收逐对象局部图。
                 # 已成功的探测记录会被批次复用，不多做一次模型判断。
                 cfg=workflow.config(root);choices=[]
-                from common.storage.local import read_json
+                from video2data.common.storage.local import read_json
                 for row in workflow.chosen_rows(cfg,'development'):
                     ep=root/'samples'/row['sample_id']/'evidence.json'
                     if not ep.exists():continue
