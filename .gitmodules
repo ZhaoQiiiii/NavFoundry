@@ -1,4 +1,8 @@
-[submodule "runtime/scene2data/vendor/RoboKit"]
-	path = runtime/scene2data/vendor/RoboKit
+[submodule "pipelines/scene2data/vendor/RoboKit"]
+	path = pipelines/scene2data/vendor/RoboKit
 	url = https://github.com/ZhaoQiiiii/RoboKit
+	branch = foundry
+[submodule "pipelines/scene2data/vendor/SUPER"]
+	path = pipelines/scene2data/vendor/SUPER
+	url = https://github.com/ZhaoQiiiii/SUPER
 	branch = foundry
