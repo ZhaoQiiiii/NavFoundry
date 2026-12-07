@@ -77,6 +77,7 @@ exclude = ["video2data.tests*", "video2data.handbook*"]
 
 [tool.pytest.ini_options]
 testpaths = ["video2data/tests"]
+norecursedirs = ["scene2data"]
 
 [tool.setuptools.package-data]
 # 展示后端与页面已随 video2data.web 一起打包；静态资源在这里声明。

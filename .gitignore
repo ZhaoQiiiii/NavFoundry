@@ -19,6 +19,7 @@ __pycache__/
 temp/
 datasets/
 /data/
+runtime/scene2data/data/
 logs/
 
 *.pt
@@ -32,5 +33,5 @@ docs/superpowers/
 docs/reports/
 
 # local-only external source checkouts (not part of this repo)
-external/
+/external/
 
