@@ -47,10 +47,10 @@ def parse_groups(tasks_file):
     return groups
 
 
-def expected_samples(groups, discrete, executions):
+def expected_samples(groups, discrete):
     if discrete:
-        return [group["targets_in_group"] * executions for group in groups]
-    return [executions for _ in groups]
+        return [group["targets_in_group"] for group in groups]
+    return [1 for _ in groups]
 
 
 def plan_summary(tasks_dir):
@@ -77,9 +77,9 @@ def file_digest(path):
 
 
 def build(tasks_dir, plan_out, scene_dir, scene_key, target_type, yaw_mode,
-          discrete, executions, targets_num, groups_requested):
+          discrete, targets_num, groups_requested):
     groups = parse_groups(Path(tasks_dir) / "all_tasks.txt")
-    expected = expected_samples(groups, discrete=discrete, executions=executions)
+    expected = expected_samples(groups, discrete=discrete)
     plan = {
         "schema": SCHEMA,
         "scene_key": scene_key,
@@ -88,7 +88,6 @@ def build(tasks_dir, plan_out, scene_dir, scene_key, target_type, yaw_mode,
         "target_type": target_type,
         "yaw_mode": yaw_mode,
         "discrete": bool(discrete),
-        "executions_num": executions,
         "targets_num": targets_num,
         "groups_requested": groups_requested,
         "quota_shortfall": max(0, groups_requested - len(groups)),
@@ -122,9 +121,11 @@ def validate(plan_file, tasks_dir):
         return [f"cannot read plan: {exc}"]
     if plan.get("schema") != SCHEMA:
         errors.append(f"schema mismatch: {plan.get('schema')!r}")
+    if "executions_num" in plan:
+        errors.append("legacy executions_num is not supported")
     groups = parse_groups(Path(tasks_dir) / "all_tasks.txt")
     expected = expected_samples(
-        groups, discrete=bool(plan.get("discrete")), executions=int(plan.get("executions_num", 0))
+        groups, discrete=bool(plan.get("discrete"))
     )
     planned = plan.get("groups") or []
     if [g["group_id"] for g in planned] != [g["group_id"] for g in groups]:
@@ -150,7 +151,6 @@ def main():
     build_parser.add_argument("--target-type", required=True)
     build_parser.add_argument("--yaw-mode", required=True)
     build_parser.add_argument("--discrete", type=int, choices=(0, 1), required=True)
-    build_parser.add_argument("--executions", type=int, required=True)
     build_parser.add_argument("--targets-num", type=int, default=0)
     build_parser.add_argument("--groups-requested", type=int, required=True)
     validate_parser = sub.add_parser("validate")
@@ -167,7 +167,6 @@ def main():
             target_type=args.target_type,
             yaw_mode=args.yaw_mode,
             discrete=bool(args.discrete),
-            executions=args.executions,
             targets_num=args.targets_num,
             groups_requested=args.groups_requested,
         )

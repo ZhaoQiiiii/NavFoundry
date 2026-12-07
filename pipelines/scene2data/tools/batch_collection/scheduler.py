@@ -25,7 +25,7 @@ if str(TOOLS_ROOT) not in sys.path:
 PLAN_SCHEMA = "zero-foundry/batch-plan-v1"
 MANIFEST_SCHEMA = "zero-foundry/batch-manifest-v1"
 TERMINAL = {"complete", "partial", "failed", "plan_failed", "cancelled"}
-CONFIG_KEYS = ("target_type", "groups", "executions", "targets", "yaw_mode", "lidar")
+CONFIG_KEYS = ("target_type", "groups", "targets", "yaw_mode", "lidar")
 
 
 def now():
@@ -215,7 +215,7 @@ def build_batch_manifest(batch_dir, batch_id, state, plan, closed_partial=False)
 
 
 class RealRunner:
-    """调用 pipelines/scene2data/scripts/host/run_attempt.sh 的默认执行器。"""
+    """调用 pipelines/scene2data/runtime/utils/run_attempt.sh 的默认执行器。"""
 
     def __init__(self, project_root, log=print):
         self.project_root = Path(project_root)
@@ -230,7 +230,7 @@ class RealRunner:
         )
 
     def run(self, spec):
-        script = self.project_root / "pipelines" / "scene2data" / "scripts" / "host" / "run_attempt.sh"
+        script = self.project_root / "pipelines" / "scene2data" / "runtime" / "utils" / "run_attempt.sh"
         cmd = [
             "bash", str(script),
             "--batch-dir", str(spec["batch_dir"]),
@@ -242,7 +242,6 @@ class RealRunner:
             "--target-type", str(spec["target_type"]),
             "--yaw-mode", str(spec["yaw_mode"]),
             "--groups", str(spec["groups"]),
-            "--executions", str(spec["executions"]),
             "--targets", str(spec["targets"]),
             "--lidar-enabled", str(spec["lidar"]),
             "--gpu", str(spec["gpu"]),
@@ -471,7 +470,6 @@ class Scheduler:
                 "target_type": self.config["target_type"],
                 "yaw_mode": self.config.get("yaw_mode", "LOOK_FORWARD"),
                 "groups": self.config.get("groups", 1),
-                "executions": self.config.get("executions", 1),
                 "targets": self.config.get("targets", 0),
                 "lidar": self.config.get("lidar", True),
                 "gpu": self._next_gpu(),
@@ -677,7 +675,6 @@ def _config_from_args(args):
         "dataset_dir": args.dataset_dir,
         "target_type": args.target_type,
         "groups": args.groups,
-        "executions": args.executions,
         "targets": args.targets,
         "yaw_mode": args.yaw_mode,
         "lidar": args.lidar,
@@ -712,7 +709,6 @@ def main(argv=None):
     run_parser.add_argument("--dataset-name", required=True)
     run_parser.add_argument("--target-type", required=True)
     run_parser.add_argument("--groups", type=int, required=True)
-    run_parser.add_argument("--executions", type=int, required=True)
     run_parser.add_argument("--targets", type=int, default=0)
     run_parser.add_argument("--yaw-mode", default="")
     run_parser.add_argument("--lidar", default="True")

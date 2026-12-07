@@ -6,16 +6,16 @@
 ## 入口
 
 ```bash
-./pipelines/scene2data/scripts/run_collect.sh batch --batch-id batch_demo --concurrency 2
-./pipelines/scene2data/scripts/run_collect.sh batch --batch-id batch_demo          # 同名批次：恢复未完成场景
-./pipelines/scene2data/scripts/run_collect.sh batch --batch-id batch_demo --close-partial   # 显式部分关闭
+bash pipelines/scene2data/runtime/utils/batch.sh --batch-id batch_demo --concurrency 2
+bash pipelines/scene2data/runtime/utils/batch.sh --batch-id batch_demo          # 同名批次：恢复未完成场景
+bash pipelines/scene2data/runtime/utils/batch.sh --batch-id batch_demo --close-partial   # 显式部分关闭
 ```
 
-`run_collect.sh batch` 读取 `pipelines/scene2data/configs/` 的 YAML，把批次交给
+`batch.sh` 读取 `pipelines/scene2data/configs/` 的 YAML，把批次交给
 `scheduler.py run`。一个场景尝试对应一个 `container.image` 容器
 （默认 `zero-foundry:scene2data`，见 `configs/base.yaml`；
-`pipelines/scene2data/scripts/host/container.sh create-attempt`），容器内运行
-`pipelines/scene2data/scripts/container/attempt_entry.sh`。
+`pipelines/scene2data/runtime/utils/container.sh create-attempt`），容器内运行
+`pipelines/scene2data/runtime/utils/attempt_entry.sh`。
 
 ## 目录
 
@@ -42,7 +42,8 @@ data/collection_batches/<batch_id>/
    SHA-256；GLB 是目标点生成的必需输入。旧冻结计划保持原 schema 校验，不自动迁移。
 3. 容器按冻结计划逐组采集，写 `group_results/group_<id>.json`。
 4. 调度器校验记录数、`data.csv`、RGB/深度图像、视频与 `saver_result.json`，计算 SHA-256，
-   把组产物复制到 `artifacts/` 并原子写组 Manifest。校验失败的组不提交。
+   把组产物复制到 `artifacts/` 并原子写组 Manifest。校验失败的组不提交。离散任务每组预期
+   样本数等于目标点数（默认 5）；连续任务每组预期 1 个样本。
 5. 缺失组用同一份冻结计划重试（`--collect-only`），每个逻辑组只保留最新一次有效提交。
 
 ## 并发
