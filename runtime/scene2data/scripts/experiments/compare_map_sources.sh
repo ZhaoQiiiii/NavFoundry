@@ -85,7 +85,7 @@ esac
 [ "${#CANDIDATE_FILES[@]}" -ge 2 ] || die "至少需要两个 --candidate-pcd 做对比"
 
 if [ -z "$OUTPUT_DIR" ]; then
-    OUTPUT_DIR="$REPO_ROOT/logs/scene2data/map_comparison/$(date +%Y%m%d_%H%M%S)"
+    OUTPUT_DIR="$REPO_ROOT/runtime/scene2data/logs/map_comparison/$(date +%Y%m%d_%H%M%S)"
 fi
 if [ -z "$WORKSPACE_DIR" ]; then
     WORKSPACE_DIR="$OUTPUT_DIR/workspace"

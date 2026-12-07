@@ -36,7 +36,7 @@ READY_DIR="$DATA_OUTPUT_DIR/ready"  # 已验证待交付场景保存目录
 mkdir -p "$STAGING_DATA_DIR"
 mkdir -p "$READY_DIR"
 
-LOGS_DIR="$REPO_ROOT/logs/scene2data"  # 日志保存目录
+LOGS_DIR="$REPO_ROOT/runtime/scene2data/logs"  # 日志保存目录
 
 make_log_dir() {
     local root="$1"

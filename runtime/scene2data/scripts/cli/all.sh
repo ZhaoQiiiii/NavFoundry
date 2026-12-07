@@ -74,7 +74,7 @@ make_log_dir() {
     printf '%s\n' "$dir"
 }
 
-LOG_DIR="$(make_log_dir "$REPO_ROOT/logs/scene2data")"
+LOG_DIR="$(make_log_dir "$REPO_ROOT/runtime/scene2data/logs")"
 SUMMARY_FILE="$LOG_DIR/scenes.tsv"
 printf 'scene\tstatus\texit_code\tduration_s\tstarted_at\n' > "$SUMMARY_FILE"
 exec > >(tee -a "$LOG_DIR/main.log") 2>&1

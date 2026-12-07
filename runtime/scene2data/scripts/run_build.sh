@@ -91,7 +91,7 @@ make_log_dir() {
     printf '%s\n' "$dir"
 }
 
-LOG_DIR="$(make_log_dir /workspace/ZeroFoundry/logs/scene2data)"
+LOG_DIR="$(make_log_dir /workspace/ZeroFoundry/runtime/scene2data/logs)"
 echo "[info] Build logs → $LOG_DIR"
 
 require_dir() {

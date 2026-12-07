@@ -33,7 +33,7 @@ SCENE_FILTER="${SCENE_ARG:-$TARGET_SCENE_NAME}"
 PROJECT_ROOT="$COLLECTION_ROOT"
 SRC_DIR="$TOOLS_ROOT"
 DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
-LOGS_DIR="$REPO_ROOT/logs/scene2data"
+LOGS_DIR="$REPO_ROOT/runtime/scene2data/logs"
 
 make_log_dir() {
     local root="$1"

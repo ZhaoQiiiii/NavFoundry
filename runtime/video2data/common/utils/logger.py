@@ -49,8 +49,8 @@ _COLORS = {
 
 _LOG_FORMAT = "[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s"
 
-# 默认日志目录固定在仓库根的 logs/video2data，不随启动目录变化。
-LOG_ROOT = Path(__file__).resolve().parents[4] / "logs" / "video2data"
+# 默认日志目录固定在 video2data 包内的 logs/，不随启动目录变化。
+LOG_ROOT = Path(__file__).resolve().parents[2] / "logs"
 _DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 _LOGGING_CONFIGURED = False
@@ -206,9 +206,10 @@ def set_log_dir(log_dir: str, name: str = "pipeline", timestamp: "str | None" = 
     """Relocate the active log file into *log_dir* as ``<name>_<timestamp>.log``.
 
     ``_setup_logging()`` runs at import time — before a workflow's output
-    directory is known — so the first file lands in ``<repo>/logs/video2data/``.
-    A workflow calls this once it has created ``output_dir/log/`` to move
-    logging there while preserving anything already written.
+    directory is known — so the first file lands in
+    ``runtime/video2data/logs/``. A workflow calls this once it has created
+    ``output_dir/log/`` to move logging there while preserving anything already
+    written.
 
     No-op in worker subprocesses (they have no file handler).
 
