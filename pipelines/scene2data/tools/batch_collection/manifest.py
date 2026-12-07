@@ -10,10 +10,35 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import time
 from pathlib import Path
 
+TOOLS_ROOT = Path(__file__).resolve().parents[1]
+if str(TOOLS_ROOT) not in sys.path:
+    sys.path.insert(0, str(TOOLS_ROOT))
+
+from data_collection.sample_summary import summarize_sample
+
 SCHEMA = "zero-foundry/group-manifest-v1"
+SAMPLE_MARKERS = {
+    "state.npy", "quat.npy", "timestamps.npy", "meta.json",
+    "saver_result.json",
+}
+ROLES = {
+    "rgb.npy": "rgb",
+    "depth.npy": "depth",
+    "state.npy": "state",
+    "quat.npy": "quat",
+    "timestamps.npy": "timestamps",
+    "meta.json": "metadata",
+    "expert.npz": "expert",
+    "recording.json": "metadata",
+    "frames.jsonl": "metadata",
+    "events.jsonl": "metadata",
+    "saver_result.json": "metadata",
+    "README.txt": "metadata",
+}
 
 
 class ManifestError(Exception):
@@ -36,58 +61,57 @@ def record_dirs(group_dir):
     group_dir = Path(group_dir)
     if not group_dir.is_dir():
         return []
-    records = {entry.parent for entry in group_dir.rglob("data.csv") if entry.is_file()}
+    records = {
+        path.parent for path in group_dir.rglob("*")
+        if path.is_file() and path.name in SAMPLE_MARKERS
+    }
     return sorted(records, key=lambda p: _natural_key(p.relative_to(group_dir)))
 
 
-def _line_count(path):
-    try:
-        with Path(path).open("r", encoding="utf-8", errors="replace") as handle:
-            return sum(1 for _ in handle)
-    except OSError:
-        return 0
-
-
 def _file_role(rel_path):
-    rel = Path(rel_path)
-    name = rel.name
-    parts = set(rel.parts)
-    if name == "data.csv":
-        return "data"
-    if name == "target_points.csv":
-        return "targets"
-    if "videos" in parts:
-        return "video"
-    if "depth_images" in parts:
-        return "depth"
-    if "images" in parts:
-        return "rgb"
-    if name in ("saver_result.json", "README.txt"):
-        return "metadata"
-    return "other"
+    return ROLES.get(Path(rel_path).name, "other")
+
+
+def _flag(saver, key, default=True):
+    value = saver.get(key, default)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return bool(value)
+
+
+def _int_field(saver, key):
+    value = saver.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        return -1
+    return value
+
+
+def _closed_recording(record):
+    path = record / "recording.json"
+    if not path.is_file():
+        return False
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return False
+    return isinstance(payload, dict) and payload.get("closed") is True
 
 
 def validate_group(group_dir, expected_samples, group_id=None):
     errors = []
     records = record_dirs(group_dir)
     if len(records) != expected_samples:
-        errors.append(f"sample count {len(records)} != expected {expected_samples}")
+        errors.append(
+            f"sample count {len(records)} != expected {expected_samples}")
 
     for record in records:
         rel = record.relative_to(group_dir)
-        if _line_count(record / "data.csv") < 2:
-            errors.append(f"{rel}: data.csv has no data rows")
-        if _line_count(record / "target_points.csv") < 2:
-            errors.append(f"{rel}: target_points.csv has no targets")
-        rgb = list((record / "images" / "front").glob("*.jpg")) if (record / "images" / "front").is_dir() else []
-        depth = list((record / "depth_images" / "front").glob("*.png")) if (record / "depth_images" / "front").is_dir() else []
-        video = record / "videos" / "camera0.mp4"
-        if not rgb:
-            errors.append(f"{rel}: missing rgb images")
-        if not depth:
-            errors.append(f"{rel}: missing depth images")
-        if not video.is_file() or video.stat().st_size <= 0:
-            errors.append(f"{rel}: missing or empty video")
+        summary = summarize_sample(record)
+        if not summary["valid"]:
+            for error in summary["errors"]:
+                errors.append(f"{rel}: {error}")
 
         saver_file = record / "saver_result.json"
         if not saver_file.is_file():
@@ -98,23 +122,39 @@ def validate_group(group_dir, expected_samples, group_id=None):
         except ValueError:
             errors.append(f"{rel}: invalid saver_result.json")
             continue
-        if saver.get("status") != "ok":
+        if not isinstance(saver, dict) or saver.get("status") != "ok":
             errors.append(f"{rel}: saver status {saver.get('status')!r}")
             continue
-        data_rows = _line_count(record / "data.csv") - 1
-        if int(saver.get("images", -1)) != len(rgb):
-            errors.append(f"{rel}: saver image count mismatch")
-        if int(saver.get("depth_images", -1)) != len(depth):
+
+        frames = summary["frames"]
+        if _int_field(saver, "frames") != frames:
+            errors.append(f"{rel}: saver frame count mismatch")
+        if _int_field(saver, "rgb_frames") != summary["rgb_frames"]:
+            errors.append(f"{rel}: saver rgb count mismatch")
+        if _int_field(saver, "depth_frames") != summary["depth_frames"]:
             errors.append(f"{rel}: saver depth count mismatch")
-        if int(saver.get("data_rows", -1)) != data_rows:
-            errors.append(f"{rel}: saver data row mismatch")
-        video_size = video.stat().st_size if video.is_file() else 0
-        if int(saver.get("video_bytes", -1)) != video_size:
-            errors.append(f"{rel}: saver video size mismatch")
+
+        record_color = _flag(
+            saver, "record_color", default=summary["record_color"])
+        record_depth = _flag(
+            saver, "record_depth", default=summary["record_depth"])
+        if not record_color and not record_depth:
+            errors.append(f"{rel}: no capture modality enabled")
+        if record_color and summary["rgb_frames"] != frames:
+            errors.append(f"{rel}: missing rgb.npy for enabled color")
+        if record_depth and summary["depth_frames"] != frames:
+            errors.append(f"{rel}: missing depth.npy for enabled depth")
+
+        wam_expected = _flag(
+            saver, "wam_recording",
+            default=(record / "recording.json").is_file())
+        if wam_expected and not _closed_recording(record):
+            errors.append(f"{rel}: WAM recording is not closed")
 
     sample_group = group_id if group_id is not None else Path(group_dir).name
     samples = [
-        {"sample_id": f"{sample_group}-{index:03d}", "record": str(record.relative_to(group_dir))}
+        {"sample_id": f"{sample_group}-{index:03d}",
+         "record": str(record.relative_to(group_dir))}
         for index, record in enumerate(records, start=1)
     ]
     return errors, samples

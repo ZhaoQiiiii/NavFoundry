@@ -261,8 +261,6 @@ START_GROUP=0
 CURRENT_LINE=1
 CURRENT_GROUP=0
 
-UNCOLLECTED_GROUPS_FILE="$TEMP_DIR/uncollected_groups.txt"
-> "$UNCOLLECTED_GROUPS_FILE"
 
 SUCCESSFUL_GROUPS=0
 FAILED_GROUPS=0
@@ -419,7 +417,6 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP 超时，丢弃残余数据，记录并继续"
                 write_group_result "$GROUP_ID" failed "$TARGET_FILES" 0 "$((cycle-1))" "timeout"
             fi
-            echo "$GROUP_ID" >> "$UNCOLLECTED_GROUPS_FILE"
             find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
             FAILED_GROUPS=$((FAILED_GROUPS + 1))
             GROUP_TIMEOUT="false"
@@ -440,18 +437,45 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             if [ "$ARCHIVE_RC" -ne 0 ]; then
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP 归档失败 (exit $ARCHIVE_RC)！"
                 write_group_result "$GROUP_ID" failed "$TARGET_FILES" 0 "$((cycle-1))" "archive_failed"
-                echo "$GROUP_ID" >> "$UNCOLLECTED_GROUPS_FILE"
                 find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
                 FAILED_GROUPS=$((FAILED_GROUPS + 1))
             else
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP 的执行已完成，共执行了 $cycle 次！"
-                ACTUAL_SAMPLES=$TARGET_FILES
-                if [ -n "$OUTPUT_ROOT" ] && [ -d "$OUTPUT_ROOT/$GROUP_ID" ]; then
-                    ACTUAL_SAMPLES=$(find "$OUTPUT_ROOT/$GROUP_ID" -type f -name data.csv | wc -l)
+                ACTUAL_SAMPLES=0
+                COUNT_ROOT=""
+                if [ -n "$OUTPUT_ROOT" ]; then
+                    COUNT_ROOT="$OUTPUT_ROOT/$GROUP_ID"
+                else
+                    COUNT_ROOT="$SAVE_SCENE_DIR/$GROUP_ID"
                 fi
-                write_group_result "$GROUP_ID" complete "$TARGET_FILES" "$ACTUAL_SAMPLES" "$cycle" ""
-                find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
-                SUCCESSFUL_GROUPS=$((SUCCESSFUL_GROUPS + 1))
+                if [ -d "$COUNT_ROOT" ]; then
+                    ACTUAL_SAMPLES=$(python3 - "$COUNT_ROOT" <<'PY'
+import json
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+count = 0
+for result in root.rglob("saver_result.json"):
+    try:
+        payload = json.loads(result.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        continue
+    if payload.get("status") == "ok":
+        count += 1
+print(count)
+PY
+)
+                fi
+                if [ "$ACTUAL_SAMPLES" != "$TARGET_FILES" ]; then
+                    write_group_result "$GROUP_ID" failed "$TARGET_FILES" "$ACTUAL_SAMPLES" "$cycle" "incomplete_samples"
+                        find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
+                    FAILED_GROUPS=$((FAILED_GROUPS + 1))
+                else
+                    write_group_result "$GROUP_ID" complete "$TARGET_FILES" "$ACTUAL_SAMPLES" "$cycle" ""
+                    find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
+                    SUCCESSFUL_GROUPS=$((SUCCESSFUL_GROUPS + 1))
+                fi
             fi
         fi
 
@@ -473,86 +497,6 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
         CURRENT_LINE=$((CURRENT_LINE + 1))
     fi
 done
-
-
-# 采集数据转移函数
-stage_scene_plans() {
-    local target_plans="$SAVE_SCENE_DIR/scene_plans"
-    mkdir -p "$target_plans"
-    [ -f "$SCENE_PLANS_DIR/all_tasks.txt" ] && cat "$SCENE_PLANS_DIR/all_tasks.txt" >> "$target_plans/all_tasks.txt"
-    [ -f "$SCENE_PLANS_DIR/prompts.txt" ] && cat "$SCENE_PLANS_DIR/prompts.txt" >> "$target_plans/prompts.txt"
-}
-
-
-# 采集数据后处理函数
-trim_uncollected_groups() {
-    local uncollected_file="$1"
-    local target_plans="$2"
-
-    declare -A remove_set
-    while IFS= read -r g; do
-        [[ -n "$g" ]] && remove_set["$g"]=1
-    done < "$uncollected_file"
-
-    # all_tasks.txt
-    if [ -f "$target_plans/all_tasks.txt" ]; then
-        local all_tasks_file="$target_plans/all_tasks.txt"
-        mapfile -t ALL_TASK_TRIM_LINES < "$all_tasks_file"
-        local total=${#ALL_TASK_TRIM_LINES[@]}
-
-        # 扫描 Group header 行号
-        local hdrs=()
-        for ((i=0; i<total; i++)); do
-            [[ "${ALL_TASK_TRIM_LINES[$i]}" =~ ^Group\  ]] && hdrs+=($i)
-        done
-        hdrs+=($total)
-
-        local tmp_file="$target_plans/all_tasks_tmp.txt"
-        > "$tmp_file"
-
-        for ((g=0; g<${#hdrs[@]}-1; g++)); do
-            local hdr_line="${ALL_TASK_TRIM_LINES[${hdrs[$g]}]}"
-            [[ "$hdr_line" =~ ^Group\ ([0-9]+) ]]
-            local group_id="${BASH_REMATCH[1]}"
-
-            if [ -z "${remove_set[$group_id]}" ]; then
-                for ((j=${hdrs[$g]}; j<${hdrs[$g+1]}; j++)); do
-                    echo "${ALL_TASK_TRIM_LINES[$j]}" >> "$tmp_file"
-                done
-            fi
-        done
-        mv "$tmp_file" "$all_tasks_file"
-    fi
-
-    # prompts.txt
-    if [ -f "$target_plans/prompts.txt" ]; then
-        local prompts_file="$target_plans/prompts.txt"
-        mapfile -t PROMPT_TRIM_LINES < "$prompts_file"
-        local total=${#PROMPT_TRIM_LINES[@]}
-
-        local hdrs=()
-        for ((i=0; i<total; i++)); do
-            [[ "${PROMPT_TRIM_LINES[$i]}" =~ ^Group\  ]] && hdrs+=($i)
-        done
-        hdrs+=($total)
-
-        local tmp_file="$target_plans/prompts_tmp.txt"
-        > "$tmp_file"
-
-        for ((g=0; g<${#hdrs[@]}-1; g++)); do
-            local hdr_line="${PROMPT_TRIM_LINES[${hdrs[$g]}]}"
-            [[ "$hdr_line" =~ ^Group\ ([0-9]+) ]]
-            local group_id="${BASH_REMATCH[1]}"
-
-            if [ -z "${remove_set[$group_id]}" ]; then
-                for ((j=${hdrs[$g]}; j<${hdrs[$g+1]}; j++)); do
-                    echo "${PROMPT_TRIM_LINES[$j]}" >> "$tmp_file"
-                done
-            fi
-        done
-        mv "$tmp_file" "$prompts_file"
-    fi
-}
 
 
 # 采集成功/部分成功后生成 WAM 训练包。batch 模式由调度器在组提交后导出。
@@ -579,22 +523,7 @@ if [ "$PLANNER_CRASH" = "true" ]; then
     echo -e "[$(date)] 正在转移已采集数据..."
     trap '' SIGINT
     
-    local_seq=1
-    for _line in "${ALL_LINES[@]}"; do
-        if [[ "$_line" =~ ^Group\ ([0-9]+) ]]; then
-            if [ $local_seq -ge $CURRENT_GROUP ] && [ $local_seq -le $TASK_GROUPS ]; then
-                echo "${BASH_REMATCH[1]}" >> "$UNCOLLECTED_GROUPS_FILE"
-            fi
-            local_seq=$((local_seq + 1))
-        fi
-    done
     if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
-        if [ -z "$OUTPUT_ROOT" ]; then
-            stage_scene_plans
-            if [ -s "$UNCOLLECTED_GROUPS_FILE" ]; then
-                trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans"
-            fi
-        fi
         echo -e "[$(date)] 已成功转移数据！"
         run_wam_export "$SAVE_SCENE_DIR" || true
     else
@@ -607,23 +536,8 @@ elif [ "$INTERRUPT_FLAG" = "true" ]; then
     echo -e "[$(date)] 正在转移已采集数据..."
     trap '' SIGINT
     
-    local_seq=1
-    for _line in "${ALL_LINES[@]}"; do
-        if [[ "$_line" =~ ^Group\ ([0-9]+) ]]; then
-            if [ $local_seq -ge $CURRENT_GROUP ] && [ $local_seq -le $TASK_GROUPS ]; then
-                echo "${BASH_REMATCH[1]}" >> "$UNCOLLECTED_GROUPS_FILE"
-            fi
-            local_seq=$((local_seq + 1))
-        fi
-    done
 
     if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
-        if [ -z "$OUTPUT_ROOT" ]; then
-            stage_scene_plans
-            if [ -s "$UNCOLLECTED_GROUPS_FILE" ]; then
-                trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans"
-            fi
-        fi
         echo -e "[$(date)] 已成功转移数据！"
         run_wam_export "$SAVE_SCENE_DIR" || true
     else
@@ -642,10 +556,6 @@ elif [ $FAILED_GROUPS -gt 0 ]; then
     echo -e "[$(date)] 正在转移已采集数据..."
     trap '' SIGINT
 
-    if [ -z "$OUTPUT_ROOT" ]; then
-        stage_scene_plans
-        trim_uncollected_groups "$UNCOLLECTED_GROUPS_FILE" "$SAVE_SCENE_DIR/scene_plans"
-    fi
 
     echo -e "[$(date)] 已成功转移数据！"
     run_wam_export "$SAVE_SCENE_DIR" || true
@@ -654,9 +564,6 @@ elif [ $FAILED_GROUPS -gt 0 ]; then
 else
     echo -e "[$(date)] 所有任务组处理完成！"
     echo -e "[$(date)] 正在转移已采集数据..."
-    if [ -z "$OUTPUT_ROOT" ]; then
-        stage_scene_plans
-    fi
     echo -e "[$(date)] 已成功转移数据！"
     WAM_EXPORT_RC=0
     run_wam_export "$SAVE_SCENE_DIR" || WAM_EXPORT_RC=$?

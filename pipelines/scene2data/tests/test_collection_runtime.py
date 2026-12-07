@@ -147,6 +147,53 @@ class CollectionRuntimeTests(unittest.TestCase):
         text = ATTEMPT_ENTRY.read_text(encoding="utf-8")
         self.assertIn("ZW_LIDAR_RENDER_ENABLED", text)
         self.assertIn("ZW_VISUALIZATION_MODE", text)
+        self.assertIn(
+            'export ZW_RECORD_COLOR="${ZW_RECORD_COLOR:-True}"', text)
+        self.assertIn(
+            'export ZW_RECORD_DEPTH="${ZW_RECORD_DEPTH:-True}"', text)
+
+    def test_scene_forwards_capture_flags(self):
+        text = SCENE.read_text(encoding="utf-8")
+        self.assertIn("export ZW_RECORD_COLOR='$RECORD_COLOR'", text)
+        self.assertIn("export ZW_RECORD_DEPTH='$RECORD_DEPTH'", text)
+
+    def test_collect_group_uses_capture_flags(self):
+        text = COLLECT_GROUP.read_text(encoding="utf-8")
+        self.assertIn(
+            'export RECORD_COLOR="${ZW_RECORD_COLOR:-$RECORD_COLOR}"', text)
+        self.assertIn(
+            'export RECORD_DEPTH="${ZW_RECORD_DEPTH:-$RECORD_DEPTH}"', text)
+        self.assertIn("ZW_RECORD_COLOR ZW_RECORD_DEPTH", text)
+
+    def test_run_attempt_writes_capture_flags(self):
+        text = RUN_ATTEMPT.read_text(encoding="utf-8")
+        self.assertIn("ZW_RECORD_COLOR=", text)
+        self.assertIn("ZW_RECORD_DEPTH=", text)
+
+    def test_capture_fps_plumbing(self):
+        attempt_text = RUN_ATTEMPT.read_text(encoding="utf-8")
+        self.assertIn("ZW_CAPTURE_FPS", attempt_text)
+        group_text = COLLECT_GROUP.read_text(encoding="utf-8")
+        self.assertIn("CAPTURE_FPS", group_text)
+        self.assertIn("ZW_CAPTURE_FPS", group_text)
+        self.assertIn("export CAPTURE_FPS", group_text)
+
+    def test_collect_scene_counts_published_samples(self):
+        text = COLLECT_SCENE.read_text(encoding="utf-8")
+        self.assertIn('saver_result.json', text)
+        self.assertIn('payload.get("status") == "ok"', text)
+        self.assertIn("incomplete_samples", text)
+        self.assertNotIn('-name data.csv', text)
+
+    def test_collect_scene_counts_interactive_samples(self):
+        text = COLLECT_SCENE.read_text(encoding="utf-8")
+        self.assertIn('"$SAVE_SCENE_DIR/$GROUP_ID"', text)
+
+    def test_collect_scene_does_not_stage_scene_plans(self):
+        text = COLLECT_SCENE.read_text(encoding="utf-8")
+        self.assertNotIn("stage_scene_plans", text)
+        self.assertNotIn("trim_uncollected_groups", text)
+        self.assertNotIn('$SAVE_SCENE_DIR/scene_plans', text)
 
     def test_manager_rejects_config_outside_configs(self):
         with tempfile.TemporaryDirectory() as tmp:

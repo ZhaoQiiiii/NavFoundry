@@ -293,6 +293,38 @@ class ProjectionTests(unittest.TestCase):
     def setUpClass(cls):
         cls.module = load_prepare_module()
 
+    def test_npy_sample_rows_and_depth_evidence(self):
+        module = load_prepare_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / "sample"
+            data_dir.mkdir()
+            frames = 2
+            state = np.zeros((frames, 12), dtype=np.float32)
+            state[:, 0:3] = [1.0, 2.0, 3.0]
+            np.save(data_dir / "state.npy", state)
+            np.save(data_dir / "quat.npy",
+                    np.tile(np.array([1, 0, 0, 0],
+                                     dtype=np.float32), (frames, 1)))
+            np.save(data_dir / "timestamps.npy",
+                    np.asarray([0.0, 1.0 / 30], dtype=np.float64))
+            np.save(data_dir / "depth.npy",
+                    np.full((frames, 480, 640), 10000, dtype=np.uint16))
+            np.save(data_dir / "rgb.npy",
+                    np.zeros((frames, 480, 640, 3), dtype=np.uint8))
+            (data_dir / "saver_result.json").write_text(
+                json.dumps({"status": "ok"}), encoding="utf-8")
+
+            rows = module.load_data_rows(data_dir)
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[0]["position"], [1.0, 2.0, 3.0])
+            self.assertEqual(rows[0]["quaternion"], [0.0, 0.0, 0.0, 1.0])
+            self.assertEqual(rows[0]["depth_index"], 0)
+
+            evidence = module.image_evidence(
+                {"stamp": 0.0, "point": [11.0, 2.0, 3.0]}, rows, data_dir)
+            self.assertEqual(evidence["status"], "consistent")
+            self.assertEqual(evidence["depth_index"], 0)
+
     def test_point_in_front_maps_to_principal_point(self):
         projected = self.module.project_point(
             np.array([2.0, 0.0, 0.0]),

@@ -8,7 +8,6 @@
 """
 
 import argparse
-import csv
 import hashlib
 import json
 import math
@@ -385,71 +384,102 @@ def discover_data_dir(run_dir, identity):
     for group_dir in group_dirs:
         if not group_dir.is_dir():
             continue
-        direct = group_dir / str(identity["target_index"]) / str(identity["cycle"])
-        if (direct / "data.csv").is_file():
-            return direct
-        candidates = sorted(group_dir.glob(f"{identity['target_index']}/*/data.csv"))
-        if candidates:
-            return candidates[0].parent
+        direct = group_dir / str(identity["target_index"])
+        candidates = [direct]
+        if identity.get("cycle"):
+            candidates.append(direct / str(identity["cycle"]))
+        candidates.extend(sorted(
+            path for path in direct.glob("*") if path.is_dir()))
+        for candidate in candidates:
+            if _is_published_sample(candidate):
+                return candidate
     return None
 
 
-def load_data_rows(data_dir):
-    path = Path(data_dir) / "data.csv"
-    rows = []
-    if not path.is_file():
-        return rows
+def _is_published_sample(data_dir):
+    if not (Path(data_dir) / "state.npy").is_file():
+        return False
+    if not (Path(data_dir) / "quat.npy").is_file():
+        return False
     try:
-        with path.open(encoding="utf-8", newline="") as handle:
-            for row in csv.DictReader(handle):
-                try:
-                    stamp = float(row["绝对时间戳(秒)"])
-                    position = [float(row["位置X"]), float(row["位置Y"]), float(row["位置Z"])]
-                    quaternion = [
-                        float(row["姿态X"]),
-                        float(row["姿态Y"]),
-                        float(row["姿态Z"]),
-                        float(row["姿态W"]),
-                    ]
-                except (KeyError, TypeError, ValueError):
-                    continue
-                rows.append(
-                    {
-                        "stamp": stamp,
-                        "position": position,
-                        "quaternion": quaternion,
-                        "rgb": row.get("前摄像头图像", ""),
-                        "depth": row.get("前深度图像", ""),
-                    }
-                )
-    except OSError:
+        payload = json.loads(
+            (Path(data_dir) / "saver_result.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(payload, dict) and payload.get("status") == "ok"
+
+
+def load_data_rows(data_dir):
+    data_dir = Path(data_dir)
+    try:
+        state = np.load(
+            data_dir / "state.npy", mmap_mode="r", allow_pickle=False)
+        quat = np.load(
+            data_dir / "quat.npy", mmap_mode="r", allow_pickle=False)
+        timestamps = np.load(
+            data_dir / "timestamps.npy", mmap_mode="r", allow_pickle=False)
+    except (OSError, ValueError):
         return []
+    if state.ndim != 2 or state.shape[1] != 12:
+        return []
+    if quat.ndim != 2 or quat.shape[1] != 4:
+        return []
+    if timestamps.ndim != 1:
+        return []
+    frames = min(state.shape[0], quat.shape[0], timestamps.shape[0])
+    has_rgb = (data_dir / "rgb.npy").is_file()
+    has_depth = (data_dir / "depth.npy").is_file()
+    rows = []
+    for index in range(frames):
+        w, x, y, z = [float(value) for value in quat[index]]
+        rows.append({
+            "stamp": float(timestamps[index]),
+            "position": [float(value) for value in state[index, 0:3]],
+            "quaternion": [x, y, z, w],
+            "rgb_index": index if has_rgb else None,
+            "depth_index": index if has_depth else None,
+            "rgb": "rgb.npy" if has_rgb else "",
+            "depth": "depth.npy" if has_depth else "",
+        })
     rows.sort(key=lambda item: item["stamp"])
     return rows
 
 
-def _sensor_path(data_dir, relative, kind):
-    """data.csv 只保存文件名；图像实际在 images/front 或 depth_images/front。"""
-    relative = Path(str(relative or ""))
-    if not relative.name:
-        return None
-    candidates = [
-        Path(data_dir) / relative,
-        Path(data_dir) / ("images" if kind == "rgb" else "depth_images") / "front" / relative.name,
-    ]
-    for candidate in candidates:
-        if candidate.is_file():
-            return candidate
-    return None
+def _load_depth_array(path, index=None):
+    path = Path(path)
+    if path.suffix == ".npy":
+        array = np.load(path, mmap_mode="r", allow_pickle=False)
+        if array.ndim == 3:
+            if index is None:
+                raise ValueError("depth index is required")
+            array = array[int(index)]
+        return np.asarray(array)
+    if path.suffix == ".npz":
+        with np.load(path, allow_pickle=False) as stored:
+            return np.asarray(stored["depth"])
+    from PIL import Image
+
+    return np.asarray(Image.open(path))
 
 
-def _sample_depth(depth_path, u, v, radius=2):
+def _load_rgb_array(path, index=None):
+    path = Path(path)
+    if path.suffix == ".npy":
+        array = np.load(path, mmap_mode="r", allow_pickle=False)
+        if array.ndim == 4:
+            if index is None:
+                raise ValueError("rgb index is required")
+            array = array[int(index)]
+        return np.ascontiguousarray(array)
+    from PIL import Image
+
+    return np.asarray(Image.open(path).convert("RGB"))
+
+
+def _sample_depth(depth_path, u, v, index=None, radius=2):
     try:
-        from PIL import Image
-
-        image = Image.open(depth_path)
-        array = np.asarray(image)
-    except (OSError, ValueError):
+        array = _load_depth_array(depth_path, index)
+    except (OSError, ValueError, KeyError):
         return None
     if array.ndim != 2:
         return None
@@ -468,7 +498,7 @@ def _sample_depth(depth_path, u, v, radius=2):
 
 def image_evidence(crossing, data_rows, data_dir):
     if not data_rows:
-        return {"status": "no_data", "basis": "没有与 run 同步的 data.csv"}
+        return {"status": "no_data", "basis": "没有与 run 同步的 npy 样本"}
     candidate_rows = [
         row
         for row in data_rows
@@ -483,9 +513,15 @@ def image_evidence(crossing, data_rows, data_dir):
         if projected["status"] != "in_view":
             continue
         saw_in_view = True
-        depth_path = _sensor_path(data_dir, row.get("depth"), "depth")
-        rgb_path = _sensor_path(data_dir, row.get("rgb"), "rgb")
-        depth_m = _sample_depth(depth_path, projected["u"], projected["v"]) if depth_path else None
+        depth_path = (
+            Path(data_dir) / row["depth"] if row.get("depth") else None)
+        rgb_path = (
+            Path(data_dir) / row["rgb"] if row.get("rgb") else None)
+        depth_index = row.get("depth_index")
+        depth_m = (
+            _sample_depth(depth_path, projected["u"], projected["v"],
+                          depth_index)
+            if depth_path is not None else None)
         if depth_m is None:
             continue
         residual = depth_m - projected["depth_m"]
@@ -499,7 +535,9 @@ def image_evidence(crossing, data_rows, data_dir):
             "depth_image_m": depth_m,
             "depth_residual_m": residual,
             "rgb": str(rgb_path) if rgb_path else "",
+            "rgb_index": row.get("rgb_index"),
             "depth": str(depth_path) if depth_path else "",
+            "depth_index": depth_index,
         }
         if best is None or abs(entry["depth_residual_m"]) < abs(best["depth_residual_m"]):
             best = entry
@@ -665,8 +703,11 @@ def _write_reference_evidence(crossings, path, crop_radius=45):
         u = int(round(float(evidence["u"])))
         v = int(round(float(evidence["v"])))
         try:
-            rgb_image = np.asarray(Image.open(evidence["rgb"]).convert("RGB"))
-            depth_image = np.asarray(Image.open(evidence["depth"])).astype(np.float64)
+            rgb_image = _load_rgb_array(
+                evidence["rgb"], evidence.get("rgb_index"))
+            depth_image = _load_depth_array(
+                evidence["depth"], evidence.get("depth_index")).astype(
+                    np.float64)
         except (OSError, ValueError, KeyError):
             rgb_axis.text(0.05, 0.5, "image unreadable", fontsize=7, va="center")
             depth_axis.text(0.05, 0.5, "image unreadable", fontsize=7, va="center")
@@ -831,7 +872,7 @@ def prepare_case(run_dir, scene_dir, geometry_json, output_dir, plan_dir=None, p
             "adjusted_distance_m": None if adjusted_vec is None else float(np.linalg.norm(point - adjusted_vec)),
             "image_evidence": image_evidence({"stamp": stamp, "point": point}, data_rows, data_dir) if data_dir else {
                 "status": "no_data",
-                "basis": "未找到与 run 关联的 data.csv",
+                "basis": "未找到与 run 关联的 npy 样本",
             },
         }
         crossing["near_start"] = crossing["start_distance_m"] < 0.5
