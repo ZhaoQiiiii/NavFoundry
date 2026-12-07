@@ -48,7 +48,7 @@ bash runtime/scene2data/scripts/run_build.sh --rebuild
 | `data/` | 采集输出（git 忽略） |
 | `temp/` | 临时文件（git 忽略） |
 
-运行日志写到仓库根 `logs/scene2data/<时间戳>/`（已 git 忽略），不在模块内。
+运行日志写到模块内的 `runtime/scene2data/logs/<时间戳>/`（已 git 忽略）。
 
 ## 环境与测试
 
