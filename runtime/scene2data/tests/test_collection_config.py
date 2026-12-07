@@ -1,0 +1,148 @@
+import os
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+LIB = Path(__file__).resolve().parents[1] / "scripts" / "lib"
+sys.path.insert(0, str(LIB))
+
+from collection_config import (  # noqa: E402
+    ConfigError, emit_shell, load_collection_config, validate_config,
+)
+
+MINIMAL = """
+profile: zero-foundry-collection
+container: {name: zero-foundry, visualization_mode: "off", image: zero-foundry:scene2data-legacy, renderer_image: robokit:latest}
+paths: {datasets_dir: /data/ds, data_output_dir: ""}
+dataset: {name: InteriorGS, target_scene: "", target_type: point}
+preprocess:
+  denoise: {max_size: 3.0, min_opacity: 0.1, sor_neighbors: 20, sor_std_ratio: 2.0}
+collection: {max_scenes: 10, lidar_render_enabled: true}
+task: {groups: 10, executions: 3, targets: 5}
+"""
+
+
+class CollectionConfigTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write_config(self, name="base.yaml", text=None):
+        path = self.root / name
+        path.write_text(
+            textwrap.dedent(text if text is not None else MINIMAL),
+            encoding="utf-8",
+        )
+        return path
+
+    def test_minimal_config_emits_expected_shell(self):
+        merged, sources = load_collection_config(self.write_config())
+        text = "\n".join(emit_shell(merged))
+        self.assertIn("export CONTAINER_NAME=zero-foundry", text)
+        self.assertIn("export CONTAINER_IMAGE=zero-foundry:scene2data-legacy", text)
+        self.assertIn("export CONTAINER_RENDERER_IMAGE=robokit:latest", text)
+        self.assertIn("export DATASETS_DIR=/data/ds", text)
+        self.assertIn("export TARGET_TYPE=point", text)
+        self.assertIn("export LIDAR_RENDER_ENABLED=True", text)
+        self.assertIn("export TASK_GROUPS_NUM=10", text)
+
+    def test_renderer_image_required(self):
+        path = self.write_config(
+            text=MINIMAL.replace(", renderer_image: robokit:latest", ""))
+        with self.assertRaisesRegex(
+                ConfigError, "collection_config_missing: container.renderer_image"):
+            load_collection_config(path)
+
+    def test_unknown_key_rejected(self):
+        path = self.write_config(text=MINIMAL + "typo: 1\n")
+        with self.assertRaisesRegex(ConfigError, "collection_config_unknown_key"):
+            load_collection_config(path)
+
+    def test_schema_version_is_unknown(self):
+        path = self.write_config(
+            text=MINIMAL + "schema_version: zero-foundry-collection-v1\n")
+        with self.assertRaisesRegex(ConfigError, "collection_config_unknown_key"):
+            load_collection_config(path)
+
+    def test_missing_identity_rejected(self):
+        path = self.write_config(text="dataset: {name: X, target_type: point}\n")
+        with self.assertRaisesRegex(ConfigError, "missing_config_identity"):
+            load_collection_config(path)
+
+    def test_invalid_target_type_rejected(self):
+        path = self.write_config(
+            text=MINIMAL.replace("target_type: point", "target_type: nope"))
+        with self.assertRaisesRegex(ConfigError, "collection_config_invalid_target_type"):
+            load_collection_config(path)
+
+    def test_discrete_target_type_requires_targets(self):
+        path = self.write_config(text=MINIMAL.replace(", targets: 5", ""))
+        with self.assertRaisesRegex(ConfigError, "collection_config_targets_required"):
+            load_collection_config(path)
+
+    def test_datasets_dir_must_be_absolute(self):
+        path = self.write_config(text=MINIMAL.replace("/data/ds", "data/ds"))
+        with self.assertRaisesRegex(ConfigError, "collection_config_datasets_dir_absolute"):
+            load_collection_config(path)
+
+    def test_relative_data_output_dir_resolves_from_config_dir(self):
+        path = self.write_config(
+            text=MINIMAL.replace('data_output_dir: ""', "data_output_dir: out"))
+        merged, _ = load_collection_config(path)
+        self.assertEqual(merged["paths"]["data_output_dir"], str(self.root / "out"))
+
+    def test_env_does_not_override_yaml(self):
+        path = self.write_config()
+        env = os.environ.copy()
+        env["DATASETS_DIR"] = "/tmp/should-be-ignored"
+        result = subprocess.run(
+            [sys.executable, str(LIB / "read_config.py"), str(path)],
+            env=env, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("export DATASETS_DIR=/data/ds", result.stdout)
+        self.assertNotIn("/tmp/should-be-ignored", result.stdout)
+
+    def test_shell_values_are_quoted(self):
+        path = self.write_config(
+            text=MINIMAL.replace("/data/ds", "/data/ds with space"))
+        merged, _ = load_collection_config(path)
+        self.assertIn("export DATASETS_DIR='/data/ds with space'",
+                      "\n".join(emit_shell(merged)))
+
+    def test_unquoted_off_is_accepted(self):
+        path = self.write_config(
+            text=MINIMAL.replace('visualization_mode: "off"',
+                                 "visualization_mode: off"))
+        merged, _ = load_collection_config(path)
+        self.assertEqual(merged["container"]["visualization_mode"], "off")
+
+    def test_extends_outside_within_rejected(self):
+        within = self.root / "configs"
+        within.mkdir()
+        outside = self.root / "outside.yaml"
+        outside.write_text(textwrap.dedent(MINIMAL), encoding="utf-8")
+        child = within / "child.yaml"
+        child.write_text("extends: ../outside.yaml\n", encoding="utf-8")
+        with self.assertRaisesRegex(
+                ConfigError, "collection_config_path_outside"):
+            load_collection_config(child, within=within)
+
+    def test_invalid_config_exits_2(self):
+        path = self.write_config(text=MINIMAL + "typo: 1\n")
+        result = subprocess.run(
+            [sys.executable, str(LIB / "read_config.py"), str(path)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("collection_config_unknown_key", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

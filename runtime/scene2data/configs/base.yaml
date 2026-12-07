@@ -1,0 +1,38 @@
+# ZeroFoundry collection 基础配置。
+# YAML 是唯一配置来源；环境变量不再覆盖这些字段。
+# 用法:
+#   bash scripts/scene2data/run_collect.sh --scene NAME
+#   bash scripts/scene2data/run_collect.sh --config runtime/scene2data/configs/example.yaml --scene NAME
+
+profile: zero-foundry-collection
+
+container:
+  name: zero-foundry
+  image: zero-foundry:scene2data              # 采集主流程（roscore/SUPER/RViz/数据保存）
+  renderer_image: robokit:latest   # gsplat/lidar 渲染器 sidecar 镜像
+  visualization_mode: local      # local | off
+
+paths:
+  datasets_dir: /media/wzq/dr132/Datasets   # 必须是绝对路径（Docker 挂载源）
+  data_output_dir: ""                       # 空 = runtime/scene2data/data
+
+dataset:
+  name: InteriorGS
+  target_scene: ""               # run_collect.sh --scene 优先
+  target_type: point             # 仅支持 point
+
+preprocess:
+  denoise:
+    max_size: 3.0
+    min_opacity: 0.1
+    sor_neighbors: 20
+    sor_std_ratio: 2.0
+
+collection:
+  max_scenes: 10
+  lidar_render_enabled: true
+
+task:
+  groups: 10
+  executions: 3
+  targets: 5                     # 必填
