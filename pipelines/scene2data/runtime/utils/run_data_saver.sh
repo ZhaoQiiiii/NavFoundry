@@ -3,6 +3,11 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../config.sh"
 
+SUPER_MESSAGE_PATH="$REPO_ROOT/pipelines/scene2data/vendor/SUPER/devel/lib/python3/dist-packages"
+if [ -d "$SUPER_MESSAGE_PATH" ]; then
+    export PYTHONPATH="$SUPER_MESSAGE_PATH${PYTHONPATH:+:$PYTHONPATH}"
+fi
+
 KEEP_ALIVE=false
 
 while [[ $# -gt 0 ]]; do
@@ -17,11 +22,27 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-SAVE_DIR="${1:-./temp/collect_data}" # 设置数据保存路径（可通过参数传入）
+normalize_capture_flag() {
+    case "${1:-True}" in
+        1|true|True|TRUE|yes|Yes|YES|on|On|ON) printf '1' ;;
+        *) printf '0' ;;
+    esac
+}
+RECORD_COLOR="$(normalize_capture_flag "${ZW_RECORD_COLOR:-${RECORD_COLOR:-True}}")"
+RECORD_DEPTH="$(normalize_capture_flag "${ZW_RECORD_DEPTH:-${RECORD_DEPTH:-True}}")"
+if [ "$RECORD_COLOR" = "0" ] && [ "$RECORD_DEPTH" = "0" ]; then
+    echo "错误: 彩色图和深度图不能同时关闭" >&2
+    exit 2
+fi
+export ZW_RECORD_COLOR="$RECORD_COLOR"
+export ZW_RECORD_DEPTH="$RECORD_DEPTH"
+export ZW_CAPTURE_FPS="${ZW_CAPTURE_FPS:-${CAPTURE_FPS:-30}}"
+
+SAVE_DIR="${1:-./temp/collect_data}"
 mkdir -p "$SAVE_DIR"
 
 LAST_NUM=0
-for dir in "$SAVE_DIR"/*; do # 查找现有记录的最大编号
+for dir in "$SAVE_DIR"/*; do
     if [[ -d "$dir" ]]; then
         dir_num=${dir##*/}
         if [[ $dir_num =~ ^[0-9]+$ ]]; then
@@ -36,25 +57,13 @@ NEW_NUM=$((LAST_NUM + 1))
 OUTPUT_DIR="$SAVE_DIR/$NEW_NUM"
 mkdir -p "$OUTPUT_DIR"
 
-IMAGE_DIR="$OUTPUT_DIR/images"
-mkdir -p "$IMAGE_DIR"
-
-DATA_FILE="$OUTPUT_DIR/data.csv"
-
-
 echo "=========================================="
 echo "  无人机位置和图像记录脚本"
 echo "=========================================="
 echo "记录编号: $NEW_NUM"
 echo "输出目录: $OUTPUT_DIR"
-echo "图像保存: $IMAGE_DIR"
-echo "数据文件: $DATA_FILE"
 echo "等待目标点触发..."
 echo "=========================================="
-
-
-echo "启动位置和图像记录器..."
-echo "等待接收目标点触发信号..."
 
 KEEP_ALIVE_FLAG=""
 if [ "$KEEP_ALIVE" = true ]; then
@@ -128,59 +137,71 @@ PY
 fi
 
 python3 "$COLLECTION_ROOT/tools/data_collection/data_saver.py" \
-    $KEEP_ALIVE_FLAG "$OUTPUT_DIR" "$IMAGE_DIR" "$DATA_FILE"
+    $KEEP_ALIVE_FLAG "$OUTPUT_DIR"
 SAVER_RC=$?
+
+FRAMES=0
+RGB_FRAMES=0
+DEPTH_FRAMES=0
+HEIGHT=0
+WIDTH=0
+SAMPLE_VALID=0
+if SUMMARY_OUTPUT="$(python3 \
+    "$COLLECTION_ROOT/tools/data_collection/sample_summary.py" \
+    --shell "$OUTPUT_DIR" 2>/dev/null)"; then
+    eval "$SUMMARY_OUTPUT"
+fi
 
 WAM_RECORDING="$OUTPUT_DIR/recording.json"
 WAM_CLOSED=0
 if [ -f "$WAM_RECORDING" ] && grep -q '"closed": true' "$WAM_RECORDING"; then
     WAM_CLOSED=1
 fi
-if [ "$ZW_WAM_RECORD" = "1" ] && [ "$WAM_CLOSED" -ne 1 ]; then
-    echo "警告: WAM recording 未关闭: $WAM_RECORDING" >&2
-fi
-
-DEPTH_DIR="$(dirname "$IMAGE_DIR")/depth_images"
-VIDEO_FILE="$(dirname "$IMAGE_DIR")/videos/camera0.mp4"
-IMAGE_COUNT=$(find "$IMAGE_DIR/front" -maxdepth 1 -type f -name '*.jpg' 2>/dev/null | wc -l)
-DEPTH_COUNT=$(find "$DEPTH_DIR/front" -maxdepth 1 -type f -name '*.png' 2>/dev/null | wc -l)
-DATA_ROWS=0
-[ -f "$DATA_FILE" ] && DATA_ROWS=$(( $(wc -l < "$DATA_FILE") - 1 ))
-VIDEO_BYTES=0
-[ -f "$VIDEO_FILE" ] && VIDEO_BYTES=$(stat -c %s "$VIDEO_FILE" 2>/dev/null || echo 0)
 
 STATUS="ok"
-EXIT_CODE="$SAVER_RC"
-if [ "$SAVER_RC" -ne 0 ] || [ "$IMAGE_COUNT" -lt 1 ] || [ "$DEPTH_COUNT" -lt 1 ] || \
-   [ "$DATA_ROWS" -lt 1 ] || [ "$VIDEO_BYTES" -le 0 ]; then
+if [ "$SAVER_RC" -ne 0 ] || [ "$SAMPLE_VALID" != "1" ] || [ "$FRAMES" -lt 1 ]; then
     STATUS="failed"
-    if [ "$EXIT_CODE" -eq 0 ]; then
-        EXIT_CODE=2
-    fi
+fi
+if [ "$RECORD_COLOR" = "1" ] && [ "$RGB_FRAMES" != "$FRAMES" ]; then
+    STATUS="failed"
+fi
+if [ "$RECORD_DEPTH" = "1" ] && [ "$DEPTH_FRAMES" != "$FRAMES" ]; then
+    STATUS="failed"
+fi
+if [ "$ZW_WAM_RECORD" = "1" ] && [ "$WAM_CLOSED" -ne 1 ]; then
+    STATUS="failed"
 fi
 
-JSON_DIR=$(printf '%s' "$OUTPUT_DIR" | sed 's/\\/\\\\/g; s/"/\\"/g')
-printf '{"status":"%s","output_dir":"%s","images":%d,"depth_images":%d,"data_rows":%d,"video_bytes":%d,"exit_code":%d,"wam_recording":%d,"wam_recording_closed":%d}\n' \
-    "$STATUS" "$JSON_DIR" "$IMAGE_COUNT" "$DEPTH_COUNT" "$DATA_ROWS" "$VIDEO_BYTES" "$SAVER_RC" "$ZW_WAM_RECORD" "$WAM_CLOSED" \
-    > "$OUTPUT_DIR/saver_result.json"
+EXIT_CODE="$SAVER_RC"
+if [ "$STATUS" = "failed" ] && [ "$EXIT_CODE" -eq 0 ]; then
+    EXIT_CODE=2
+fi
 
+cat > "$OUTPUT_DIR/README.txt" << EOL
+记录编号: $NEW_NUM
+记录时间: $(date)
+帧数: $FRAMES
+彩色帧数: $RGB_FRAMES
+深度帧数: $DEPTH_FRAMES
+WAM recording: $ZW_WAM_RECORD (closed=$WAM_CLOSED)
+EOL
+
+JSON_DIR=$(printf '%s' "$OUTPUT_DIR" | sed 's/\\/\\\\/g; s/"/\\"/g')
+RESULT_TMP="$OUTPUT_DIR/saver_result.json.tmp"
+printf '{"status":"%s","output_dir":"%s","frames":%d,"rgb_frames":%d,"depth_frames":%d,"record_color":%d,"record_depth":%d,"wam_recording":%d,"wam_recording_closed":%d,"exit_code":%d}\n' \
+    "$STATUS" "$JSON_DIR" "$FRAMES" "$RGB_FRAMES" "$DEPTH_FRAMES" \
+    "$RECORD_COLOR" "$RECORD_DEPTH" "$ZW_WAM_RECORD" "$WAM_CLOSED" \
+    "$EXIT_CODE" > "$RESULT_TMP"
+mv "$RESULT_TMP" "$OUTPUT_DIR/saver_result.json"
 
 echo "=========================================="
 echo "位置和图像记录已完成!"
 echo "记录编号: $NEW_NUM"
 echo "数据目录: $OUTPUT_DIR"
-echo "图像数量: $IMAGE_COUNT"
-echo "深度图像数量: $DEPTH_COUNT"
-echo "记录行数: $DATA_ROWS"
-echo "视频大小: $VIDEO_BYTES"
+echo "帧数: $FRAMES"
+echo "彩色帧数: $RGB_FRAMES"
+echo "深度帧数: $DEPTH_FRAMES"
 echo "状态: $STATUS (exit $EXIT_CODE)"
 echo "=========================================="
-
-cat > "$OUTPUT_DIR/README.txt" << EOL
-记录编号: $NEW_NUM
-记录时间: $(date)
-EOL
-
-echo "已创建README文件: $OUTPUT_DIR/README.txt"
 
 exit "$EXIT_CODE"
