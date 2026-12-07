@@ -1,0 +1,50 @@
+FROM node:22-slim AS node
+FROM nvidia/cuda:12.8.1-devel-ubuntu22.04
+
+ENV NVIDIA_DRIVER_CAPABILITIES=compute,graphics,utility
+
+# =====================================
+# 1. 网络代理与镜像源替换
+# =====================================
+ARG HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY
+ARG no_proxy=registry.npmmirror.com,localhost,127.0.0.1,::1
+ENV HTTP_PROXY=$HTTP_PROXY HTTPS_PROXY=$HTTPS_PROXY NO_PROXY=$NO_PROXY
+ENV http_proxy=$http_proxy https_proxy=$https_proxy no_proxy=$no_proxy
+
+RUN sed -i 's/archive.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
+  sed -i 's/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
+  sed -i 's/^deb /deb [trusted=yes] /' /etc/apt/sources.list
+
+
+# =======================================================
+# 2. 系统依赖 + Vulkan/GL
+# =======================================================
+RUN unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; \
+  apt-get update && apt-get install -y --no-install-recommends \
+  ca-certificates \
+  vulkan-tools \
+  libgl1 libglvnd0 libglx0 libegl1 libxext6 \
+  && rm -rf /var/lib/apt/lists/*
+
+
+# =======================================================
+# 3. 从官方 node 镜像引入 Node.js 22
+# =======================================================
+COPY --from=node /usr/local/bin/ /usr/local/bin/
+COPY --from=node /usr/local/lib/node_modules/ /usr/local/lib/node_modules/
+
+
+# =======================================================
+# 4. 安装 splat-transform
+# =======================================================
+RUN npm install -g @playcanvas/splat-transform@3.1.6 --registry=https://registry.npmmirror.com
+
+
+# =======================================================
+# 5. 安全：非 root 用户
+# =======================================================
+RUN useradd --create-home --uid 2000 splat
+USER splat
+WORKDIR /workspace
+
+ENTRYPOINT ["splat-transform"]
