@@ -15,7 +15,6 @@
 | `video2data/maintenance/` | 私有仓库导出和打包 |
 | `video2data/validation/` | CPU 单步冒烟验证 |
 | `scene2data/` | 场景数据采集模块入口（独立环境，见 [`runtime/scene2data/README.md`](../runtime/scene2data/README.md)） |
-| `backup/` | 原 ZeroFoundry 采集脚本备份，保持原样 |
 
 `scene2data/` 是独立的场景数据采集模块，公开入口为 `scene2data/run_collect.sh`（采集/管理）、`scene2data/run_build.sh`（编译 SUPER）和 `scene2data/run_setup.sh`（构建镜像），所需配置与子脚本位于 `runtime/scene2data/`。它使用自己的 `runtime/scene2data/.venv`、`zero-foundry:scene2data` 镜像和配置目录，不依赖 `scripts/video2data/common.sh` 或视频清洗环境；部署、数据和测试说明见 [`runtime/scene2data/README.md`](../runtime/scene2data/README.md)。
 
