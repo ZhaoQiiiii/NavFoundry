@@ -11,7 +11,7 @@
 - 深度窗口固定为 **9 帧 × 96×160**:1 个条件帧 + 8 个未来帧,间隔 0.2 s,覆盖 1.6 s。
 - 动作使用 **7 阶 Bernstein 多项式**,`T=1.6 s`,8 个控制点;`b0..b2` 由当前 `p0,v0,a0` 硬约束,网络只预测 `b3..b7`(5×3)。
 - 原始数据建议**按 episode 存 HDF5**,训练时按窗口索引采样;不要把大量重叠窗口重复落盘。
-- 现有 ZeroWAM 采集格式(`data.csv` + 16-bit 深度 PNG + `target_points.csv`)可直接支撑 Phase 1 真机数据,但缺少 `v/a/j`、且为 15 Hz;Phase 2 需要仿真侧 30 Hz 专家轨迹与 SUPER 控制点。
+- scene2data 新采集格式为 30 Hz 的 `state.npy/quat.npy/timestamps.npy` + `depth.npy` + `events.jsonl` + `expert.npz`;Phase 1 用 0.2 s 降采样窗口,Phase 2 用同一 30 Hz 数据上的密集 SUPER 专家轨迹。
 
 ## 1. 分析来源
 
@@ -47,9 +47,10 @@
 
 | 路径 | 用途 |
 | --- | --- |
-| `/home/wzq/workspace/ZeroFoundry/docs/new_arch.md:24-56` | 现有 Phase 1 候选交付格式:`depth.npy [T,96,160]`、`samples.npz(frame_indices/timestamps/state_goal)`、`dataset.json`;State `[16]` + Goal `[9]` = `[25]` |
-| `/home/wzq/workspace/ZeroWAM/runtime/collection/tools/data_collection/data_saver.py:296-304,446-448` | 现有采集 `data.csv`:仅时间戳、位置、四元数、RGB/深度文件名,无速度/加速度/jerk |
-| `/home/wzq/workspace/ZeroWAM/runtime/collection/configs/base.yaml` | 采集数据集、目标类型、任务组/执行/目标点配置 |
+| `/home/wzq/workspace/ZeroFoundry/docs/new_arch.md:24-56` | Phase 1 候选交付格式:`depth.npy [T,96,160]`、`samples.npz(frame_indices/timestamps/state_goal)`、`dataset.json`;State `[16]` + Goal `[9]` = `[25]` |
+| `pipelines/scene2data/docs/data_format.md` | scene2data 原始 npy 采集与 WAM 训练包契约 |
+| `pipelines/scene2data/tools/data_collection/data_saver.py` | 30 Hz 内存累积:写 `state.npy/quat.npy/timestamps.npy/depth.npy/meta.json/expert.npz/events.jsonl` |
+| `pipelines/scene2data/configs/base.yaml` | 采集数据集、目标类型、30 Hz、彩色/深度开关与 WAM 导出配置 |
 
 ## 2. 模型输入契约
 
@@ -291,7 +292,7 @@ data/wam/
 ### 5.1 时间窗口
 
 - 条件帧 `t0`,未来帧 `t0+0.2, t0+0.4, ..., t0+1.6`(共 9 帧)。
-- 原始 30 Hz:stride 6;原始 15 Hz(现有采集):stride 3。
+- 采集链路统一 30 Hz,stride 6;实际取帧按时间戳寻找 0.2 s 间隔,不能假设无丢帧。
 - 训练窗口可按 stride 1/3/6 采样;最后 1.6 s 内没有完整未来帧的 `t0` 丢弃。
 - 窗口不能跨 episode、镜头切换、缺帧或轨迹失败边界。
 
@@ -331,46 +332,38 @@ data/wam/
 
 ## 6. 与现有 ZeroWAM / ZeroFoundry 采集格式的映射
 
-现有采集产物(`runtime/collection/tools/data_collection/data_saver.py:296-304`):
+scene2data 新采集产物(`pipelines/scene2data/docs/data_format.md`):
 
 ```text
-data.csv         # 时间戳, 位置xyz, 四元数xyzw, RGB文件名, 深度文件名
-depth_images/front/*.png   # 16-bit, 毫米
-target_points.csv          # 目标位姿
+<scene>/<group>/<target>/
+  depth.npy        # (F,H,W) uint16,毫米
+  rgb.npy          # 可选,(F,H,W,3) uint8
+  state.npy        # (F,12) float32,世界系 p,v,a,j
+  quat.npy         # (F,4) float32,wxyz
+  timestamps.npy   # (F,) float64,秒
+  meta.json        # fps、v_cmd_mps、camera(K/D/R/P,width,height,pitch_deg)
+  expert.npz       # ctrl_pts_world/replan_time/start_time/horizon_s/valid/fit_residual
+  events.jsonl     # goal/plan 事件;goal 始终有
+  recording.json / frames.jsonl   # WAM 开启时
+  saver_result.json               # status=ok 发布标记
 ```
 
-可直接映射到 Phase 1 的字段:
+映射到训练包:
 
-| 现有字段 | 映射后 | 说明 |
+| 原始字段 | 映射后 | 说明 |
 | --- | --- | --- |
-| `data.csv` 时间戳 | `/time` | 秒 |
-| `data.csv` 位置 | `/state[:,0:3]` | 世界系 |
-| `data.csv` 四元数 | `/quat` | 现有为 `xyzw`,需转 `wxyz` |
-| `depth_images/front/*.png` | `/depth` | 16-bit 毫米;中心裁剪到 5:3 后面积平均到 96×160;无效→20 m |
-| `target_points.csv` 位置 | `/goal` | 位姿中的位置部分 |
+| `timestamps.npy` | 窗口时间/`timestamps` | 按 0.2 s 间隔取 9 帧;窗口不跨分段/丢帧/失败边界 |
+| `state.npy[:,0:3]` / `quat.npy` | `state_goal` 的 p/v/a/j/quat | quat 已是 `wxyz`;`a/j` 全 0 时采集端按时间差分补齐 |
+| `depth.npy` | clip `depth.npy` | 中心裁剪 5:3、面积重采样 96×160、毫米转米、无效填 20 m、`/20` |
+| `events.jsonl` goal | `goal_body` | 优先 `details.effective=true`,否则最后一条带位置的 goal |
+| `expert.npz` + plan events | `action_free` / `prev_ctrl` | 按 anchor 绝对时间重新求值 SUPER plan,body 系约束拟合 |
+| `meta.json` | Phase 2 门禁 | `fps>=29.7`、pitch 与导出配置一致、`v_cmd_mps` 一致 |
 
-主要缺口:
+`expert.npz` 中的 `ctrl_pts_world` 只用于记录和覆盖检查;anchor 重采样仍使用 `events.jsonl` 中保留的原始 SUPER 分段多项式。SUPER `getCoeffMat()` 每段为降幂系数,导出适配层先反转为升幂再求值。
 
-1. **没有速度/加速度/jerk**。`state_goal` 需要 `v0,a0,j0`;只能从位姿有限差分,15 Hz 下 jerk 噪声很大。建议在 `data.csv` 增加 odom twist 的 `vx,vy,vz`,以及 `ax,ay,az,jx,jy,jz`;至少记录速度。
-2. **15 Hz 而非 30 Hz**。Phase 1 可用 stride 3 切 0.2 s;Phase 2 的仿真专家数据建议 30 Hz,或直接存 SUPER 多项式。
-3. **深度未统一到 96×160**,且未按 `/20 m` 归一化。
-4. **没有相机 pitch/外参**。FlowPilot 使用 `-15°`,必须记录并与推理对齐。
-5. **真机没有专家动作标签**,只能进 Phase 1,不能直接进 Phase 2。
-6. 现有 `new_arch.md` 的 Phase 1 候选格式(`depth.npy + samples.npz + dataset.json`)已经符合 9 帧/`state_goal [25]` 契约,但其 State 是 `camera_proxy` 且 `training_eligible=false`;正式训练前仍需确认相机状态到 ZeroWAM 所需状态定义的适配。
+当前 gsplat 相机为 640×480、`fx=fy=618.6`、pitch 0°;FlowPilot 默认 -15°,训练/推理必须与数据实际 pitch 一致。当前 `v_cmd=3.0 m/s`,FlowPilot 默认 6.0 m/s;两者不能混用。
 
-当前 gsplat 相机为 640×480、`fx=fy=618.6`(约 54.7°×42.4°),光轴沿机体 +x、无下俯;上述 FOV 为裁剪前的原始相机。中心裁剪会缩小有效垂直 FOV,以导出 `crop` 和 `output_K` 为准。FlowPilot 为原生 160×90、pitch -15°,当前用 `INTER_LINEAR` resize 到 160×96;复用权重前需评估这项相机/预处理差异。
-
-导出包还包含以下可选诊断字段(不改变上述核心张量契约):
-
-| 位置 | 字段 | 说明 |
-| --- | --- | --- |
-| `dataset.json` | `preprocessing` | revision、裁剪/重采样约定、深度上限、两级阈值和实际生效的 `allow_legacy_assumed` |
-| clip entry | `quality` | render pose 验证来源、Phase 1 接收策略;`legacy_assumed` 不等于 verified |
-| `phase2_samples.npz` | `fit_position_error [K]` | float32,拟合采样点上的最大位置欧氏误差,m |
-| `phase2_samples.npz` | `fit_velocity_error [K]` | float32,最大速度欧氏误差,m/s |
-| `phase2_samples.npz` | `fit_acceleration_error [K]` | float32,最大加速度欧氏误差,m/s² |
-
-legacy 采集默认拒绝;只有导出 JSON config 的 `allow_legacy_assumed=true` 才允许其进入 Phase 1,且始终不能用于 Phase 2。残差表只覆盖通过 `fit_action` 阈值的样本,不能代表被拒绝窗口的误差分布。
+`phase2_samples.npz` 的 `fit_position_error` / `fit_velocity_error` / `fit_acceleration_error` 记录每个 anchor 的 7 阶 Bernstein 拟合残差;覆盖不足、超过阈值或缺少有效 expert 时不生成 Phase 2 样本。
 
 建议流水线:
 
