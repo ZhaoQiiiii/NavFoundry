@@ -32,6 +32,9 @@ collection:
   max_scenes: 10
   max_vel: 3.0                   # 规划器速度上限 (m/s)；文档 3–10 m/s 范围下沿
   lidar_render_enabled: true
+  record_color: false            # 默认只采集深度；需要彩色图时改为 true
+  record_depth: true             # 保存深度 npz（uint16，毫米）
+  capture_fps: 30                # 固定 30 Hz；渲染器/odom/DataSaver 必须一致
 
 task:
   groups: 10
@@ -41,4 +44,5 @@ wam_export:
   enabled: true                  # 成功归档后自动导出 WAM 训练包
   phases: [1, 2]                 # 1=Video Expert, 2=Video+Action
   v_cmd_mps: 3.0                 # 显式速度指令；与 collection.max_vel 对齐
+  camera_pitch_deg: 0.0          # 当前 gsplat camera0 单位外参
   output_dir: ""                 # 空 = <data_output_dir>/wam

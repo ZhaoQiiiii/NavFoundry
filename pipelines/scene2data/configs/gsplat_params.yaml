@@ -1,0 +1,8 @@
+render:
+  width: 640
+  height: 480
+  publish_rate: 30.0
+  cx: 320.0
+  cy: 240.0
+  fx: 618.6
+  fy: 618.6

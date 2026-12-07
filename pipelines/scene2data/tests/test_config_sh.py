@@ -19,7 +19,8 @@ def run_config(config_path, env=None):
           "$DATA_OUTPUT_DIR" "$REPO_ROOT" "$COLLECTION_ROOT" "$SCRIPTS_ROOT" "$TOOLS_ROOT" \\
           "$TARGET_SCENE_NAME" "$VISUALIZATION_MODE" "$LIDAR_RENDER_ENABLED" \\
           "${{TARGETS_NUM-unset}}" "$CONTAINER_IMAGE" "$CONTAINER_RENDERER_IMAGE" \\
-          "$RENDERER_NETWORK" "$RENDERER_SERVICE_URL"
+          "$RENDERER_NETWORK" "$RENDERER_SERVICE_URL" \\
+          "$RECORD_COLOR" "$RECORD_DEPTH" "$CAPTURE_FPS"
     """)
     full_env = os.environ.copy()
     full_env["COLLECTION_CONFIG"] = str(config_path)
@@ -42,6 +43,9 @@ class ConfigShTests(unittest.TestCase):
         self.assertEqual(lines[6], str(REPO_ROOT / "pipelines/scene2data/data"))
         self.assertEqual(lines[15], "zero-foundry:scene2data")
         self.assertEqual(lines[16], "robokit:latest")
+        self.assertEqual(lines[19], "False")
+        self.assertEqual(lines[20], "True")
+        self.assertEqual(lines[21], "30")
 
     def test_config_sh_ignores_environment_overrides(self):
         result = run_config(
@@ -82,6 +86,19 @@ class ConfigShTests(unittest.TestCase):
         self.assertEqual(lines[11], "scene_runtime")
         self.assertEqual(lines[12], "off")
         self.assertEqual(lines[13], "False")
+
+    def test_config_sh_applies_capture_overrides(self):
+        result = run_config(
+            CONFIGS / "base.yaml",
+            {
+                "ZW_RECORD_COLOR": "False",
+                "ZW_RECORD_DEPTH": "True",
+            },
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[19], "False")
+        self.assertEqual(lines[20], "True")
 
     def test_config_sh_fatal_error_does_not_continue(self):
         with tempfile.TemporaryDirectory() as tmp:

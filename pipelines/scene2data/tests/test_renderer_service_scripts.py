@@ -161,6 +161,34 @@ class RendererServiceScriptTests(unittest.TestCase):
         self.assertIn("rm -f zero-foundry-robokit-service", self.calls())
         self.assertEqual(self.calls().count("docker run"), 1)
 
+    def test_ensure_mounts_gsplat_params(self):
+        params = self.root / "gsplat_params.yaml"
+        params.write_text("render:\n  publish_rate: 30.0\n", encoding="utf-8")
+        result = self.run_service(
+            "ensure", {"ZW_GSPLAT_PARAMS": str(params)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "-v %s:/opt/gsplat-render/config/params.yaml:ro" % params,
+            self.calls(),
+        )
+        labels = (self.state / "labels").read_text(encoding="utf-8")
+        self.assertIn("zero-foundry.renderer.gsplat-params=", labels)
+
+    def test_ensure_rebuilds_when_gsplat_params_change(self):
+        first_params = self.root / "first.yaml"
+        first_params.write_text("render:\n  publish_rate: 30.0\n",
+                                encoding="utf-8")
+        first = self.run_service(
+            "ensure", {"ZW_GSPLAT_PARAMS": str(first_params)})
+        self.assertEqual(first.returncode, 0, first.stderr)
+        second_params = self.root / "second.yaml"
+        second_params.write_text("render:\n  publish_rate: 30.0\n# changed\n",
+                                 encoding="utf-8")
+        second = self.run_service(
+            "ensure", {"ZW_GSPLAT_PARAMS": str(second_params)})
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(self.calls().count("docker run"), 2)
+
     def test_stop_removes_service_container(self):
         result = self.run_service("stop")
         self.assertEqual(result.returncode, 0, result.stderr)

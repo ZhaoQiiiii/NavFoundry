@@ -18,6 +18,8 @@ MAX_SESSIONS="${ZW_RENDERER_SERVICE_MAX_SESSIONS:-${RENDERER_SERVICE_MAX_SESSION
 RENDERER_LOG_DIR="${ZW_RENDERER_LOG_DIR:-${RENDERER_LOG_DIR:-$COLLECTION_ROOT/logs/renderer-service}}"
 SERVICE_IMAGE="${CONTAINER_RENDERER_IMAGE:?config.sh 未提供 CONTAINER_RENDERER_IMAGE}"
 SERVICE_IMAGE_ID=""
+GSPLAT_PARAMS="${ZW_GSPLAT_PARAMS:-$COLLECTION_ROOT/configs/gsplat_params.yaml}"
+GSPLAT_PARAMS_SHA=""
 
 usage() {
     cat <<'EOF'
@@ -57,6 +59,7 @@ service_config_matches() {
     [ "$(service_label zero-foundry.renderer.service-port)" = "$SERVICE_PORT" ] || return 1
     [ "$(service_label zero-foundry.renderer.log-dir)" = "$RENDERER_LOG_DIR" ] || return 1
     [ "$(service_label zero-foundry.renderer.image-id)" = "$SERVICE_IMAGE_ID" ] || return 1
+    [ "$(service_label zero-foundry.renderer.gsplat-params)" = "$GSPLAT_PARAMS_SHA" ] || return 1
     return 0
 }
 
@@ -81,6 +84,8 @@ health_check() {
 
 ensure_service() {
     mkdir -p "$RENDERER_LOG_DIR" || die "无法创建日志目录: $RENDERER_LOG_DIR"
+    [ -f "$GSPLAT_PARAMS" ] || die "gsplat 参数文件不存在: $GSPLAT_PARAMS"
+    GSPLAT_PARAMS_SHA="$(sha256sum "$GSPLAT_PARAMS" | awk '{print $1}')"
     exec 9>"${TMPDIR:-/tmp}/zero-foundry-renderer-service.lock"
     flock 9
 
@@ -115,12 +120,14 @@ ensure_service() {
         --label "zero-foundry.renderer.service-port=$SERVICE_PORT" \
         --label "zero-foundry.renderer.log-dir=$RENDERER_LOG_DIR" \
         --label "zero-foundry.renderer.image-id=$SERVICE_IMAGE_ID" \
+        --label "zero-foundry.renderer.gsplat-params=$GSPLAT_PARAMS_SHA" \
         -e HOME=/tmp \
         -e PYTHONUNBUFFERED=1 \
         -e PYTHONDONTWRITEBYTECODE=1 \
         -e NVIDIA_DRIVER_CAPABILITIES=all \
         --entrypoint /usr/bin/python3 \
         -v "$DATASETS_DIR:$DATASETS_DIR:ro" \
+        -v "$GSPLAT_PARAMS:/opt/gsplat-render/config/params.yaml:ro" \
         -v "$RUNTIME_ROOT/renderer_service:/opt/zerofoundry:ro" \
         -v "$RENDERER_LOG_DIR:/logs:rw" \
         "$SERVICE_IMAGE" \

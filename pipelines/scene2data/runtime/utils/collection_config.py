@@ -20,9 +20,15 @@ SECTION_KEYS = {
     "dataset": {"name", "target_scene", "target_type"},
     "preprocess": {"denoise"},
     "denoise": {"max_size", "min_opacity", "sor_neighbors", "sor_std_ratio"},
-    "collection": {"max_scenes", "max_vel", "lidar_render_enabled"},
+    "collection": {
+        "max_scenes", "max_vel", "lidar_render_enabled",
+        "record_color", "record_depth", "capture_fps",
+    },
     "task": {"groups", "targets"},
-    "wam_export": {"enabled", "phases", "v_cmd_mps", "output_dir"},
+    "wam_export": {
+        "enabled", "phases", "v_cmd_mps", "output_dir",
+        "camera_pitch_deg",
+    },
 }
 
 
@@ -151,7 +157,28 @@ def validate_config(config):
     collection["max_vel"] = float(max_vel)
     _boolean(collection, "lidar_render_enabled",
              "collection.lidar_render_enabled")
-
+    record_color = collection.get("record_color", True)
+    if not isinstance(record_color, bool):
+        raise ConfigError(
+            "collection_config_type: collection.record_color 必须是布尔值")
+    collection["record_color"] = record_color
+    record_depth = collection.get("record_depth", True)
+    if not isinstance(record_depth, bool):
+        raise ConfigError(
+            "collection_config_type: collection.record_depth 必须是布尔值")
+    collection["record_depth"] = record_depth
+    if not record_color and not record_depth:
+        raise ConfigError(
+            "collection_config_capture_disabled: "
+            "collection.record_color 和 collection.record_depth 不能同时为 false")
+    capture_fps = collection.get("capture_fps", 30)
+    if isinstance(capture_fps, bool) or not isinstance(capture_fps, int):
+        raise ConfigError(
+            "collection_config_type: collection.capture_fps 必须是整数")
+    if capture_fps != 30:
+        raise ConfigError(
+            "collection_config_range: collection.capture_fps 仅支持 30")
+    collection["capture_fps"] = capture_fps
     task = _section(config, "task")
     _check_keys(task, "task", "task")
     _integer(task, "groups", "task.groups", 1)
@@ -162,6 +189,11 @@ def validate_config(config):
     _integer(task, "targets", "task.targets", 1)
 
     _validate_wam_export(config)
+    if config["wam_export"]["enabled"] and not collection["record_depth"]:
+        raise ConfigError(
+            "collection_config_wam_depth_required: "
+            "wam_export.enabled 需要 collection.record_depth 为 true；"
+            "彩色图可选")
 
 
 def _validate_wam_export(config):
@@ -213,6 +245,19 @@ def _validate_wam_export(config):
         raise ConfigError(
             "collection_config_type: wam_export.output_dir 必须是字符串")
     section["output_dir"] = output
+
+    pitch = section.get("camera_pitch_deg")
+    if pitch is not None:
+        if isinstance(pitch, bool) or not isinstance(pitch, (int, float)):
+            raise ConfigError(
+                "collection_config_type: "
+                "wam_export.camera_pitch_deg 必须是数字或 null")
+        pitch = float(pitch)
+        if not math.isfinite(pitch):
+            raise ConfigError(
+                "collection_config_range: "
+                "wam_export.camera_pitch_deg 必须是有限值")
+    section["camera_pitch_deg"] = pitch
 
 
 def resolve_paths(config, base_dir):
@@ -273,6 +318,11 @@ def emit_shell(config):
         _line("MAX_VEL", collection["max_vel"]),
         _line("LIDAR_RENDER_ENABLED",
               "True" if collection["lidar_render_enabled"] else "False"),
+        _line("RECORD_COLOR",
+              "True" if collection["record_color"] else "False"),
+        _line("RECORD_DEPTH",
+              "True" if collection["record_depth"] else "False"),
+        _line("CAPTURE_FPS", collection["capture_fps"]),
         _line("TASK_GROUPS_NUM", task["groups"]),
         _line("WAM_EXPORT_ENABLED",
               "True" if wam_export["enabled"] else "False"),
@@ -282,6 +332,9 @@ def emit_shell(config):
               "" if wam_export["v_cmd_mps"] is None
               else wam_export["v_cmd_mps"]),
         _line("WAM_EXPORT_OUTPUT_DIR", wam_export["output_dir"]),
+        _line("WAM_CAMERA_PITCH_DEG",
+              "" if wam_export["camera_pitch_deg"] is None
+              else wam_export["camera_pitch_deg"]),
     ]
     if "targets" in task:
         lines.append(_line("TARGETS_NUM", task["targets"]))

@@ -63,6 +63,7 @@ if ! python3 "$SUPER_WS/src/super_planner/config/gen_collect_config.py" \
     echo "错误: 生成运行配置失败"
     exit 1
 fi
+sed -i -E "s/^sensing_rate:[[:space:]]*[0-9.]+/sensing_rate: ${CAPTURE_FPS:-30}/" "$CONFIG_FILE"
 
 # ---- 环境 ----
 SUPER_DEVEL="$SUPER_WS/devel/setup.bash"

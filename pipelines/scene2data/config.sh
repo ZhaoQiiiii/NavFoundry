@@ -56,7 +56,14 @@ fi
 if [ -n "${ZW_TARGET_SCENE_NAME:-}" ]; then
     TARGET_SCENE_NAME="$ZW_TARGET_SCENE_NAME"
 fi
+if [ -n "${ZW_RECORD_COLOR:-}" ]; then
+    RECORD_COLOR="$ZW_RECORD_COLOR"
+fi
+if [ -n "${ZW_RECORD_DEPTH:-}" ]; then
+    RECORD_DEPTH="$ZW_RECORD_DEPTH"
+fi
 export VISUALIZATION_MODE LIDAR_RENDER_ENABLED TARGET_SCENE_NAME
+export RECORD_COLOR RECORD_DEPTH
 
 # data_output_dir 为空时落到 collection 根目录下的 data。
 if [ -z "${DATA_OUTPUT_DIR:-}" ]; then
