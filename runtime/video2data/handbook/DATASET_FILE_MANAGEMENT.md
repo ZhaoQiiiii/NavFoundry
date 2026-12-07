@@ -95,7 +95,7 @@ batch["state_goal"]  # [B,25]
 ## 5. 复核服务
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/review/serve_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/review/serve_dataset.py \
   --dataset-dir /absolute/output/dataset_<id> --port 18140
 ```
 
@@ -137,12 +137,12 @@ vipe:
 `configs/base.yaml` 是基础配置，保存全部默认值；`configs/example.yaml` 通过 `extends: base.yaml` 只覆盖机器相关字段，可直接作为 `--config` 使用。下面的命令直接使用仓库内的文件（在仓库根目录执行），用 `--config` 指定基础配置或 extends 后的完整配置；如需额外覆盖，可重复 `--config-overlay` 按出现顺序叠加：
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/run_video_dataset.py \
   --config configs/base.yaml \
   --video /absolute/one_clip.mp4
 
 # 或者直接使用 extends 示例，不需要额外 overlay
-PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/run_video_dataset.py \
   --config configs/example.yaml \
   --video /absolute/one_clip.mp4
 ```
@@ -161,7 +161,7 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
 纯导出已有运行（`--run-config` 同样支持重复 `--config-overlay`；省略 `--output-root` 时使用配置中的 `output_root`）：
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/export_managed_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/export_managed_dataset.py \
   export --processing-root /absolute/processing --run-id RUN_ID \
   --run-config configs/base.yaml
 ```
@@ -172,7 +172,7 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/export_managed_dataset.py
 
 ```bash
 # 运行 managed 批次（GPU/模型环境）
-PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/run_video_dataset.py \
   --runtime-config /absolute/runtime.local.json \
   --input-dir /absolute/input --work-root /absolute/processing \
   --output-profile zero-foundry \
@@ -180,7 +180,7 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
   --output-root /absolute/output
 
 # 纯导出已有运行
-PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/export_managed_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/export_managed_dataset.py \
   export --processing-root /absolute/processing --run-id RUN_ID \
   --output-root /absolute/output --config /absolute/managed_dataset.json
 ```
@@ -188,7 +188,7 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/export_managed_dataset.py
 独立校验：
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/export_managed_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/export_managed_dataset.py \
   verify --dataset-dir /absolute/output/dataset_<id>
 ```
 

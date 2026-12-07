@@ -193,7 +193,7 @@
 ### 推荐端到端入口
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/run_video_dataset.py \
   --runtime-config /absolute/path/video-run/input_config.json \
   --derivation-config /absolute/path/derivation.json \
   --output-root /absolute/path/candidate-root
@@ -214,12 +214,12 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
 ### 仅整理已有冻结结果
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/export_dataset_bundle.py export \
+PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/export_dataset_bundle.py export \
   --review-dir <root>/published/review_<摘要> \
   --derived-dir <root>/derived/wam/<derivation_id> \
   --output-root /absolute/path/candidate-root
 
-PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/export_dataset_bundle.py verify \
+PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/export_dataset_bundle.py verify \
   --bundle-dir <output_root>/candidate_bundles/<bundle_id>
 ```
 
@@ -259,7 +259,7 @@ task = load_candidate_task("<bundle_dir>", "<task_id>")
 
 ## 6. 边界与验收状态
 
-- 旧入口 `scripts/pipeline/build_wam_dataset.py` 的 build / annotate / export 语义保持不变；
+- 旧入口 `scripts/video2data/pipeline/build_wam_dataset.py` 的 build / annotate / export 语义保持不变；
   `--action export --require-eligible` 仍是严格训练发布路径，与本文的候选包导出不同。
 - `publication.py`、`training_eligibility.py`、Web 审核页面和旧训练 loader 未修改。
 - 真实验收依赖远端 canonical 父包与 annotate 派生目录；若远端不可用，只能记录不可用

@@ -18,17 +18,17 @@
 
 ```bash
 # 使用同一份人标对照清单及 360 个原视频。ROOT 指向新的实验目录。
-scripts/screening/run_visual_criteria.sh prepare --root "$ROOT" --human "$HUMAN_COMPARISON" --videos "$VIDEO_DIRECTORY"
+scripts/video2data/screening/run_visual_criteria.sh prepare --root "$ROOT" --human "$HUMAN_COMPARISON" --videos "$VIDEO_DIRECTORY"
 
 # Key 隐藏输入，只留在进程内存；默认 16 个独立请求，客户端最多 32。
-scripts/screening/run_visual_criteria.sh run --root "$ROOT" --workers 16 --ask-key
+scripts/video2data/screening/run_visual_criteria.sh run --root "$ROOT" --workers 16 --ask-key
 
 # 只重试失败或缺失项；输入、帧、代码、参数及成功结果摘要必须匹配。
-scripts/screening/run_visual_criteria.sh resume --root "$ROOT" --workers 16 --ask-key
+scripts/video2data/screening/run_visual_criteria.sh resume --root "$ROOT" --workers 16 --ask-key
 
-scripts/screening/run_visual_criteria.sh report --root "$ROOT"
-scripts/screening/run_visual_criteria.sh verify --root "$ROOT"
-scripts/screening/run_visual_criteria.sh replay-lineage --root "$ROOT"
+scripts/video2data/screening/run_visual_criteria.sh report --root "$ROOT"
+scripts/video2data/screening/run_visual_criteria.sh verify --root "$ROOT"
+scripts/video2data/screening/run_visual_criteria.sh replay-lineage --root "$ROOT"
 ```
 
 `index.html` 是结果页，`index.json` 是统计；`samples/<id>/<指标>/attempt_*/` 保存实际 Prompt、帧清单、原回复、耗时及解析。失败尝试保留。模型先通过连通性及第一条真实视觉调用，再提交后续任务。

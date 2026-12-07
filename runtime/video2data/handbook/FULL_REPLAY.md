@@ -19,12 +19,12 @@ read -r -s -p '模型 API Key: ' PIPELINE_MODEL_API_KEY
 export PIPELINE_MODEL_API_KEY
 printf '\n'
 # 首次新目录准备；本批已准备，不要修改其配置。
-bash scripts/pipeline/run_batch.sh prepare --plan "$REPLAY_PLAN"
+bash scripts/video2data/pipeline/run_batch.sh prepare --plan "$REPLAY_PLAN"
 # 全部后台运行；重复启动会拒绝，退出终端后仍可运行。
-bash scripts/pipeline/run_full_replay.sh run --plan "$REPLAY_PLAN" --workers 12 --background
+bash scripts/video2data/pipeline/run_full_replay.sh run --plan "$REPLAY_PLAN" --workers 12 --background
 # 查看真实进度，不启动处理。
-bash scripts/pipeline/run_full_replay.sh status --plan "$REPLAY_PLAN"
-bash scripts/pipeline/run_batch.sh status --plan "$REPLAY_PLAN"
+bash scripts/video2data/pipeline/run_full_replay.sh status --plan "$REPLAY_PLAN"
+bash scripts/video2data/pipeline/run_batch.sh status --plan "$REPLAY_PLAN"
 ```
 
 主线按数据组依次跑，同组 Caption 最多两个请求，Pi3X 单卡单任务。专项检查全局最多 12 个在途请求；不是每路 12 个，不代表本机 GPU 满载。DeepSeek 是远端共享接口，本机 GPU 用于 Pi3X。

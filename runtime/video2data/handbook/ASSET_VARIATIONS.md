@@ -12,7 +12,7 @@
 
 ```bash
 export PIPELINE_PYTHON=/absolute/path/to/python
-bash scripts/generation/run_asset_variations.sh \
+bash scripts/video2data/generation/run_asset_variations.sh \
   --config /absolute/path/to/my_variations.yaml \
   --service-profile /absolute/path/to/verified_service_profile.json \
   --root /absolute/path/to/new_batch/run \
@@ -37,8 +37,8 @@ bash scripts/generation/run_asset_variations.sh \
 
 ## 模块对应
 
-- 配置准备：`scripts/generation/prepare_asset_variations.py`
-- 一次启动：`scripts/generation/run_asset_variations.sh`
+- 配置准备：`scripts/video2data/generation/prepare_asset_variations.py`
+- 一次启动：`scripts/video2data/generation/run_asset_variations.sh`
 - 执行与恢复：`video2data/workflows/generated_video_to_review/r2v_quality.py` 的 `auto`
 - 四种成像算子：`video2data/tasks/processing/standardize/video_effect.py`
 - 质检与验收：`video2data/tasks/evaluation/dataset_statistics/r2v_quality.py`

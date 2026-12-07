@@ -44,6 +44,7 @@ flowchart LR
 - **生成与增强**：接入已有生成视频，或通过参考素材和 Prompt 生成变化版本；保留模型、参数、任务回执及来源。生成完成后仍需质量检查和复核。参见 [生成端说明](runtime/video2data/nav_generation/README.md)、[素材变化工作流](runtime/video2data/handbook/ASSET_VARIATIONS.md)和[视频换景操作页](runtime/video2data/handbook/BACKGROUND_STUDIO.md)。
 - **生成视频筛查**：提供画面异常、Prompt 一致性、连续帧复查和人标对照等实验入口。不同实验的模型、抽帧和规则不同，应按各自结果比较。参见 [当前代码框架](runtime/video2data/handbook/CURRENT_CODE_FRAMEWORK.md)和[五路专项检查](runtime/video2data/handbook/BADCASE_SPECIALISTS.md)。
 - **ROS bag → BEV**：解析 PointCloud2，生成俯视栅格、图片和源消息映射，并独立验收。参见[视频清洗流程](docs/pipeline.md)。
+- **场景数据采集**：独立于视频清洗的采集模块，入口为 `scripts/scene2data/run_collect.sh`，自带 SUPER/RoboKit vendored 依赖、镜像和 Python 环境。参见 [runtime/scene2data/README.md](runtime/scene2data/README.md)。
 - **血缘与回查**：处理事件经 OpenLineage outbox 发送至 Marquez；PostgreSQL 保存血缘服务元数据，视频和帧映射仍保存在文件产物中。
 
 ## 代码目录
@@ -103,8 +104,8 @@ python -m pip install -r video2data/requirements.txt
 
 ```bash
 python -m video2data.framework operators
-bash scripts/pipeline/run_stage.sh --help
-bash scripts/pipeline/run_batch.sh --help
+bash scripts/video2data/pipeline/run_stage.sh --help
+bash scripts/video2data/pipeline/run_batch.sh --help
 ```
 
 `operators` 列出已注册算子；命令可执行不代表模型服务可用，也不代表数据已通过训练验收。
@@ -121,7 +122,7 @@ python -m video2data.workflows.web_video_to_dataset step --config batch.local.js
 python -m video2data.workflows.web_video_to_dataset result --config batch.local.json --run-id RUN_ID --stage quality
 ```
 
-`init` 冻结输入和配置；`step` 只运行指定阶段；`stages` 和 `result` 查看已有状态。后续步骤、依赖、恢复及结果页面见[单步处理说明](runtime/video2data/handbook/MANUAL_STAGES.md)。批量处理入口见 [scripts/pipeline/run_batch.sh](scripts/pipeline/run_batch.sh)。
+`init` 冻结输入和配置；`step` 只运行指定阶段；`stages` 和 `result` 查看已有状态。后续步骤、依赖、恢复及结果页面见[单步处理说明](runtime/video2data/handbook/MANUAL_STAGES.md)。批量处理入口见 [scripts/video2data/pipeline/run_batch.sh](scripts/video2data/pipeline/run_batch.sh)。
 
 已有结果可通过 `runtime/video2data/web/frontend/pages/` 中的页面和 `runtime/video2data/web/backend/` 服务查看，但**页面代码不包含历史视频和实验结果**；需要指向相应的已发布数据目录。数据、模型权重和凭据不随仓库提供。
 

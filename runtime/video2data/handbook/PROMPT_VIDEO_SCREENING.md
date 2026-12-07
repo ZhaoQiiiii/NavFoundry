@@ -29,7 +29,7 @@ CLI身份来自实际会话元数据；MaaS来自实际响应的model字段。�
 
 ## 单独启动和恢复
 
-统一入口是 `scripts/screening/run_prompt_video_screening.sh`，支持：
+统一入口是 `scripts/video2data/screening/run_prompt_video_screening.sh`，支持：
 
 - `prepare --root ... --evidence ... --generation ...`：新建不可变实验，不覆盖旧版本。
 - `verify-input --root ...`：重验源视频及图像内容摘要。

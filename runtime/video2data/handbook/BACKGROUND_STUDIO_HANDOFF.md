@@ -53,7 +53,7 @@ YAML
 - 自己使用保留 `listen_host: "127.0.0.1"`；同 WiFi 分享改为 `"0.0.0.0"`，并把自己私网 IP 加到 `allowed_hosts`。IP 变了需更新配置。
 
 ```bash
-PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/generation/run_background_studio.sh \
+PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/video2data/generation/run_background_studio.sh \
   --config "$PWD/work/background-studio-local/studio.yaml" --background --open
 ```
 
@@ -72,7 +72,7 @@ PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/generation/run_background_s
 | 原帧提取和参考区域裁剪 | `video2data/tasks/processing/standardize/r2v_reference.py` |
 | H3 登录、上传参考图、提交和查询 | `video2data/nav_generation/maas_v2v.py` |
 | 模型地址和身份约束 | `configs/base.yaml` 的 `tasks.background_studio.vlm`（可在派生 YAML 覆盖） |
-| 启动入口 | `scripts/generation/run_background_studio.sh` |
+| 启动入口 | `scripts/video2data/generation/run_background_studio.sh` |
 | 回归测试 | `video2data/tests/test_background_studio.py` |
 
 调用顺序在 workflows，具体处理放 tasks，界面放 review，继续沿用现有结构。更多接口和参数说明见 [BACKGROUND_STUDIO.md](BACKGROUND_STUDIO.md)。H3 的 GPU 分组、LoRA 和 flow shift 属于模型部署端；页面调整 steps 不会自动切换模型权重或变成双路 TP4。

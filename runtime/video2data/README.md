@@ -217,12 +217,12 @@ venv/bin/python -m video2data.deploy.environment \
 命令（推荐统一 YAML；`--config` 可指向 `extends:` 链，`--config-overlay` 可重复，按出现顺序 merge）：
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/run_video_dataset.py \
   --config configs/base.yaml \
   --video /absolute/one_clip.mp4
 
 # extends 示例：直接继承 base，不需要额外 overlay
-PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/run_video_dataset.py \
   --config configs/example.yaml \
   --video /absolute/one_clip.mp4
 ```
@@ -230,7 +230,7 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
 `configs/base.yaml` 是基础配置，`configs/example.yaml` 通过 `extends: base.yaml` 覆盖机器相关字段；`extends:` 相对声明它的文件解析，每一层的相对路径也按该层目录解析，最终配置写入 `<work_root>/run_config.resolved.json`，所有源文件路径与 SHA-256 写入 `<work_root>/run_config.sources.json`。旧 JSON 入口继续兼容：
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/pipeline/run_video_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/run_video_dataset.py \
   --runtime-config /absolute/runtime.local.json \
   --input-dir /absolute/input --work-root /absolute/processing \
   --output-profile zero-foundry \

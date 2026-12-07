@@ -15,7 +15,7 @@
 依赖：Python、OpenCV、Pillow、ffmpeg/ffprobe，以及本仓库依赖。在派生 YAML 中覆盖 `tasks.background_studio`，填入本机持久化目录、单独公开目录和已经核验的MaaS证书路径；VLM 默认关闭，需要时设置 `tasks.background_studio.vlm.enabled: true`。不要把账号密码写进配置。
 
 ```bash
-PIPELINE_PYTHON=/absolute/path/to/python scripts/generation/run_background_studio.sh --config /absolute/path/to/studio.yaml
+PIPELINE_PYTHON=/absolute/path/to/python scripts/video2data/generation/run_background_studio.sh --config /absolute/path/to/studio.yaml
 ```
 
 `--config` 使用派生的统一 YAML；旧的独立 JSON 服务配置仍可读取。

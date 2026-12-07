@@ -216,19 +216,19 @@ PYTHONPATH=runtime python -m video2data.framework operators
 主线单步模板，先配置 `PIPELINE_PYTHON`、配置文件路径及已初始化的 `RUN_ID`：
 
 ```bash
-bash scripts/pipeline/run_stage.sh stages --config "$VIDEO_CONFIG" --run-id "$RUN_ID"
-bash scripts/pipeline/run_stage.sh step --config "$VIDEO_CONFIG" --run-id "$RUN_ID" --stage quality
-bash scripts/pipeline/run_stage.sh result --config "$VIDEO_CONFIG" --run-id "$RUN_ID" --stage quality
+bash scripts/video2data/pipeline/run_stage.sh stages --config "$VIDEO_CONFIG" --run-id "$RUN_ID"
+bash scripts/video2data/pipeline/run_stage.sh step --config "$VIDEO_CONFIG" --run-id "$RUN_ID" --stage quality
+bash scripts/video2data/pipeline/run_stage.sh result --config "$VIDEO_CONFIG" --run-id "$RUN_ID" --stage quality
 ```
 
 `step` 真正执行指定阶段；`stages` 和 `result` 查询已有状态。初始化、新建完整运行、模型配置及依赖要求见 [MANUAL_STAGES.md](MANUAL_STAGES.md)。
 
 | 任务 | 入口 | 是否会启动计算 |
 |---|---|---|
-| 查看主线入口参数 | `bash scripts/pipeline/run_stage.sh --help` | 否 |
+| 查看主线入口参数 | `bash scripts/video2data/pipeline/run_stage.sh --help` | 否 |
 | 新建 / 恢复整个视频主线 | `PYTHONPATH=runtime python -m video2data.framework run/resume --profile …` | 是；动作选其一 |
-| 批次多数据集处理 | `bash scripts/pipeline/run_batch.sh --help` | help 不执行；run 会执行 |
-| 已冻结 Prompt 筛查 | `bash scripts/screening/run_prompt_video_screening.sh --help` | run / resume 会调用模型；status / verify 不推理 |
+| 批次多数据集处理 | `bash scripts/video2data/pipeline/run_batch.sh --help` | help 不执行；run 会执行 |
+| 已冻结 Prompt 筛查 | `bash scripts/video2data/screening/run_prompt_video_screening.sh --help` | run / resume 会调用模型；status / verify 不推理 |
 | 整段两阶段实验 | `PYTHONPATH=runtime python -m video2data.workflows.web_video_to_dataset.whole_video_screening --help` | run 会调用模型 |
 | 逐帧复查 | `PYTHONPATH=runtime python -m video2data.workflows.web_video_to_dataset.dense_review --help` | run / advance 会调用模型 |
 | 独立核验复查文件 | `PYTHONPATH=runtime python -m video2data.tasks.evaluation.dataset_statistics.verify_dense_review --root …` | 不调用模型，核验后写验收报告 |

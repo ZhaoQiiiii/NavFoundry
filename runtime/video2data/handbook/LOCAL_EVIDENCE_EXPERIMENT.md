@@ -58,23 +58,23 @@ export PIPELINE_PYTHON=/path/to/venv/bin/python
 ROOT=/path/to/Video360_LocalEvidence_ABCD
 
 # 固定源文件、20/40划分。baseline为上一轮360输入/原帧清单。
-bash scripts/screening/run_local_screening.sh prepare --root "$ROOT" \
+bash scripts/video2data/screening/run_local_screening.sh prepare --root "$ROOT" \
   --baseline /path/to/Video360_FeedbackPhysical \
   --viewer /path/to/Video360_FeedbackReview \
   --human-html /path/to/feedback-visualization.html \
   --previous /path/to/Feedback18_Diagnosis/experiment
 
 # 独立启动：定位 → 局部和跟踪 → 四组调用
-bash scripts/screening/run_local_screening.sh localize --root "$ROOT" --workers 8 --ask-key
-bash scripts/screening/run_local_screening.sh evidence --root "$ROOT" --workers 2
-bash scripts/screening/run_local_screening.sh screen --root "$ROOT" --workers 8 --ask-key
+bash scripts/video2data/screening/run_local_screening.sh localize --root "$ROOT" --workers 8 --ask-key
+bash scripts/video2data/screening/run_local_screening.sh evidence --root "$ROOT" --workers 2
+bash scripts/video2data/screening/run_local_screening.sh screen --root "$ROOT" --workers 8 --ask-key
 
 # 或有限重试控制器：只处理开发集，不自动过人工门槛。
-"$PIPELINE_PYTHON" scripts/screening/local_screening_controller.py --root "$ROOT" --workers 8 --ask-key
+"$PIPELINE_PYTHON" scripts/video2data/screening/local_screening_controller.py --root "$ROOT" --workers 8 --ask-key
 
-bash scripts/screening/run_local_screening.sh report --root "$ROOT"
-bash scripts/screening/run_local_screening.sh verify --root "$ROOT"
-bash scripts/screening/run_local_screening.sh replay-lineage --root "$ROOT"
+bash scripts/video2data/screening/run_local_screening.sh report --root "$ROOT"
+bash scripts/video2data/screening/run_local_screening.sh verify --root "$ROOT"
+bash scripts/video2data/screening/run_local_screening.sh replay-lineage --root "$ROOT"
 
 # 复核页面：将runtime/video2data/web/frontend/pages/local_evidence.html复制到已有报告根目录。
 PYTHONPATH=runtime "$PIPELINE_PYTHON" -m video2data.web.backend.static_server --root /path/to/report \
@@ -94,10 +94,10 @@ PYTHONPATH=runtime "$PIPELINE_PYTHON" -m video2data.web.backend.static_server --
 
 ```bash
 # 例如最终选B；必须以实际人工对照结果决定。
-bash scripts/screening/run_local_screening.sh promote --root "$ROOT" --arms B
-bash scripts/screening/run_local_screening.sh localize --root "$ROOT" --cohort holdout --arms B --ask-key
-bash scripts/screening/run_local_screening.sh evidence --root "$ROOT" --cohort holdout --arms B
-bash scripts/screening/run_local_screening.sh screen --root "$ROOT" --cohort holdout --arms B --ask-key
+bash scripts/video2data/screening/run_local_screening.sh promote --root "$ROOT" --arms B
+bash scripts/video2data/screening/run_local_screening.sh localize --root "$ROOT" --cohort holdout --arms B --ask-key
+bash scripts/video2data/screening/run_local_screening.sh evidence --root "$ROOT" --cohort holdout --arms B
+bash scripts/video2data/screening/run_local_screening.sh screen --root "$ROOT" --cohort holdout --arms B --ask-key
 # 留出人工标签及验收通过后，才允许同样命令 --cohort full --arms B。
 ```
 

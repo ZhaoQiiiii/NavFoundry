@@ -72,12 +72,12 @@ flowchart TD
 
 | 想做什么 | 入口 |
 |---|---|
-| 准备不同来源样本 | `scripts/pipeline/prepare_samples.sh` |
-| 初始化 / 跑一步 / 查状态或结果 | `scripts/pipeline/run_stage.sh` |
-| 跑多个数据集并继续未完成项 | `scripts/pipeline/run_batch.sh` |
-| 汇总实际数量、耗时和验收证据 | `scripts/reports/summarize_batch.sh` |
-| 打开单批次结果 | `scripts/review/serve_results.sh` |
-| 打开多个数据集的只读结果页 | `scripts/review/serve_collection.sh` |
+| 准备不同来源样本 | `scripts/video2data/pipeline/prepare_samples.sh` |
+| 初始化 / 跑一步 / 查状态或结果 | `scripts/video2data/pipeline/run_stage.sh` |
+| 跑多个数据集并继续未完成项 | `scripts/video2data/pipeline/run_batch.sh` |
+| 汇总实际数量、耗时和验收证据 | `scripts/video2data/reports/summarize_batch.sh` |
+| 打开单批次结果 | `scripts/video2data/review/serve_results.sh` |
+| 打开多个数据集的只读结果页 | `scripts/video2data/review/serve_collection.sh` |
 
 完整调用示例在 [CAPTION_BATCH.md](CAPTION_BATCH.md)。先配置输入清单、模型位置和输出目录；密钥从环境变量取。改输入、模型、Prompt、参数或代码，应新建运行，不覆盖旧发布。GitHub 保存源码、示例和验证记录，视频、权重、密码与令牌留在部署环境。
 
