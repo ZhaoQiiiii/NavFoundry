@@ -18,6 +18,10 @@ import batch_state
 import manifest
 import scene_plan
 
+TOOLS_ROOT = Path(__file__).resolve().parents[1]
+if str(TOOLS_ROOT) not in sys.path:
+    sys.path.insert(0, str(TOOLS_ROOT))
+
 PLAN_SCHEMA = "zero-foundry/batch-plan-v1"
 MANIFEST_SCHEMA = "zero-foundry/batch-manifest-v1"
 TERMINAL = {"complete", "partial", "failed", "plan_failed", "cancelled"}
@@ -141,6 +145,7 @@ def build_batch_manifest(batch_dir, batch_id, state, plan, closed_partial=False)
     batch_dir = Path(batch_dir)
     scenes = []
     complete = True
+    export_failures = []
     for scene in plan.get("scenes", []):
         entry = state["scenes"].get(scene["scene_key"], {})
         groups = []
@@ -153,6 +158,14 @@ def build_batch_manifest(batch_dir, batch_id, state, plan, closed_partial=False)
                 "manifest": ref["manifest"],
                 "sha256": sha256_file(manifest_path) if manifest_path.is_file() else "",
             })
+            export_status = (ref.get("wam_export") or {}).get(
+                "status", "missing")
+            if export_status not in ("ok", "disabled"):
+                export_failures.append({
+                    "scene_key": scene["scene_key"],
+                    "group_id": gid,
+                    "status": export_status,
+                })
         missing = _sort_group_ids(entry.get("missing_groups") or [])
         status = entry.get("status", "pending")
         if status != "complete" or missing:
@@ -191,6 +204,10 @@ def build_batch_manifest(batch_dir, batch_id, state, plan, closed_partial=False)
         "complete": bool(complete and not closed_partial),
         "closed_partial": bool(closed_partial),
         "config": plan.get("config", {}),
+        "wam_export": {
+            "complete": not export_failures,
+            "failures": export_failures,
+        },
         "scenes": scenes,
     }
     atomic_write_json(batch_dir / "manifests" / "batch-v1.json", payload)
@@ -198,7 +215,7 @@ def build_batch_manifest(batch_dir, batch_id, state, plan, closed_partial=False)
 
 
 class RealRunner:
-    """调用 runtime/scene2data/scripts/host/run_attempt.sh 的默认执行器。"""
+    """调用 pipelines/scene2data/scripts/host/run_attempt.sh 的默认执行器。"""
 
     def __init__(self, project_root, log=print):
         self.project_root = Path(project_root)
@@ -213,7 +230,7 @@ class RealRunner:
         )
 
     def run(self, spec):
-        script = self.project_root / "runtime" / "scene2data" / "scripts" / "host" / "run_attempt.sh"
+        script = self.project_root / "pipelines" / "scene2data" / "scripts" / "host" / "run_attempt.sh"
         cmd = [
             "bash", str(script),
             "--batch-dir", str(spec["batch_dir"]),
@@ -276,6 +293,7 @@ class Scheduler:
         self.stop_event = threading.Event()
         self.state = None
         self.plan = None
+        self.export_failures = 0
 
     def _concurrency(self, scene_count):
         value = self.config.get("concurrency", "auto")
@@ -393,6 +411,10 @@ class Scheduler:
                     "manifest": manifest_path.relative_to(self.batch_dir).as_posix(),
                     "committed_at": payload.get("committed_at", ""),
                 }
+                entry["committed_groups"][group_id]["wam_export"] = \
+                    self._export_committed_group(
+                        self._find_scene(key), group_id,
+                        entry["committed_groups"][group_id]["attempt_id"])
                 recovered.append(group_id)
                 break
         return recovered
@@ -546,8 +568,54 @@ class Scheduler:
                 "manifest": f"groups/{scene['scene_key']}/{group_id}/{attempt_id}.json",
                 "committed_at": payload.get("committed_at", ""),
             }
+            export_result = self._export_committed_group(scene, group_id, attempt_id)
+            entry["committed_groups"][group_id]["wam_export"] = export_result
             committed.append(group_id)
         return committed
+
+    def _export_committed_group(self, scene, group_id, attempt_id):
+        """Export only an accepted, frozen group artifact."""
+        wam = self.config.get("wam_export") or {}
+        if not wam.get("enabled", True):
+            return {"status": "disabled"}
+        phases = wam.get("phases", [1, 2])
+        if isinstance(phases, str):
+            phases = [int(part) for part in phases.split(",") if part.strip()]
+        v_cmd = wam.get("v_cmd_mps")
+        if v_cmd in ("", "null"):
+            v_cmd = None
+        elif v_cmd is not None:
+            v_cmd = float(v_cmd)
+
+        source = (self.batch_dir / "artifacts" / scene["scene_key"]
+                  / group_id / attempt_id)
+        output = Path(wam.get("output_dir") or (self.batch_dir / "wam"))
+        output.mkdir(parents=True, exist_ok=True)
+        try:
+            from wam_dataset.build import build_dataset
+            result = build_dataset(
+                source, output, {"phases": phases, "v_cmd_mps": v_cmd})
+        except Exception as exc:  # export must not undo a committed group
+            self.log(
+                f"[scheduler] wam export {scene['scene_key']} {group_id} failed: {exc}")
+            return {"status": "failed", "reason": str(exc)}
+
+        if not result.get("published"):
+            status = "failed"
+        elif result.get("phase2_unavailable"):
+            status = "phase2_unavailable"
+        else:
+            status = "ok"
+        if status != "ok":
+            self.export_failures += 1
+            self.log(
+                f"[scheduler] wam export {scene['scene_key']} {group_id}: {status}")
+        return {
+            "status": status,
+            "export_id": result.get("export_id"),
+            "phase1_samples": result.get("phase1_samples", 0),
+            "phase2_samples": result.get("phase2_samples", 0),
+        }
 
     @staticmethod
     def _read_json(path):
@@ -603,6 +671,7 @@ def reconcile_containers(batch_id):
 
 
 def _config_from_args(args):
+    v_cmd_raw = str(args.wam_v_cmd)
     return {
         "dataset_name": args.dataset_name,
         "dataset_dir": args.dataset_dir,
@@ -619,6 +688,16 @@ def _config_from_args(args):
         "image": args.image,
         "timeout": args.timeout,
         "gpu": args.gpu,
+        "wam_export": {
+            "enabled": str(args.wam_enabled).lower() not in ("false", "0", "no"),
+            "phases": [
+                int(part) for part in str(args.wam_phases).split(",")
+                if part.strip()
+            ],
+            "v_cmd_mps": (
+                None if v_cmd_raw in ("", "null") else float(v_cmd_raw)),
+            "output_dir": args.wam_output,
+        },
     }
 
 
@@ -644,6 +723,10 @@ def main(argv=None):
     run_parser.add_argument("--image", default="zero-foundry:scene2data")
     run_parser.add_argument("--timeout", type=int, default=3600)
     run_parser.add_argument("--gpu", default="")
+    run_parser.add_argument("--wam-enabled", default="True")
+    run_parser.add_argument("--wam-phases", default="1,2")
+    run_parser.add_argument("--wam-v-cmd", default="")
+    run_parser.add_argument("--wam-output", default="")
     run_parser.add_argument("--project-root", default=str(Path(__file__).resolve().parents[4]))
 
     freeze_parser = sub.add_parser("freeze-plan")
@@ -704,6 +787,8 @@ def main(argv=None):
         print("[scheduler] interrupted; state saved, rerun to resume", file=sys.stderr)
         return 130
     print(json.dumps(payload, indent=2, sort_keys=True))
+    if not payload.get("wam_export", {}).get("complete", True):
+        return 2
     return 0 if payload.get("complete") else 1
 
 

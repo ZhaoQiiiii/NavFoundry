@@ -36,7 +36,7 @@ READY_DIR="$DATA_OUTPUT_DIR/ready"  # 已验证待交付场景保存目录
 mkdir -p "$STAGING_DATA_DIR"
 mkdir -p "$READY_DIR"
 
-LOGS_DIR="$REPO_ROOT/runtime/scene2data/logs"  # 日志保存目录
+LOGS_DIR="$REPO_ROOT/pipelines/scene2data/logs"  # 日志保存目录
 
 make_log_dir() {
     local root="$1"
@@ -120,6 +120,7 @@ echo
 
 
 COLLECT_SCENES_COUNT=0
+WAM_EXPORT_FAILED=0
 
 while read -r SCENE_DIR; do
 
@@ -229,6 +230,11 @@ while read -r SCENE_DIR; do
 
     elif [ "$EXIT_CODE" -eq 404 ]; then
         echo -e "[$(date)] 错误：出现未知错误，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
+
+    elif [ "$EXIT_CODE" -eq 20 ] || [ "$EXIT_CODE" -eq 21 ]; then
+        echo -e "[$(date)] 警告：WAM 训练包导出未完成 (退出码: $EXIT_CODE)\n"
+        WAM_EXPORT_FAILED=1
+        LAST_SCENE_EXIT_CODE=$EXIT_CODE
     fi
 
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
@@ -242,5 +248,10 @@ if [ -n "$SINGLE_SCENE" ]; then
 fi
 
 echo "[$(date)] 采集结束：共成功采集 $COLLECT_SCENES_COUNT 个场景！"
+if [ "$WAM_EXPORT_FAILED" -eq 1 ]; then
+    echo "[$(date)] 警告：至少一个场景的训练包导出未完成！" >&2
+    trap '' SIGINT
+    exit 20
+fi
 trap '' SIGINT
 exit 0

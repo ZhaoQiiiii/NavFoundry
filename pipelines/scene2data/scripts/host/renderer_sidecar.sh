@@ -6,6 +6,9 @@
 
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROBOKIT_RUNTIME="$SCRIPT_DIR/../../vendor/RoboKit/tools/GsplatRender/runtime"
+
 DOCKER_BIN="${DOCKER_BIN:-docker}"
 POLL_INTERVAL="${RENDERER_SIDECAR_POLL:-0.2}"
 
@@ -296,6 +299,7 @@ start_sidecar() {
         -v /etc/group:/etc/group:ro \
         -v "$DATASETS_DIR:$DATASETS_DIR:ro" \
         -v "$host_log_dir:$REQ_LOG:rw" \
+        -v "$ROBOKIT_RUNTIME:/opt/gsplat-render/runtime:ro" \
         --label "zero-foundry.role=renderer-sidecar" \
         --label "zero-foundry.parent=$CONTAINER" \
         "$RENDERER_IMAGE" "${tool_args[@]}" >/dev/null; then

@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 
+import copy
+import json
 import os
 import queue
 import signal
 import subprocess as sp
 import sys
 import threading
+from pathlib import Path
 from typing import Literal
 
 import cv2
@@ -15,10 +18,17 @@ import rospy
 from cv_bridge import CvBridge
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry, Path
-from sensor_msgs.msg import CompressedImage, Image
+from sensor_msgs.msg import CameraInfo, CompressedImage, Image
 from std_msgs.msg import Bool
 
+try:
+    from quadrotor_msgs.msg import PolynomialTrajectory, PositionCommand
+except ImportError:  # pragma: no cover - message package may be absent
+    PolynomialTrajectory = None
+    PositionCommand = None
+
 from saver_status import final_status
+from wam_recorder import RecordingError, WamRecorder
 
 
 class DataSaver:
@@ -48,6 +58,20 @@ class DataSaver:
         self.reached_delay = 0.5  # 收到信号后延迟多久才开始记录额外帧 (秒)
         self.output_dir = output_dir
         self.odom_topic = "/super/sim/lidar_slam/odom"
+
+        self.wam = None
+        self._latest_reference = None
+        self._camera_info = {}
+        self._goal_seq = 0
+        self._last_raw_goal_id = None
+        if os.environ.get("ZW_WAM_RECORD", "0") == "1":
+            try:
+                metadata = json.loads(os.environ.get(
+                    "ZW_WAM_RECORD_METADATA", "{}"))
+            except ValueError as exc:
+                raise RuntimeError(
+                    "ZW_WAM_RECORD_METADATA 不是合法 JSON: %s" % exc)
+            self.wam = WamRecorder(Path(output_dir), metadata)
 
         self.recording = False
         self.start_recording_time = None
@@ -159,10 +183,25 @@ class DataSaver:
 
         with open(self.target_file, "w") as f:
             f.write("目标点ID,时间戳(秒),位置X,位置Y,位置Z,姿态X,姿态Y,姿态Z,姿态W\n")
-        rospy.Subscriber("/goal_pos", PoseStamped, self.goal_callback)
-        rospy.Subscriber("/super/fsm/goal_adjusted", PoseStamped, self.goal_callback)
+        rospy.Subscriber("/goal_pos", PoseStamped, self.raw_goal_callback)
+        rospy.Subscriber(
+            "/super/fsm/goal_adjusted", PoseStamped, self.adjusted_goal_callback)
         rospy.Subscriber("/goals_list", Path, self.waypoint_list_callback)
         rospy.Subscriber("/target_reached", Bool, self.reached_callback)
+        if PositionCommand is not None:
+            rospy.Subscriber(
+                "/super/planner/pos_cmd", PositionCommand,
+                self.pos_cmd_callback, queue_size=50)
+        if PolynomialTrajectory is not None:
+            rospy.Subscriber(
+                "/super/planner/poly_traj", PolynomialTrajectory,
+                self.poly_traj_callback, queue_size=50)
+        rospy.Subscriber(
+            "/gsplat_render/camera0/color/info", CameraInfo,
+            lambda msg: self.camera_info_callback("color", msg), queue_size=1)
+        rospy.Subscriber(
+            "/gsplat_render/camera0/depth/info", CameraInfo,
+            lambda msg: self.camera_info_callback("depth", msg), queue_size=1)
 
         # 打印信息
         rospy.loginfo("位置和图像记录器已初始化！")
@@ -265,7 +304,7 @@ class DataSaver:
             if item is None:  # 停止哨兵
                 break
 
-            camera_id, cv_color, cv_depth, odom_data = item
+            camera_id, cv_color, cv_depth, odom_data, frame_meta = item
 
             try:
                 cam_name = self.cam_names[camera_id]
@@ -279,21 +318,45 @@ class DataSaver:
                     color_filename = f"{camera_id}_{self.image_counters[camera_id]:05d}.jpg"
                     self.image_counters[camera_id] += 1
                     color_path = os.path.join(self.camera_dirs[camera_id], color_filename)
-                    cv2.imwrite(color_path, cv_color)
+                    color_ok = bool(cv2.imwrite(color_path, cv_color))
 
                     # Depth Image
+                    depth_ok = True
+                    depth_path = None
                     if self.record_depth and cv_depth is not None:
                         depth_filename = f"depth_{camera_id}_{self.depth_counters[camera_id]:05d}.png"
                         self.depth_counters[camera_id] += 1
                         depth_path = os.path.join(self.depth_camera_dirs[camera_id], depth_filename)
-                        cv2.imwrite(depth_path, cv_depth)
-                        print(f"[OK] 已同步保存{cam_name}摄像头: {color_filename}, 深度: {depth_filename}")
+                        depth_ok = bool(cv2.imwrite(depth_path, cv_depth))
+                        if color_ok and depth_ok:
+                            print(f"[OK] 已同步保存{cam_name}摄像头: {color_filename}, 深度: {depth_filename}")
+                        else:
+                            print(f"[ERR] 写入{cam_name}摄像头图像失败: {color_filename}, 深度: {depth_filename}")
                     else:
                         depth_filename = None
-                        print(f"[OK] 已保存{cam_name}摄像头: {color_filename}")
+                        if color_ok:
+                            print(f"[OK] 已保存{cam_name}摄像头: {color_filename}")
+                        else:
+                            print(f"[ERR] 写入{cam_name}摄像头图像失败: {color_filename}")
+
+                    if self.wam is not None:
+                        record = dict(frame_meta or {})
+                        record["frame_id"] = self.image_counters[camera_id] - 1
+                        record["rgb"] = os.path.relpath(
+                            color_path, self.output_dir)
+                        record["depth"] = (
+                            os.path.relpath(depth_path, self.output_dir)
+                            if depth_path is not None and depth_ok else None)
+                        record["valid"] = bool(color_ok and depth_ok)
+                        if not record["valid"]:
+                            record["reason"] = "image_write_failed"
+                        try:
+                            self.wam.write_frame(record)
+                        except RecordingError as exc:
+                            rospy.logerr("WAM 帧记录失败: %s" % exc)
 
                     # Save data.csv (仅 camera0，与图像保存同步)
-                    if camera_id == "camera0":
+                    if camera_id == "camera0" and color_ok and depth_ok:
                         pos_x, pos_y, pos_z, ori_x, ori_y, ori_z, ori_w, _ = odom_data
                         self.file.write(f"{current_time:.3f},{pos_x:.3f},{pos_y:.3f},{pos_z:.3f},")
                         self.file.write(f"{ori_x:.6f},{ori_y:.6f},{ori_z:.6f},{ori_w:.6f},")
@@ -371,6 +434,19 @@ class DataSaver:
             self.video_ok,
             self.video_expected,
         )
+        if self.wam is not None:
+            try:
+                self.wam.close({
+                    "state": "closed",
+                    "exit_status": self.exit_status,
+                    "completed_recordings": self.completed_recordings,
+                    "interrupted": interrupted,
+                    "video_ok": self.video_ok,
+                    "camera": self._camera_info or {
+                        "source": "unconfigured"},
+                })
+            except RecordingError as exc:
+                rospy.logerr("WAM recording 关闭失败: %s" % exc)
         print(f"数据记录器已安全退出 (status={self.exit_status}).")
 
     def reached_callback(self, msg):
@@ -386,6 +462,118 @@ class DataSaver:
             rospy.Duration(self.capture_period),
             self.extra_frame_tick,
         )
+
+    @staticmethod
+    def _stamp_ns(header):
+        try:
+            return int(header.stamp.to_nsec()) if header.stamp else None
+        except (AttributeError, ValueError):
+            return None
+
+    def _next_goal_id(self):
+        self._goal_seq += 1
+        return "goal_%04d" % self._goal_seq
+
+    def _record_goal_event(self, source, goal_id, msg, adjusts_goal_id=None):
+        if self.wam is None:
+            return
+        pose = msg.pose
+        details = {
+            "goal_id": goal_id,
+            "source": source,
+            "position": [pose.position.x, pose.position.y, pose.position.z],
+            "orientation": [
+                pose.orientation.x, pose.orientation.y,
+                pose.orientation.z, pose.orientation.w,
+            ],
+            "orientation_order": "xyzw",
+        }
+        if adjusts_goal_id is not None:
+            details["adjusts_goal_id"] = adjusts_goal_id
+        self.wam.write_event({
+            "event": "goal",
+            "stamp_ns": self._stamp_ns(msg.header),
+            "received_stamp_ns": rospy.Time.now().to_nsec(),
+            "details": details,
+        })
+
+    def raw_goal_callback(self, target):
+        goal_id = self._next_goal_id()
+        self._last_raw_goal_id = goal_id
+        self._record_goal_event("raw", goal_id, target)
+        self.goal_callback(target)
+
+    def adjusted_goal_callback(self, target):
+        goal_id = self._next_goal_id()
+        self._record_goal_event(
+            "adjusted", goal_id, target, self._last_raw_goal_id)
+        self.goal_callback(target)
+
+    def camera_info_callback(self, name, msg):
+        self._camera_info[name] = {
+            "frame_id": msg.header.frame_id,
+            "width": int(msg.width),
+            "height": int(msg.height),
+            "K": [float(value) for value in msg.K],
+            "D": [float(value) for value in msg.D],
+            "R": [float(value) for value in msg.R],
+            "P": [float(value) for value in msg.P],
+        }
+
+    def pos_cmd_callback(self, msg):
+        stamp_ns = self._stamp_ns(msg.header)
+        reference = {
+            "position": [msg.position.x, msg.position.y, msg.position.z],
+            "velocity": [msg.velocity.x, msg.velocity.y, msg.velocity.z],
+            "acceleration": [
+                msg.acceleration.x, msg.acceleration.y, msg.acceleration.z],
+            "jerk": [msg.jerk.x, msg.jerk.y, msg.jerk.z],
+            "yaw": float(msg.yaw),
+            "yaw_dot": float(msg.yaw_dot),
+            "trajectory_id": int(msg.trajectory_id),
+            "trajectory_flag": int(msg.trajectory_flag),
+        }
+        with self.lock:
+            self._latest_reference = copy.deepcopy(reference)
+        if self.wam is not None:
+            self.wam.write_event({
+                "event": "pos_cmd",
+                "stamp_ns": stamp_ns,
+                "received_stamp_ns": rospy.Time.now().to_nsec(),
+                "details": reference,
+            })
+
+    def poly_traj_callback(self, msg):
+        if self.wam is None:
+            return
+        type_flags = int(msg.type)
+        details = {
+            "trajectory_id": int(msg.trajectory_id),
+            "type": type_flags,
+            "heartbeat": not bool(type_flags & 2),  # POSITION_TRAJ bit
+            "piece_num_pos": int(msg.piece_num_pos),
+            "order_pos": int(msg.order_pos),
+            "start_WT_pos": {
+                "sec": int(msg.start_WT_pos.secs),
+                "nsec": int(msg.start_WT_pos.nsecs),
+            },
+            "coef_pos_x": [float(value) for value in msg.coef_pos_x],
+            "coef_pos_y": [float(value) for value in msg.coef_pos_y],
+            "coef_pos_z": [float(value) for value in msg.coef_pos_z],
+            "time_pos": [float(value) for value in msg.time_pos],
+            "piece_num_yaw": int(msg.piece_num_yaw),
+            "order_yaw": int(msg.order_yaw),
+            "coef_yaw": [float(value) for value in msg.coef_yaw],
+            "time_yaw": [float(value) for value in msg.time_yaw],
+        }
+        if details["trajectory_id"] > 0:
+            details["plan_id"] = "traj_%d" % details["trajectory_id"]
+        self.wam.write_event({
+            "event": "plan",
+            "stamp_ns": self._stamp_ns(msg.header),
+            "received_stamp_ns": rospy.Time.now().to_nsec(),
+            "details": details,
+        })
 
     def goal_callback(self, target):
         """单目标模式: /goal_pos 或 /super/fsm/goal_adjusted 触发"""
@@ -411,6 +599,24 @@ class DataSaver:
         if not targets:
             rospy.logwarn("收到空 /goals_list, 忽略")
             return
+        if self.wam is not None:
+            goal_id = self._next_goal_id()
+            self._last_raw_goal_id = goal_id
+            self.wam.write_event({
+                "event": "goal",
+                "stamp_ns": self._stamp_ns(msg.header),
+                "received_stamp_ns": rospy.Time.now().to_nsec(),
+                "details": {
+                    "goal_id": goal_id,
+                    "source": "raw",
+                    "waypoints": [
+                        [pose.pose.position.x, pose.pose.position.y,
+                         pose.pose.position.z]
+                        for pose in msg.poses
+                    ],
+                    "orientation_order": "xyzw",
+                },
+            })
         self.record_targets(targets, msg.header.stamp.to_sec())
 
     def record_targets(self, targets, stamp):
@@ -508,14 +714,83 @@ class DataSaver:
                     current_time,
                 )
 
+                color_stamp_ns = self._stamp_ns(color_msg.header)
+                depth_stamp_ns = (
+                    self._stamp_ns(depth_msg.header)
+                    if self.record_depth and depth_msg is not None else None)
+                state_stamp_ns = self._stamp_ns(odom_msg.header)
+                if color_stamp_ns is None or state_stamp_ns is None:
+                    sync_error_ns = 10 ** 9
+                else:
+                    stamp_values = [
+                        value for value in (
+                            color_stamp_ns, depth_stamp_ns, state_stamp_ns)
+                        if value is not None
+                    ]
+                    sync_error_ns = (
+                        max(stamp_values) - min(stamp_values)
+                        if stamp_values else 10 ** 9)
+                pose_seq = int(getattr(color_msg.header, "seq", 0) or 0)
+                render_verified = bool(
+                    pose_seq > 0
+                    and color_stamp_ns is not None
+                    and state_stamp_ns is not None
+                    and color_stamp_ns == state_stamp_ns)
+                reference = self._latest_reference
+                frame_meta = {
+                    "rgb_stamp_ns": color_stamp_ns,
+                    "depth_stamp_ns": depth_stamp_ns,
+                    "state_stamp_ns": state_stamp_ns,
+                    "render_pose_stamp_ns": color_stamp_ns,
+                    "render_pose_id": str(pose_seq),
+                    "state_source": "odom",
+                    "render_state_source": (
+                        "pose_seq" if render_verified
+                        else "image_header_stamp"),
+                    "render_pose_verified": render_verified,
+                    "position": [pos.x, pos.y, pos.z],
+                    "orientation": [ori.x, ori.y, ori.z, ori.w],
+                    "orientation_order": "xyzw",
+                    "velocity": [
+                        odom_msg.twist.twist.linear.x,
+                        odom_msg.twist.twist.linear.y,
+                        odom_msg.twist.twist.linear.z,
+                    ],
+                    "acceleration": None,
+                    "jerk": None,
+                    "sync_error_ns": int(sync_error_ns),
+                    "valid": True,
+                }
+                if render_verified:
+                    frame_meta["render_pose_position"] = [
+                        pos.x, pos.y, pos.z]
+                    frame_meta["render_pose_orientation"] = [
+                        ori.x, ori.y, ori.z, ori.w]
+                    frame_meta["render_pose_orientation_order"] = "xyzw"
+                if reference is not None:
+                    frame_meta["reference_position"] = list(
+                        reference["position"])
+                    frame_meta["reference_velocity"] = list(
+                        reference["velocity"])
+                    frame_meta["reference_yaw"] = reference["yaw"]
+                    frame_meta["reference_source"] = "pos_cmd"
+
                 # 将帧数据推入异步写入队列（非阻塞，队列满时最多等 0.5s）
                 self.frame_queue.put(
-                    (camera_id, cv_color, cv_depth, odom_data),
+                    (camera_id, cv_color, cv_depth, odom_data, frame_meta),
                     timeout=0.5,
                 )
 
             except queue.Full:
                 rospy.logwarn(f"写入队列已满，丢弃摄像头 {camera_id} 帧")
+                if self.wam is not None:
+                    self.wam.write_event({
+                        "event": "frame_dropped",
+                        "details": {
+                            "frame_id": self.image_counters[camera_id],
+                            "reason": "queue_full",
+                        },
+                    })
             except Exception as e:
                 rospy.logerr(f"处理摄像头 {camera_id} 数据时出错: {str(e)}")
 

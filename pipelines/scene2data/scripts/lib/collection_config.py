@@ -1,6 +1,7 @@
 """Validate ZeroFoundry collection configs and emit shell-safe variables."""
 
 import copy
+import math
 import os
 import shlex
 
@@ -11,7 +12,7 @@ TARGET_TYPES = ("point",)
 
 TOP_KEYS = {
     "profile", "container", "paths", "dataset",
-    "preprocess", "collection", "task",
+    "preprocess", "collection", "task", "wam_export",
 }
 SECTION_KEYS = {
     "container": {"name", "image", "renderer_image", "visualization_mode"},
@@ -21,6 +22,7 @@ SECTION_KEYS = {
     "denoise": {"max_size", "min_opacity", "sor_neighbors", "sor_std_ratio"},
     "collection": {"max_scenes", "lidar_render_enabled"},
     "task": {"groups", "executions", "targets"},
+    "wam_export": {"enabled", "phases", "v_cmd_mps", "output_dir"},
 }
 
 
@@ -152,6 +154,59 @@ def validate_config(config):
             % target_type)
     _integer(task, "targets", "task.targets", 1)
 
+    _validate_wam_export(config)
+
+
+def _validate_wam_export(config):
+    """Validate optional WAM export settings and fill defaults in place."""
+    section = config.get("wam_export")
+    if section is None:
+        section = {}
+        config["wam_export"] = section
+    if not isinstance(section, dict):
+        raise ConfigError(
+            "collection_config_type: wam_export 必须是映射")
+    _check_keys(section, "wam_export", "wam_export")
+
+    enabled = section.get("enabled", True)
+    if not isinstance(enabled, bool):
+        raise ConfigError(
+            "collection_config_type: wam_export.enabled 必须是布尔值")
+    section["enabled"] = enabled
+
+    phases = section.get("phases", [1, 2])
+    if not isinstance(phases, (list, tuple)) or not phases:
+        raise ConfigError(
+            "collection_config_type: wam_export.phases 必须是非空列表")
+    normalized = []
+    for phase in phases:
+        if isinstance(phase, bool) or not isinstance(phase, int) \
+                or phase not in (1, 2):
+            raise ConfigError(
+                "collection_config_range: wam_export.phases 仅支持 1、2")
+        if phase in normalized:
+            raise ConfigError(
+                "collection_config_range: wam_export.phases 不能重复")
+        normalized.append(phase)
+    section["phases"] = sorted(normalized)
+
+    v_cmd = section.get("v_cmd_mps")
+    if v_cmd is not None:
+        if isinstance(v_cmd, bool) or not isinstance(v_cmd, (int, float)):
+            raise ConfigError(
+                "collection_config_type: wam_export.v_cmd_mps 必须是数字或 null")
+        if not math.isfinite(float(v_cmd)) or float(v_cmd) <= 0:
+            raise ConfigError(
+                "collection_config_range: wam_export.v_cmd_mps 必须 > 0 或 null")
+        v_cmd = float(v_cmd)
+    section["v_cmd_mps"] = v_cmd
+
+    output = section.get("output_dir", "")
+    if not isinstance(output, str):
+        raise ConfigError(
+            "collection_config_type: wam_export.output_dir 必须是字符串")
+    section["output_dir"] = output
+
 
 def resolve_paths(config, base_dir):
     """Resolve a relative data_output_dir against the declaring config dir."""
@@ -191,6 +246,7 @@ def emit_shell(config):
     denoise = config["preprocess"]["denoise"]
     collection = config["collection"]
     task = config["task"]
+    wam_export = config["wam_export"]
 
     lines = [
         _line("CONTAINER_NAME", container["name"]),
@@ -211,6 +267,14 @@ def emit_shell(config):
               "True" if collection["lidar_render_enabled"] else "False"),
         _line("TASK_GROUPS_NUM", task["groups"]),
         _line("EXECUTIONS_NUM", task["executions"]),
+        _line("WAM_EXPORT_ENABLED",
+              "True" if wam_export["enabled"] else "False"),
+        _line("WAM_EXPORT_PHASES",
+              ",".join(str(phase) for phase in wam_export["phases"])),
+        _line("WAM_V_CMD_MPS",
+              "" if wam_export["v_cmd_mps"] is None
+              else wam_export["v_cmd_mps"]),
+        _line("WAM_EXPORT_OUTPUT_DIR", wam_export["output_dir"]),
     ]
     if "targets" in task:
         lines.append(_line("TARGETS_NUM", task["targets"]))

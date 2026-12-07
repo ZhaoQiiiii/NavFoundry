@@ -558,6 +558,24 @@ trim_uncollected_groups() {
 }
 
 
+# 采集成功/部分成功后生成 WAM 训练包。batch 模式由调度器在组提交后导出。
+run_wam_export() {
+    local source="$1"
+    if [ "${WAM_EXPORT_ENABLED:-True}" != "True" ]; then
+        return 0
+    fi
+    if [ -n "${OUTPUT_ROOT:-}" ]; then
+        return 0
+    fi
+    local output="${WAM_EXPORT_OUTPUT_DIR:-$DATA_OUTPUT_DIR/wam}"
+    echo -e "[$(date)] 生成 WAM 训练包: $source -> $output"
+    bash "$SCRIPTS_ROOT/build_wam_dataset.sh" \
+        --config "$COLLECTION_CONFIG" --source "$source" --output "$output" \
+        2>&1 | tee -a "$LOG_DIR/wam_export.log"
+    return "${PIPESTATUS[0]}"
+}
+
+
 # 处理各类采集情况
 if [ "$PLANNER_CRASH" = "true" ]; then
     echo -e "[$(date)] 轨迹规划器节点崩溃，放弃当前场景！"
@@ -581,6 +599,7 @@ if [ "$PLANNER_CRASH" = "true" ]; then
             fi
         fi
         echo -e "[$(date)] 已成功转移数据！"
+        run_wam_export "$SAVE_SCENE_DIR" || true
     else
         echo -e "[$(date)] 无成功采集的任务组，跳过数据转移！"
     fi
@@ -609,6 +628,7 @@ elif [ "$INTERRUPT_FLAG" = "true" ]; then
             fi
         fi
         echo -e "[$(date)] 已成功转移数据！"
+        run_wam_export "$SAVE_SCENE_DIR" || true
     else
         echo -e "[$(date)] 无成功采集的任务组，跳过数据转移！"
     fi
@@ -631,6 +651,7 @@ elif [ $FAILED_GROUPS -gt 0 ]; then
     fi
 
     echo -e "[$(date)] 已成功转移数据！"
+    run_wam_export "$SAVE_SCENE_DIR" || true
     exit 1
 
 else
@@ -640,5 +661,11 @@ else
         stage_scene_plans
     fi
     echo -e "[$(date)] 已成功转移数据！"
+    WAM_EXPORT_RC=0
+    run_wam_export "$SAVE_SCENE_DIR" || WAM_EXPORT_RC=$?
+    if [ "$WAM_EXPORT_RC" -ne 0 ]; then
+        echo -e "[$(date)] WAM 训练包导出未满足请求阶段 (exit $WAM_EXPORT_RC)！" >&2
+        exit "$WAM_EXPORT_RC"
+    fi
     exit 0
 fi

@@ -1,8 +1,8 @@
 # ZeroFoundry collection 基础配置。
 # YAML 是唯一配置来源；环境变量不再覆盖这些字段。
 # 用法:
-#   bash runtime/scene2data/scripts/run_collect.sh --scene NAME
-#   bash runtime/scene2data/scripts/run_collect.sh --config runtime/scene2data/configs/example.yaml --scene NAME
+#   bash pipelines/scene2data/scripts/run_collect.sh --scene NAME
+#   bash pipelines/scene2data/scripts/run_collect.sh --config pipelines/scene2data/configs/example.yaml --scene NAME
 
 profile: zero-foundry-collection
 
@@ -14,7 +14,7 @@ container:
 
 paths:
   datasets_dir: /media/wzq/dr132/Datasets   # 必须是绝对路径（Docker 挂载源）
-  data_output_dir: ""                       # 空 = runtime/scene2data/data
+  data_output_dir: ""                       # 空 = pipelines/scene2data/data
 
 dataset:
   name: InteriorGS
@@ -36,3 +36,9 @@ task:
   groups: 10
   executions: 3
   targets: 5                     # 必填
+
+wam_export:
+  enabled: true                  # 成功归档后自动导出 WAM 训练包
+  phases: [1, 2]                 # 1=Video Expert, 2=Video+Action
+  v_cmd_mps: null                # 显式速度指令；null 时只允许 Phase 1
+  output_dir: ""                 # 空 = <data_output_dir>/wam

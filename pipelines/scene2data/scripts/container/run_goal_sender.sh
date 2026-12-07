@@ -30,11 +30,18 @@ PUB_YAW_DONE_FILE="${PUB_YAW_DONE_FILE:-/tmp/pub_yaw_done}"
 DATA_SAVER_READY_FILE="${DATA_SAVER_READY_FILE:-/tmp/data_saver_ready}"
 
 if [ "$MULTI" = true ]; then
-    # 多目标模式，无原地转向
-
-    touch "$DATA_SAVER_READY_FILE" 2>/dev/null || true
-
-    echo "正在发送所有目标点..."
+    # 多目标模式，无原地转向；recorder 就绪后再发目标
+    echo "等待 data_saver 就绪..."
+    ready_tries=0
+    while [ ! -f "$DATA_SAVER_READY_FILE" ]; do
+        sleep 0.2
+        ready_tries=$((ready_tries + 1))
+        if [ "$ready_tries" -ge 150 ]; then
+            echo "错误: data_saver 未就绪，取消发送目标！" >&2
+            exit 1
+        fi
+    done
+    echo "data_saver 已就绪，发送所有目标点..."
     python3 "$COLLECTION_ROOT/tools/data_collection/pub_goal.py" \
         --multi --stdin $FACE_CENTER_ARGS
 

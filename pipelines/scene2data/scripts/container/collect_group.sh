@@ -157,7 +157,11 @@ launch_tmux_window() {
     local env_key
     for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP LIDAR_RENDER_ENABLED \
                    ZW_LIDAR_RENDER_ENABLED ZW_VISUALIZATION_MODE \
-                   ZW_NAV_EVAL_DIR ZW_NAV_RUN_DIR ZW_NAV_RUN_ID; do
+                   ZW_NAV_EVAL_DIR ZW_NAV_RUN_DIR ZW_NAV_RUN_ID \
+                   WAM_EXPORT_ENABLED WAM_EXPORT_PHASES WAM_V_CMD_MPS WAM_EXPORT_OUTPUT_DIR \
+                   ZW_WAM_RECORD ZW_WAM_RECORD_METADATA ZW_WAM_SCENE_NAME \
+                   ZW_WAM_GROUP_ID ZW_WAM_CYCLE ZW_WAM_TARGET_INDEX \
+                   ZW_WAM_SIMULATOR ZW_WAM_RENDERER ZW_WAM_EXPERT ZW_WAM_CAMERA_JSON; do
         if [[ -v "$env_key" ]]; then
             tmux set-environment -t "$SESSION_NAME" "$env_key" "${!env_key}"
         fi
@@ -166,7 +170,11 @@ launch_tmux_window() {
     local exports=""
     for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP LIDAR_RENDER_ENABLED \
                    ZW_LIDAR_RENDER_ENABLED ZW_VISUALIZATION_MODE \
-                   ZW_NAV_EVAL_DIR ZW_NAV_RUN_DIR ZW_NAV_RUN_ID; do
+                   ZW_NAV_EVAL_DIR ZW_NAV_RUN_DIR ZW_NAV_RUN_ID \
+                   WAM_EXPORT_ENABLED WAM_EXPORT_PHASES WAM_V_CMD_MPS WAM_EXPORT_OUTPUT_DIR \
+                   ZW_WAM_RECORD ZW_WAM_RECORD_METADATA ZW_WAM_SCENE_NAME \
+                   ZW_WAM_GROUP_ID ZW_WAM_CYCLE ZW_WAM_TARGET_INDEX \
+                   ZW_WAM_SIMULATOR ZW_WAM_RENDERER ZW_WAM_EXPERT ZW_WAM_CAMERA_JSON; do
         if [[ -v "$env_key" ]]; then
             printf -v exports '%sexport %s=%q; ' "$exports" "$env_key" "${!env_key}"
         fi
@@ -286,6 +294,27 @@ stop_renderer_sidecar() {
     RENDERER_TOKEN=""
 }
 
+# 等待本次采集创建的 WAM recording 全部关闭，避免窗口被提前清理。
+wait_wam_recordings_closed() {
+    local timeout="${1:-10}"
+    local deadline=$((SECONDS + timeout))
+    while [ "$SECONDS" -lt "$deadline" ]; do
+        local pending=0
+        local recording
+        for recording in "$TEMP_DIR"/collect_data/*/recording.json; do
+            [ -f "$recording" ] || continue
+            if ! grep -q '"closed": true' "$recording" 2>/dev/null; then
+                pending=1
+                break
+            fi
+        done
+        [ "$pending" -eq 0 ] && return 0
+        sleep 0.1
+    done
+    echo "[$(date)] 警告: 仍有 WAM recording 未关闭" >&2
+    return 1
+}
+
 # 清理函数
 cleanup() {
     if [ "$CLEANED_UP" = true ]; then return; fi
@@ -324,6 +353,10 @@ cleanup() {
             echo "[$(date)] data_saver 未响应 SIGTERM，强制终止"
             kill -KILL $DATA_SAVER_PID 2>/dev/null || true
         fi
+    fi
+
+    if [ "${ZW_WAM_RECORD:-0}" = "1" ]; then
+        wait_wam_recordings_closed 10 || true
     fi
 
     # 2. 关闭所有节点窗口，保留会话（宿主机终端仍在 attach）
@@ -366,6 +399,18 @@ if [ ! -f "$TEMP_DIR/task.txt" ]; then
     exit 1
 fi
 SCENE_DIR=$(head -n 1 "$TEMP_DIR/scene.txt")
+SCENE_NAME=$(basename "$SCENE_DIR")
+export ZW_WAM_SCENE_NAME="${ZW_WAM_SCENE_NAME:-$SCENE_NAME}"
+export ZW_WAM_SIMULATOR="${ZW_WAM_SIMULATOR:-perfect_drone}"
+export ZW_WAM_RENDERER="${ZW_WAM_RENDERER:-gsplat}"
+export ZW_WAM_EXPERT="${ZW_WAM_EXPERT:-super}"
+if [ -z "${ZW_WAM_RECORD:-}" ]; then
+    if [ "${WAM_EXPORT_ENABLED:-True}" = "True" ]; then
+        export ZW_WAM_RECORD=1
+    else
+        export ZW_WAM_RECORD=0
+    fi
+fi
 
 # 检测 task.txt 是否有 #C 头行
 HAS_FACE_CENTER=false
@@ -484,6 +529,9 @@ GOAL_SENDER_TITLE="Goal Sender"
 if [ "$COLLECT_MODE" = "continuous" ]; then
 
     lifecycle_event data_saver_start "cycle=continuous"
+    export ZW_WAM_GROUP_ID="${GROUP_ID:-continuous}"
+    export ZW_WAM_CYCLE="continuous"
+    export ZW_WAM_TARGET_INDEX=""
     echo "[$(date)] 启动 Data Saver"
     launch_tmux_window "$DATA_SAVER_TITLE" \
         "echo '=== $DATA_SAVER_TITLE 启动 (\$(date)) ===';
@@ -608,6 +656,9 @@ elif [ $TASK_COUNT -gt 1 ]; then
 
     # 启动 Data Saver
     lifecycle_event data_saver_start "cycle=$cycle"
+    export ZW_WAM_GROUP_ID="$GROUP_ID"
+    export ZW_WAM_CYCLE="$cycle"
+    export ZW_WAM_TARGET_INDEX="$cycle"
     echo -e "[$(date)] 启动 $DATA_SAVER_TITLE (第 $cycle 轮)"
     CYCLE_WIN2="Save-${cycle}"
     launch_tmux_window "$CYCLE_WIN2" \

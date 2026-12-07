@@ -1,6 +1,6 @@
 # 基于 base.yaml 的覆盖示例：作为 --config 使用。
 #
-#   bash runtime/scene2data/scripts/run_collect.sh --config runtime/scene2data/configs/example.yaml \
+#   bash pipelines/scene2data/scripts/run_collect.sh --config pipelines/scene2data/configs/example.yaml \
 #       --scene 0001_839920
 
 extends: base.yaml
@@ -15,3 +15,9 @@ task:
   groups: 2
   executions: 1
   targets: 3
+
+wam_export:
+  enabled: true
+  phases: [1, 2]
+  v_cmd_mps: null
+  output_dir: ""
