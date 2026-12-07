@@ -12,7 +12,7 @@ usage() {
     cat >&2 <<'EOF'
 用法: build_wam_dataset.sh --source <archived_root> [--config <yaml>] [--output <export_dir>]
 
-  --source   已归档的采集记录根目录（包含 recording.json 或旧 data.csv）
+  --source   已归档的采集记录根目录（包含已发布的 recording.json）
   --config   scene2data YAML；默认 $COLLECTION_CONFIG
   --output   训练包根目录；默认 <data_output_dir>/wam
 EOF
@@ -70,11 +70,15 @@ import os
 
 v_cmd_raw = os.environ.get("WAM_V_CMD_MPS", "")
 v_cmd = None if v_cmd_raw in ("", "null") else float(v_cmd_raw)
+pitch_raw = os.environ.get("WAM_CAMERA_PITCH_DEG", "")
+pitch = None if pitch_raw in ("", "null") else float(pitch_raw)
 phases = [
     int(part) for part in os.environ.get("WAM_EXPORT_PHASES", "1,2").split(",")
     if part.strip()
 ]
-print(json.dumps({"phases": phases, "v_cmd_mps": v_cmd}))
+print(json.dumps({
+    "phases": phases, "v_cmd_mps": v_cmd, "camera_pitch_deg": pitch,
+}))
 PY
 )" || exit 2
 

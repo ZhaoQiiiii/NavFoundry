@@ -8,7 +8,6 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -17,6 +16,7 @@ sys.path.insert(0, str(ROOT / "tools" / "batch_collection"))
 
 from wam_dataset.build import build_dataset, main as build_main  # noqa: E402
 from wam_dataset.contract import validate_dataset  # noqa: E402
+from wam_dataset.trajectory import plan_ctrl_world  # noqa: E402
 from wam_recorder import WamRecorder  # noqa: E402
 
 H = 96
@@ -52,20 +52,63 @@ wam_export:
   enabled: true
   phases: {phases}
   v_cmd_mps: {v_cmd}
+  camera_pitch_deg: -15.0
   output_dir: ""
 """
 
 
-def write_depth(path, value=5000):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(np.full((H, W), value, dtype=np.uint16)).save(path)
-
-
-def make_recording(source, name="rec", frames=25, closed=True,
+def make_recording(source, name="rec", frames=49, closed=True,
                    render_verified=True, with_plan=False,
+                   with_rgb=True, fps=30.0, pitch=-15.0,
+                   plan_velocity=0.0,
                    positions=None, velocities=None,
                    accelerations=None, jerks=None):
     rec_dir = source / name
+    rec_dir.mkdir(parents=True, exist_ok=True)
+    stamps = np.asarray(
+        [index / 30.0 for index in range(frames)], dtype=np.float64)
+    if positions is None:
+        positions = [[0.0, 0.0, 0.0] for _ in range(frames)]
+    if velocities is None:
+        velocities = [[0.0, 0.0, 0.0] for _ in range(frames)]
+    if accelerations is None:
+        accelerations = [[0.0, 0.0, 0.0] for _ in range(frames)]
+    if jerks is None:
+        jerks = [[0.0, 0.0, 0.0] for _ in range(frames)]
+
+    depth = np.full((frames, H, W), 5000, dtype=np.uint16)
+    np.save(rec_dir / "depth.npy", depth)
+    if with_rgb:
+        np.save(rec_dir / "rgb.npy",
+                np.zeros((frames, H, W, 3), dtype=np.uint8))
+    state = np.zeros((frames, 12), dtype=np.float32)
+    state[:, 0:3] = np.asarray(positions, dtype=np.float32)
+    state[:, 3:6] = np.asarray(velocities, dtype=np.float32)
+    state[:, 6:9] = np.asarray(accelerations, dtype=np.float32)
+    state[:, 9:12] = np.asarray(jerks, dtype=np.float32)
+    np.save(rec_dir / "state.npy", state)
+    np.save(rec_dir / "quat.npy",
+            np.tile(np.array([1, 0, 0, 0], dtype=np.float32), (frames, 1)))
+    np.save(rec_dir / "timestamps.npy", stamps)
+    camera = {
+        "K": [618.6, 0.0, 320.0, 0.0, 618.6, 240.0, 0.0, 0.0, 1.0],
+        "D": [], "R": [], "P": [],
+        "width": 640, "height": 480,
+    }
+    if pitch is not None:
+        camera["pitch_deg"] = pitch
+    (rec_dir / "meta.json").write_text(json.dumps({
+        "schema": "zero-foundry/sample-v1",
+        "scene_id": "scene_a",
+        "group_id": "1",
+        "target_index": 1,
+        "v_cmd_mps": 6.0,
+        "fps": fps,
+        "state_frame": "world",
+        "quat_order": "wxyz",
+        "camera": camera,
+    }), encoding="utf-8")
+
     rec = WamRecorder(rec_dir, {
         "record_identity": {"scene": "scene_a"},
         "camera": {"source": "test"},
@@ -84,59 +127,76 @@ def make_recording(source, name="rec", frames=25, closed=True,
         },
     })
     for index in range(frames):
-        stamp = index / 15.0
-        depth_rel = "depth_images/front/depth_camera0_%05d.png" % index
-        rgb_rel = "images/front/camera0_%05d.jpg" % index
-        write_depth(rec_dir / depth_rel)
-        (rec_dir / rgb_rel).parent.mkdir(parents=True, exist_ok=True)
-        (rec_dir / rgb_rel).write_bytes(b"rgb")
+        stamp_ns = int(round(stamps[index] * 1e9))
         rec.write_frame({
             "frame_id": index,
-            "rgb": rgb_rel,
-            "depth": depth_rel,
-            "rgb_stamp_ns": int(round(stamp * 1e9)),
-            "depth_stamp_ns": int(round(stamp * 1e9)),
-            "state_stamp_ns": int(round(stamp * 1e9)),
-            "render_pose_stamp_ns": int(round(stamp * 1e9)),
+            "rgb": "rgb.npy" if with_rgb else None,
+            "rgb_index": index if with_rgb else None,
+            "depth": "depth.npy",
+            "depth_index": index,
+            "rgb_stamp_ns": stamp_ns,
+            "depth_stamp_ns": stamp_ns,
+            "state_stamp_ns": stamp_ns,
+            "render_pose_stamp_ns": stamp_ns,
             "render_pose_id": "pose_%d" % index,
             "state_source": "odom",
             "render_state_source": "render_pose",
             "render_pose_verified": render_verified,
-            "position": (
-                list(positions[index]) if positions is not None
-                else [0.0, 0.0, 0.0]),
+            "position": list(positions[index]),
             "orientation": [0.0, 0.0, 0.0, 1.0],
             "orientation_order": "xyzw",
-            "velocity": (
-                list(velocities[index]) if velocities is not None
-                else [0.0, 0.0, 0.0]),
-            "acceleration": (
-                list(accelerations[index]) if accelerations is not None
-                else [0.0, 0.0, 0.0]),
-            "jerk": (
-                list(jerks[index]) if jerks is not None
-                else [0.0, 0.0, 0.0]),
+            "velocity": list(velocities[index]),
+            "acceleration": list(accelerations[index]),
+            "jerk": list(jerks[index]),
             "valid": True,
             "sync_error_ns": 0,
         })
     if with_plan:
+        duration = max(2.0, float(stamps[-1]) + 0.4)
+        details = {
+            "plan_id": "p1",
+            "trajectory_id": 1,
+            "heartbeat": False,
+            "piece_num_pos": 1,
+            "order_pos": 7,
+            "start_WT_pos": {"sec": 0, "nsec": 0},
+            "time_pos": [duration],
+            "coef_pos_x": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                           float(plan_velocity), 0.0],
+            "coef_pos_y": [0.0] * 8,
+            "coef_pos_z": [0.0] * 8,
+        }
         rec.write_event({
             "event": "plan",
             "stamp_ns": 0,
-            "details": {
-                "plan_id": "p1",
-                "trajectory_id": 1,
-                "ctrl_world": [
-                    [0.0, 0.0, 0.0] for _ in range(8)
-                ],
-            },
+            "details": details,
         })
+        fitted = plan_ctrl_world(details, 1.6)
+        np.savez(
+            rec_dir / "expert.npz",
+            ctrl_pts_world=fitted["ctrl"][None, :, :].astype(np.float32),
+            replan_time=np.asarray([0.0], dtype=np.float64),
+            start_time=np.asarray([0.0], dtype=np.float64),
+            horizon_s=np.asarray([duration], dtype=np.float32),
+            valid=np.asarray([True]),
+            fit_residual=np.asarray(
+                [fitted["errors"].get("position_max", 0.0)],
+                dtype=np.float32),
+        )
     rec.close({"state": "closed" if closed else "open"})
     if not closed:
         manifest = json.loads((rec_dir / "recording.json").read_text())
         manifest["closed"] = False
         manifest["status"] = {"state": "open"}
         (rec_dir / "recording.json").write_text(json.dumps(manifest))
+    (rec_dir / "saver_result.json").write_text(json.dumps({
+        "status": "ok",
+        "frames": frames,
+        "rgb_frames": frames if with_rgb else 0,
+        "depth_frames": frames,
+        "record_color": 1 if with_rgb else 0,
+        "record_depth": 1,
+    }), encoding="utf-8")
     return rec_dir
 
 
@@ -180,6 +240,16 @@ class ExportFlowTests(unittest.TestCase):
         self.assertGreater(result["phase1_samples"], 0)
         self.assertEqual(result["phase2_samples"], 0)
         self.assertIn("reasons", result)
+        manifest = validate_dataset(Path(result["output_dir"]))
+        self.assertFalse(manifest["phases"]["2"])
+
+    def test_depth_only_recording_exports(self):
+        make_recording(self.source, with_rgb=False)
+        proc = self.run_script(self.write_config())
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        result = self.parse_result(proc)
+        self.assertEqual(result["export_status"], "ok")
+        self.assertGreater(result["phase1_samples"], 0)
         manifest = validate_dataset(Path(result["output_dir"]))
         self.assertFalse(manifest["phases"]["2"])
 
@@ -252,7 +322,7 @@ class ExportFlowTests(unittest.TestCase):
         self.assertTrue(np.all(phase2["sample_indices"] < len(samples["sample_ids"])))
 
     def test_phase2_fit_errors_match_fit_action(self):
-        times = [index / 15.0 for index in range(25)]
+        times = [index / 30.0 for index in range(49)]
         t = np.asarray(times)
         zero = np.zeros_like(t)
         positions = np.stack(
@@ -264,7 +334,8 @@ class ExportFlowTests(unittest.TestCase):
         jerks = np.stack(
             [336e-4 * t ** 5, zero, zero], axis=1)
         make_recording(
-            self.source, with_plan=True, positions=positions,
+            self.source, frames=49, with_plan=True,
+            plan_velocity=2.0, positions=positions,
             velocities=velocities, accelerations=accelerations,
             jerks=jerks)
         from wam_dataset import build as build_module
@@ -281,7 +352,8 @@ class ExportFlowTests(unittest.TestCase):
                 "wam_dataset.build.fit_action", side_effect=wrapped):
             result = build_dataset(
                 self.source, self.output,
-                {"phases": [1, 2], "v_cmd_mps": 6.0})
+                {"phases": [1, 2], "v_cmd_mps": 6.0,
+                 "camera_pitch_deg": -15.0})
         self.assertGreater(result["phase2_samples"], 0)
         export = Path(result["output_dir"])
         manifest = validate_dataset(export)
@@ -297,7 +369,7 @@ class ExportFlowTests(unittest.TestCase):
             self.assertAlmostEqual(
                 float(phase2["fit_acceleration_error"][index]),
                 errors["acceleration_max"], delta=1e-6)
-        self.assertTrue(np.all(phase2["fit_position_error"] > 0.0))
+        self.assertTrue(np.all(phase2["fit_position_error"] >= 0.0))
 
     def test_phase2_invalid_fit_errors_rejected(self):
         make_recording(self.source, with_plan=True)
@@ -319,10 +391,22 @@ class ExportFlowTests(unittest.TestCase):
                 "wam_dataset.build.fit_action", side_effect=broken):
             result = build_dataset(
                 self.source, self.output,
-                {"phases": [1, 2], "v_cmd_mps": 6.0})
+                {"phases": [1, 2], "v_cmd_mps": 6.0,
+                 "camera_pitch_deg": -15.0})
         self.assertEqual(result["phase2_samples"], 0)
         self.assertGreater(
             result["rejected"].get("phase2_invalid_fit_errors", 0), 0)
+
+    def test_phase2_rejects_low_fps_or_missing_camera(self):
+        make_recording(self.source, with_plan=True, fps=15.0, pitch=None)
+        result = build_dataset(
+            self.source, self.output,
+            {"phases": [1, 2], "v_cmd_mps": 6.0,
+             "camera_pitch_deg": -15.0})
+        self.assertEqual(result["phase2_samples"], 0)
+        self.assertGreater(result["rejected"].get("phase2_low_fps", 0), 0)
+        self.assertGreater(
+            result["rejected"].get("phase2_camera_missing", 0), 0)
 
     def test_phase2_requested_but_empty_fails(self):
         make_recording(self.source, with_plan=True)

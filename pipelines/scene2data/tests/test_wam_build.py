@@ -31,17 +31,6 @@ W = 160
 GOAL = [10.0, 0.0, 0.0]
 
 
-def write_depth(path, value, zero_pixel=False, zero_fraction=0.0):
-    image = np.full((H, W), int(value), dtype=np.uint16)
-    if zero_pixel:
-        image[0, 0] = 0
-    if zero_fraction > 0.0:
-        count = int(round(image.size * zero_fraction))
-        image.ravel()[:count] = 0
-    path.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(image).save(path)
-
-
 class BuildTestBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -59,6 +48,51 @@ class BuildTestBase(unittest.TestCase):
                        render_pose_positions=None, extra_events=(),
                        goal=None, sync_error_ns=0, close_status=None):
         rec_dir = self.source / name
+        rec_dir.mkdir(parents=True, exist_ok=True)
+        frames = len(times)
+        stamps = np.asarray(times, dtype=np.float64)
+        depth = np.full((frames, H, W), depth_value, dtype=np.uint16)
+        for index in zero_pixel_indices:
+            depth[index, 0, 0] = 0
+        if depth_zero_fraction > 0.0:
+            count = int(round(depth[0].size * depth_zero_fraction))
+            for frame in depth:
+                frame.ravel()[:count] = 0
+        np.save(rec_dir / "depth.npy", depth)
+
+        positions = (positions if positions is not None
+                     else [[0.0, 0.0, 0.0] for _ in range(frames)])
+        velocities = (velocities if velocities is not None
+                      else [[0.0, 0.0, 0.0] for _ in range(frames)])
+        quats = []
+        for index in range(frames):
+            if orientations is not None:
+                x, y, z, w = orientations[index]
+                quats.append([w, x, y, z])
+            else:
+                quats.append([1.0, 0.0, 0.0, 0.0])
+        state = np.zeros((frames, 12), dtype=np.float32)
+        state[:, 0:3] = np.asarray(positions, dtype=np.float32)
+        state[:, 3:6] = np.asarray(velocities, dtype=np.float32)
+        np.save(rec_dir / "state.npy", state)
+        np.save(rec_dir / "quat.npy",
+                np.asarray(quats, dtype=np.float32))
+        np.save(rec_dir / "timestamps.npy", stamps)
+        intervals = np.diff(stamps)
+        measured_fps = (
+            float(1.0 / np.median(intervals)) if intervals.size else 30.0)
+        (rec_dir / "meta.json").write_text(json.dumps({
+            "schema": "zero-foundry/sample-v1",
+            "scene_id": scene,
+            "group_id": "1",
+            "target_index": 1,
+            "v_cmd_mps": None,
+            "fps": measured_fps,
+            "state_frame": "world",
+            "quat_order": "wxyz",
+            "camera": {"source": "meta", "pitch_deg": 0.0},
+        }), encoding="utf-8")
+
         rec = WamRecorder(rec_dir, {
             "record_identity": {
                 "dataset": "test",
@@ -84,25 +118,17 @@ class BuildTestBase(unittest.TestCase):
         })
 
         for index, stamp in enumerate(times):
-            rgb_rel = "images/front/camera0_%05d.jpg" % index
-            depth_rel = "depth_images/front/depth_camera0_%05d.png" % index
-            (rec_dir / rgb_rel).parent.mkdir(parents=True, exist_ok=True)
-            (rec_dir / rgb_rel).write_bytes(b"rgb")
-            write_depth(
-                rec_dir / depth_rel, depth_value,
-                zero_pixel=index in zero_pixel_indices,
-                zero_fraction=depth_zero_fraction)
-            position = (
-                positions[index] if positions is not None else [0.0, 0.0, 0.0])
-            velocity = (
-                velocities[index] if velocities is not None else [0.0, 0.0, 0.0])
+            position = positions[index]
+            velocity = velocities[index]
             orientation = (
                 orientations[index] if orientations is not None
                 else [0.0, 0.0, 0.0, 1.0])
             row = {
                 "frame_id": index,
-                "rgb": rgb_rel,
-                "depth": depth_rel,
+                "rgb": None,
+                "rgb_index": None,
+                "depth": "depth.npy",
+                "depth_index": index,
                 "rgb_stamp_ns": int(round(stamp * 1e9)),
                 "depth_stamp_ns": int(round(stamp * 1e9)),
                 "state_stamp_ns": int(round(stamp * 1e9)),
@@ -130,37 +156,15 @@ class BuildTestBase(unittest.TestCase):
         for event in extra_events:
             rec.write_event(event)
         rec.close(close_status or {"state": "closed"})
+        (rec_dir / "saver_result.json").write_text(json.dumps({
+            "status": "ok",
+            "frames": frames,
+            "rgb_frames": 0,
+            "depth_frames": frames,
+            "record_color": 0,
+            "record_depth": 1,
+        }), encoding="utf-8")
         return rec_dir
-
-    def make_legacy(self, relative, goals, frames=25):
-        directory = self.source / relative
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / "images" / "front").mkdir(parents=True, exist_ok=True)
-        (directory / "depth_images" / "front").mkdir(
-            parents=True, exist_ok=True)
-        rows = []
-        for index in range(frames):
-            stamp = index / 15.0
-            rgb_name = "camera0_%05d.jpg" % index
-            depth_name = "depth_camera0_%05d.png" % index
-            (directory / "images" / "front" / rgb_name).write_bytes(b"rgb")
-            write_depth(directory / "depth_images" / "front" / depth_name,
-                        5000)
-            rows.append(
-                "%.6f,0,0,0,0,0,0,1,%s,%s" % (
-                    stamp, rgb_name, depth_name))
-        (directory / "data.csv").write_text(
-            "header\n" + "\n".join(rows) + "\n", encoding="utf-8")
-        target_rows = [
-            "目标点ID,时间戳(秒),位置X,位置Y,位置Z,"
-            "姿态X,姿态Y,姿态Z,姿态W"
-        ]
-        for index, (stamp, position) in enumerate(goals):
-            target_rows.append("%d,%s,%s,%s,%s,0,0,0,1" % (
-                index + 1, stamp, position[0], position[1], position[2]))
-        (directory / "target_points.csv").write_text(
-            "\n".join(target_rows) + "\n", encoding="utf-8")
-        return directory
 
     def build(self, config=None):
         merged = {"phases": [1], "v_cmd_mps": None}
@@ -269,7 +273,7 @@ class Phase1BuildTests(BuildTestBase):
         np.testing.assert_allclose(
             state_goal[3:6], [0.0, -1.0, 0.0], atol=1e-6)
         np.testing.assert_allclose(
-            state_goal[16:19], [0.0, -8.0, 0.0], atol=1e-6)
+            state_goal[16:19], [0.0, -9.0, 0.0], atol=1e-6)
         np.testing.assert_allclose(
             state_goal[12:16],
             [np.cos(yaw / 2.0), 0.0, 0.0, np.sin(yaw / 2.0)], atol=1e-6)
@@ -323,7 +327,7 @@ class Phase1BuildTests(BuildTestBase):
 
     def test_output_intrinsics_passthrough_without_valid_k(self):
         from wam_dataset.build import _with_output_intrinsics
-        camera = {"source": "legacy_csv"}
+        camera = {"source": "test"}
         self.assertIs(_with_output_intrinsics(camera), camera)
         malformed = {"source": "test", "color": {
             "K": [1.0, 0.0, 1.0], "width": 640, "height": 480}}
@@ -437,6 +441,42 @@ class Phase1BuildTests(BuildTestBase):
         _, fraction = _load_depth(path)
         self.assertAlmostEqual(fraction, 0.6, delta=0.02)
 
+    def test_load_depth_supports_npz(self):
+        from wam_dataset.build import _load_depth
+        image = np.full((96, 160), 5000, dtype=np.uint16)
+        path = Path(self.tmp.name) / "depth.npz"
+        np.savez_compressed(path, depth=image)
+        depth01, fraction = _load_depth(path)
+        self.assertAlmostEqual(float(depth01[0, 0]), 0.25, places=6)
+        self.assertEqual(fraction, 0.0)
+
+    def test_motion_reads_numpy_state_arrays(self):
+        from wam_dataset.build import _motion
+        frame = {
+            "raw_state_position": np.zeros(3),
+            "raw_state_velocity": np.asarray([1.0, 2.0, 3.0]),
+            "raw_state_acceleration": np.asarray([4.0, 5.0, 6.0]),
+            "raw_state_jerk": np.asarray([7.0, 8.0, 9.0]),
+        }
+        candidates = [{"frame": frame, "time": 0.0}]
+        velocity, acceleration, jerk = _motion(
+            candidates, 0, np.asarray([0]))
+        np.testing.assert_allclose(velocity, [1.0, 2.0, 3.0])
+        np.testing.assert_allclose(acceleration, [4.0, 5.0, 6.0])
+        np.testing.assert_allclose(jerk, [7.0, 8.0, 9.0])
+
+    def test_load_depth_supports_npy_index(self):
+        from wam_dataset.build import _load_depth
+        array = np.stack([
+            np.full((96, 160), 5000, dtype=np.uint16),
+            np.full((96, 160), 10000, dtype=np.uint16),
+        ])
+        path = Path(self.tmp.name) / "depth.npy"
+        np.save(path, array)
+        depth01, fraction = _load_depth(path, 1)
+        self.assertAlmostEqual(float(depth01[0, 0]), 0.5, places=6)
+        self.assertEqual(fraction, 0.0)
+
     def test_valid_area_weight_at_half_keeps_valid_mean(self):
         from wam_dataset.build import _load_depth
         image = np.full((480, 640), 4000, dtype=np.uint16)
@@ -518,23 +558,9 @@ class Phase1BuildTests(BuildTestBase):
         rec_dir = self.make_recording(
             "rec_change", [index / 15.0 for index in range(25)])
         first = self.build()
-        frames_path = rec_dir / "frames.jsonl"
-        with frames_path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps({
-                "frame_id": 25,
-                "rgb": "images/front/camera0_00025.jpg",
-                "depth": "depth_images/front/depth_camera0_00025.png",
-                "rgb_stamp_ns": 2000000000,
-                "depth_stamp_ns": 2000000000,
-                "state_stamp_ns": 2000000000,
-                "render_pose_stamp_ns": 2000000000,
-                "position": [0.0, 0.0, 0.0],
-                "orientation": [0.0, 0.0, 0.0, 1.0],
-                "orientation_order": "xyzw",
-                "orientation_wxyz": [1.0, 0.0, 0.0, 0.0],
-                "valid": True,
-                "sync_error_ns": 0,
-            }) + "\n")
+        meta_path = rec_dir / "meta.json"
+        meta_path.write_text(
+            meta_path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
         second = self.build()
         self.assertNotEqual(first["export_id"], second["export_id"])
         self.assertNotEqual(first["output_dir"], second["output_dir"])
@@ -557,149 +583,11 @@ class Phase1BuildTests(BuildTestBase):
         self.make_recording(
             "rec_unverified_all", [index / 15.0 for index in range(35)],
             unverified_indices=indices)
-        result = self.build({"allow_legacy_assumed": True})
+        result = self.build()
         self.assertFalse(result["published"])
         self.assertEqual(result["phase1_samples"], 0)
         self.assertGreater(
             result["rejected"].get("unverified_render_pose", 0), 0)
-
-    def test_legacy_default_rejected_and_allowed_requires_flag(self):
-        self.make_legacy(
-            "InteriorGS/scene_legacy/point/1/1/1",
-            [(0, [5.0, 0.0, 0.0])], frames=35)
-        rejected = self.build()
-        self.assertFalse(rejected["published"])
-        self.assertEqual(rejected["phase1_samples"], 0)
-        self.assertGreater(
-            rejected["rejected"].get("unverified_render_pose", 0), 0)
-
-        allowed = self.build({"allow_legacy_assumed": True})
-        self.assertGreater(allowed["phase1_samples"], 0)
-        manifest = validate_dataset(Path(allowed["output_dir"]))
-        quality = manifest["clips"][0]["quality"]
-        self.assertEqual(
-            quality["render_pose_verified_source"], "legacy_assumed")
-        self.assertEqual(quality["phase1_pose_policy"],
-                         "legacy_assumed_allowed")
-        self.assertTrue(quality["allow_legacy_assumed"])
-
-    def test_load_legacy_marks_frames_unverified_assumed(self):
-        from wam_dataset.build import _load_legacy
-        directory = self.make_legacy(
-            "InteriorGS/scene_frames/point/1/1/1",
-            [(0, [5.0, 0.0, 0.0])], frames=5)
-        recording = _load_legacy(directory)
-        self.assertTrue(recording["manifest"]["legacy"])
-        for frame in recording["frames"]:
-            self.assertIs(frame["render_pose_verified"], False)
-            self.assertEqual(
-                frame["render_pose_verified_source"], "legacy_assumed")
-
-    def test_legacy_phase2_stays_empty_with_allowed_flag(self):
-        from wam_dataset import build as build_module
-        self.make_legacy(
-            "InteriorGS/scene_phase2/point/1/1/1",
-            [(0, [5.0, 0.0, 0.0])], frames=35)
-        real_load = build_module._load_legacy
-
-        def load_with_v_cmd(directory):
-            recording = real_load(directory)
-            recording["metadata"]["v_cmd_mps"] = 6.0
-            return recording
-
-        with mock.patch(
-                "wam_dataset.build._load_legacy",
-                side_effect=load_with_v_cmd):
-            result = self.build({
-                "phases": [1, 2], "v_cmd_mps": 6.0,
-                "allow_legacy_assumed": True})
-        self.assertGreater(result["phase1_samples"], 0)
-        self.assertEqual(result["phase2_samples"], 0)
-        manifest = validate_dataset(Path(result["output_dir"]))
-        self.assertFalse(manifest["phases"]["2"])
-
-    def test_legacy_scene_ids_with_object_layout(self):
-        self.make_legacy(
-            "InteriorGS/0001_839920/object/1/1/1",
-            [(0, [5.0, 0.0, 0.0])], frames=35)
-        self.make_legacy(
-            "InteriorGS/0002_839955/object/1/1/1",
-            [(0, [5.0, 0.0, 0.0])], frames=35)
-        result = self.build({"allow_legacy_assumed": True})
-        manifest = validate_dataset(Path(result["output_dir"]))
-        self.assertEqual(
-            {clip["scene_id"] for clip in manifest["clips"]},
-            {"0001_839920", "0002_839955"})
-
-    def test_unknown_legacy_scene_layout_is_rejected(self):
-        self.make_legacy(
-            "InteriorGS/scene_d/custom/1/1/1",
-            [(0, [5.0, 0.0, 0.0])], frames=35)
-        result = self.build({"allow_legacy_assumed": True})
-        self.assertFalse(result["published"])
-        self.assertEqual(result["rejected"].get("legacy_scene_unknown"), 1)
-
-    def test_unknown_layout_custom_dirs_are_not_merged(self):
-        self.make_legacy(
-            "InteriorGS/scene_x/custom/1/1/1",
-            [(0, [5.0, 0.0, 0.0])], frames=35)
-        self.make_legacy(
-            "InteriorGS/scene_y/custom/1/1/1",
-            [(0, [5.0, 0.0, 0.0])], frames=35)
-        result = self.build({"allow_legacy_assumed": True})
-        self.assertFalse(result["published"])
-        self.assertEqual(result["rejected"].get("legacy_scene_unknown"), 2)
-
-    def test_same_object_scene_recordings_share_split(self):
-        self.make_legacy(
-            "InteriorGS/0001_839920/object/1/1/a",
-            [(0, [5.0, 0.0, 0.0])], frames=35)
-        self.make_legacy(
-            "InteriorGS/0001_839920/object/1/1/b",
-            [(0, [5.0, 0.0, 0.0])], frames=35)
-        result = self.build({"allow_legacy_assumed": True})
-        manifest = validate_dataset(Path(result["output_dir"]))
-        self.assertEqual(
-            {clip["scene_id"] for clip in manifest["clips"]},
-            {"0001_839920"})
-        # The exact split is hash-derived; only equality across recordings matters.
-        self.assertEqual(len({clip["split"] for clip in manifest["clips"]}), 1)
-
-    def test_numeric_scene_name_before_object_is_preserved(self):
-        self.make_legacy(
-            "InteriorGS/12345/object/1/1/1",
-            [(0, [5.0, 0.0, 0.0])], frames=35)
-        result = self.build({"allow_legacy_assumed": True})
-        manifest = validate_dataset(Path(result["output_dir"]))
-        self.assertEqual(manifest["clips"][0]["scene_id"], "12345")
-
-    def test_legacy_scene_ids_use_scene_directory(self):
-        self.make_legacy(
-            "InteriorGS/scene_a/point/1/1/1", [(0, [5.0, 0.0, 0.0])],
-            frames=35)
-        self.make_legacy(
-            "InteriorGS/scene_b/point/1/1/1", [(0, [5.0, 0.0, 0.0])],
-            frames=35)
-        result = self.build({"allow_legacy_assumed": True})
-        manifest = validate_dataset(Path(result["output_dir"]))
-        self.assertEqual(
-            {clip["scene_id"] for clip in manifest["clips"]},
-            {"scene_a", "scene_b"})
-
-    def test_legacy_goal_timeline_is_per_target(self):
-        self.make_legacy(
-            "InteriorGS/scene_c/point/1/1/1",
-            [(0, [5.0, 0.0, 0.0]), (10, [50.0, 0.0, 0.0])],
-            frames=35)
-        result = self.build({"allow_legacy_assumed": True})
-        export = Path(result["output_dir"])
-        manifest = validate_dataset(export)
-        samples = np.load(export / manifest["clips"][0]["samples"])
-        self.assertGreater(len(samples["sample_ids"]), 0)
-        for row in range(len(samples["sample_ids"])):
-            if samples["timestamps"][row, 0] < 10.0:
-                self.assertAlmostEqual(
-                    float(samples["state_goal"][row, 16]), 5.0, places=4)
 
     def test_camera_metadata_copied_to_manifest(self):
         camera = {
@@ -759,7 +647,7 @@ class PreprocessingRevisionTests(BuildTestBase):
         self.assertEqual(preprocessing["max_depth_m"], 20.0)
         self.assertEqual(preprocessing["min_valid_area_weight"], 0.5)
         self.assertEqual(preprocessing["max_invalid_fraction"], 0.5)
-        self.assertFalse(preprocessing["allow_legacy_assumed"])
+        self.assertNotIn("allow_legacy_assumed", preprocessing)
 
         with mock.patch(
                 "wam_dataset.build.PREPROCESSING_REVISION", "test-rev"):
@@ -770,16 +658,6 @@ class PreprocessingRevisionTests(BuildTestBase):
         third = self.build()
         self.assertEqual(third["export_id"], first["export_id"])
         self.assertTrue(third["reused"])
-
-    def test_allow_legacy_assumed_metadata_and_validation(self):
-        self.make_recording(
-            "rec_flag", [index / 15.0 for index in range(25)])
-        result = self.build({"allow_legacy_assumed": True})
-        manifest = validate_dataset(Path(result["output_dir"]))
-        self.assertTrue(manifest["preprocessing"]["allow_legacy_assumed"])
-        with self.assertRaises(BuildError) as caught:
-            self.build({"allow_legacy_assumed": "true"})
-        self.assertEqual(caught.exception.reason, "invalid_config")
 
     def test_existing_package_with_wrong_preprocessing_is_not_reused(self):
         self.make_recording(

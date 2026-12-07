@@ -585,14 +585,22 @@ class Scheduler:
         elif v_cmd is not None:
             v_cmd = float(v_cmd)
 
+        pitch = wam.get("camera_pitch_deg")
+        if pitch in ("", "null"):
+            pitch = None
+        elif pitch is not None:
+            pitch = float(pitch)
+
         source = (self.batch_dir / "artifacts" / scene["scene_key"]
                   / group_id / attempt_id)
         output = Path(wam.get("output_dir") or (self.batch_dir / "wam"))
         output.mkdir(parents=True, exist_ok=True)
         try:
             from wam_dataset.build import build_dataset
-            result = build_dataset(
-                source, output, {"phases": phases, "v_cmd_mps": v_cmd})
+            result = build_dataset(source, output, {
+                "phases": phases, "v_cmd_mps": v_cmd,
+                "camera_pitch_deg": pitch,
+            })
         except Exception as exc:  # export must not undo a committed group
             self.log(
                 f"[scheduler] wam export {scene['scene_key']} {group_id} failed: {exc}")
@@ -670,6 +678,7 @@ def reconcile_containers(batch_id):
 
 def _config_from_args(args):
     v_cmd_raw = str(args.wam_v_cmd)
+    pitch_raw = str(args.wam_camera_pitch)
     return {
         "dataset_name": args.dataset_name,
         "dataset_dir": args.dataset_dir,
@@ -693,6 +702,8 @@ def _config_from_args(args):
             ],
             "v_cmd_mps": (
                 None if v_cmd_raw in ("", "null") else float(v_cmd_raw)),
+            "camera_pitch_deg": (
+                None if pitch_raw in ("", "null") else float(pitch_raw)),
             "output_dir": args.wam_output,
         },
     }
@@ -722,6 +733,7 @@ def main(argv=None):
     run_parser.add_argument("--wam-enabled", default="True")
     run_parser.add_argument("--wam-phases", default="1,2")
     run_parser.add_argument("--wam-v-cmd", default="")
+    run_parser.add_argument("--wam-camera-pitch", default="")
     run_parser.add_argument("--wam-output", default="")
     run_parser.add_argument("--project-root", default=str(Path(__file__).resolve().parents[4]))
 

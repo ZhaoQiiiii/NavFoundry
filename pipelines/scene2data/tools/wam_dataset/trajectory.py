@@ -167,47 +167,120 @@ def _power_derivative(coefficients: Sequence[float], t: float,
     return value
 
 
-def _power_trajectory(details: Dict[str, Any], horizon: float,
-                      hz: float = 30.0) -> Optional[Tuple[np.ndarray, np.ndarray]]:
-    time_pos = details.get("time_pos")
-    coef_x = details.get("coef_pos_x")
-    coef_y = details.get("coef_pos_y")
-    coef_z = details.get("coef_pos_z")
-    if not all(isinstance(value, (list, tuple))
-               for value in (time_pos, coef_x, coef_y, coef_z)):
-        return None
-    durations = [float(value) for value in time_pos]
-    if not durations or sum(durations) + 1e-9 < horizon:
-        return None
-    order = int(details.get("order_pos", 7))
-    width = order + 1
-    if len(coef_x) < width * len(durations):
-        return None
-    sample_count = int(round(horizon * hz)) + 1
-    times = np.linspace(0.0, horizon, sample_count)
-    pvaj = np.zeros((sample_count, 12), dtype=np.float64)
-    starts = [0.0]
-    for duration in durations[:-1]:
-        starts.append(starts[-1] + duration)
+def super_coefficients(details: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Parse SUPER's per-piece descending power coefficients.
 
-    for row, stamp in enumerate(times):
+    ``getCoeffMat()`` writes each segment highest-power first; the evaluator
+    below works in ascending order, so every segment is reversed here.
+    """
+    time_pos = details.get("time_pos")
+    axes_raw = [
+        details.get("coef_pos_x"),
+        details.get("coef_pos_y"),
+        details.get("coef_pos_z"),
+    ]
+    if not isinstance(time_pos, (list, tuple)) or not time_pos:
+        return None
+    if not all(isinstance(values, (list, tuple)) for values in axes_raw):
+        return None
+    try:
+        durations = [float(value) for value in time_pos]
+        piece_num = int(details.get("piece_num_pos", len(durations)))
+        order = int(details.get("order_pos", 7))
+    except (TypeError, ValueError):
+        return None
+    if piece_num < 1 or order < 1 or len(durations) != piece_num:
+        return None
+    if any(not math.isfinite(value) or value <= 0.0 for value in durations):
+        return None
+    width = order + 1
+    axes = []
+    for values in axes_raw:
+        if len(values) != piece_num * width:
+            return None
+        parsed = []
+        for value in values:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return None
+            value = float(value)
+            if not math.isfinite(value):
+                return None
+            parsed.append(value)
+        axes.append([
+            list(reversed(parsed[piece * width:(piece + 1) * width]))
+            for piece in range(piece_num)
+        ])
+    return {
+        "durations": durations,
+        "order": order,
+        "axes": axes,
+        "total_duration": float(sum(durations)),
+    }
+
+
+def evaluate_power_plan(details: Dict[str, Any],
+                        times: Sequence[float]) -> Optional[np.ndarray]:
+    """Evaluate a SUPER plan at times relative to its own start."""
+    plan = super_coefficients(details)
+    if plan is None:
+        return None
+    values = np.asarray(times, dtype=np.float64)
+    if values.ndim != 1 or not np.all(np.isfinite(values)):
+        return None
+    if values.size and (values[0] < -1e-9
+                        or values[-1] > plan["total_duration"] + 1e-9):
+        return None
+    starts = [0.0]
+    for duration in plan["durations"][:-1]:
+        starts.append(starts[-1] + duration)
+    pvaj = np.zeros((len(values), 12), dtype=np.float64)
+    for row, stamp in enumerate(values):
         piece = 0
-        while piece + 1 < len(durations) and stamp > starts[piece] + durations[piece]:
+        while (piece + 1 < len(starts)
+               and stamp > starts[piece] + plan["durations"][piece] + 1e-12):
             piece += 1
         local = stamp - starts[piece]
-        if local > durations[piece] + 1e-9:
+        if local > plan["durations"][piece] + 1e-9:
             return None
-        axes = []
-        for coefficients in (coef_x, coef_y, coef_z):
-            block = coefficients[piece * width:(piece + 1) * width]
-            axes.append([
-                _power_derivative(block, local, order)
+        for axis, blocks in enumerate(plan["axes"]):
+            derivatives = [
+                _power_derivative(blocks[piece], local, order)
                 for order in range(4)
-            ])
-        pvaj[row, 0:3] = [axes[0][0], axes[1][0], axes[2][0]]
-        pvaj[row, 3:6] = [axes[0][1], axes[1][1], axes[2][1]]
-        pvaj[row, 6:9] = [axes[0][2], axes[1][2], axes[2][2]]
-        pvaj[row, 9:12] = [axes[0][3], axes[1][3], axes[2][3]]
+            ]
+            pvaj[row, axis] = derivatives[0]
+            pvaj[row, 3 + axis] = derivatives[1]
+            pvaj[row, 6 + axis] = derivatives[2]
+            pvaj[row, 9 + axis] = derivatives[3]
+    return pvaj
+
+
+def plan_ctrl_world(details: Dict[str, Any], horizon: float = 1.6,
+                    hz: float = 30.0,
+                    limits: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Fit the SUPER plan to Bernstein control points covering ``horizon``."""
+    sample_count = int(round(horizon * hz)) + 1
+    times = np.linspace(0.0, horizon, sample_count)
+    pvaj = evaluate_power_plan(details, times)
+    if pvaj is None:
+        return {
+            "valid": False, "reason": "plan_coverage",
+            "ctrl": np.zeros((8, 3)), "errors": {},
+            "horizon_s": horizon,
+        }
+    settings = _limits(limits)
+    settings["horizon_s"] = float(horizon)
+    init_pva = np.concatenate([pvaj[0, 0:3], pvaj[0, 3:6], pvaj[0, 6:9]])
+    fitted = fit_action(times, pvaj, init_pva, settings)
+    fitted["horizon_s"] = float(horizon)
+    return fitted
+
+
+def _power_trajectory(details: Dict[str, Any], horizon: float,
+                      hz: float = 30.0) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    times = np.linspace(0.0, horizon, int(round(horizon * hz)) + 1)
+    pvaj = evaluate_power_plan(details, times)
+    if pvaj is None:
+        return None
     return times, pvaj
 
 
@@ -257,8 +330,6 @@ def previous_condition(events: List[Dict[str, Any]],
         start = _plan_time(event, "start_time_s")
         if start is None:
             start = publish
-        if abs(start - previous_anchor) > 0.02:
-            continue
         if start > previous_anchor + 1e-9:
             continue
         if start + float(settings["horizon_s"]) <= previous_anchor + 1e-9:

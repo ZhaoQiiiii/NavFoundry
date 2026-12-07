@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import hashlib
 import json
 import os
@@ -29,7 +28,8 @@ from .contract import (
     ContractError,
     validate_dataset,
 )
-from .trajectory import fit_action, previous_condition
+from .trajectory import evaluate_power_plan, fit_action, previous_condition
+from data_collection.sample_summary import summarize_sample
 
 ANCHOR_PERIOD_S = 0.2
 MAX_DEPTH_ERROR_S = 0.04
@@ -44,6 +44,7 @@ MIN_MOTION_POINTS = 4
 SEGMENT_GAP_FACTOR = 1.5
 SPLITS = ("train", "validation", "test")
 SPLIT_RATIOS = (0.8, 0.9)
+MIN_PHASE2_FPS = 29.7
 
 
 class BuildError(RuntimeError):
@@ -62,15 +63,11 @@ def preprocessing_metadata(config: Dict[str, Any]) -> Dict[str, Any]:
         "max_depth_m": MAX_DEPTH_M,
         "min_valid_area_weight": MIN_VALID_AREA_WEIGHT,
         "max_invalid_fraction": MAX_INVALID_FRACTION,
-        "allow_legacy_assumed": config.get("allow_legacy_assumed", False),
     }
 
 
 def _validate_config(config: Dict[str, Any]) -> None:
-    value = config.get("allow_legacy_assumed", False)
-    if not isinstance(value, bool):
-        raise BuildError(
-            "invalid_config", "allow_legacy_assumed must be a bool")
+    return None
 
 
 def _sha256_file(path: Path) -> str:
@@ -128,6 +125,37 @@ def _load_recording(directory: Path) -> Dict[str, Any]:
         raise BuildError("invalid_recording", str(exc)) from exc
     if not isinstance(manifest, dict):
         raise BuildError("invalid_recording", "recording.json is not an object")
+    try:
+        saver = json.loads(
+            (directory / "saver_result.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise BuildError("unpublished_sample", str(exc)) from exc
+    if not isinstance(saver, dict) or saver.get("status") != "ok":
+        raise BuildError("unpublished_sample", "saver_result.json is not ok")
+    summary = summarize_sample(directory)
+    if not summary["valid"]:
+        raise BuildError(
+            "invalid_sample", "; ".join(summary.get("errors") or []))
+    try:
+        sample_meta = json.loads(
+            (directory / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise BuildError("invalid_sample_meta", str(exc)) from exc
+    if not isinstance(sample_meta, dict):
+        raise BuildError("invalid_sample_meta", "meta.json is not an object")
+    expert = None
+    expert_path = directory / "expert.npz"
+    if expert_path.is_file():
+        try:
+            with np.load(expert_path, allow_pickle=False) as stored:
+                expert = {
+                    key: np.asarray(stored[key])
+                    for key in (
+                        "ctrl_pts_world", "replan_time", "start_time",
+                        "horizon_s", "valid", "fit_residual")
+                }
+        except (OSError, ValueError, KeyError):
+            expert = None
     return {
         "directory": directory,
         "manifest": manifest,
@@ -135,127 +163,12 @@ def _load_recording(directory: Path) -> Dict[str, Any]:
         "closed": manifest.get("closed") is True,
         "status": manifest.get("status") or {},
         "metadata": manifest.get("metadata") or {},
+        "sample_meta": sample_meta,
+        "summary": summary,
+        "expert": expert,
         "goal_timeline": manifest.get("goal_timeline") or {},
         "frames": _read_jsonl(directory / "frames.jsonl"),
         "events": _read_jsonl(directory / "events.jsonl"),
-    }
-
-
-def _legacy_rows(path: Path) -> List[List[str]]:
-    rows = []
-    with path.open("r", encoding="utf-8", errors="replace", newline="") as handle:
-        for row in csv.reader(handle):
-            if not row or not row[0].strip():
-                continue
-            try:
-                float(row[0])
-            except ValueError:
-                continue
-            rows.append(row)
-    return rows
-
-
-def _legacy_scene(directory: Path) -> str:
-    for ancestor in [directory] + list(directory.parents):
-        if ancestor.name in ("point", "object"):
-            scene = ancestor.parent.name
-            if scene:
-                return scene
-    raise BuildError(
-        "legacy_scene_unknown", "unknown legacy layout: %s" % directory)
-
-
-def _legacy_goal_events(directory: Path) -> List[Dict[str, Any]]:
-    rows = _legacy_rows(directory / "target_points.csv")
-    events = []
-    for index, row in enumerate(rows):
-        if len(row) < 5:
-            continue
-        try:
-            stamp = float(row[1])
-            position = [float(row[2]), float(row[3]), float(row[4])]
-        except ValueError:
-            continue
-        events.append({
-            "event": "goal",
-            "stamp_ns": int(round(stamp * 1e9)),
-            "details": {
-                "goal_id": "legacy_goal_%d" % (index + 1),
-                "source": "raw",
-                "position": position,
-                "orientation": [0.0, 0.0, 0.0, 1.0],
-                "orientation_order": "xyzw",
-            },
-        })
-    if not events:
-        raise BuildError("legacy_missing_goal")
-    return events
-
-
-def _load_legacy(directory: Path) -> Dict[str, Any]:
-    """Explicitly declared adapter for the pre-recording data.csv format."""
-    data_path = directory / "data.csv"
-    rows = _legacy_rows(data_path)
-    if not rows:
-        raise BuildError("legacy_empty")
-    frames = []
-    for index, row in enumerate(rows):
-        if len(row) < 9:
-            continue
-        try:
-            timestamp = float(row[0])
-            position = [float(row[1]), float(row[2]), float(row[3])]
-            orientation = [float(row[4]), float(row[5]),
-                           float(row[6]), float(row[7])]
-        except ValueError:
-            continue
-        rgb = row[8].strip()
-        depth = row[9].strip() if len(row) > 9 else ""
-        if rgb and "/" not in rgb:
-            rgb = "images/front/" + rgb
-        if depth and "/" not in depth:
-            depth = "depth_images/front/" + depth
-        frames.append({
-            "frame_id": index,
-            "rgb": rgb or None,
-            "depth": depth or None,
-            "rgb_stamp_ns": int(round(timestamp * 1e9)),
-            "depth_stamp_ns": int(round(timestamp * 1e9)),
-            "state_stamp_ns": int(round(timestamp * 1e9)),
-            "render_pose_stamp_ns": int(round(timestamp * 1e9)),
-            "state_source": "odom",
-            "render_state_source": "legacy_csv",
-            "render_pose_verified": False,
-            "render_pose_verified_source": "legacy_assumed",
-            "position": position,
-            "orientation": orientation,
-            "orientation_order": "xyzw",
-            "velocity": None,
-            "acceleration": None,
-            "jerk": None,
-            "valid": True,
-            "sync_error_ns": 0,
-        })
-    if not frames:
-        raise BuildError("legacy_empty")
-    events = _legacy_goal_events(directory)
-    scene = _legacy_scene(directory)
-    return {
-        "directory": directory,
-        "manifest": {"closed": True, "legacy": True},
-        "recording_id": "legacy_%s" % hashlib.sha1(
-            str(directory).encode("utf-8")).hexdigest()[:12],
-        "closed": True,
-        "status": {"state": "closed"},
-        "metadata": {
-            "record_identity": {"scene": scene},
-            "camera": {"source": "legacy_csv"},
-            "v_cmd_mps": None,
-            "phases": [1],
-        },
-        "goal_timeline": {"effective_goal_id": None},
-        "frames": frames,
-        "events": events,
     }
 
 
@@ -263,20 +176,20 @@ def _discover(source: Path) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
     rejected = {
         "open_recording": 0,
         "invalid_recording": 0,
-        "legacy_recording": 0,
     }
-    candidates = []
     if (source / "recording.json").is_file():
         candidates = [source]
     else:
-        candidates = sorted({path.parent for path in source.rglob("recording.json")})
+        candidates = sorted(
+            {path.parent for path in source.rglob("recording.json")})
 
     recordings = []
     for directory in candidates:
         try:
             recording = _load_recording(directory)
-        except BuildError:
+        except BuildError as exc:
             rejected["invalid_recording"] += 1
+            rejected[exc.reason] = rejected.get(exc.reason, 0) + 1
             continue
         if not recording["closed"]:
             rejected["open_recording"] += 1
@@ -288,18 +201,6 @@ def _discover(source: Path) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
                 "interrupted_recording", 0) + 1
             continue
         recordings.append(recording)
-
-    legacy_dirs = sorted({
-        path.parent for path in source.rglob("data.csv")
-        if not (path.parent / "recording.json").is_file()
-    })
-    for directory in legacy_dirs:
-        try:
-            recordings.append(_load_legacy(directory))
-            rejected["legacy_recording"] += 1
-        except BuildError as exc:
-            rejected["invalid_recording"] += 1
-            rejected[exc.reason] = rejected.get(exc.reason, 0) + 1
     return recordings, rejected
 
 
@@ -342,14 +243,26 @@ def resize_to_net(array: np.ndarray) -> np.ndarray:
     return (weights_y @ cropped @ weights_x.T).astype(np.float32)
 
 
-def _load_depth(path: Path) -> Tuple[np.ndarray, float]:
+def _load_depth(path: Path, index: Optional[int] = None) -> Tuple[np.ndarray, float]:
     try:
-        image = Image.open(path)
-        array = np.asarray(image)
-    except (OSError, ValueError) as exc:
+        if path.suffix == ".npy":
+            array = np.load(path, mmap_mode="r", allow_pickle=False)
+        elif path.suffix == ".npz":
+            with np.load(path, allow_pickle=False) as stored:
+                array = stored["depth"]
+        else:
+            image = Image.open(path)
+            array = np.asarray(image)
+    except (OSError, ValueError, KeyError) as exc:
         raise BuildError("depth_load_failed", "%s: %s" % (path, exc)) from exc
     if array.ndim == 3:
-        array = array[:, :, 0]
+        if isinstance(index, bool) or not isinstance(index, (int, np.integer)):
+            raise BuildError(
+                "depth_index_required", "depth array needs an index: %s" % path)
+        index = int(index)
+        if index < 0 or index >= array.shape[0]:
+            raise BuildError("depth_index_out_of_range", str(index))
+        array = array[index]
     if array.ndim != 2:
         raise BuildError("depth_load_failed", "depth is not 2-D: %s" % path)
 
@@ -401,7 +314,9 @@ def _orientation_wxyz(frame: Dict[str, Any], render: bool = False) -> np.ndarray
 
 
 def _frame_pose(frame: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
-    position = frame.get("render_pose_position")
+    position = frame.get("raw_state_position")
+    if position is None:
+        position = frame.get("render_pose_position")
     if position is None:
         position = frame.get("position")
     if position is None:
@@ -409,6 +324,18 @@ def _frame_pose(frame: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
     position_array = np.asarray(position, dtype=np.float64)
     if position_array.shape != (3,) or not np.all(np.isfinite(position_array)):
         raise BuildError("invalid_position")
+    raw_quat = frame.get("raw_state_quat")
+    if raw_quat is not None:
+        quat = np.asarray(raw_quat, dtype=np.float64)
+        if quat.shape != (4,):
+            raise BuildError("invalid_orientation")
+        norm = float(np.linalg.norm(quat))
+        if norm <= 0.0:
+            raise BuildError("invalid_orientation")
+        quat = quat / norm
+        if quat[0] < 0.0:
+            quat = -quat
+        return position_array, quat
     render = frame.get("render_pose_orientation") is not None \
         or frame.get("render_pose_orientation_wxyz") is not None
     return position_array, _orientation_wxyz(frame, render=render)
@@ -442,15 +369,30 @@ def render_pose_ok(frame: Dict[str, Any]) -> bool:
     )
 
 
+def _is_vector3(value):
+    if not isinstance(value, (list, tuple, np.ndarray)):
+        return False
+    array = np.asarray(value, dtype=np.float64)
+    return array.shape == (3,) and bool(np.all(np.isfinite(array)))
+
+
 def _motion(candidates: Sequence[Dict[str, Any]], index: int,
             segment_indices: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     frame = candidates[index]["frame"]
+    raw = {
+        "velocity": frame.get("raw_state_velocity"),
+        "acceleration": frame.get("raw_state_acceleration"),
+        "jerk": frame.get("raw_state_jerk"),
+    }
+    if all(_is_vector3(value) for value in raw.values()):
+        return tuple(np.asarray(raw[key], dtype=np.float64)
+                     for key in ("velocity", "acceleration", "jerk"))
     explicit = {
         "velocity": frame.get("velocity"),
         "acceleration": frame.get("acceleration"),
         "jerk": frame.get("jerk"),
     }
-    if all(isinstance(value, (list, tuple)) for value in explicit.values()):
+    if all(_is_vector3(value) for value in explicit.values()):
         return tuple(np.asarray(explicit[key], dtype=np.float64)
                      for key in ("velocity", "acceleration", "jerk"))
 
@@ -591,7 +533,8 @@ def _relative_events(events: Sequence[Dict[str, Any]],
         if isinstance(stamp, int):
             copy["time_s"] = (stamp - origin_ns) / 1e9
         details = copy.get("details")
-        if copy.get("event") == "plan" and isinstance(details, dict):
+        if copy.get("event") in ("plan", "plan_duplicate") \
+                and isinstance(details, dict):
             start = details.get("start_WT_pos")
             if isinstance(start, dict):
                 start_ns = int(start.get("sec", 0)) * 10 ** 9 \
@@ -603,46 +546,88 @@ def _relative_events(events: Sequence[Dict[str, Any]],
     return converted
 
 
-def _phase2_row(candidates: Sequence[Dict[str, Any]],
+def _phase2_row(recording: Dict[str, Any],
+                candidates: Sequence[Dict[str, Any]],
                 selected: Sequence[int],
                 segment_indices: np.ndarray,
-                recording: Dict[str, Any],
-                anchor: float,
                 previous_anchor: Optional[float],
                 v_cmd: float,
                 limits: Dict[str, Any]) -> Dict[str, Any]:
+    anchor = float(candidates[selected[0]]["time"])
+    origin_s = float(candidates[0]["time"])
+    expert = recording.get("expert")
+    rows = valid_expert_rows(expert)
+    horizon = ACTION_HORIZON_S
+    eligible = [
+        index for index in rows
+        if float(expert["replan_time"][index]) <= anchor + 1e-9
+        and float(expert["start_time"][index]) <= anchor + 1e-9
+        and float(expert["start_time"][index])
+        + float(expert["horizon_s"][index]) >= anchor + horizon - 1e-9
+    ]
+    if not eligible:
+        raise BuildError("missing_expert")
+    index = max(
+        eligible,
+        key=lambda item: (float(expert["replan_time"][item]),
+                          float(expert["start_time"][item])))
+    max_residual = float(
+        (limits or {}).get("max_position_error_m", 0.05))
+    residual = float(expert["fit_residual"][index])
+    if not np.isfinite(residual) or residual > max_residual:
+        raise BuildError("expert_fit_residual")
+
+    origin_ns = int(round(origin_s * 1e9))
+    events = _relative_events(recording["events"], origin_ns)
+    replan_relative = float(expert["replan_time"][index]) - origin_s
+    plan_event = None
+    for event in events:
+        if event.get("event") not in ("plan", "plan_duplicate"):
+            continue
+        details = event.get("details") or {}
+        if details.get("heartbeat"):
+            continue
+        published = event.get("time_s")
+        if published is None:
+            stamp = event.get("stamp_ns")
+            if isinstance(stamp, int):
+                published = (stamp - origin_ns) / 1e9
+        if published is not None and abs(
+                float(published) - replan_relative) <= 0.05:
+            plan_event = event
+            break
+    if plan_event is None:
+        raise BuildError("missing_plan_event")
+
+    details = plan_event["details"]
+    plan_start = plan_event.get("start_time_s")
+    if plan_start is None:
+        plan_start = details.get("start_time_s")
+    if plan_start is None:
+        plan_start = plan_event.get("time_s", 0.0)
+    local_start = (anchor - origin_s) - float(plan_start)
+    times_rel = np.linspace(0.0, horizon, int(round(horizon * 30.0)) + 1)
+    pvaj_world = evaluate_power_plan(
+        details, local_start + times_rel)
+    if pvaj_world is None:
+        raise BuildError("plan_coverage")
+
     position, quat = _frame_pose(candidates[selected[0]]["frame"])
     velocity, acceleration, _ = _motion(
         candidates, selected[0], segment_indices)
-    rotation = _quat_to_rot(quat)
-    body_rotation = rotation.T
+    body_rotation = _quat_to_rot(quat).T
+    pvaj_body = np.concatenate([
+        (body_rotation @ (pvaj_world[:, 0:3] - position).T).T,
+        (body_rotation @ pvaj_world[:, 3:6].T).T,
+        (body_rotation @ pvaj_world[:, 6:9].T).T,
+        (body_rotation @ pvaj_world[:, 9:12].T).T,
+    ], axis=1)
     init_pva = np.concatenate([
         np.zeros(3),
         body_rotation @ velocity,
         body_rotation @ acceleration,
     ])
-    times_rel = []
-    pvaj_body = []
-    window = sorted({
-        int(item) for item in segment_indices
-        if anchor - 1e-9 <= candidates[int(item)]["time"]
-        <= anchor + ACTION_HORIZON_S + 1e-9
-    } | {int(selected[0])})
-    for item in window:
-        frame_position, _ = _frame_pose(candidates[item]["frame"])
-        frame_velocity, frame_acceleration, frame_jerk = _motion(
-            candidates, item, segment_indices)
-        times_rel.append(candidates[item]["time"] - anchor)
-        pvaj_body.append(np.concatenate([
-            body_rotation @ (frame_position - position),
-            body_rotation @ frame_velocity,
-            body_rotation @ frame_acceleration,
-            body_rotation @ frame_jerk,
-        ]))
-    fitted = fit_action(
-        np.asarray(times_rel, dtype=np.float64),
-        np.asarray(pvaj_body, dtype=np.float64),
-        init_pva, limits)
+    fitted = fit_action(times_rel, pvaj_body, init_pva, limits)
     if not fitted["valid"]:
         raise BuildError(fitted.get("reason") or "phase2_fit_invalid")
 
@@ -658,8 +643,6 @@ def _phase2_row(candidates: Sequence[Dict[str, Any]],
             raise BuildError("invalid_fit_errors", key)
         fit_errors[key] = value
 
-    origin_ns = int(round(candidates[0]["time"] * 1e9))
-    events = _relative_events(recording["events"], origin_ns)
     previous = previous_condition(
         events, previous_anchor,
         {"position": position, "orientation_wxyz": quat},
@@ -677,7 +660,7 @@ def _phase2_row(candidates: Sequence[Dict[str, Any]],
 def _with_output_intrinsics(camera: Any) -> Any:
     if not isinstance(camera, dict):
         return camera
-    source = camera.get("color") or camera.get("depth")
+    source = camera.get("color") or camera.get("depth") or camera
     if not isinstance(source, dict) or "K" not in source:
         return camera
     width = source.get("width")
@@ -725,6 +708,111 @@ def _with_output_intrinsics(camera: Any) -> Any:
     return result
 
 
+def _load_sample_arrays(directory: Path):
+    def load(name, ndim, dtype):
+        try:
+            array = np.load(
+                directory / name, mmap_mode="r", allow_pickle=False)
+        except (OSError, ValueError) as exc:
+            raise BuildError("sample_array_load_failed", str(exc)) from exc
+        if array.ndim != ndim or array.dtype != dtype:
+            raise BuildError(
+                "sample_array_invalid", "%s must be %d-D %s"
+                % (name, ndim, np.dtype(dtype).name))
+        return array
+
+    state = load("state.npy", 2, np.float32)
+    quat = load("quat.npy", 2, np.float32)
+    timestamps = load("timestamps.npy", 1, np.float64)
+    if state.shape[1] != 12 or quat.shape[1] != 4:
+        raise BuildError("sample_array_invalid", "state/quat shape")
+    if not (state.shape[0] == quat.shape[0] == timestamps.shape[0]):
+        raise BuildError("sample_array_invalid", "frame count mismatch")
+    return state, quat, timestamps
+
+
+def _finite_number(value):
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float, np.integer, np.floating))
+        and np.isfinite(float(value))
+    )
+
+
+def valid_expert_rows(expert: Optional[Dict[str, np.ndarray]]) -> List[int]:
+    if not expert:
+        return []
+    required = {
+        "ctrl_pts_world": (None, 8, 3),
+        "replan_time": (None,),
+        "start_time": (None,),
+        "horizon_s": (None,),
+        "valid": (None,),
+        "fit_residual": (None,),
+    }
+    for key, shape in required.items():
+        value = expert.get(key)
+        if value is None:
+            return []
+        if len(shape) == 1 and value.ndim != 1:
+            return []
+        if len(shape) == 3 and (
+                value.ndim != 3 or value.shape[1:] != (8, 3)):
+            return []
+    count = len(expert["replan_time"])
+    if any(len(expert[key]) != count for key in required):
+        return []
+    rows = []
+    for index in range(count):
+        if not bool(expert["valid"][index]):
+            continue
+        if not np.isfinite(expert["ctrl_pts_world"][index]).all():
+            continue
+        if not np.isfinite(float(expert["replan_time"][index])):
+            continue
+        if not np.isfinite(float(expert["start_time"][index])):
+            continue
+        horizon = float(expert["horizon_s"][index])
+        if not np.isfinite(horizon) or horizon <= 0.0:
+            continue
+        rows.append(index)
+    return rows
+
+
+def phase2_gate(recording: Dict[str, Any],
+                config: Dict[str, Any]) -> List[str]:
+    reasons = []
+    meta = recording.get("sample_meta") or {}
+    fps = meta.get("fps")
+    if not _finite_number(fps):
+        reasons.append("phase2_fps_missing")
+    elif float(fps) < MIN_PHASE2_FPS:
+        reasons.append("phase2_low_fps")
+
+    camera = meta.get("camera") or {}
+    pitch = camera.get("pitch_deg")
+    expected_pitch = config.get("camera_pitch_deg")
+    if not _finite_number(pitch):
+        reasons.append("phase2_camera_missing")
+    if not _finite_number(expected_pitch):
+        reasons.append("phase2_camera_config_missing")
+    elif _finite_number(pitch) \
+            and abs(float(pitch) - float(expected_pitch)) > 1e-6:
+        reasons.append("phase2_camera_mismatch")
+
+    v_cmd = meta.get("v_cmd_mps")
+    expected_v_cmd = config.get("v_cmd_mps")
+    if not _finite_number(v_cmd) or float(v_cmd) <= 0.0:
+        reasons.append("phase2_v_cmd_mismatch")
+    elif not _finite_number(expected_v_cmd) \
+            or abs(float(v_cmd) - float(expected_v_cmd)) > 1e-9:
+        reasons.append("phase2_v_cmd_mismatch")
+
+    if not valid_expert_rows(recording.get("expert")):
+        reasons.append("missing_expert")
+    return reasons
+
+
 def _build_clip(recording: Dict[str, Any], export_root: Path,
                 frozen: Dict[str, str], config: Dict[str, Any],
                 phase2_enabled: bool, v_cmd: Optional[float],
@@ -734,6 +822,7 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
     def bump(reason: str) -> None:
         rejected[reason] = rejected.get(reason, 0) + 1
 
+    state, quat, timestamps = _load_sample_arrays(recording["directory"])
     frames = [
         frame for frame in recording["frames"]
         if frame.get("valid", True) and frame.get("depth")
@@ -741,40 +830,50 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
     frames.sort(key=lambda frame: _frame_depth_ns(frame))
     candidates: List[Dict[str, Any]] = []
     for frame in frames:
+        raw_index = frame.get("frame_id")
+        if isinstance(raw_index, bool) or not isinstance(
+                raw_index, (int, np.integer)):
+            bump("invalid_frame_id")
+            continue
+        raw_index = int(raw_index)
+        if raw_index < 0 or raw_index >= timestamps.shape[0]:
+            bump("invalid_frame_id")
+            continue
         path = recording["directory"] / frame["depth"]
         if not path.is_file():
             bump("depth_missing")
             continue
         try:
-            depth01, invalid_fraction = _load_depth(path)
-        except BuildError:
-            bump("depth_load_failed")
+            depth01, invalid_fraction = _load_depth(
+                path, frame.get("depth_index"))
+        except BuildError as exc:
+            bump(exc.reason)
             continue
+        raw_time = float(timestamps[raw_index])
+        depth_ns = _frame_depth_ns(frame)
+        if abs(raw_time - depth_ns / 1e9) > MAX_STATE_ERROR_S + 1e-9:
+            bump("state_sync")
+            continue
+        attached = dict(frame)
+        attached["raw_state_position"] = state[raw_index, 0:3]
+        attached["raw_state_velocity"] = state[raw_index, 3:6]
+        attached["raw_state_acceleration"] = state[raw_index, 6:9]
+        attached["raw_state_jerk"] = state[raw_index, 9:12]
+        attached["raw_state_quat"] = quat[raw_index]
         candidates.append({
-            "frame": frame,
-            "time": _frame_depth_ns(frame) / 1e9,
+            "frame": attached,
+            "time": raw_time,
             "depth": depth01,
             "invalid_fraction": invalid_fraction,
         })
     if not candidates:
         raise BuildError("no_depth_frames")
 
-    recording_v_cmd = recording["metadata"].get("v_cmd_mps")
-    try:
-        recording_v_cmd = (
-            None if recording_v_cmd is None else float(recording_v_cmd))
-    except (TypeError, ValueError):
-        recording_v_cmd = None
-    phase2_for_recording = bool(
-        phase2_enabled and v_cmd is not None and recording_v_cmd is not None
-        and abs(recording_v_cmd - float(v_cmd)) <= 1e-9
-        and recording["manifest"].get("legacy") is not True)
-    if phase2_enabled and not phase2_for_recording:
-        bump("phase2_v_cmd_mismatch")
-
-    legacy_allowed = (
-        recording["manifest"].get("legacy") is True
-        and config.get("allow_legacy_assumed", False) is True)
+    sample_meta = recording.get("sample_meta") or {}
+    phase2_reasons = phase2_gate(recording, config) if phase2_enabled else []
+    for reason in phase2_reasons:
+        bump(reason)
+    phase2_for_recording = bool(phase2_enabled and not phase2_reasons)
 
     times = np.asarray([item["time"] for item in candidates], dtype=np.float64)
     depth_array = np.stack([item["depth"] for item in candidates]).astype(
@@ -850,8 +949,6 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
                 continue
             if not all(
                     render_pose_ok(candidates[item]["frame"])
-                    or (legacy_allowed and candidates[item]["frame"].get(
-                        "render_pose_verified_source") == "legacy_assumed")
                     for item in selected):
                 bump("unverified_render_pose")
                 anchor += ANCHOR_PERIOD_S
@@ -886,8 +983,8 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
                 else:
                     try:
                         row = _phase2_row(
-                            candidates, selected, indices, recording,
-                            anchor, previous_anchor, v_cmd, limits)
+                            recording, candidates, selected, indices,
+                            previous_anchor, v_cmd, limits)
                     except BuildError as exc:
                         bump("phase2_%s" % exc.reason)
                     else:
@@ -926,13 +1023,15 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
     )
 
     scene = str(
-        (recording["metadata"].get("record_identity") or {}).get("scene")
+        sample_meta.get("scene_id")
+        or (recording["metadata"].get("record_identity") or {}).get("scene")
         or recording["metadata"].get("scene")
         or recording["directory"].name)
     split = _split_for(scene, frozen, config)
     camera = _with_output_intrinsics((
         (recording.get("status") or {}).get("camera")
         or recording["metadata"].get("camera")
+        or sample_meta.get("camera")
         or {"source": "unconfigured"}
     ))
     phase2_rel = None
@@ -965,14 +1064,8 @@ def _build_clip(recording: Dict[str, Any], export_root: Path,
         "split": split,
         "camera": camera,
         "quality": {
-            "render_pose_verified_source": (
-                "legacy_assumed"
-                if recording["manifest"].get("legacy") is True
-                else "recorded_frame_flags"),
-            "phase1_pose_policy": (
-                "legacy_assumed_allowed"
-                if legacy_allowed else "verified_required"),
-            "allow_legacy_assumed": config.get("allow_legacy_assumed", False),
+            "render_pose_verified_source": "recorded_frame_flags",
+            "phase1_pose_policy": "verified_required",
         },
         "files": {
             depth_rel: _sha256_file(export_root / depth_rel),

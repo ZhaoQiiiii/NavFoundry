@@ -1,4 +1,6 @@
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -304,7 +306,18 @@ class WamCollectionIntegrationTests(unittest.TestCase):
             encoding="utf-8")
         self.assertIn("from nav_msgs.msg import Odometry, Path as RosPath", text)
         self.assertIn('rospy.Subscriber("/goals_list", RosPath', text)
-        self.assertIn("WamRecorder(Path(output_dir), metadata)", text)
+        self.assertIn("WamRecorder(Path(self.output_dir), self.wam_metadata)",
+                      text)
+
+    def test_data_saver_uses_in_memory_sample_without_video(self):
+        text = (ROOT / "tools" / "data_collection" / "data_saver.py").read_text(
+            encoding="utf-8")
+        self.assertIn("SampleBuffer", text)
+        self.assertNotIn("np.savez_compressed", text)
+        self.assertNotIn("ffmpeg", text)
+        self.assertNotIn("video_procs", text)
+        self.assertIn("ZW_RECORD_COLOR", text)
+        self.assertIn("ZW_RECORD_DEPTH", text)
 
     def test_run_data_saver_checks_closed_recording(self):
         text = (ROOT / "runtime" / "utils" / "run_data_saver.sh").read_text(
@@ -312,6 +325,24 @@ class WamCollectionIntegrationTests(unittest.TestCase):
         self.assertIn("recording.json", text)
         self.assertIn("wam_recording_closed", text)
         self.assertIn("ZW_WAM_RECORD", text)
+
+    def test_run_data_saver_exposes_super_message_path(self):
+        text = (ROOT / "runtime" / "utils" / "run_data_saver.sh").read_text(
+            encoding="utf-8")
+        self.assertIn(
+            "vendor/SUPER/devel/lib/python3/dist-packages", text)
+        self.assertIn("PYTHONPATH", text)
+
+    def test_run_data_saver_uses_sample_summary(self):
+        text = (ROOT / "runtime" / "utils" / "run_data_saver.sh").read_text(
+            encoding="utf-8")
+        self.assertIn("sample_summary.py", text)
+        self.assertIn("FRAMES", text)
+        self.assertIn("RGB_FRAMES", text)
+        self.assertIn("DEPTH_FRAMES", text)
+        self.assertNotIn("TARGETS", text)
+        self.assertNotIn("DATA_ROWS", text)
+        self.assertNotIn("IMAGE_DIR/front", text)
 
     def test_collect_group_propagates_wam_environment(self):
         text = (ROOT / "runtime" / "collect_group.sh").read_text(
@@ -339,9 +370,133 @@ class WamCollectionIntegrationTests(unittest.TestCase):
                       / "data_saver.py").read_text(encoding="utf-8")
         self.assertIn("render_pose_verified", data_saver)
         self.assertIn("pose_seq", data_saver)
-        self.assertIn("color_stamp_ns == state_stamp_ns", data_saver)
+        self.assertIn("image_stamp_ns == state_stamp_ns", data_saver)
         self.assertIn('frame_meta["render_pose_position"]', data_saver)
         self.assertIn("CameraInfo", data_saver)
+
+
+FAKE_PYTHON = r"""#!/bin/bash
+set -u
+if [ "${1:-}" = "-" ]; then exec "$REAL_PYTHON" "$@"; fi
+case "${1:-}" in
+  *data_saver.py)
+    out=""
+    for arg in "$@"; do out="$arg"; done
+    mkdir -p "$out"
+    if [ "${FAKE_ARRAYS:-1}" = "1" ]; then
+      "$REAL_PYTHON" - "$out" "$FAKE_FRAMES" <<'PY'
+import pathlib
+import sys
+import numpy as np
+
+root = pathlib.Path(sys.argv[1])
+frames = int(sys.argv[2])
+np.save(root / "state.npy", np.zeros((frames, 12), dtype=np.float32))
+np.save(root / "quat.npy",
+        np.tile(np.array([1, 0, 0, 0], dtype=np.float32), (frames, 1)))
+np.save(root / "timestamps.npy",
+        np.arange(frames, dtype=np.float64) / 30.0)
+np.save(root / "depth.npy",
+        np.full((frames, 4, 5), 5000, dtype=np.uint16))
+PY
+    fi
+    if [ "${FAKE_WAM:-0}" = "1" ]; then
+      printf '{"closed": %s}\n' "${FAKE_WAM_CLOSED:-true}" \
+        > "$out/recording.json"
+    fi
+    exit "${FAKE_SAVER_RC:-0}"
+    ;;
+  *sample_summary.py)
+    printf 'FRAMES=%s\nRGB_FRAMES=%s\nDEPTH_FRAMES=%s\nHEIGHT=4\nWIDTH=5\nSAMPLE_VALID=%s\n' \
+      "${FAKE_FRAMES:-2}" "${FAKE_RGB_FRAMES:-2}" \
+      "${FAKE_DEPTH_FRAMES:-2}" "${FAKE_VALID:-1}"
+    exit "${FAKE_SUMMARY_RC:-0}"
+    ;;
+esac
+exit 0
+"""
+
+
+class RunDataSaverWrapperTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        fake = self.bin / "python3"
+        fake.write_text(FAKE_PYTHON, encoding="utf-8")
+        fake.chmod(0o755)
+        self.save_dir = self.root / "collect_data"
+        self.output_dir = self.save_dir / "1"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_wrapper(self, **overrides):
+        env = os.environ.copy()
+        env.update({
+            "PATH": "%s:%s" % (self.bin, env.get("PATH", "")),
+            "REAL_PYTHON": sys.executable,
+            "COLLECTION_CONFIG": str(ROOT / "configs" / "base.yaml"),
+            "ZW_RECORD_COLOR": "0",
+            "ZW_RECORD_DEPTH": "1",
+            "ZW_WAM_RECORD": "0",
+            "FAKE_FRAMES": "2",
+            "FAKE_RGB_FRAMES": "2",
+            "FAKE_DEPTH_FRAMES": "2",
+            "FAKE_VALID": "1",
+            "FAKE_ARRAYS": "1",
+            "FAKE_SAVER_RC": "0",
+            "FAKE_WAM": "0",
+            "FAKE_WAM_CLOSED": "true",
+        })
+        env.update({key: str(value) for key, value in overrides.items()})
+        return subprocess.run(
+            ["bash", str(ROOT / "runtime/utils/run_data_saver.sh"),
+             str(self.save_dir)],
+            env=env, capture_output=True, text=True,
+        )
+
+    def result(self):
+        return json.loads(
+            (self.output_dir / "saver_result.json").read_text(
+                encoding="utf-8"))
+
+    def test_success_writes_ok_last(self):
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = self.result()
+        self.assertEqual(payload["status"], "ok")
+        self.assertEqual(payload["frames"], 2)
+        self.assertEqual(payload["depth_frames"], 2)
+        self.assertEqual(payload["exit_code"], 0)
+        self.assertTrue((self.output_dir / "README.txt").is_file())
+
+    def test_nonzero_exit_with_complete_arrays_is_failed(self):
+        result = self.run_wrapper(FAKE_SAVER_RC="3")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        payload = self.result()
+        self.assertEqual(payload["status"], "failed")
+        self.assertEqual(payload["exit_code"], 3)
+
+    def test_unclosed_wam_recording_is_failed(self):
+        result = self.run_wrapper(
+            ZW_WAM_RECORD="1", FAKE_WAM="1", FAKE_WAM_CLOSED="false")
+        self.assertNotEqual(result.returncode, 0)
+        payload = self.result()
+        self.assertEqual(payload["status"], "failed")
+        self.assertEqual(payload["wam_recording"], 1)
+        self.assertEqual(payload["wam_recording_closed"], 0)
+
+    def test_invalid_sample_summary_is_failed(self):
+        result = self.run_wrapper(FAKE_VALID="0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.result()["status"], "failed")
+
+    def test_enabled_modality_frame_mismatch_is_failed(self):
+        result = self.run_wrapper(FAKE_DEPTH_FRAMES="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.result()["status"], "failed")
 
 
 if __name__ == "__main__":

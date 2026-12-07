@@ -1,0 +1,12 @@
+# npy 原始采集 + WAM Phase 1/2 真实验收配置。
+# 与 acceptance_renderer_service.yaml 分开，保留 WAM 关闭时的 goal/index 验收。
+extends: acceptance_renderer_service.yaml
+
+paths:
+  data_output_dir: /home/wzq/workspace/ZeroFoundry/pipelines/scene2data/data/acceptance_npy_wam_20261208
+
+wam_export:
+  enabled: true
+  phases: [1, 2]
+  camera_pitch_deg: 0.0
+  v_cmd_mps: 3.0
