@@ -165,16 +165,16 @@ datasets/evaluation/<evaluation_id>/
 
 | 文件 | 后续职责 |
 | --- | --- |
-| `runtime/video2data/scripts/validation/evaluate_phase1_data.py` | 统一预检、方案执行、结果汇总入口 |
-| `runtime/video2data/scripts/validation/phase1_evaluation/adapters.py` | A/B/C 调用与原始预测合同、C 对齐 |
-| `runtime/video2data/scripts/validation/phase1_evaluation/metrics.py` | 独立匹配交接、重投影、深度、轨迹及成本指标 |
-| `runtime/video2data/scripts/validation/phase1_evaluation/export.py` | State–Goal 生成与最小数据导出 |
-| `runtime/video2data/tests/test_phase1_evaluation.py` | 合同、几何、时序、失败及导出验证 |
+| `pipelines/video2data/scripts/validation/evaluate_phase1_data.py` | 统一预检、方案执行、结果汇总入口 |
+| `pipelines/video2data/scripts/validation/phase1_evaluation/adapters.py` | A/B/C 调用与原始预测合同、C 对齐 |
+| `pipelines/video2data/scripts/validation/phase1_evaluation/metrics.py` | 独立匹配交接、重投影、深度、轨迹及成本指标 |
+| `pipelines/video2data/scripts/validation/phase1_evaluation/export.py` | State–Goal 生成与最小数据导出 |
+| `pipelines/video2data/tests/test_phase1_evaluation.py` | 合同、几何、时序、失败及导出验证 |
 
 ### 任务 1：冻结输入和环境
 
 - [ ] 准备 10 段镜头、来源记录和按原始视频划分的校准/评估组；校验 SHA256、PTS、无转场及无跨组源视频。
-- [ ] 预检模型环境、权重和资源；只读参考现有 [benchmark_video_motion.py](../runtime/video2data/scripts/validation/benchmark_video_motion.py) 的预检与成本记录，不把它当成已有三组精度评估器。
+- [ ] 预检模型环境、权重和资源；只读参考现有 [benchmark_video_motion.py](../pipelines/video2data/scripts/validation/benchmark_video_motion.py) 的预检与成本记录，不把它当成已有三组精度评估器。
 - [ ] 核验三组及其子模型的实际权重路径、SHA256 与加载配置；在资源可控的 GPU 上完成各组短视频端到端试跑，检查深度、轨迹和内参或射线是否可导出。验收：后续阶段无缺失权重，成功记录包含完整输出；此前 ViPE 的共享 GPU OOM 不视为该项通过。
 - [ ] 生成共享帧、图像变换和帧索引表。验收：三组输入身份完全一致，缺资源时明确返回阻塞原因。
 
@@ -221,5 +221,5 @@ datasets/evaluation/<evaluation_id>/
 - [Pi4 输出合同与资源测量](../external/3d_recon/Pi4/docs/inference.md)：原生点图、位姿与序列尺度需要一致转换；示例展示输出不是稠密预测归档。
 - [ViPE 默认配置](../external/3d_recon/vipe/configs/pipeline/default.yaml)与[深度后处理实现](../external/3d_recon/vipe/vipe/pipeline/processors.py)：A 需开启并导出深度；不使用当前 `pose_only` 的结果冒充完整方案。
 - [VDA 说明](../external/3d_recon/Video-Depth-Anything/README.md)：relative 与 metric 模型必须区分；第一轮固定 relative Small。
-- [现有 ViPE 适配](../runtime/video2data/tasks/alignment/camera_pose_estimate/vipe.py)：当前主要读取 pose/intrinsics，需新增深度交接。
+- [现有 ViPE 适配](../pipelines/video2data/tasks/alignment/camera_pose_estimate/vipe.py)：当前主要读取 pose/intrinsics，需新增深度交接。
 - [ZeroWAM 训练方案](../../ZeroWAM/docs/wam_plan.md)：当前仓库缺少正式 Phase 1 dataset loader；本计划只能验收建议合同，不能声称已被现成训练入口直接接纳。

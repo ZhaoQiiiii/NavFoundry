@@ -1,0 +1,40 @@
+"""采集公开入口应能从任意目录定位仓库根。"""
+
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+ENTRYPOINT = REPO_ROOT / "pipelines" / "scene2data" / "scripts" / "run_collect.sh"
+BUILD_ENTRYPOINT = REPO_ROOT / "pipelines" / "scene2data" / "scripts" / "run_build.sh"
+
+
+class EntrypointTests(unittest.TestCase):
+    def test_help_from_another_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                ["bash", str(ENTRYPOINT), "--help"],
+                cwd=tmp,
+                capture_output=True,
+                text=True,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("run_collect.sh", result.stdout)
+
+
+class BuildEntrypointTests(unittest.TestCase):
+    def test_help_reaches_build_script_from_another_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                ["bash", str(BUILD_ENTRYPOINT), "--help"],
+                cwd=tmp,
+                capture_output=True,
+                text=True,
+            )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("run_build.sh", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

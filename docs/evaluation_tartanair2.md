@@ -154,7 +154,7 @@ C（Pi4 + 独立 VDA）暂不纳入首轮。若后续增加，另建协议版本
 
 ### 任务 1：数据读取与冻结
 
-已新增 `runtime/video2data/scripts/validation/phase1_evaluation/tartanair.py`，提供 `inspect_archives(root)`、`prepare_reference_clip(spec, output, source_root)`；输入为 ZIP/轨迹/帧区间，输出为分离的 RGB 输入和第 3 节标准化 GT。
+已新增 `pipelines/video2data/scripts/validation/phase1_evaluation/tartanair.py`，提供 `inspect_archives(root)`、`prepare_reference_clip(spec, output, source_root)`；输入为 ZIP/轨迹/帧区间，输出为分离的 RGB 输入和第 3 节标准化 GT。
 
 - [x] 测试乱序 ZIP、错误 PNG 编码、缺帧/缺 pose、错误位姿行数和重复帧号；验证读取结果按数值帧号排序。
 - [x] 对固定 20 片段核验归档、哈希、配对、完整解码与相机/深度定义。异常时不替换样本，输出阻塞或失败原因。
@@ -163,7 +163,7 @@ C（Pi4 + 独立 VDA）暂不纳入首轮。若后续增加，另建协议版本
 
 ### 任务 2：真值指标与回归测试
 
-已新增 `runtime/video2data/scripts/validation/phase1_evaluation/ground_truth.py`，提供 `evaluate_depth(prediction, reference)`、`evaluate_trajectory(prediction, reference)`、`evaluate_state_goal(prediction, reference)`，返回指标、分母、覆盖率和缺项原因。
+已新增 `pipelines/video2data/scripts/validation/phase1_evaluation/ground_truth.py`，提供 `evaluate_depth(prediction, reference)`、`evaluate_trajectory(prediction, reference)`、`evaluate_state_goal(prediction, reference)`，返回指标、分母、覆盖率和缺项原因。
 
 - [x] 用已知深度验证完美预测为零误差；固定 2 倍尺度使原生深度/SE(3) 轨迹误差增大，而 Sim(3) 形状误差可归零并报告相应尺度。
 - [x] 测试轴向变换、90°旋转、四元数正负等价、整体坐标系偏移、时间错一帧以及深度/轨迹不同尺度；错误约定不得悄悄获得好分数。
@@ -173,7 +173,7 @@ C（Pi4 + 独立 VDA）暂不纳入首轮。若后续增加，另建协议版本
 
 ### 任务 3：接入现有运行与导出
 
-修改 `worker.py`、`adapters.py` 和 `runtime/video2data/scripts/validation/evaluate_phase1_data.py`，新增 `tartanair_report.py`；复用既有输入合同、导出器与独立进程资源回执，保留旧 `analyze.py` 的无真值协议。
+修改 `worker.py`、`adapters.py` 和 `pipelines/video2data/scripts/validation/evaluate_phase1_data.py`，新增 `tartanair_report.py`；复用既有输入合同、导出器与独立进程资源回执，保留旧 `analyze.py` 的无真值协议。
 
 - [x] 增加 TartanAir 10 Hz 输入模式和 A/B-only 预检；旧预检强制要求 `A/B/VDA`，旧采样默认 15 Hz，不能直接照搬。
 - [x] 接入 GT 评分和逐方案失败隔离；只在对应指标需要投影时检查预测内参。
@@ -189,13 +189,13 @@ C（Pi4 + 独立 VDA）暂不纳入首轮。若后续增加，另建协议版本
 - [x] 核验候选 `[B,9,1,96,160]`、`[B,25]`、饱和率和真值误差分布，不启动 ZeroWAM 训练。
 - [x] 验收：报告逐环境深度/轨迹/窗口误差、速度和显存取舍；不能用一项指标替代整体结论。
 
-测试文件为 `runtime/video2data/tests/test_tartanair_ground_truth.py`，并继续运行现有 `test_phase1_evaluation.py`。本次已执行的针对性测试命令：
+测试文件为 `pipelines/video2data/tests/test_tartanair_ground_truth.py`，并继续运行现有 `test_phase1_evaluation.py`。本次已执行的针对性测试命令：
 
 ```bash
 cd /home/wzq/workspace/ZeroFoundry-phase1-evaluation
-PYTHONPATH=runtime /home/wzq/workspace/ZeroFoundry/.venv/bin/python -m pytest \
-  runtime/video2data/tests/test_tartanair_ground_truth.py \
-  runtime/video2data/tests/test_phase1_evaluation.py -q
+PYTHONPATH=pipelines /home/wzq/workspace/ZeroFoundry/.venv/bin/python -m pytest \
+  pipelines/video2data/tests/test_tartanair_ground_truth.py \
+  pipelines/video2data/tests/test_phase1_evaluation.py -q
 ```
 
 Review focus：GT编码/坐标错误、原生尺度被对齐掩盖、预测无效像素被静默剔除、10 Hz 被重复采样、投影检查误阻断直接深度评分、模型读取 GT、资源干扰和失败结果被遗漏。以上分别由任务 1–4 的测试和回执验收覆盖。

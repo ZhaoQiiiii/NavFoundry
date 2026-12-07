@@ -9,8 +9,8 @@
 
 | 路径 | 用途 |
 | --- | --- |
-| `runtime/scene2data/` | 场景数据采集模块（独立 `.venv`、镜像与配置） |
-| `runtime/video2data/` | 视频清洗与生成流水线（Python 包、页面与脚本） |
+| `pipelines/scene2data/` | 场景数据采集模块（独立 `.venv`、镜像与配置） |
+| `pipelines/video2data/` | 视频清洗与生成流水线（Python 包、页面与脚本） |
 | `docker/` | Scene2Data 采集、渲染与预处理镜像的 Dockerfile |
 
 两个模块的入口分别位于各自 `scripts/` 目录，互不依赖。
@@ -23,9 +23,9 @@
 | --- | --- | --- |
 | 预处理 | 解压压缩 PLY、去噪、体素化 | `mesh_surface.pcd`、`3dgs.collision.glb` |
 | 采集 | 主容器 + RoboKit 渲染 sidecar，逐任务组驱动仿真 | RGB、深度、点云、里程计与目标轨迹 |
-| 归档 | 按任务组整理到 staging / ready | `runtime/scene2data/data/` |
+| 归档 | 按任务组整理到 staging / ready | `pipelines/scene2data/data/` |
 
-入口脚本（均在 `runtime/scene2data/scripts/`）：
+入口脚本（均在 `pipelines/scene2data/scripts/`）：
 
 | 入口 | 做什么 |
 | --- | --- |
@@ -36,12 +36,12 @@
 首次使用先构建镜像并编译工作区：
 
 ```bash
-bash runtime/scene2data/scripts/run_setup.sh all
-bash runtime/scene2data/scripts/run_build.sh
-bash runtime/scene2data/scripts/run_collect.sh --scene <scene> --yes --no-attach
+bash pipelines/scene2data/scripts/run_setup.sh all
+bash pipelines/scene2data/scripts/run_build.sh
+bash pipelines/scene2data/scripts/run_collect.sh --scene <scene> --yes --no-attach
 ```
 
-配置入口是 `runtime/scene2data/configs/base.yaml`。采集会删除并重建同名容器，正在运行的任务会被终止。完整说明见 [runtime/scene2data/README.md](runtime/scene2data/README.md)。
+配置入口是 `pipelines/scene2data/configs/base.yaml`。采集会删除并重建同名容器，正在运行的任务会被终止。完整说明见 [pipelines/scene2data/README.md](pipelines/scene2data/README.md)。
 
 ## Video2Data
 
@@ -84,15 +84,15 @@ flowchart LR
 
 ### 其他流程
 
-- **生成与增强**：接入已有生成视频，或通过参考素材和 Prompt 生成变化版本；保留模型、参数、任务回执及来源。生成完成后仍需质量检查和复核。参见 [生成端说明](runtime/video2data/nav_generation/README.md)、[素材变化工作流](runtime/video2data/handbook/ASSET_VARIATIONS.md)和[视频换景操作页](runtime/video2data/handbook/BACKGROUND_STUDIO.md)。
-- **生成视频筛查**：提供画面异常、Prompt 一致性、连续帧复查和人标对照等实验入口。不同实验的模型、抽帧和规则不同，应按各自结果比较。参见 [当前代码框架](runtime/video2data/handbook/CURRENT_CODE_FRAMEWORK.md)和[五路专项检查](runtime/video2data/handbook/BADCASE_SPECIALISTS.md)。
+- **生成与增强**：接入已有生成视频，或通过参考素材和 Prompt 生成变化版本；保留模型、参数、任务回执及来源。生成完成后仍需质量检查和复核。参见 [生成端说明](pipelines/video2data/nav_generation/README.md)、[素材变化工作流](pipelines/video2data/handbook/ASSET_VARIATIONS.md)和[视频换景操作页](pipelines/video2data/handbook/BACKGROUND_STUDIO.md)。
+- **生成视频筛查**：提供画面异常、Prompt 一致性、连续帧复查和人标对照等实验入口。不同实验的模型、抽帧和规则不同，应按各自结果比较。参见 [当前代码框架](pipelines/video2data/handbook/CURRENT_CODE_FRAMEWORK.md)和[五路专项检查](pipelines/video2data/handbook/BADCASE_SPECIALISTS.md)。
 - **ROS bag → BEV**：解析 PointCloud2，生成俯视栅格、图片和源消息映射，并独立验收。参见[视频清洗流程](docs/pipeline.md)。
 - **血缘与回查**：处理事件经 OpenLineage outbox 发送至 Marquez；PostgreSQL 保存血缘服务元数据，视频和帧映射仍保存在文件产物中。
 
 ### 代码目录
 
 ```text
-runtime/video2data/
+pipelines/video2data/
   common/                     共享合同、文件、模型接口、存储和血缘
     contracts/                输入输出与运行状态
     inference/                模型客户端
@@ -122,11 +122,11 @@ runtime/video2data/
     frontend/                 HTML 页面和 JS/CSS
 ```
 
-`tasks` 放处理逻辑，`workflows` 决定调用顺序，`runtime/video2data/web/backend/` 服务与 `runtime/video2data/web/frontend/` 页面展示已有结果。发布包读取、来源回查及复核业务保留在 `runtime/video2data/publication.py`，处理主线不依赖网页后端即可导入运行；入口、路由和部署方式见 [web/README.md](runtime/video2data/web/README.md)。具体阶段注册与执行顺序见 [registry.py](runtime/video2data/tasks/registry.py)。
+`tasks` 放处理逻辑，`workflows` 决定调用顺序，`pipelines/video2data/web/backend/` 服务与 `pipelines/video2data/web/frontend/` 页面展示已有结果。发布包读取、来源回查及复核业务保留在 `pipelines/video2data/publication.py`，处理主线不依赖网页后端即可导入运行；入口、路由和部署方式见 [web/README.md](pipelines/video2data/web/README.md)。具体阶段注册与执行顺序见 [registry.py](pipelines/video2data/tasks/registry.py)。
 
 ### 开始使用
 
-接手上传视频、换背景与天气的完整项目，先看[视频换景项目交接](runtime/video2data/handbook/BACKGROUND_STUDIO_HANDOFF.md)：部署、配置、代码修改位置和验收步骤均在其中。
+接手上传视频、换背景与天气的完整项目，先看[视频换景项目交接](pipelines/video2data/handbook/BACKGROUND_STUDIO_HANDOFF.md)：部署、配置、代码修改位置和验收步骤均在其中。
 
 #### 环境准备
 
@@ -135,7 +135,7 @@ runtime/video2data/
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r runtime/video2data/requirements.txt
+python -m pip install -r pipelines/video2data/requirements.txt
 ```
 
 这里安装的是管线 CPU 依赖，不包含完整的 ViPE / Pi3X 模型权重和 GPU 运行环境。模型凭据放在运行环境中，不写入仓库或配置样例。
@@ -145,9 +145,9 @@ python -m pip install -r runtime/video2data/requirements.txt
 在仓库根目录执行：
 
 ```bash
-PYTHONPATH=runtime:. python -m video2data.framework operators
-bash runtime/video2data/scripts/pipeline/run_stage.sh --help
-bash runtime/video2data/scripts/pipeline/run_batch.sh --help
+PYTHONPATH=pipelines:. python -m video2data.framework operators
+bash pipelines/video2data/scripts/pipeline/run_stage.sh --help
+bash pipelines/video2data/scripts/pipeline/run_batch.sh --help
 ```
 
 `operators` 列出已注册算子；命令可执行不代表模型服务可用，也不代表数据已通过训练验收。
@@ -157,30 +157,30 @@ bash runtime/video2data/scripts/pipeline/run_batch.sh --help
 准备好自己的输入配置后，在项目环境里执行。`batch.local.json` 是自行准备的配置文件，`RUN_ID` 替换为初始化返回的运行编号。
 
 ```bash
-PYTHONPATH=runtime:. python -m video2data.workflows.web_video_to_dataset init --config batch.local.json
-PYTHONPATH=runtime:. python -m video2data.workflows.web_video_to_dataset stages --config batch.local.json --run-id RUN_ID
-PYTHONPATH=runtime:. python -m video2data.workflows.web_video_to_dataset step --config batch.local.json --run-id RUN_ID --stage register
-PYTHONPATH=runtime:. python -m video2data.workflows.web_video_to_dataset step --config batch.local.json --run-id RUN_ID --stage quality
-PYTHONPATH=runtime:. python -m video2data.workflows.web_video_to_dataset result --config batch.local.json --run-id RUN_ID --stage quality
+PYTHONPATH=pipelines:. python -m video2data.workflows.web_video_to_dataset init --config batch.local.json
+PYTHONPATH=pipelines:. python -m video2data.workflows.web_video_to_dataset stages --config batch.local.json --run-id RUN_ID
+PYTHONPATH=pipelines:. python -m video2data.workflows.web_video_to_dataset step --config batch.local.json --run-id RUN_ID --stage register
+PYTHONPATH=pipelines:. python -m video2data.workflows.web_video_to_dataset step --config batch.local.json --run-id RUN_ID --stage quality
+PYTHONPATH=pipelines:. python -m video2data.workflows.web_video_to_dataset result --config batch.local.json --run-id RUN_ID --stage quality
 ```
 
-`init` 冻结输入和配置；`step` 只运行指定阶段；`stages` 和 `result` 查看已有状态。后续步骤、依赖、恢复及结果页面见[单步处理说明](runtime/video2data/handbook/MANUAL_STAGES.md)。批量处理入口见 [runtime/video2data/scripts/pipeline/run_batch.sh](runtime/video2data/scripts/pipeline/run_batch.sh)。
+`init` 冻结输入和配置；`step` 只运行指定阶段；`stages` 和 `result` 查看已有状态。后续步骤、依赖、恢复及结果页面见[单步处理说明](pipelines/video2data/handbook/MANUAL_STAGES.md)。批量处理入口见 [pipelines/video2data/scripts/pipeline/run_batch.sh](pipelines/video2data/scripts/pipeline/run_batch.sh)。
 
-已有结果可通过 `runtime/video2data/web/frontend/pages/` 中的页面和 `runtime/video2data/web/backend/` 服务查看，但**页面代码不包含历史视频和实验结果**；需要指向相应的已发布数据目录。数据、模型权重和凭据不随仓库提供。
+已有结果可通过 `pipelines/video2data/web/frontend/pages/` 中的页面和 `pipelines/video2data/web/backend/` 服务查看，但**页面代码不包含历史视频和实验结果**；需要指向相应的已发布数据目录。数据、模型权重和凭据不随仓库提供。
 
 ### 结果与当前边界
 
 - 复核包可包含视频、Caption、轨迹引用、源帧和时间映射、Manifest 与人工意见；不同样本缺少的字段会单独记录。
-- 已有视频与 ROS 小样本处理、文件回读和指定血缘 Run 的验收记录，见[验证记录](runtime/video2data/handbook/VALIDATION.md)。这些记录不代表所有数据源或当前环境均已验收。
+- 已有视频与 ROS 小样本处理、文件回读和指定血缘 Run 的验收记录，见[验证记录](pipelines/video2data/handbook/VALIDATION.md)。这些记录不代表所有数据源或当前环境均已验收。
 - 事件／动作切分、真实控制量对齐、RGB—LiDAR—IMU 精确同步仍待补齐。
 - Terra 直接看帧的历史复看包含会话和仓库外脚本，目前没有等价的一键自动运行器；不能把其他 Terra 实验当作同一版本。
 - 训练准入、训练格式导出及实际训练读取仍需按目标训练流程验收。模型结果和人工结论分开保存；证据不足时不应当作正常或已确认异常。
 
 ### 更多文档
 
-- [中文代码阅读路线](runtime/video2data/handbook/READ_CODE.md)
-- [当前代码框架与实验入口](runtime/video2data/handbook/CURRENT_CODE_FRAMEWORK.md)
-- [视频主线单步操作](runtime/video2data/handbook/MANUAL_STAGES.md)
-- [多来源样本与 Caption 批次](runtime/video2data/handbook/CAPTION_BATCH.md)
-- [生成视频画面筛查](runtime/video2data/handbook/GENERATED_VIDEO_AUDIT.md)
-- [阶段耗时和血缘展示](runtime/video2data/handbook/TIMING.md)
+- [中文代码阅读路线](pipelines/video2data/handbook/READ_CODE.md)
+- [当前代码框架与实验入口](pipelines/video2data/handbook/CURRENT_CODE_FRAMEWORK.md)
+- [视频主线单步操作](pipelines/video2data/handbook/MANUAL_STAGES.md)
+- [多来源样本与 Caption 批次](pipelines/video2data/handbook/CAPTION_BATCH.md)
+- [生成视频画面筛查](pipelines/video2data/handbook/GENERATED_VIDEO_AUDIT.md)
+- [阶段耗时和血缘展示](pipelines/video2data/handbook/TIMING.md)

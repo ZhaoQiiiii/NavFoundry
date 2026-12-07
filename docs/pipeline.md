@@ -1,6 +1,6 @@
 # 视频数据清洗流程
 
-视频主线固定为 10 个阶段，顺序由 [VIDEO_ORDER](../runtime/video2data/tasks/registry.py) 定义，`Workflow.execute()`（[workflow.py](../runtime/video2data/workflows/web_video_to_dataset/workflow.py)）按序执行。阶段执行成功、样本合格、发布物可训练是三件独立的事。
+视频主线固定为 10 个阶段，顺序由 [VIDEO_ORDER](../pipelines/video2data/tasks/registry.py) 定义，`Workflow.execute()`（[workflow.py](../pipelines/video2data/workflows/web_video_to_dataset/workflow.py)）按序执行。阶段执行成功、样本合格、发布物可训练是三件独立的事。
 
 ## 主流程
 
@@ -45,7 +45,7 @@ verify + managed export
 
 ## 配置与输入合同
 
-用户只维护两个分层入口：[`base.yaml`](../runtime/video2data/configs/base.yaml) 保存项目默认值，参照 [`example.yaml`](../runtime/video2data/configs/example.yaml) 创建派生 YAML（`extends: base.yaml` 或指向实际 base 的路径），只写需要覆盖的字段。派生文件可以放在任意目录，此时 `extends` 改成实际 `base.yaml` 的路径。
+用户只维护两个分层入口：[`base.yaml`](../pipelines/video2data/configs/base.yaml) 保存项目默认值，参照 [`example.yaml`](../pipelines/video2data/configs/example.yaml) 创建派生 YAML（`extends: base.yaml` 或指向实际 base 的路径），只写需要覆盖的字段。派生文件可以放在任意目录，此时 `extends` 改成实际 `base.yaml` 的路径。
 
 - **合并与路径**：字典深合并；列表/标量整体替换；相对路径按声明它的 YAML 目录解析，endpoint、模型 ID、Prompt 不当路径。
 - **identity 与合同**：`profile` 只能写在 base；旧 `schema_version` 和旧 profile 值仍可读，新配置不再要求 `schema_version`；`contract` 冻结值不可覆盖。
@@ -81,13 +81,13 @@ verify + managed export
 
 ## 仅视频输入与候选包
 
-单 MP4 先用 `prepare_video.py` 生成 runtime 配置，再复用 10 阶段主线。冻结后可用 `run_video_dataset.py` 执行清洗/发布、WAM/VLA 派生和候选包导出；已有结果可用 `export_dataset_bundle.py export/verify` 只整理或验包。候选包写入 `<output-root>/candidate_bundles/<bundle_id>/`，包级 `training_eligible=false`、`training_release_created=false`，不是正式训练发布；严格发布仍走 `build_wam_dataset.py --action export --require-eligible`。详见 [VIDEO_ONLY_WAM.md](../runtime/video2data/handbook/VIDEO_ONLY_WAM.md) 和 [DATASET_BUNDLE.md](../runtime/video2data/handbook/DATASET_BUNDLE.md)。
+单 MP4 先用 `prepare_video.py` 生成 runtime 配置，再复用 10 阶段主线。冻结后可用 `run_video_dataset.py` 执行清洗/发布、WAM/VLA 派生和候选包导出；已有结果可用 `export_dataset_bundle.py export/verify` 只整理或验包。候选包写入 `<output-root>/candidate_bundles/<bundle_id>/`，包级 `training_eligible=false`、`training_release_created=false`，不是正式训练发布；严格发布仍走 `build_wam_dataset.py --action export --require-eligible`。详见 [VIDEO_ONLY_WAM.md](../pipelines/video2data/handbook/VIDEO_ONLY_WAM.md) 和 [DATASET_BUNDLE.md](../pipelines/video2data/handbook/DATASET_BUNDLE.md)。
 
 ## 验证范围
 
 当前 CPU 冒烟验证使用 23 帧合成视频，实跑 phase 1–4，并检查产物与页面读取；不代表轨迹估计、VLM、完整发布或真实数据筛查准确率已通过。
 
-- [视频主线单步操作](../runtime/video2data/handbook/MANUAL_STAGES.md)
-- [轨迹模型配置](../runtime/video2data/configs/base.yaml)
-- [阶段注册与执行顺序](../runtime/video2data/tasks/registry.py)
-- [实际工作流及发布后验收](../runtime/video2data/workflows/web_video_to_dataset/workflow.py)
+- [视频主线单步操作](../pipelines/video2data/handbook/MANUAL_STAGES.md)
+- [轨迹模型配置](../pipelines/video2data/configs/base.yaml)
+- [阶段注册与执行顺序](../pipelines/video2data/tasks/registry.py)
+- [实际工作流及发布后验收](../pipelines/video2data/workflows/web_video_to_dataset/workflow.py)

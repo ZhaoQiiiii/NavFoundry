@@ -115,7 +115,7 @@ Spark 是目标架构中的分布式计算选型，按适用负载接入；不�
 
 ```mermaid
 flowchart TB
-    UI[业务前端：runtime/video2data/web/frontend] --> API[业务后端：runtime/video2data/web/backend]
+    UI[业务前端：pipelines/video2data/web/frontend] --> API[业务后端：pipelines/video2data/web/backend]
     API --> AF[Airflow：批次与阶段编排]
     AF --> CPU[CPU worker：视频处理算子]
     AF --> GPU[GPU worker：轨迹估计]
@@ -144,7 +144,7 @@ flowchart TB
 
 ### 4.1 Airflow 的职责
 
-Airflow 负责安排各处理阶段、管理依赖、重试和并发。先以现有阶段入口封装任务，保持 `runtime/video2data/` 的业务逻辑和输入输出合同。
+Airflow 负责安排各处理阶段、管理依赖、重试和并发。先以现有阶段入口封装任务，保持 `pipelines/video2data/` 的业务逻辑和输入输出合同。
 
 任务之间传递 Run ID、Manifest URI、对象 URI、参数摘要等小型引用。视频、图片和大数组通过文件存储交接，不通过 Airflow XCom 传递二进制载荷。[Airflow 数据交接说明](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/overview.html)
 
@@ -201,7 +201,7 @@ SeaweedFS 通过 S3 API 提供文件访问。部署设计需展开 Master、Volu
 
 完整性使用明确的 SHA-256 等内容摘要，不能默认将 S3 ETag 等同于文件哈希。对象上传完成不等于业务发布完成；失败重试和清理任务必须识别未完成产物。
 
-**当前实现差距：** 现有对象存储适配主要支持 `file://` 和 `tos://`，还需增加通用 S3 适配。多个处理与预览模块依赖本地绝对路径，需引入对象引用与本地工作目录映射，不能仅替换存储地址。[现有存储实现](../runtime/video2data/common/storage/objects.py)
+**当前实现差距：** 现有对象存储适配主要支持 `file://` 和 `tos://`，还需增加通用 S3 适配。多个处理与预览模块依赖本地绝对路径，需引入对象引用与本地工作目录映射，不能仅替换存储地址。[现有存储实现](../pipelines/video2data/common/storage/objects.py)
 
 ## 7. 数据库与业务状态
 
@@ -244,9 +244,9 @@ Marquez 官方服务使用 PostgreSQL 保存其元数据；不将业务表直接
 
 沿用现有前后端分工：
 
-- `runtime/video2data/web/frontend/`：视频、质量指标、轨迹、Caption、证据和人工复核页面。
-- `runtime/video2data/web/backend/`：业务 API、媒体访问、预览和报告导出。
-- `runtime/`：处理算法、结果合同、发布和回查业务。
+- `pipelines/video2data/web/frontend/`：视频、质量指标、轨迹、Caption、证据和人工复核页面。
+- `pipelines/video2data/web/backend/`：业务 API、媒体访问、预览和报告导出。
+- `pipelines/`：处理算法、结果合同、发布和回查业务。
 
 业务页面读取 PostgreSQL 的索引和状态，并按授权访问对象存储中的媒体与结果。视频访问需要验证 Range 请求、对象访问策略及链接有效期。
 

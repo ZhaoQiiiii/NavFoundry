@@ -19,7 +19,7 @@ __pycache__/
 temp/
 datasets/
 /data/
-runtime/scene2data/data/
+pipelines/scene2data/data/
 logs/
 
 *.pt
