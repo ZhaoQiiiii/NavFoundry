@@ -9,18 +9,18 @@
 
 ## 公开入口
 
-公开入口都在仓库根目录的 `scripts/scene2data/`：
+公开入口都在仓库根目录的 `runtime/scene2data/scripts/`：
 
-- [`run_collect.sh`](../../scripts/scene2data/run_collect.sh)：采集与管理
-- [`run_build.sh`](../../scripts/scene2data/run_build.sh)：在采集容器内编译 SUPER 工作区（首次采集前必须执行一次）
-- [`run_setup.sh`](../../scripts/scene2data/run_setup.sh)：构建采集与预处理镜像
+- [`run_collect.sh`](../../runtime/scene2data/scripts/run_collect.sh)：采集与管理
+- [`run_build.sh`](../../runtime/scene2data/scripts/run_build.sh)：在采集容器内编译 SUPER 工作区（首次采集前必须执行一次）
+- [`run_setup.sh`](../../runtime/scene2data/scripts/run_setup.sh)：构建采集与预处理镜像
 
 ```bash
-bash scripts/scene2data/run_collect.sh --help
-bash scripts/scene2data/run_collect.sh --scene 0001_839920
-bash scripts/scene2data/run_setup.sh all
-bash scripts/scene2data/run_build.sh
-bash scripts/scene2data/run_build.sh --rebuild
+bash runtime/scene2data/scripts/run_collect.sh --help
+bash runtime/scene2data/scripts/run_collect.sh --scene 0001_839920
+bash runtime/scene2data/scripts/run_setup.sh all
+bash runtime/scene2data/scripts/run_build.sh
+bash runtime/scene2data/scripts/run_build.sh --rebuild
 ```
 
 `run_collect.sh` 支持的模式：`scene`（默认）、`all`、`batch`、`manager`；编译与镜像构建使用独立入口 `run_build.sh` 和 `run_setup.sh`。
@@ -65,4 +65,4 @@ runtime/scene2data/.venv/bin/python -m unittest discover -s runtime/scene2data/t
 
 - 采集模块不 import `runtime/video2data/`，视频模块也不 import 本模块。
 - 两者不共享 `configs/`、Python 环境、镜像或数据目录。
-- 视频清洗仍使用 `runtime/video2data/`、`scripts/video2data/pipeline/`、根 `configs/` 和根 `.venv`。
+- 视频清洗仍使用 `runtime/video2data/`、`runtime/video2data/scripts/pipeline/`、根 `configs/` 和根 `.venv`。

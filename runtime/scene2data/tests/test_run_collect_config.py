@@ -12,9 +12,9 @@ class RunCollectConfigTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        self.entry = self.root / "scripts/scene2data/run_collect.sh"
+        self.entry = self.root / "runtime/scene2data/scripts/run_collect.sh"
         self.entry.parent.mkdir(parents=True)
-        shutil.copyfile(REPO_ROOT / "scripts/scene2data/run_collect.sh", self.entry)
+        shutil.copyfile(REPO_ROOT / "runtime/scene2data/scripts/run_collect.sh", self.entry)
         self.cli = self.root / "runtime/scene2data/scripts/cli"
         self.cli.mkdir(parents=True)
         (self.cli / "scene.sh").write_text(

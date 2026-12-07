@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-ENTRYPOINT = REPO_ROOT / "scripts" / "scene2data" / "run_collect.sh"
-BUILD_ENTRYPOINT = REPO_ROOT / "scripts" / "scene2data" / "run_build.sh"
+ENTRYPOINT = REPO_ROOT / "runtime" / "scene2data" / "scripts" / "run_collect.sh"
+BUILD_ENTRYPOINT = REPO_ROOT / "runtime" / "scene2data" / "scripts" / "run_build.sh"
 
 
 class EntrypointTests(unittest.TestCase):

@@ -91,7 +91,7 @@ class CollectionRuntimeTests(unittest.TestCase):
 
     def test_no_config_env_fallbacks_remain(self):
         cases = (
-            (REPO_ROOT / "scripts/scene2data/run_build.sh",
+            (REPO_ROOT / "runtime/scene2data/scripts/run_build.sh",
              'CONTAINER_NAME="${CONTAINER_NAME:-zero-foundry}"'),
             (SCRIPTS / "cli/batch.sh",
              'TARGET_SCENE="${TARGET_SCENE_NAME:-}"'),

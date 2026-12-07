@@ -43,7 +43,7 @@ def write_required_scene(scene_dir, *, old_pcd=False, mesh_pcd=False, glb=True):
 
 def write_sandbox_scripts(root, container_exit=1, collect_exit=0):
     """复制公开入口、scene/config，并把 preprocess、container 换成可观测 stub。"""
-    public = root / "scripts" / "scene2data"
+    public = root / "runtime" / "scene2data" / "scripts"
     collection = root / "runtime/scene2data"
     cli = collection / "scripts/cli"
     host = collection / "scripts/host"
@@ -63,7 +63,7 @@ def write_sandbox_scripts(root, container_exit=1, collect_exit=0):
         "datasets_dir: %s" % (root / "datasets"),
     )
     (configs / "base.yaml").write_text(base_config, encoding="utf-8")
-    shutil.copyfile(REPO_ROOT / "scripts/scene2data/run_collect.sh", public / "run_collect.sh")
+    shutil.copyfile(REPO_ROOT / "runtime/scene2data/scripts/run_collect.sh", public / "run_collect.sh")
     shutil.copyfile(REPO_ROOT / "runtime/scene2data/config.sh", collection / "config.sh")
     shutil.copyfile(SCRIPTS / "cli/scene.sh", cli / "scene.sh")
     (host / "preprocess.sh").write_text(

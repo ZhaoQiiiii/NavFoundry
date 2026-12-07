@@ -5,8 +5,8 @@ set -euo pipefail
 # 旧用法 `run_collect.sh --scene NAME ...` 仍然等价于 `run_collect.sh scene --scene NAME ...`。
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-SCRIPTS_ROOT="$REPO_ROOT/runtime/scene2data/scripts"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+SCRIPTS_ROOT="$SCRIPT_DIR"
 
 usage() {
     cat <<'EOF'

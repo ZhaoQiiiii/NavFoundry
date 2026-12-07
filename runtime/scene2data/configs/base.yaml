@@ -1,8 +1,8 @@
 # ZeroFoundry collection 基础配置。
 # YAML 是唯一配置来源；环境变量不再覆盖这些字段。
 # 用法:
-#   bash scripts/scene2data/run_collect.sh --scene NAME
-#   bash scripts/scene2data/run_collect.sh --config runtime/scene2data/configs/example.yaml --scene NAME
+#   bash runtime/scene2data/scripts/run_collect.sh --scene NAME
+#   bash runtime/scene2data/scripts/run_collect.sh --config runtime/scene2data/configs/example.yaml --scene NAME
 
 profile: zero-foundry-collection
 

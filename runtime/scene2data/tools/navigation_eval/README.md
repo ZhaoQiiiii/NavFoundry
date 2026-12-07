@@ -17,7 +17,7 @@ bash runtime/scene2data/scripts/host/setup_venv.sh
 bash runtime/scene2data/scripts/host/preprocess.sh --scene 0001_839920
 
 # 正常采集
-bash scripts/scene2data/run_collect.sh --scene 0001_839920
+bash runtime/scene2data/scripts/run_collect.sh --scene 0001_839920
 ```
 
 `preprocess.sh` 从 `output/3dgs.collision.glb` 生成

@@ -1,7 +1,7 @@
 #!/bin/bash
 # run_build.sh — 在容器内编译 catkin 工作区（SUPER 规划器）
 
-# 用法: bash scripts/scene2data/run_build.sh [--clean | --rebuild] [all|super]
+# 用法: bash runtime/scene2data/scripts/run_build.sh [--clean | --rebuild] [all|super]
 #   --clean     只清理编译产物（build/devel/logs/.catkin_tools），不编译
 #   --rebuild   先清理再重新编译
 #   缺省        增量编译
@@ -43,7 +43,7 @@ case "${1:-}" in
 esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$REPO_ROOT/runtime/scene2data/config.sh"
 
 # 编译固定使用开发镜像；create 会终止容器内所有进程（包括采集）后重建。

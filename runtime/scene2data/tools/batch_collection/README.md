@@ -6,9 +6,9 @@
 ## 入口
 
 ```bash
-./scripts/scene2data/run_collect.sh batch --batch-id batch_demo --concurrency 2
-./scripts/scene2data/run_collect.sh batch --batch-id batch_demo          # 同名批次：恢复未完成场景
-./scripts/scene2data/run_collect.sh batch --batch-id batch_demo --close-partial   # 显式部分关闭
+./runtime/scene2data/scripts/run_collect.sh batch --batch-id batch_demo --concurrency 2
+./runtime/scene2data/scripts/run_collect.sh batch --batch-id batch_demo          # 同名批次：恢复未完成场景
+./runtime/scene2data/scripts/run_collect.sh batch --batch-id batch_demo --close-partial   # 显式部分关闭
 ```
 
 `run_collect.sh batch` 读取 `runtime/scene2data/configs/` 的 YAML，把批次交给
