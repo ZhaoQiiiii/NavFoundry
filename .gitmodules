@@ -1,0 +1,4 @@
+[submodule "runtime/scene2data/vendor/RoboKit"]
+	path = runtime/scene2data/vendor/RoboKit
+	url = https://github.com/ZhaoQiiiii/RoboKit
+	branch = foundry
