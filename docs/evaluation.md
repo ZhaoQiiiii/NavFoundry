@@ -169,7 +169,7 @@ datasets/evaluation/<evaluation_id>/
 | `scripts/validation/phase1_evaluation/adapters.py` | A/B/C 调用与原始预测合同、C 对齐 |
 | `scripts/validation/phase1_evaluation/metrics.py` | 独立匹配交接、重投影、深度、轨迹及成本指标 |
 | `scripts/validation/phase1_evaluation/export.py` | State–Goal 生成与最小数据导出 |
-| `runtime/tests/test_phase1_evaluation.py` | 合同、几何、时序、失败及导出验证 |
+| `runtime/video2data/tests/test_phase1_evaluation.py` | 合同、几何、时序、失败及导出验证 |
 
 ### 任务 1：冻结输入和环境
 
@@ -221,5 +221,5 @@ datasets/evaluation/<evaluation_id>/
 - [Pi4 输出合同与资源测量](../external/3d_recon/Pi4/docs/inference.md)：原生点图、位姿与序列尺度需要一致转换；示例展示输出不是稠密预测归档。
 - [ViPE 默认配置](../external/3d_recon/vipe/configs/pipeline/default.yaml)与[深度后处理实现](../external/3d_recon/vipe/vipe/pipeline/processors.py)：A 需开启并导出深度；不使用当前 `pose_only` 的结果冒充完整方案。
 - [VDA 说明](../external/3d_recon/Video-Depth-Anything/README.md)：relative 与 metric 模型必须区分；第一轮固定 relative Small。
-- [现有 ViPE 适配](../runtime/drone_pipeline/tasks/alignment/camera_pose_estimate/vipe.py)：当前主要读取 pose/intrinsics，需新增深度交接。
+- [现有 ViPE 适配](../runtime/video2data/tasks/alignment/camera_pose_estimate/vipe.py)：当前主要读取 pose/intrinsics，需新增深度交接。
 - [ZeroWAM 训练方案](../../ZeroWAM/docs/wam_plan.md)：当前仓库缺少正式 Phase 1 dataset loader；本计划只能验收建议合同，不能声称已被现成训练入口直接接纳。

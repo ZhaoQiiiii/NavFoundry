@@ -1,6 +1,6 @@
 # 视频数据清洗流程
 
-视频主线固定为 10 个阶段，顺序由 [VIDEO_ORDER](../runtime/drone_pipeline/tasks/registry.py) 定义，`Workflow.execute()`（[workflow.py](../runtime/drone_pipeline/workflows/web_video_to_dataset/workflow.py)）按序执行。阶段执行成功、样本合格、发布物可训练是三件独立的事。
+视频主线固定为 10 个阶段，顺序由 [VIDEO_ORDER](../runtime/video2data/tasks/registry.py) 定义，`Workflow.execute()`（[workflow.py](../runtime/video2data/workflows/web_video_to_dataset/workflow.py)）按序执行。阶段执行成功、样本合格、发布物可训练是三件独立的事。
 
 ## 主流程
 
@@ -69,7 +69,7 @@ verify + managed export
 
 - **generated**：生成意图保存在 `original_instruction`；有生成清单时通过 `upstream` 引用其路径、摘要、Run 和 Dataset ID。
 - **spatialvid**：提供实际的 pose、intrinsics、frame_index 等 sidecar，按原始行索引适配，不外推缺失轨迹。
-- **ROS**：沿用 `drone_pipeline.config.Config`，Topic、坐标单位和时间源必须实际检查。
+- **ROS**：沿用 `video2data.config.Config`，Topic、坐标单位和时间源必须实际检查。
 - 新来源先写适配器和测试，不能只改 `kind`。凭据只放环境变量，业务路径和模型目录写在派生 YAML，不提交数据或凭据。
 
 ## 模型与服务
@@ -81,13 +81,13 @@ verify + managed export
 
 ## 仅视频输入与候选包
 
-单 MP4 先用 `prepare_video.py` 生成 runtime 配置，再复用 10 阶段主线。冻结后可用 `run_video_dataset.py` 执行清洗/发布、WAM/VLA 派生和候选包导出；已有结果可用 `export_dataset_bundle.py export/verify` 只整理或验包。候选包写入 `<output-root>/candidate_bundles/<bundle_id>/`，包级 `training_eligible=false`、`training_release_created=false`，不是正式训练发布；严格发布仍走 `build_wam_dataset.py --action export --require-eligible`。详见 [VIDEO_ONLY_WAM.md](../runtime/handbook/VIDEO_ONLY_WAM.md) 和 [DATASET_BUNDLE.md](../runtime/handbook/DATASET_BUNDLE.md)。
+单 MP4 先用 `prepare_video.py` 生成 runtime 配置，再复用 10 阶段主线。冻结后可用 `run_video_dataset.py` 执行清洗/发布、WAM/VLA 派生和候选包导出；已有结果可用 `export_dataset_bundle.py export/verify` 只整理或验包。候选包写入 `<output-root>/candidate_bundles/<bundle_id>/`，包级 `training_eligible=false`、`training_release_created=false`，不是正式训练发布；严格发布仍走 `build_wam_dataset.py --action export --require-eligible`。详见 [VIDEO_ONLY_WAM.md](../runtime/video2data/handbook/VIDEO_ONLY_WAM.md) 和 [DATASET_BUNDLE.md](../runtime/video2data/handbook/DATASET_BUNDLE.md)。
 
 ## 验证范围
 
 当前 CPU 冒烟验证使用 23 帧合成视频，实跑 phase 1–4，并检查产物与页面读取；不代表轨迹估计、VLM、完整发布或真实数据筛查准确率已通过。
 
-- [视频主线单步操作](../runtime/handbook/MANUAL_STAGES.md)
+- [视频主线单步操作](../runtime/video2data/handbook/MANUAL_STAGES.md)
 - [轨迹模型配置](../configs/base.yaml)
-- [阶段注册与执行顺序](../runtime/drone_pipeline/tasks/registry.py)
-- [实际工作流及发布后验收](../runtime/drone_pipeline/workflows/web_video_to_dataset/workflow.py)
+- [阶段注册与执行顺序](../runtime/video2data/tasks/registry.py)
+- [实际工作流及发布后验收](../runtime/video2data/workflows/web_video_to_dataset/workflow.py)

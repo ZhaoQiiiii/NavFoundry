@@ -41,20 +41,21 @@ flowchart LR
 
 ## 其他流程
 
-- **生成与增强**：接入已有生成视频，或通过参考素材和 Prompt 生成变化版本；保留模型、参数、任务回执及来源。生成完成后仍需质量检查和复核。参见 [生成端说明](drone_pipeline/nav_generation/README.md)、[素材变化工作流](handbook/ASSET_VARIATIONS.md)和[视频换景操作页](handbook/BACKGROUND_STUDIO.md)。
-- **生成视频筛查**：提供画面异常、Prompt 一致性、连续帧复查和人标对照等实验入口。不同实验的模型、抽帧和规则不同，应按各自结果比较。参见 [当前代码框架](handbook/CURRENT_CODE_FRAMEWORK.md)和[五路专项检查](handbook/BADCASE_SPECIALISTS.md)。
+- **生成与增强**：接入已有生成视频，或通过参考素材和 Prompt 生成变化版本；保留模型、参数、任务回执及来源。生成完成后仍需质量检查和复核。参见 [生成端说明](runtime/video2data/nav_generation/README.md)、[素材变化工作流](runtime/video2data/handbook/ASSET_VARIATIONS.md)和[视频换景操作页](runtime/video2data/handbook/BACKGROUND_STUDIO.md)。
+- **生成视频筛查**：提供画面异常、Prompt 一致性、连续帧复查和人标对照等实验入口。不同实验的模型、抽帧和规则不同，应按各自结果比较。参见 [当前代码框架](runtime/video2data/handbook/CURRENT_CODE_FRAMEWORK.md)和[五路专项检查](runtime/video2data/handbook/BADCASE_SPECIALISTS.md)。
 - **ROS bag → BEV**：解析 PointCloud2，生成俯视栅格、图片和源消息映射，并独立验收。参见[视频清洗流程](docs/pipeline.md)。
 - **血缘与回查**：处理事件经 OpenLineage outbox 发送至 Marquez；PostgreSQL 保存血缘服务元数据，视频和帧映射仍保存在文件产物中。
 
 ## 代码目录
 
 ```text
-common/                       共享合同、文件、模型接口、存储和血缘
-  contracts/                  输入输出与运行状态
-  inference/                  模型客户端
-  lineage/                    OpenLineage 事件、补发与查询
-  storage/                    哈希、原子写入与存储接口
-drone_pipeline/
+video2data/
+  common/                     共享合同、文件、模型接口、存储和血缘
+    contracts/                输入输出与运行状态
+    inference/                模型客户端
+    lineage/                  OpenLineage 事件、补发与查询
+    storage/                  哈希、原子写入与存储接口
+  core/                       BaseTask / BaseWorkflow 兼容入口
   configs/                    来源、任务、工作流配置
   schemas/                    Asset / Episode / Segment / Dataset / Generation 清单
   framework/                  统一入口与工作流选择
@@ -69,20 +70,20 @@ drone_pipeline/
     segmentation/             标注后的视频片段导出
     conversion/               复核包导出、点云转 BEV
     evaluation/               统计、对照与验收
-web/backend/                  网页服务、展示接口和报告导出（仓库根目录）
-web/frontend/                 HTML 页面和 JS/CSS（仓库根目录）
-deploy/                       环境与模型服务部署辅助
+  deploy/                     环境与模型服务部署辅助
+  handbook/                   使用、实验和交接说明
+  tests/                      测试
+  web/                        页面、展示 API 与复核服务
+    backend/                  HTTP 服务、展示接口和报告导出
+    frontend/                 HTML 页面和 JS/CSS
 scripts/                      各阶段和批次的启动脚本
-handbook/                     使用、实验和交接说明
-tests/                        测试
-wm_pipeline/、wam_pipeline/   保留的旧业务线，尚未整体统一重构
 ```
 
-`tasks` 放处理逻辑，`workflows` 决定调用顺序，`web/backend/` 服务与 `web/frontend/` 页面展示已有结果。发布包读取、来源回查及复核业务保留在 `runtime/drone_pipeline/publication.py`，处理主线不依赖网页后端即可导入运行；入口、路由和部署方式见 [web/README.md](web/README.md)。具体阶段注册与执行顺序见 [registry.py](drone_pipeline/tasks/registry.py)。
+`tasks` 放处理逻辑，`workflows` 决定调用顺序，`runtime/video2data/web/backend/` 服务与 `runtime/video2data/web/frontend/` 页面展示已有结果。发布包读取、来源回查及复核业务保留在 `runtime/video2data/publication.py`，处理主线不依赖网页后端即可导入运行；入口、路由和部署方式见 [web/README.md](runtime/video2data/web/README.md)。具体阶段注册与执行顺序见 [registry.py](runtime/video2data/tasks/registry.py)。
 
 ## 开始使用
 
-接手上传视频、换背景与天气的完整项目，先看[视频换景项目交接](handbook/BACKGROUND_STUDIO_HANDOFF.md)：部署、配置、代码修改位置和验收步骤均在其中。
+接手上传视频、换背景与天气的完整项目，先看[视频换景项目交接](runtime/video2data/handbook/BACKGROUND_STUDIO_HANDOFF.md)：部署、配置、代码修改位置和验收步骤均在其中。
 
 ### 环境准备
 
@@ -91,7 +92,7 @@ wm_pipeline/、wam_pipeline/   保留的旧业务线，尚未整体统一重构
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r drone_pipeline/requirements.txt
+python -m pip install -r video2data/requirements.txt
 ```
 
 这里安装的是管线 CPU 依赖，不包含完整的 ViPE / Pi3X 模型权重和 GPU 运行环境。模型凭据放在运行环境中，不写入仓库或配置样例。
@@ -101,7 +102,7 @@ python -m pip install -r drone_pipeline/requirements.txt
 在仓库根目录执行：
 
 ```bash
-python -m drone_pipeline.framework operators
+python -m video2data.framework operators
 bash scripts/pipeline/run_stage.sh --help
 bash scripts/pipeline/run_batch.sh --help
 ```
@@ -113,30 +114,30 @@ bash scripts/pipeline/run_batch.sh --help
 准备好自己的输入配置后，在项目环境里执行。`batch.local.json` 是自行准备的配置文件，`RUN_ID` 替换为初始化返回的运行编号。
 
 ```bash
-python -m drone_pipeline.workflows.web_video_to_dataset init --config batch.local.json
-python -m drone_pipeline.workflows.web_video_to_dataset stages --config batch.local.json --run-id RUN_ID
-python -m drone_pipeline.workflows.web_video_to_dataset step --config batch.local.json --run-id RUN_ID --stage register
-python -m drone_pipeline.workflows.web_video_to_dataset step --config batch.local.json --run-id RUN_ID --stage quality
-python -m drone_pipeline.workflows.web_video_to_dataset result --config batch.local.json --run-id RUN_ID --stage quality
+python -m video2data.workflows.web_video_to_dataset init --config batch.local.json
+python -m video2data.workflows.web_video_to_dataset stages --config batch.local.json --run-id RUN_ID
+python -m video2data.workflows.web_video_to_dataset step --config batch.local.json --run-id RUN_ID --stage register
+python -m video2data.workflows.web_video_to_dataset step --config batch.local.json --run-id RUN_ID --stage quality
+python -m video2data.workflows.web_video_to_dataset result --config batch.local.json --run-id RUN_ID --stage quality
 ```
 
-`init` 冻结输入和配置；`step` 只运行指定阶段；`stages` 和 `result` 查看已有状态。后续步骤、依赖、恢复及结果页面见[单步处理说明](handbook/MANUAL_STAGES.md)。批量处理入口见 [scripts/pipeline/run_batch.sh](scripts/pipeline/run_batch.sh)。
+`init` 冻结输入和配置；`step` 只运行指定阶段；`stages` 和 `result` 查看已有状态。后续步骤、依赖、恢复及结果页面见[单步处理说明](runtime/video2data/handbook/MANUAL_STAGES.md)。批量处理入口见 [scripts/pipeline/run_batch.sh](scripts/pipeline/run_batch.sh)。
 
-已有结果可通过 `web/frontend/pages/` 中的页面和 `web/backend/` 服务查看，但**页面代码不包含历史视频和实验结果**；需要指向相应的已发布数据目录。数据、模型权重和凭据不随仓库提供。
+已有结果可通过 `runtime/video2data/web/frontend/pages/` 中的页面和 `runtime/video2data/web/backend/` 服务查看，但**页面代码不包含历史视频和实验结果**；需要指向相应的已发布数据目录。数据、模型权重和凭据不随仓库提供。
 
 ## 结果与当前边界
 
 - 复核包可包含视频、Caption、轨迹引用、源帧和时间映射、Manifest 与人工意见；不同样本缺少的字段会单独记录。
-- 已有视频与 ROS 小样本处理、文件回读和指定血缘 Run 的验收记录，见[验证记录](handbook/VALIDATION.md)。这些记录不代表所有数据源或当前环境均已验收。
+- 已有视频与 ROS 小样本处理、文件回读和指定血缘 Run 的验收记录，见[验证记录](runtime/video2data/handbook/VALIDATION.md)。这些记录不代表所有数据源或当前环境均已验收。
 - 事件／动作切分、真实控制量对齐、RGB—LiDAR—IMU 精确同步仍待补齐。
 - Terra 直接看帧的历史复看包含会话和仓库外脚本，目前没有等价的一键自动运行器；不能把其他 Terra 实验当作同一版本。
 - 训练准入、训练格式导出及实际训练读取仍需按目标训练流程验收。模型结果和人工结论分开保存；证据不足时不应当作正常或已确认异常。
 
 ## 更多文档
 
-- [中文代码阅读路线](handbook/READ_CODE.md)
-- [当前代码框架与实验入口](handbook/CURRENT_CODE_FRAMEWORK.md)
-- [视频主线单步操作](handbook/MANUAL_STAGES.md)
-- [多来源样本与 Caption 批次](handbook/CAPTION_BATCH.md)
-- [生成视频画面筛查](handbook/GENERATED_VIDEO_AUDIT.md)
-- [阶段耗时和血缘展示](handbook/TIMING.md)
+- [中文代码阅读路线](runtime/video2data/handbook/READ_CODE.md)
+- [当前代码框架与实验入口](runtime/video2data/handbook/CURRENT_CODE_FRAMEWORK.md)
+- [视频主线单步操作](runtime/video2data/handbook/MANUAL_STAGES.md)
+- [多来源样本与 Caption 批次](runtime/video2data/handbook/CAPTION_BATCH.md)
+- [生成视频画面筛查](runtime/video2data/handbook/GENERATED_VIDEO_AUDIT.md)
+- [阶段耗时和血缘展示](runtime/video2data/handbook/TIMING.md)

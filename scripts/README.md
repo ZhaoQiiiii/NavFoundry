@@ -34,7 +34,7 @@
 | `export_dataset_bundle.py` | 已有冻结结果的候选包 export / verify，不重跑模型 |
 
 managed 批次的目录、训练读取、报告、复核服务和退出码见
-[`runtime/handbook/DATASET_FILE_MANAGEMENT.md`](../runtime/handbook/DATASET_FILE_MANAGEMENT.md)。
+[`runtime/video2data/handbook/DATASET_FILE_MANAGEMENT.md`](../runtime/video2data/handbook/DATASET_FILE_MANAGEMENT.md)。
 
 用户配置入口是 `configs/base.yaml`；参照 `configs/example.yaml` 派生自己的覆盖 YAML（`extends: base.yaml`），只写需要覆盖的字段。字典深合并，列表整体替换，相对路径按声明它的 YAML 所在目录解析。
 
@@ -115,4 +115,4 @@ managed YAML 的 ViPE GPU 配置：`models.vipe.gpus` 只接受显式物理 GPU 
 
 ## 新增脚本
 
-先判断属于哪个用途，放入对应目录；Shell 入口统一 `source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"`，Python 入口用 `Path(__file__).resolve().parents[2] / "runtime"` 加入 `sys.path`；需要导入 `web.backend` 或根目录脚本包时，同时加入仓库根目录。同步更新相关文档和 `runtime/tests/test_script_entrypoints.py` 的入口清单。
+先判断属于哪个用途，放入对应目录；Shell 入口统一 `source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"`，Python 入口用 `Path(__file__).resolve().parents[2] / "runtime"` 加入 `sys.path`；需要导入根目录 `scripts` 包时再加入仓库根目录。同步更新相关文档和 `runtime/video2data/tests/test_script_entrypoints.py` 的入口清单。

@@ -189,13 +189,13 @@ C（Pi4 + 独立 VDA）暂不纳入首轮。若后续增加，另建协议版本
 - [x] 核验候选 `[B,9,1,96,160]`、`[B,25]`、饱和率和真值误差分布，不启动 ZeroWAM 训练。
 - [x] 验收：报告逐环境深度/轨迹/窗口误差、速度和显存取舍；不能用一项指标替代整体结论。
 
-测试文件为 `runtime/tests/test_tartanair_ground_truth.py`，并继续运行现有 `test_phase1_evaluation.py`。本次已执行的针对性测试命令：
+测试文件为 `runtime/video2data/tests/test_tartanair_ground_truth.py`，并继续运行现有 `test_phase1_evaluation.py`。本次已执行的针对性测试命令：
 
 ```bash
 cd /home/wzq/workspace/ZeroFoundry-phase1-evaluation
 PYTHONPATH=runtime /home/wzq/workspace/ZeroFoundry/.venv/bin/python -m pytest \
-  runtime/tests/test_tartanair_ground_truth.py \
-  runtime/tests/test_phase1_evaluation.py -q
+  runtime/video2data/tests/test_tartanair_ground_truth.py \
+  runtime/video2data/tests/test_phase1_evaluation.py -q
 ```
 
 Review focus：GT编码/坐标错误、原生尺度被对齐掩盖、预测无效像素被静默剔除、10 Hz 被重复采样、投影检查误阻断直接深度评分、模型读取 GT、资源干扰和失败结果被遗漏。以上分别由任务 1–4 的测试和回执验收覆盖。
