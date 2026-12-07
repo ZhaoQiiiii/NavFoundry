@@ -17,7 +17,7 @@ import numpy as np
 import rospy
 from cv_bridge import CvBridge
 from geometry_msgs.msg import PoseStamped
-from nav_msgs.msg import Odometry, Path
+from nav_msgs.msg import Odometry, Path as RosPath
 from sensor_msgs.msg import CameraInfo, CompressedImage, Image
 from std_msgs.msg import Bool
 
@@ -186,7 +186,7 @@ class DataSaver:
         rospy.Subscriber("/goal_pos", PoseStamped, self.raw_goal_callback)
         rospy.Subscriber(
             "/super/fsm/goal_adjusted", PoseStamped, self.adjusted_goal_callback)
-        rospy.Subscriber("/goals_list", Path, self.waypoint_list_callback)
+        rospy.Subscriber("/goals_list", RosPath, self.waypoint_list_callback)
         rospy.Subscriber("/target_reached", Bool, self.reached_callback)
         if PositionCommand is not None:
             rospy.Subscriber(
