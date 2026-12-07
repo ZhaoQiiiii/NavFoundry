@@ -21,7 +21,7 @@ from video2data.tasks.evaluation.dataset_statistics import visual_criteria as ev
 from video2data.web.backend.resources import page_path
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT = ROOT.parent/"configs/base.yaml"
+DEFAULT = ROOT.parent/"runtime/video2data/configs/base.yaml"
 
 
 def now():

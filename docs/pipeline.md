@@ -45,7 +45,7 @@ verify + managed export
 
 ## 配置与输入合同
 
-用户只维护两个分层入口：[`base.yaml`](../configs/base.yaml) 保存项目默认值，参照 [`example.yaml`](../configs/example.yaml) 创建派生 YAML（`extends: base.yaml` 或指向实际 base 的路径），只写需要覆盖的字段。派生文件可以放在任意目录，此时 `extends` 改成实际 `base.yaml` 的路径。
+用户只维护两个分层入口：[`base.yaml`](../runtime/video2data/configs/base.yaml) 保存项目默认值，参照 [`example.yaml`](../runtime/video2data/configs/example.yaml) 创建派生 YAML（`extends: base.yaml` 或指向实际 base 的路径），只写需要覆盖的字段。派生文件可以放在任意目录，此时 `extends` 改成实际 `base.yaml` 的路径。
 
 - **合并与路径**：字典深合并；列表/标量整体替换；相对路径按声明它的 YAML 目录解析，endpoint、模型 ID、Prompt 不当路径。
 - **identity 与合同**：`profile` 只能写在 base；旧 `schema_version` 和旧 profile 值仍可读，新配置不再要求 `schema_version`；`contract` 冻结值不可覆盖。
@@ -88,6 +88,6 @@ verify + managed export
 当前 CPU 冒烟验证使用 23 帧合成视频，实跑 phase 1–4，并检查产物与页面读取；不代表轨迹估计、VLM、完整发布或真实数据筛查准确率已通过。
 
 - [视频主线单步操作](../runtime/video2data/handbook/MANUAL_STAGES.md)
-- [轨迹模型配置](../configs/base.yaml)
+- [轨迹模型配置](../runtime/video2data/configs/base.yaml)
 - [阶段注册与执行顺序](../runtime/video2data/tasks/registry.py)
 - [实际工作流及发布后验收](../runtime/video2data/workflows/web_video_to_dataset/workflow.py)

@@ -13,9 +13,9 @@
 ## 1. 仅视频输入
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/prepare_video.py \
+PYTHONPATH=runtime:. .venv/bin/python runtime/video2data/scripts/pipeline/prepare_video.py \
   --video /absolute/path/input.mp4 \
-  --template configs/base.yaml \
+  --template runtime/video2data/configs/base.yaml \
   --work-root /absolute/path/video-run \
   --source-kind real \
   --reference "可选参考文本"
@@ -29,12 +29,12 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/prepare_video.
 随后复用现有入口：
 
 ```bash
-bash scripts/video2data/pipeline/run_stage.sh init --config /absolute/path/video-run/input_config.json
-bash scripts/video2data/pipeline/run_stage.sh step --config /absolute/path/video-run/input_config.json \
+bash runtime/video2data/scripts/pipeline/run_stage.sh init --config /absolute/path/video-run/input_config.json
+bash runtime/video2data/scripts/pipeline/run_stage.sh step --config /absolute/path/video-run/input_config.json \
   --run-id <RUN_ID> --stage register
 # 单步阶段：register / quality / duplicates / analysis / source_pose / vipe /
 #           qwen / semantic_gate / segments / publish
-bash scripts/video2data/pipeline/run_stage.sh run --config /absolute/path/video-run/input_config.json
+bash runtime/video2data/scripts/pipeline/run_stage.sh run --config /absolute/path/video-run/input_config.json
 ```
 
 `trajectory`、`annotation`、`segmentation` 是 `vipe`、`qwen`、`segments` 的友好别名；实际模型以配置和运行记录为准。phase 10 在 `<root>/published/review_<摘要>/` 冻结复核包；父样本 `human_review_status` 只表示既有复核结论。
@@ -97,7 +97,7 @@ bash scripts/video2data/pipeline/run_stage.sh run --config /absolute/path/video-
 构建候选：
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/build_wam_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python runtime/video2data/scripts/pipeline/build_wam_dataset.py \
   --review-dir <root>/published/review_<摘要> \
   --config /absolute/path/derivation.json \
   --output-root /absolute/path/derived-root \
@@ -109,7 +109,7 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/build_wam_data
 生成回顾性指令：
 
 ```bash
-scripts/video2data/pipeline/build_wam_dataset.py ... --action annotate --derivation-id <base_id>
+runtime/video2data/scripts/pipeline/build_wam_dataset.py ... --action annotate --derivation-id <base_id>
 ```
 
 - 标注回执写入新派生版本的 `annotations/`；重复运行复用已成功回执，不重复调用模型。
@@ -118,13 +118,13 @@ scripts/video2data/pipeline/build_wam_dataset.py ... --action annotate --derivat
 候选导出报告（不创建训练发布）：
 
 ```bash
-scripts/video2data/pipeline/build_wam_dataset.py ... --action export --derivation-id <id>
+runtime/video2data/scripts/pipeline/build_wam_dataset.py ... --action export --derivation-id <id>
 ```
 
 严格导出：
 
 ```bash
-scripts/video2data/pipeline/build_wam_dataset.py ... --action export --derivation-id <id> \
+runtime/video2data/scripts/pipeline/build_wam_dataset.py ... --action export --derivation-id <id> \
   --reviews /absolute/path/reviews.json --require-eligible
 ```
 
@@ -140,7 +140,7 @@ annotate 和 export 必须显式传 `--derivation-id`，不使用 latest 指针�
 派生完成后，推荐用统一导出层生成 WAM/VLA 共享候选包：
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/run_video_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python runtime/video2data/scripts/pipeline/run_video_dataset.py \
   --runtime-config /absolute/path/video-run/input_config.json \
   --derivation-config /absolute/path/derivation.json \
   --output-root /absolute/path/candidate-root
@@ -149,11 +149,11 @@ PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/run_video_data
 只整理已有冻结结果、不重跑模型时：
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/export_dataset_bundle.py export \
+PYTHONPATH=runtime:. .venv/bin/python runtime/video2data/scripts/pipeline/export_dataset_bundle.py export \
   --review-dir <root>/published/review_<摘要> \
   --derived-dir <root>/derived/wam/<derivation_id> \
   --output-root /absolute/path/candidate-root
-PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/export_dataset_bundle.py verify \
+PYTHONPATH=runtime:. .venv/bin/python runtime/video2data/scripts/pipeline/export_dataset_bundle.py verify \
   --bundle-dir <output-root>/candidate_bundles/<bundle_id>
 ```
 

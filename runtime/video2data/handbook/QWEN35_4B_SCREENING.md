@@ -23,7 +23,7 @@
 
 ```sh
 # 独立启动/恢复；终端隐藏输入 Key，脚本和日志不存 Key。
-python scripts/video2data/screening/model_experiment_controller.py \
+python runtime/video2data/scripts/screening/model_experiment_controller.py \
   --root "$EXPERIMENT_ROOT" --viewer "$FEEDBACK_VIEWER_ROOT" \
   --human-html "$ORIGINAL_HUMAN_HTML" --workers 16 --ask-key
 

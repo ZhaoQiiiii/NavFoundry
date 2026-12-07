@@ -228,7 +228,7 @@ def test_new_review_snapshot_changes_release_identity(tmp_path):
 
 
 def test_cli_actions_and_strict_failure_exit_code(tmp_path, capsys):
-    from scripts.video2data.pipeline.build_wam_dataset import main
+    from video2data.scripts.pipeline.build_wam_dataset import main
     bundle, _ = make_bundle(tmp_path, instruction="沿街道向前飞行。")
     config = derivation_config(instruction_verified=True)
     config_path = tmp_path / "config.json"
@@ -402,7 +402,7 @@ def test_navigation_loader_pairs_each_goal_with_its_observation(tmp_path):
 
 
 def test_annotation_cli_returns_failure_when_model_task_fails(tmp_path, monkeypatch, capsys):
-    from scripts.video2data.pipeline.build_wam_dataset import main
+    from video2data.scripts.pipeline.build_wam_dataset import main
 
     class FailingModel:
         def __init__(self, config):

@@ -42,7 +42,7 @@ class RewriteTests(unittest.TestCase):
 
 def test_unified_background_config_controls_service_network_and_vlm(tmp_path):
     root = Path(__file__).resolve().parents[3]
-    base = root / "configs/base.yaml"
+    base = root / "runtime/video2data/configs/base.yaml"
     child = tmp_path / "site.yaml"
     child.write_text(
         f"extends: {base}\n"

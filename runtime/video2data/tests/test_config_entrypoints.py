@@ -225,7 +225,7 @@ def test_freeze_runtime_formats_match_each_branch(tmp_path):
 
 
 def test_prepare_video_uses_unified_source_kind_and_cli_override(tmp_path):
-    from scripts.video2data.pipeline.prepare_video import main
+    from video2data.scripts.pipeline.prepare_video import main
     video = make_video(tmp_path / "clip.mp4")
     config = unified_config(tmp_path)
     work = tmp_path / "video-work"
@@ -242,7 +242,7 @@ def test_prepare_video_uses_unified_source_kind_and_cli_override(tmp_path):
 
 
 def test_prepare_video_keeps_legacy_json_template_behavior(tmp_path):
-    from scripts.video2data.pipeline.prepare_video import main
+    from video2data.scripts.pipeline.prepare_video import main
     video = make_video(tmp_path / "clip.mp4")
     template = {
         "root": "/old", "namespace": "old", "gpu_enabled": False,
@@ -362,7 +362,7 @@ def test_visual_criteria_fails_before_creating_root(tmp_path):
     human.write_text(json.dumps({"rows": []}))
     broken = tmp_path / "broken.yaml"
     broken.write_text(
-        f"extends: {ROOT / 'configs/base.yaml'}\n"
+        f"extends: {ROOT / 'runtime/video2data/configs/base.yaml'}\n"
         "tasks:\n  visual_criteria:\n    workers: many\n")
     out = tmp_path / "out"
     with pytest.raises(ValueError, match="run_config_schema_invalid"):
@@ -376,7 +376,7 @@ def test_badcase_fails_before_creating_root(tmp_path):
     )
     broken = tmp_path / "broken.yaml"
     broken.write_text(
-        f"extends: {ROOT / 'configs/base.yaml'}\n"
+        f"extends: {ROOT / 'runtime/video2data/configs/base.yaml'}\n"
         "tasks:\n  badcase_specialists:\n    presets:\n"
         "      v1:\n        sample_fps: 20\n")
     plan = tmp_path / "plan.json"
@@ -449,7 +449,7 @@ def test_feedback_wrapper_selects_feedback_task_and_keeps_user_settings(
     env = {**os.environ, "PIPELINE_PYTHON": str(fake),
            "ARGS_FILE": str(args_file)}
     result = subprocess.run(
-        ["bash", str(ROOT / "scripts/video2data/feedback/run_feedback_screening.sh"),
+        ["bash", str(ROOT / "runtime/video2data/scripts/feedback/run_feedback_screening.sh"),
          "--settings", user_settings],
         env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
@@ -472,7 +472,7 @@ def test_asset_wrapper_forwards_preset_and_required_paths(tmp_path):
     env = {**os.environ, "PIPELINE_PYTHON": str(fake),
            "CALLS_FILE": str(calls_file)}
     result = subprocess.run(
-        ["bash", str(ROOT / "scripts/video2data/generation/run_asset_variations.sh"),
+        ["bash", str(ROOT / "runtime/video2data/scripts/generation/run_asset_variations.sh"),
          "--config", str(tmp_path / "asset.yaml"),
          "--service-profile", str(tmp_path / "service.json"),
          "--root", str(tmp_path / "batch"),
@@ -547,14 +547,14 @@ def test_visual_criteria_prepare_selects_task_and_cli_limits_choices(
     monkeypatch.setattr(visual, "load_task_settings", spy)
     with pytest.raises(ValueError, match="no_selected_samples"):
         visual.prepare(tmp_path / "out", human, tmp_path / "videos",
-                       settings_path=ROOT / "configs/base.yaml",
+                       settings_path=ROOT / "runtime/video2data/configs/base.yaml",
                        task="feedback_criteria")
     assert calls["task"] == "feedback_criteria"
-    assert calls["path"] == ROOT / "configs/base.yaml"
+    assert calls["path"] == ROOT / "runtime/video2data/configs/base.yaml"
     calls.clear()
     legacy = tmp_path / "legacy-visual.json"
     legacy.write_text(json.dumps(load_task_settings(
-        ROOT / "configs/base.yaml", "visual_criteria")))
+        ROOT / "runtime/video2data/configs/base.yaml", "visual_criteria")))
     with pytest.raises(ValueError, match="no_selected_samples"):
         visual.prepare(tmp_path / "out", human, tmp_path / "videos",
                        settings_path=legacy)

@@ -10,7 +10,7 @@
 - 同事模板及来源摘要：该目录的 `prompts/lingbot_colleague_reference.*`
 - 编排：`video2data/workflows/web_video_to_dataset/caption_comparison.py`
 - 只读页面：`runtime/video2data/web/backend/annotation_comparison.py`、`runtime/video2data/web/frontend/pages/annotation_comparison.html`
-- 启动：`scripts/video2data/screening/run_caption_comparison.sh`
+- 启动：`runtime/video2data/scripts/screening/run_caption_comparison.sh`
 
 所有流程属于现有 annotation / workflows / review，原先的七类职责和主处理顺序不变。
 
@@ -43,11 +43,11 @@ export PIPELINE_PYTHON=/home/ubuntu/miles-video-curation-v1/venv/bin/python
 ROOT=/diff/workspace/miles-caption-comparison-20261029/Video360_Caption_Comparison
 SOURCE=/diff/workspace/miles-badcase-v6-20261029/Video360_EvidenceReview_v4
 OLD=/diff/workspace/miles-badcase-v3-20261029/batch360
-bash scripts/video2data/screening/run_caption_comparison.sh prepare --root "$ROOT" --source "$SOURCE" --old "$OLD"
-bash scripts/video2data/screening/run_caption_comparison.sh run --root "$ROOT" --workers 8 --wait-screening
-bash scripts/video2data/screening/run_caption_comparison.sh summarize --root "$ROOT"
-bash scripts/video2data/screening/run_caption_comparison.sh verify --root "$ROOT"
-bash scripts/video2data/screening/run_caption_comparison.sh replay --root "$ROOT"
+bash runtime/video2data/scripts/screening/run_caption_comparison.sh prepare --root "$ROOT" --source "$SOURCE" --old "$OLD"
+bash runtime/video2data/scripts/screening/run_caption_comparison.sh run --root "$ROOT" --workers 8 --wait-screening
+bash runtime/video2data/scripts/screening/run_caption_comparison.sh summarize --root "$ROOT"
+bash runtime/video2data/scripts/screening/run_caption_comparison.sh verify --root "$ROOT"
+bash runtime/video2data/scripts/screening/run_caption_comparison.sh replay --root "$ROOT"
 ```
 
 `--wait-screening` 等正在运行的证据复查完成后再批量调用，避免两个批次把同一服务的队列挤到超时。
@@ -73,7 +73,7 @@ bash scripts/video2data/screening/run_caption_comparison.sh replay --root "$ROOT
 
 ```sh
 export PIPELINE_PYTHON=/home/ubuntu/miles-video-curation-v1/venv/bin/python
-bash scripts/video2data/reports/evaluate_screening_versions.sh \
+bash runtime/video2data/scripts/reports/evaluate_screening_versions.sh \
   --root /diff/workspace/miles-caption-comparison-20261029/Video360_Caption_Comparison \
   --output /diff/workspace/miles-screening-evaluation-20261029
 ```
@@ -95,7 +95,7 @@ bash scripts/video2data/reports/evaluate_screening_versions.sh \
 人标附件没有完整视频哈希，这一点保留在报告中。两版模型之间仍核对完整 SHA-256。
 
 ```sh
-bash scripts/video2data/feedback/compare_human_feedback.sh \
+bash runtime/video2data/scripts/feedback/compare_human_feedback.sh \
   --feedback /path/to/feedback-visualization.html \
   --statistics /path/to/feedback-statistics.json \
   --old /path/to/old/index.json --new /path/to/new/index.json \

@@ -12,7 +12,7 @@ from video2data.configs.sections import (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-BASE = ROOT / "configs/base.yaml"
+BASE = ROOT / "runtime/video2data/configs/base.yaml"
 
 
 def test_visual_criteria_settings_keep_prompts_and_numeric_defaults():

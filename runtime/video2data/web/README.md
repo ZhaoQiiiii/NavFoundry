@@ -51,17 +51,17 @@ asset_path("feedback_review.js")    # 绝对路径，位于 video2data/web/front
 
 ```bash
 # 单批次结果页
-PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/video2data/review/serve_results.sh --config /absolute/batch.json --run-id RUN_ID --port 18139
+PIPELINE_PYTHON="$PWD/.venv/bin/python" bash runtime/video2data/scripts/review/serve_results.sh --config /absolute/batch.json --run-id RUN_ID --port 18139
 
 # 多数据集只读页
-PIPELINE_PYTHON="$PWD/.venv/bin/python" bash scripts/video2data/review/serve_collection.sh --plan /absolute/plan.json --port 18139
+PIPELINE_PYTHON="$PWD/.venv/bin/python" bash runtime/video2data/scripts/review/serve_collection.sh --plan /absolute/plan.json --port 18139
 
 # managed 数据集包（training/reports/review）
-PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/review/serve_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python runtime/video2data/scripts/review/serve_dataset.py \
   --dataset-dir /absolute/output/dataset_<id> --port 18140
 ```
 
-`scripts/video2data/common.sh` 会设置 `runtime/` 与仓库根目录的 `PYTHONPATH`；页面和资源通过 `resources.py` 定位，因此从其他工作目录启动服务也能读取。
+`runtime/video2data/scripts/common.sh` 会设置 `runtime/` 与仓库根目录的 `PYTHONPATH`；页面和资源通过 `resources.py` 定位，因此从其他工作目录启动服务也能读取。
 
 ## Managed 数据集复核
 

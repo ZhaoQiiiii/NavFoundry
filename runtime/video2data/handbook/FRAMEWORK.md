@@ -110,16 +110,16 @@ python -m venv .venv
 不要直接安装根 pyproject 的全部依赖来启动 CPU 流程：它包含较重的 CUDA 依赖。
 模型环境由各模型官方版本单独准备，实际权重清单和环境锁定随 Run 保存；仓库不含权重或训练视频。
 
-优先使用统一配置：`--config` 指向派生 YAML，`--workflow` 选择 `video_to_review`、`generated_video_to_review` 或 `mine_rosbag_to_review`。配置从 `configs/base.yaml` 继承并按需覆盖；解析后的分支 runtime 固化到 `<root>/framework_configs/<workflow>.json`（视频/生成）或 `.yaml`（ROS），同内容复用、内容不同拒绝覆盖，`resume` 继续使用已冻结文件。
+优先使用统一配置：`--config` 指向派生 YAML，`--workflow` 选择 `video_to_review`、`generated_video_to_review` 或 `mine_rosbag_to_review`。配置从 `runtime/video2data/configs/base.yaml` 继承并按需覆盖；解析后的分支 runtime 固化到 `<root>/framework_configs/<workflow>.json`（视频/生成）或 `.yaml`（ROS），同内容复用、内容不同拒绝覆盖，`resume` 继续使用已冻结文件。
 
 ```bash
-python -m video2data.framework plan --config configs/example.yaml --workflow video_to_review
-python -m video2data.framework inspect --config configs/example.yaml --workflow video_to_review
-python -m video2data.framework run --config configs/example.yaml --workflow video_to_review
-python -m video2data.framework resume --config configs/example.yaml --workflow video_to_review --run-id UUID
-python -m video2data.framework verify --config configs/example.yaml --workflow video_to_review --run-id UUID --require-complete
-python -m video2data.framework trace --config configs/example.yaml --workflow video_to_review --run-id UUID --sample-id SAMPLE --frame 0
-python -m video2data.framework serve --config configs/example.yaml --workflow video_to_review --run-id UUID --port 18125
+python -m video2data.framework plan --config runtime/video2data/configs/example.yaml --workflow video_to_review
+python -m video2data.framework inspect --config runtime/video2data/configs/example.yaml --workflow video_to_review
+python -m video2data.framework run --config runtime/video2data/configs/example.yaml --workflow video_to_review
+python -m video2data.framework resume --config runtime/video2data/configs/example.yaml --workflow video_to_review --run-id UUID
+python -m video2data.framework verify --config runtime/video2data/configs/example.yaml --workflow video_to_review --run-id UUID --require-complete
+python -m video2data.framework trace --config runtime/video2data/configs/example.yaml --workflow video_to_review --run-id UUID --sample-id SAMPLE --frame 0
+python -m video2data.framework serve --config runtime/video2data/configs/example.yaml --workflow video_to_review --run-id UUID --port 18125
 ```
 
 旧 workflow profile（`schema_version: workflow-profile-1` + `runtime_config`）仍可用：

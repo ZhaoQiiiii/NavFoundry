@@ -14,7 +14,7 @@
 - 模型参数进入 checkpoint 身份。旧配置和结果不覆盖；采样变化创建新 Run 和发布版本。模型返回的采样策略与请求不一致时明确失败。
 - 参数越密不代表估计一定正确，轨迹仍是估计相机运动，待人工检查。
 
-算子：`video2data/deploy/models/pi3x_worker.py`；适配：`video2data/tasks/alignment/camera_pose_estimate/pi3.py`。新批次入口仍是 `scripts/video2data/pipeline/run_batch.sh prepare/run --plan ...`，原有单步入口保持不变。
+算子：`video2data/deploy/models/pi3x_worker.py`；适配：`video2data/tasks/alignment/camera_pose_estimate/pi3.py`。新批次入口仍是 `runtime/video2data/scripts/pipeline/run_batch.sh prepare/run --plan ...`，原有单步入口保持不变。
 
 ## 数据集怎么取
 
@@ -32,11 +32,11 @@ TartanAir 原生 Pose 的统一导入还没接好，因此本轮不声称它已�
 
 ```bash
 # 当前只准备原视频，按已有清单运行，不扩大图片下载。
-bash scripts/video2data/pipeline/run_batch.sh prepare --plan /path/to/new-plan.json
-bash scripts/video2data/pipeline/run_batch.sh run --plan /path/to/new-plan.json
+bash runtime/video2data/scripts/pipeline/run_batch.sh prepare --plan /path/to/new-plan.json
+bash runtime/video2data/scripts/pipeline/run_batch.sh run --plan /path/to/new-plan.json
 
 # 以后明确启用 TartanAir 原生连续序列时使用新目录。
-bash scripts/video2data/pipeline/prepare_samples.sh tartanair --allow-native-sequence \
+bash runtime/video2data/scripts/pipeline/prepare_samples.sh tartanair --allow-native-sequence \
   --root /path/to/new-native-sequences --count 2 --environments CoalMine
 ```
 

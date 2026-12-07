@@ -3,7 +3,7 @@ import argparse
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "runtime"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "runtime"))
 
 from video2data.common.storage.local import atomic_json, read_json, sha256, digest
 

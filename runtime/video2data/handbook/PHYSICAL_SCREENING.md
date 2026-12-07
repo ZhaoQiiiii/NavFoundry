@@ -34,7 +34,7 @@ common/lineage                                     事件落盘、发送、查�
 这批 360 条已经完成 Caption 和 Pi3X。补做画面筛选时复用原成果，产生关联旧发布版本的新清单，不重跑几何、不覆盖旧文件：
 
 ```sh
-bash scripts/video2data/screening/run_physical_screening.sh \
+bash runtime/video2data/scripts/screening/run_physical_screening.sh \
   --plan /path/to/handoff/plan.json \
   --output /path/to/new-physical-screening \
   --workers 12

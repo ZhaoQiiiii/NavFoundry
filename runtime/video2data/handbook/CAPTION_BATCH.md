@@ -20,21 +20,21 @@
 
 ```bash
 # 数据准备；不同来源各自有界下载与来源清单
-bash scripts/video2data/pipeline/prepare_samples.sh --help
+bash runtime/video2data/scripts/pipeline/prepare_samples.sh --help
 # 初始化。返回的 run_id 后续都要显式传入
-bash scripts/video2data/pipeline/run_stage.sh init --config /absolute/batch.json
+bash runtime/video2data/scripts/pipeline/run_stage.sh init --config /absolute/batch.json
 # 任意阶段只读取已完成的上游，不自动启动前后步骤
-bash scripts/video2data/pipeline/run_stage.sh step --config /absolute/batch.json --run-id UUID --stage annotation
+bash runtime/video2data/scripts/pipeline/run_stage.sh step --config /absolute/batch.json --run-id UUID --stage annotation
 # 可选阶段：register quality duplicates analysis source_pose trajectory annotation semantic_gate segmentation publish
-bash scripts/video2data/pipeline/run_stage.sh stages --config /absolute/batch.json --run-id UUID
-bash scripts/video2data/pipeline/run_stage.sh result --config /absolute/batch.json --run-id UUID --stage annotation
-bash scripts/video2data/review/serve_results.sh --config /absolute/batch.json --run-id UUID --port 18139
+bash runtime/video2data/scripts/pipeline/run_stage.sh stages --config /absolute/batch.json --run-id UUID
+bash runtime/video2data/scripts/pipeline/run_stage.sh result --config /absolute/batch.json --run-id UUID --stage annotation
+bash runtime/video2data/scripts/review/serve_results.sh --config /absolute/batch.json --run-id UUID --port 18139
 # 打开 /results；按视频和片段切换，播放 / Caption / 轨迹同步查看
-bash scripts/video2data/pipeline/run_batch.sh prepare --plan /absolute/plan.json
-bash scripts/video2data/pipeline/run_batch.sh run --plan /absolute/plan.json
-bash scripts/video2data/pipeline/run_batch.sh status --plan /absolute/plan.json
-bash scripts/video2data/reports/summarize_batch.sh --plan /absolute/plan.json --output /absolute/batch_report.json
-bash scripts/video2data/review/serve_collection.sh --plan /absolute/plan.json --port 18139
+bash runtime/video2data/scripts/pipeline/run_batch.sh prepare --plan /absolute/plan.json
+bash runtime/video2data/scripts/pipeline/run_batch.sh run --plan /absolute/plan.json
+bash runtime/video2data/scripts/pipeline/run_batch.sh status --plan /absolute/plan.json
+bash runtime/video2data/scripts/reports/summarize_batch.sh --plan /absolute/plan.json --output /absolute/batch_report.json
+bash runtime/video2data/scripts/review/serve_collection.sh --plan /absolute/plan.json --port 18139
 ```
 
 批次计划包含 root、template 和 datasets（每项 name、inputs，可选 template）。单组最多 64 条，可分别运行 `--dataset NAME`。阶段进程返回状态、耗时和样本计数；续跑重新校验阶段产物，不仅看文件存在。改代码/参数要新建批次目录；已发布版本只读。当前只给共享模型开最多两个并发请求，本地轨迹任务串行，不抢占别人的服务。
@@ -47,7 +47,7 @@ bash scripts/video2data/review/serve_collection.sh --plan /absolute/plan.json --
 
 下载、运行和页面服务使用各自固定代码副本。运行启动后不修改该副本；UI 改动不会改变在跑批次的代码摘要。开发源码可继续修正，下一批次重新冻结。
 
-计划在统一配置的 `workflows.caption_multisource` 段维护（默认见 `configs/base.yaml`）：`root`、可选的 `template` 和每组 `datasets` 的输入清单路径；不填 `template` 时默认使用同一份统一配置的视频模板。`datasets` 是列表，覆盖时整体替换。每组输入独立，增加新数据集时新增来源适配器并输出同一 inputs 合同，不复制整条工作流。不要把密钥写入配置。
+计划在统一配置的 `workflows.caption_multisource` 段维护（默认见 `runtime/video2data/configs/base.yaml`）：`root`、可选的 `template` 和每组 `datasets` 的输入清单路径；不填 `template` 时默认使用同一份统一配置的视频模板。`datasets` 是列表，覆盖时整体替换。每组输入独立，增加新数据集时新增来源适配器并输出同一 inputs 合同，不复制整条工作流。不要把密钥写入配置。
 
 注意：仅有生成请求文件而未明确提供参考指令时，本轮照常输出观察 Caption 和轨迹，指令一致性保持无法判断。生成 Prompt 只能作为生成意图，不能当作画面已经做到的证明。
 

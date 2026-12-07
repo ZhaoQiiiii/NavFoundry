@@ -17,7 +17,7 @@ from video2data.tests.wam_fixtures import (
     sample_rows,
 )
 
-TEMPLATE = Path(__file__).resolve().parents[3] / "configs/base.yaml"
+TEMPLATE = Path(__file__).resolve().parents[3] / "runtime/video2data/configs/base.yaml"
 
 
 def test_video_only_config_feeds_a_derived_candidate(tmp_path):

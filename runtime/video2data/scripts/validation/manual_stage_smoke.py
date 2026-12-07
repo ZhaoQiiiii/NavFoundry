@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "runtime"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "runtime"))
 
 from video2data.common.storage.local import atomic_json, read_json, sha256
 
@@ -36,7 +36,7 @@ def main():
     def invoke(action,*extra,expected=0):
         started=time.monotonic()
         environment = os.environ.copy()
-        runtime = str(Path(__file__).resolve().parents[3] / 'runtime')
+        runtime = str(Path(__file__).resolve().parents[4] / 'runtime')
         environment['PYTHONPATH'] = os.pathsep.join(filter(None, [environment.get('PYTHONPATH'), runtime]))
         r=subprocess.run(prefix+[action,'--config',str(config),*extra],text=True,capture_output=True,env=environment)
         if r.returncode!=expected:raise RuntimeError('unexpected_cli_status_'+action)

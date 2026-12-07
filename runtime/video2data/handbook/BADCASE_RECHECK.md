@@ -20,9 +20,9 @@ export BADCASE_ROOT=/diff/workspace/miles-badcase-v3-20261029/another_batch
 read -r -s -p '模型 API Key: ' PIPELINE_MODEL_API_KEY
 export PIPELINE_MODEL_API_KEY
 printf '\n'
-bash scripts/video2data/screening/run_badcase_specialists.sh prepare --root "$BADCASE_ROOT" --plan "$BADCASE_PLAN" --preset v2
-bash scripts/video2data/screening/run_badcase_specialists.sh run --root "$BADCASE_ROOT" --workers 8 --background
-bash scripts/video2data/screening/run_badcase_specialists.sh status --root "$BADCASE_ROOT"
+bash runtime/video2data/scripts/screening/run_badcase_specialists.sh prepare --root "$BADCASE_ROOT" --plan "$BADCASE_PLAN" --preset v2
+bash runtime/video2data/scripts/screening/run_badcase_specialists.sh run --root "$BADCASE_ROOT" --workers 8 --background
+bash runtime/video2data/scripts/screening/run_badcase_specialists.sh status --root "$BADCASE_ROOT"
 ```
 
 每个具体阶段仍可独立启动，见 `handbook/BADCASE_SPECIALISTS.md`。旧批次用旧代码快照，新规则另建目录，不可覆盖旧结果。页面可看主结果和两次原始判断；模型筛选结果不修改原视频、人工复核或训练准入。

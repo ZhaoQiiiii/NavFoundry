@@ -1,7 +1,7 @@
 # 基于 base.yaml 的覆盖示例：直接作为 --config 使用。
 #
-#   PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/run_video_dataset.py \
-#     --config configs/example.yaml --video /absolute/one_clip.mp4
+#   PYTHONPATH=runtime:. .venv/bin/python runtime/video2data/scripts/pipeline/run_video_dataset.py \
+#     --config runtime/video2data/configs/example.yaml --video /absolute/one_clip.mp4
 #
 # extends 相对本文件解析；只写需要覆盖的字段，其余继承 base.yaml。
 # 下面 /absolute/... 是占位路径，必须改成真实位置。

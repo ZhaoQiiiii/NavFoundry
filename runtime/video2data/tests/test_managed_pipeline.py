@@ -110,7 +110,7 @@ def test_managed_exit_codes():
 
 
 def test_old_profile_and_cli_are_unchanged(tmp_path, monkeypatch, capsys):
-    from scripts.video2data.pipeline import run_video_dataset as cli
+    from video2data.scripts.pipeline import run_video_dataset as cli
 
     runtime = tmp_path / "runtime.json"
     derivation = tmp_path / "derivation.json"
@@ -134,7 +134,7 @@ def test_old_profile_and_cli_are_unchanged(tmp_path, monkeypatch, capsys):
 
 
 def test_new_profile_does_not_run_old_wam_vla_derivation(tmp_path, monkeypatch, capsys):
-    from scripts.video2data.pipeline import run_video_dataset as cli
+    from video2data.scripts.pipeline import run_video_dataset as cli
 
     runtime = tmp_path / "runtime.json"
     export_config = tmp_path / "export.json"
@@ -169,7 +169,7 @@ def test_new_profile_does_not_run_old_wam_vla_derivation(tmp_path, monkeypatch, 
 
 
 def test_managed_cli_rejects_conflicting_inputs(tmp_path, monkeypatch, capsys):
-    from scripts.video2data.pipeline import run_video_dataset as cli
+    from video2data.scripts.pipeline import run_video_dataset as cli
 
     runtime = tmp_path / "runtime.json"
     export_config = tmp_path / "export.json"
@@ -200,7 +200,7 @@ def test_collect_video_inputs_dedupes_by_content_and_enforces_batch_limit(tmp_pa
     )
 
     template_path = (Path(__file__).resolve().parents[3]
-                     / "configs/base.yaml")
+                     / "runtime/video2data/configs/base.yaml")
     from video2data.configs.sections import load_video_template
     template = load_video_template(template_path)
     template["batch_limit"] = 2
@@ -315,7 +315,7 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
                 {"cpu_processing_passed": True, "blocked_stages": [],
                  "model_verification": {"passed": True}})
     atomic_json(run / "publication.json", {"dataset_version": "review_fixture"})
-    from scripts.video2data.pipeline.export_managed_dataset import export_run
+    from video2data.scripts.pipeline.export_managed_dataset import export_run
     result = export_run(tmp_path, RUN_ID, tmp_path / "output",
                         {"export_color": False, "history_seconds": 0.5,
                          "pts_tolerance_seconds": 0.04, "max_gap_factor": 1.5})
@@ -951,7 +951,7 @@ def test_snapshot_records_weights_manifest_digest(tmp_path):
 
 def test_export_run_rejects_unsafe_or_interrupted_run(tmp_path):
     from video2data.common.storage.local import atomic_json
-    from scripts.video2data.pipeline.export_managed_dataset import export_run
+    from video2data.scripts.pipeline.export_managed_dataset import export_run
 
     run = tmp_path / "runs" / RUN_ID
     run.mkdir(parents=True)

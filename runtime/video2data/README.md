@@ -217,20 +217,20 @@ venv/bin/python -m video2data.deploy.environment \
 命令（推荐统一 YAML；`--config` 可指向 `extends:` 链，`--config-overlay` 可重复，按出现顺序 merge）：
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/run_video_dataset.py \
-  --config configs/base.yaml \
+PYTHONPATH=runtime:. .venv/bin/python runtime/video2data/scripts/pipeline/run_video_dataset.py \
+  --config runtime/video2data/configs/base.yaml \
   --video /absolute/one_clip.mp4
 
 # extends 示例：直接继承 base，不需要额外 overlay
-PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/run_video_dataset.py \
-  --config configs/example.yaml \
+PYTHONPATH=runtime:. .venv/bin/python runtime/video2data/scripts/pipeline/run_video_dataset.py \
+  --config runtime/video2data/configs/example.yaml \
   --video /absolute/one_clip.mp4
 ```
 
-`configs/base.yaml` 是基础配置，`configs/example.yaml` 通过 `extends: base.yaml` 覆盖机器相关字段；`extends:` 相对声明它的文件解析，每一层的相对路径也按该层目录解析，最终配置写入 `<work_root>/run_config.resolved.json`，所有源文件路径与 SHA-256 写入 `<work_root>/run_config.sources.json`。旧 JSON 入口继续兼容：
+`runtime/video2data/configs/base.yaml` 是基础配置，`runtime/video2data/configs/example.yaml` 通过 `extends: base.yaml` 覆盖机器相关字段；`extends:` 相对声明它的文件解析，每一层的相对路径也按该层目录解析，最终配置写入 `<work_root>/run_config.resolved.json`，所有源文件路径与 SHA-256 写入 `<work_root>/run_config.sources.json`。旧 JSON 入口继续兼容：
 
 ```bash
-PYTHONPATH=runtime:. .venv/bin/python scripts/video2data/pipeline/run_video_dataset.py \
+PYTHONPATH=runtime:. .venv/bin/python runtime/video2data/scripts/pipeline/run_video_dataset.py \
   --runtime-config /absolute/runtime.local.json \
   --input-dir /absolute/input --work-root /absolute/processing \
   --output-profile zero-foundry \
@@ -245,7 +245,7 @@ ViPE 缩放、多卡与显存检查配置：
 - `vipe.min_free_memory_mb`：每个 worker 需要的最小空闲显存（MiB），默认 4096，显式 `0` 关闭检查；2a100 站点（2×A100-PCIE-40GB）示例 20480。启动任何 ViPE 窗口前会先通过 `nvidia-smi` 检查每个指定 GPU，要求 `free_mb >= min_free_memory_mb * workers_per_gpu`；GPU 不可见、不存在、显存不足或检测失败时分别以 `gpu_not_visible`、`gpu_not_found`、`insufficient_gpu_memory`、`gpu_detection_failed` 快速失败，不跳过 GPU，也不降低 worker 数。
 - `vipe.workers_per_gpu`：默认 1、最大 2；多卡只并行分析窗口，不合并不同窗口的坐标系。
 
-导出策略由统一配置的 `export` 段提供，示例见 `configs/base.yaml` 与
-`configs/example.yaml`（extends）；完整合同、配置说明与退出码见
+导出策略由统一配置的 `export` 段提供，示例见 `runtime/video2data/configs/base.yaml` 与
+`runtime/video2data/configs/example.yaml`（extends）；完整合同、配置说明与退出码见
 [`runtime/video2data/handbook/DATASET_FILE_MANAGEMENT.md`](handbook/DATASET_FILE_MANAGEMENT.md)。
 旧候选包路径和旧复核页保持不变。

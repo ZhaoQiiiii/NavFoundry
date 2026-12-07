@@ -1,6 +1,6 @@
 """只读汇总已冻结的生成画面检查，不调用模型、不修改任何判断。
 
-用法：python scripts/video2data/reports/summarize_visual_audit.py --plan /.../plan.json --output /.../audit_summary.json
+用法：python runtime/video2data/scripts/reports/summarize_visual_audit.py --plan /.../plan.json --output /.../audit_summary.json
 统计按样本去重；同一个问题在总览和局部重复出现，不计成两条坏视频。
 模型说有疑点、任务不符、人工确认、训练准入是四回事，分别统计。
 """
@@ -10,7 +10,7 @@ from pathlib import Path
 import statistics
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "runtime"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "runtime"))
 
 from video2data.common.storage.local import read_json,atomic_json,sha256
 import json

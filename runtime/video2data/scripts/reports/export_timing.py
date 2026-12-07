@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import sys
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[3] / "runtime"))
+sys.path.insert(0,str(Path(__file__).resolve().parents[4] / "runtime"))
 from video2data.publication import load_publication
 from video2data.tasks.evaluation.dataset_statistics import benchmark_report
 

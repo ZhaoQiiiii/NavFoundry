@@ -1,26 +1,26 @@
-# Scripts 入口分类
+# Video2data Scripts 入口
 
-按用途分类的启动脚本。`video2data/` 存放视频清洗与生成流水线的入口，`video2data/common.sh` 为这些 Shell 入口初始化源码路径：从任意目录运行都会定位仓库根目录，并把 `runtime/` 和仓库根加入 `PYTHONPATH`；调用方已有的 `PYTHONPATH` 保持优先。需要导入仓库模块的 Python 入口用 `__file__` 定位 `runtime/`，不依赖当前目录。
+按用途分类的视频流水线启动脚本，位于 `runtime/video2data/scripts/`。`common.sh` 为这些 Shell 入口初始化源码路径：从任意目录运行都会定位仓库根目录，并把 `runtime/` 和仓库根加入 `PYTHONPATH`；调用方已有的 `PYTHONPATH` 保持优先。需要导入仓库模块的 Python 入口用 `__file__` 定位 `runtime/`，不依赖当前目录。
 
 `PIPELINE_PYTHON` 指定实际执行的解释器；脚本本身不保存环境、凭据或数据路径。
 
 | 目录 | 用途 |
 | --- | --- |
-| `video2data/pipeline/` | 视频主线：单步、批次、取样和报告导入 |
-| `video2data/generation/` | 生成视频、素材变化和换景 |
-| `video2data/screening/` | 生成视频筛查实验和人标对照 |
-| `video2data/feedback/` | 反馈报告、回归和复判 |
-| `video2data/review/` | 只读复核页面 |
-| `video2data/reports/` | 只读统计与导出 |
-| `video2data/maintenance/` | 私有仓库导出和打包 |
-| `video2data/validation/` | CPU 单步冒烟验证 |
-| `scene2data/` | 场景数据采集模块入口（独立环境，见 [`runtime/scene2data/README.md`](../runtime/scene2data/README.md)） |
+| `pipeline/` | 视频主线：单步、批次、取样和报告导入 |
+| `generation/` | 生成视频、素材变化和换景 |
+| `screening/` | 生成视频筛查实验和人标对照 |
+| `feedback/` | 反馈报告、回归和复判 |
+| `review/` | 只读复核页面 |
+| `reports/` | 只读统计与导出 |
+| `maintenance/` | 私有仓库导出和打包 |
+| `validation/` | CPU 单步冒烟验证 |
+| `runtime/scene2data/scripts/` | 场景数据采集模块入口（独立环境，见 [`runtime/scene2data/README.md`](../../scene2data/README.md)） |
 
-`scene2data/` 是独立的场景数据采集模块，公开入口为 `scene2data/run_collect.sh`（采集/管理）、`scene2data/run_build.sh`（编译 SUPER）和 `scene2data/run_setup.sh`（构建镜像），所需配置与子脚本位于 `runtime/scene2data/`。它使用自己的 `runtime/scene2data/.venv`、`zero-foundry:scene2data` 镜像和配置目录，不依赖 `scripts/video2data/common.sh` 或视频清洗环境；部署、数据和测试说明见 [`runtime/scene2data/README.md`](../runtime/scene2data/README.md)。
+`runtime/scene2data/scripts/` 是独立的场景数据采集模块入口，公开入口为 `run_collect.sh`（采集/管理）、`run_build.sh`（编译 SUPER）和 `run_setup.sh`（构建镜像），所需配置与子脚本位于 `runtime/scene2data/`。它使用自己的 `runtime/scene2data/.venv`、`zero-foundry:scene2data` 镜像和配置目录，不依赖本目录的 `common.sh` 或视频清洗环境；部署、数据和测试说明见 [`runtime/scene2data/README.md`](../../scene2data/README.md)。
 
 ## 入口
 
-以下视频流水线入口均位于 `video2data/` 下。
+以下入口均位于本目录下。
 
 ### pipeline
 
@@ -38,9 +38,9 @@
 | `export_dataset_bundle.py` | 已有冻结结果的候选包 export / verify，不重跑模型 |
 
 managed 批次的目录、训练读取、报告、复核服务和退出码见
-[`runtime/video2data/handbook/DATASET_FILE_MANAGEMENT.md`](../runtime/video2data/handbook/DATASET_FILE_MANAGEMENT.md)。
+[`runtime/video2data/handbook/DATASET_FILE_MANAGEMENT.md`](../handbook/DATASET_FILE_MANAGEMENT.md)。
 
-用户配置入口是 `configs/base.yaml`；参照 `configs/example.yaml` 派生自己的覆盖 YAML（`extends: base.yaml`），只写需要覆盖的字段。字典深合并，列表整体替换，相对路径按声明它的 YAML 所在目录解析。
+用户配置入口是 `runtime/video2data/configs/base.yaml`；参照 `runtime/video2data/configs/example.yaml` 派生自己的覆盖 YAML（`extends: base.yaml`），只写需要覆盖的字段。字典深合并，列表整体替换，相对路径按声明它的 YAML 所在目录解析。
 
 managed YAML 的 ViPE GPU 配置：`models.vipe.gpus` 只接受显式物理 GPU 列表（如 `[0, 1]`），不支持 `"auto"`；旧 `vipe.gpu: N` 仍可用，两者都未设置时默认 `[0]`。`models.vipe.min_free_memory_mb` 指定每个 worker 需要的最小空闲显存（MiB，默认 4096，显式 `0` 关闭检查）；启动任何 ViPE 窗口前会通过 `nvidia-smi` 检查每个指定 GPU，要求 `free_mb >= min_free_memory_mb * workers_per_gpu`，GPU 不可见、不存在、显存不足或检测失败会分别以 `gpu_not_visible`、`gpu_not_found`、`insufficient_gpu_memory`、`gpu_detection_failed` 快速失败。站点示例（2a100，2×A100-PCIE-40GB）使用 `gpus: [0, 1]` 和 `min_free_memory_mb: 20480`。
 
@@ -119,4 +119,4 @@ managed YAML 的 ViPE GPU 配置：`models.vipe.gpus` 只接受显式物理 GPU 
 
 ## 新增脚本
 
-先判断属于哪个用途，放入 `video2data/<用途>/`；Shell 入口统一 `source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"`，Python 入口用 `Path(__file__).resolve().parents[3] / "runtime"` 加入 `sys.path`；需要导入根目录 `scripts` 包时再加入仓库根目录。同步更新相关文档和 `runtime/video2data/tests/test_script_entrypoints.py` 的入口清单。
+先判断属于哪个用途，放入对应目录；Shell 入口统一 `source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"`，Python 入口用 `Path(__file__).resolve().parents[4] / "runtime"` 加入 `sys.path`；模块导入路径为 `video2data.scripts.<用途>`。同步更新相关文档和 `runtime/video2data/tests/test_script_entrypoints.py` 的入口清单。

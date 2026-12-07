@@ -17,7 +17,7 @@ from video2data.configs.sections import load_task_settings
 from video2data.tasks.annotation.vlm_caption import badcase_specialists as op
 from video2data.tasks.annotation.vlm_caption import badcase_evidence as ev
 
-DEFAULT=Path(__file__).resolve().parents[4]/'configs/base.yaml'
+DEFAULT=Path(__file__).resolve().parents[4]/'runtime/video2data/configs/base.yaml'
 
 def code_hash():return digest([sha256(Path(__file__)),sha256(Path(op.__file__)),sha256(Path(ev.__file__))])
 

@@ -2,15 +2,15 @@
 
 日常主要改Prompt和参数，继续用现有接口与脚本。
 
-**改哪里：** 派生 YAML 的 `tasks.game_art_variations`（默认值在 `configs/base.yaml`）。
+**改哪里：** 派生 YAML 的 `tasks.game_art_variations`（默认值在 `runtime/video2data/configs/base.yaml`）。
 里面是主体、三种画风，以及外观、背景、天气变化的中英文描述。
 
-**怎么跑：** 在仓库根目录用 `scripts/video2data/generation/run_r2v_quality.sh`。
+**怎么跑：** 在仓库根目录用 `runtime/video2data/scripts/generation/run_r2v_quality.sh`。
 
 ```bash
 # SERVICE_PROFILE使用原机已验证的服务配置；NEW_BATCH和NEW_PUBLIC指向新目录。
-bash scripts/video2data/generation/run_r2v_quality.sh game-prepare --service-profile "$SERVICE_PROFILE" --root "$NEW_BATCH" --public-output "$NEW_PUBLIC"
-bash scripts/video2data/generation/run_r2v_quality.sh scene-run --profile "$NEW_BATCH/profile.json"
+bash runtime/video2data/scripts/generation/run_r2v_quality.sh game-prepare --service-profile "$SERVICE_PROFILE" --root "$NEW_BATCH" --public-output "$NEW_PUBLIC"
+bash runtime/video2data/scripts/generation/run_r2v_quality.sh scene-run --profile "$NEW_BATCH/profile.json"
 ```
 
 流程：MiniMax生成底片 → 取0秒和1.5秒两张图 → 图＋修改Prompt生成整段视频 → Qwen描述成片 → 页面前后对照。

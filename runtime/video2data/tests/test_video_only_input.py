@@ -12,7 +12,7 @@ from video2data.tasks.acquisition.web_video_ingest.video_input import prepare_vi
 from video2data.video_curation.test_curation import config  # noqa: F401  (pytest fixture)
 from video2data.workflows.web_video_to_dataset.workflow import validate_config
 
-TEMPLATE = Path(__file__).resolve().parents[3] / "configs/base.yaml"
+TEMPLATE = Path(__file__).resolve().parents[3] / "runtime/video2data/configs/base.yaml"
 
 
 def make_video(path, duration=0.4):
@@ -91,7 +91,7 @@ def test_prepare_records_source_kind_and_reference_without_inventing_eligibility
 
 
 def test_cli_writes_config_and_reuses_identical_input(tmp_path):
-    from scripts.video2data.pipeline.prepare_video import main
+    from video2data.scripts.pipeline.prepare_video import main
     video = make_video(tmp_path / "clip.mp4")
     work_root = tmp_path / "work"
     arguments = ["--video", str(video), "--template", str(TEMPLATE), "--work-root", str(work_root),
