@@ -15,17 +15,22 @@ NAV_EVAL_TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", 
 if NAV_EVAL_TOOLS not in sys.path:
     sys.path.insert(0, NAV_EVAL_TOOLS)
 from record_run import NavigationEventPublisher
+from goal_watchdog import (
+    GOAL_UNREACHABLE_EXIT,
+    record_target_failure,
+    watchdog_from_env,
+)
 
 NAVIGATION_EVENT_TOPIC = "/collection/navigation_event"
 
 
 def eval_run_id():
-    return os.environ.get("ZW_NAV_RUN_ID") or os.path.basename(os.environ.get("ZW_NAV_EVAL_DIR", "run"))
+    return os.environ.get("NAV_RUN_ID") or os.path.basename(os.environ.get("NAV_EVAL_DIR", "run"))
 
 
 def eval_target_index(default=0):
     try:
-        return int(os.environ.get("ZW_NAV_TARGET_INDEX", default))
+        return int(os.environ.get("NAV_TARGET_INDEX", default))
     except (TypeError, ValueError):
         return default
 
@@ -52,6 +57,7 @@ class GoalSender:
             "stable_start": None,
         }
         self.fsm_signals = {"traj_done": False, "goal_abandoned": False}
+        self._watchdog_reset = True
 
     def publish_navigation_event(self, event, requested=None, adjusted=None, details=None, target_index=None):
         if self.eval_publisher is None:
@@ -94,6 +100,7 @@ class GoalSender:
         speed = math.sqrt(v.x**2 + v.y**2 + v.z**2)
         self.reached["last_dist"] = d
         self.reached["last_speed"] = speed
+        self.reached["last_position"] = (p.x, p.y, p.z)
 
         if d < self.dist_threshold and speed < self.vel_threshold and self.fsm_signals["traj_done"]:
             if self.reached["stable_start"] is None:
@@ -142,6 +149,7 @@ class GoalSender:
         self.adjusted = True
         self.fsm_signals["traj_done"] = False
         self.reached["stable_start"] = None
+        self._watchdog_reset = True
         self.publish_navigation_event(
             "goal_adjusted",
             adjusted=dict(self.target_pt),
@@ -154,7 +162,7 @@ class GoalSender:
         self._wait_loop()
 
     def _setup_and_publish(self):
-        if os.environ.get("ZW_NAV_EVAL_DIR"):
+        if os.environ.get("NAV_EVAL_DIR"):
             self.eval_publisher = NavigationEventPublisher(
                 NAVIGATION_EVENT_TOPIC,
                 run_id=eval_run_id(),
@@ -207,14 +215,43 @@ class GoalSender:
         """等待已发布的最后一个目标点到达（不重新 init_node，不重新 publish）"""
         self._wait_loop()
 
+    def _record_failure(self, reason, center=None, **details):
+        position = center or self.reached.get("last_position") or self.target_pt
+        if isinstance(position, dict):
+            x, y, z = position["x"], position["y"], position["z"]
+        else:
+            x, y, z = position
+        try:
+            record_target_failure(
+                os.environ.get("TARGET_FAILURE_FILE"),
+                {"x": x, "y": y, "z": z},
+                reason,
+                scene=os.environ.get("WAM_SCENE_NAME", ""),
+                group=os.environ.get("WAM_GROUP_ID", ""),
+                target_index=self.target_index,
+                **details,
+            )
+        except OSError as exc:
+            rospy.logwarn("目标失败区域记录失败: %s", exc)
+
     def _wait_loop(self):
         # 等待到达
         reached_pub = rospy.Publisher("/target_reached", Bool, queue_size=1)
         rate = rospy.Rate(10)
         last_log = rospy.Time.now()
+        watchdog = watchdog_from_env()
+        watchdog.reset(rospy.Time.now().to_sec())
 
         while not rospy.is_shutdown():
+            now = rospy.Time.now().to_sec()
+            if self._watchdog_reset:
+                watchdog.reset(now)
+                self._watchdog_reset = False
+
             if self.fsm_signals["goal_abandoned"]:
+                self._record_failure("fsm_abandoned",
+                                     center=self.target_pt,
+                                     adjusted=self.adjusted)
                 self.publish_navigation_event(
                     "goal_abandoned",
                     adjusted=dict(self.target_pt),
@@ -224,6 +261,32 @@ class GoalSender:
                 rospy.sleep(0.2)
                 rospy.logerr("FSM 已放弃当前目标，goal_sender 提前退出!")
                 sys.exit(1)
+
+            if not self.reached["flag"] and watchdog.update(
+                    self.reached["last_dist"],
+                    self.reached["last_speed"],
+                    now):
+                self._record_failure(
+                    "goal_stalled",
+                    distance=self.reached["last_dist"],
+                    speed=self.reached["last_speed"],
+                    timeout_s=watchdog.timeout_s,
+                )
+                self.publish_navigation_event(
+                    "goal_unreachable",
+                    adjusted=dict(self.target_pt),
+                    details={
+                        "distance": self.reached["last_dist"],
+                        "speed": self.reached["last_speed"],
+                        "timeout_s": watchdog.timeout_s,
+                    },
+                )
+                self.publish_face_center(False)
+                rospy.logerr(
+                    "目标点 %.3fs 内无进展，判定不可达: 距离=%.3fm 速度=%.3fm/s"
+                    % (watchdog.timeout_s, self.reached["last_dist"],
+                       self.reached["last_speed"]))
+                sys.exit(GOAL_UNREACHABLE_EXIT)
 
             if self.reached["flag"]:
                 self.publish_navigation_event(
@@ -430,7 +493,7 @@ def multi_mode():
         last[0], last[1], last[2], last[3], odom_topic, 0.3, 0.1, 0.5,
         face_center=fc, target_index=len(targets),
     )
-    if os.environ.get("ZW_NAV_EVAL_DIR"):
+    if os.environ.get("NAV_EVAL_DIR"):
         gs.eval_publisher = NavigationEventPublisher(
             NAVIGATION_EVENT_TOPIC, run_id=eval_run_id(), target_index=len(targets)
         )

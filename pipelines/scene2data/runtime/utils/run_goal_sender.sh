@@ -49,8 +49,8 @@ if [ "$MULTI" = true ]; then
     if [ $EXIT_CODE -eq 0 ]; then
         echo "目标点发送完成!"
     else
-        echo "错误: 目标点发送失败！"
-        exit 1
+        echo "错误: 目标点发送失败！(exit $EXIT_CODE)"
+        exit "$EXIT_CODE"
     fi
 
 else
@@ -80,12 +80,14 @@ else
     echo "data_saver 已就绪，发送目标点..."
 
     echo "正在发送目标点..."
-    if ! python3 "$COLLECTION_ROOT/tools/data_collection/pub_goal.py" \
+    python3 "$COLLECTION_ROOT/tools/data_collection/pub_goal.py" \
         --center $X $Y $Z \
         --offset "${OFFSET_FILE:-/tmp/offset.txt}" \
-        --yaw $YAW $FACE_CENTER_ARGS; then
-        echo "错误: 目标点发送失败！"
-        exit 1
+        --yaw $YAW $FACE_CENTER_ARGS
+    EXIT_CODE=$?
+    if [ $EXIT_CODE -ne 0 ]; then
+        echo "错误: 目标点发送失败！(exit $EXIT_CODE)"
+        exit "$EXIT_CODE"
     fi
     echo "目标点发送完成!"
 fi
