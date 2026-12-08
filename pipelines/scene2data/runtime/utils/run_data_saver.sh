@@ -161,7 +161,7 @@ payload = {
 
 tmp = output_dir / "record.json.tmp"
 with tmp.open("w", encoding="utf-8") as handle:
-    json.dump(payload, handle, sort_keys=True, allow_nan=False)
+    json.dump(payload, handle, sort_keys=True, allow_nan=False, indent=2)
     handle.write("\n")
 os.replace(tmp, output_dir / "record.json")
 PY

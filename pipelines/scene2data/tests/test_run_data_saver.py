@@ -247,6 +247,14 @@ class RunDataSaverTests(DataSaverWrapperHarness):
         self.assertFalse((self.sample / "saver_result.json").exists())
         self.assertFalse((self.sample / "README.txt").exists())
 
+    def test_record_json_is_pretty_printed(self):
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = (self.sample / "record.json").read_text()
+        self.assertTrue(text.startswith("{\n"))
+        self.assertTrue(text.endswith("\n"))
+        self.assertGreater(text.count("\n"), 10)
+
     def test_record_status_failed_when_sample_invalid(self):
         result = self.run_wrapper(frames=0)
         record = json.loads((self.sample / "record.json").read_text())
