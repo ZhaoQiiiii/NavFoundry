@@ -106,39 +106,38 @@ python3 pipelines/scene2data/runtime/renderer_service/client.py close \
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `ZW_RENDERER_NETWORK` | `zero-foundry-render` | 服务与采集容器共享的 Docker network |
-| `ZW_RENDERER_SERVICE_CONTAINER` | `zero-foundry-robokit-service` | 服务容器名 |
-| `ZW_RENDERER_SERVICE_PORT` | `8080` | 服务端口（仅容器网络内） |
-| `ZW_RENDERER_SERVICE_MAX_SESSIONS` | `2` | 最大并发 session 数 |
-| `ZW_RENDERER_SERVICE_URL` | `http://<container>:<port>` | 采集容器访问服务的 URL |
-| `ZW_RENDERER_LOG_DIR` | `<collection>/logs/renderer-service` | 服务日志目录 |
+| `RENDERER_NETWORK` | `zero-foundry-render` | 服务与采集容器共享的 Docker network |
+| `RENDERER_SERVICE_CONTAINER` | `zero-foundry-robokit-service` | 服务容器名 |
+| `RENDERER_SERVICE_PORT` | `8080` | 服务端口（仅容器网络内） |
+| `RENDERER_SERVICE_MAX_SESSIONS` | `2` | 最大并发 session 数 |
+| `RENDERER_SERVICE_URL` | `http://<container>:<port>` | 采集容器访问服务的 URL |
+| `RENDERER_LOG_DIR` | `<collection>/logs/renderer-service` | 服务日志目录 |
 
 ## 容量、TTL 与日志
 
 - 默认最多 2 个并发 session；超过返回 429。容量受 GPU 显存限制，按实际场景调整。
 - session TTL 默认 300 秒；采集端每 60 秒发送心跳，`GET` 也会刷新 TTL。
 - 关闭时先 `SIGTERM` 进程组，10 秒后 `SIGKILL`，端口随进程释放。
-- 渲染器日志：`<ZW_RENDERER_LOG_DIR>/<session_id>/gsplat.log` 和 `lidar.log`。
+- 渲染器日志：`<RENDERER_LOG_DIR>/<session_id>/gsplat.log` 和 `lidar.log`。
 - bridge 退出码：采集容器内 `renderer/status/bridge.exit`；bridge 输出在 tmux
   `Render-Bridge` 窗口。
 
 ## RViz
 
-RViz 不属于 renderer service，也不走 `zero-foundry-render` 网络的 X11。service 模式下 `run_collect.sh --rviz` 会由 `runtime/utils/rviz_sidecar.sh` 启动一个 host-network RViz 容器，通过采集容器的 ROS master 连接；采集容器保持 `VISUALIZATION_MODE=off`。RViz sidecar 失败只警告，不中断采集。batch 暂不支持 `--rviz`。
+RViz 不属于 renderer service，也不走 `zero-foundry-render` 网络的 X11。service 模式下 `collection.rviz: true` 会由 `runtime/utils/rviz_sidecar.sh` 启动一个 host-network RViz 容器，通过采集容器的 ROS master 连接；采集容器保持 `VISUALIZATION_MODE=off`。RViz sidecar 失败只警告，不中断采集。batch 暂不支持 RViz。
 
 ## 单容器与多容器
 
 单容器：
 
 ```bash
-bash pipelines/scene2data/scripts/run_collect.sh \
-  --scene 0001_839920 --yes --no-attach
+bash pipelines/scene2data/scripts/collect.sh
 ```
 
 多容器并行使用现有 batch 入口（每个 attempt 已有独立容器名和临时目录）：
 
 ```bash
-ZW_RENDERER_SERVICE_MAX_SESSIONS=2 \
+RENDERER_SERVICE_MAX_SESSIONS=2 \
   bash pipelines/scene2data/runtime/utils/batch.sh \
   --batch-id renderer_service_parallel --concurrency 2
 ```

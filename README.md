@@ -17,7 +17,7 @@
 
 ## Scene2Data
 
-将重建后的 3DGS 场景（`3dgs.ply`）预处理成导航地图，在采集容器中运行 `roscore`、SUPER 规划器和 perfect_drone 仿真，由 RoboKit 渲染服务渲染 RGB / 深度 / LiDAR 数据，最终归档为导航采集样本。`--rviz` 使用宿主机上的 host-network RViz sidecar，采集容器保持无头。
+将重建后的 3DGS 场景（`3dgs.ply`）预处理成导航地图，在采集容器中运行 `roscore`、SUPER 规划器和 perfect_drone 仿真，由 RoboKit 渲染服务渲染 RGB / 深度 / LiDAR 数据，最终归档为导航采集样本。`collection.rviz: true` 使用宿主机上的 host-network RViz sidecar，采集容器保持无头。
 
 | 阶段 | 做什么 | 产物 |
 | --- | --- | --- |
@@ -29,16 +29,16 @@
 
 | 入口 | 做什么 |
 | --- | --- |
-| `run_setup.sh` | 构建 `zero-foundry:scene2data`、`robokit:latest`、`splat-transform:latest` |
-| `run_build.sh` | 在采集容器内编译 SUPER 工作区 |
-| `run_collect.sh` | 单场景 / 全场景 / 批量采集与数据管理 |
+| `setup.sh` | 构建 `zero-foundry:scene2data`、`robokit:latest`、`splat-transform:latest` |
+| `build.sh` | 在采集容器内编译 SUPER 工作区 |
+| `collect.sh` | 按 YAML `collection.mode` 采集单场景或整个数据集 |
 
 首次使用先构建镜像并编译工作区：
 
 ```bash
-bash pipelines/scene2data/scripts/run_setup.sh all
-bash pipelines/scene2data/scripts/run_build.sh
-bash pipelines/scene2data/scripts/run_collect.sh --scene <scene> --yes --no-attach
+bash pipelines/scene2data/scripts/setup.sh all
+bash pipelines/scene2data/scripts/build.sh
+bash pipelines/scene2data/scripts/collect.sh --config pipelines/scene2data/configs/base.yaml
 ```
 
 配置入口是 `pipelines/scene2data/configs/base.yaml`。采集会删除并重建同名容器，正在运行的任务会被终止。完整说明见 [pipelines/scene2data/README.md](pipelines/scene2data/README.md)。

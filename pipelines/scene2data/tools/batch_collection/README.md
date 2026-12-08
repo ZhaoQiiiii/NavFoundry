@@ -74,10 +74,10 @@ data/collection_batches/<batch_id>/
 
 ## 兼容性
 
-交互式入口 `run_collect.sh`（单场景）与容器内 worker `collect_dataset.sh` 保持独立；批量模式仍走
-`run_attempt.sh`，不调用这两个入口。批量模式只通过 `ZW_*` 环境变量
-（`ZW_TEMP_DIR`、`ZW_PLAN_DIR`、`ZW_PLAN_ONLY`、`ZW_OUTPUT_ROOT`、`ZW_GROUP_RESULT_DIR`、
-`ZW_GROUP_IDS`）启用。
+交互式入口 `collect.sh`（单场景）与容器内 worker `dataset.sh` 保持独立；批量模式仍走
+`run_attempt.sh`，不调用这两个入口。批量模式只通过 `*` 环境变量
+（`TEMP_DIR`、`PLAN_DIR`、`PLAN_ONLY`、`OUTPUT_ROOT`、`GROUP_RESULT_DIR`、
+`GROUP_IDS`）启用。
 
 样本是 `state.npy` / `quat.npy` / `timestamps.npy` / `depth.npy`（可选 `rgb.npy`）的 npy 包；
 `run_data_saver.sh` 先校验样本摘要，再最后写 `saver_result.json(status=ok)`。编码失败、帧数不一致、

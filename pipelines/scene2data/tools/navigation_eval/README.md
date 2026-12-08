@@ -11,13 +11,13 @@
 
 ```bash
 # 首次准备镜像与宿主机依赖（含 trimesh/rtree）
-bash pipelines/scene2data/scripts/run_setup.sh
+bash pipelines/scene2data/scripts/setup.sh
 
-# 预处理（run_collect.sh 在产物不齐时也会自动调用）
+# 预处理（collect.sh 在产物不齐时也会自动调用）
 bash pipelines/scene2data/runtime/utils/preprocess.sh --scene 0001_839920
 
 # 正常采集
-bash pipelines/scene2data/scripts/run_collect.sh --scene 0001_839920
+bash pipelines/scene2data/scripts/collect.sh
 ```
 
 `preprocess.sh` 从 `output/3dgs.collision.glb` 生成
@@ -40,7 +40,7 @@ pipelines/scene2data/.venv/bin/python \
 
 ## 实验记录（Task 3）
 
-设置 `ZW_NAV_EVAL_DIR` 后，每个采集 cycle 在
+设置 `NAV_EVAL_DIR` 后，每个采集 cycle 在
 `<experiment>/runs/<run_id>/` 下写：
 
 - `run.json` — 记录器元数据、task/offset 摘要、odom/事件计数；
@@ -62,7 +62,7 @@ recorder_stopping/stopped；collect_scene 记录 archive_done。每条带 wall
 time 与系统 monotonic，地图加载只认日志标记（`ROG-Map] Init`、
 `cloud listening`、`参数检查`），不把进程存活当作加载完成。
 
-设置 `ZW_NAV_BAG=1` 时，collect_group 用 `rostopic list` 发现相关
+设置 `NAV_BAG=1` 时，collect_group 用 `rostopic list` 发现相关
 topic（不猜名称），只录 odom/cloud/goal/traj/pos_cmd/planner 占据等
 必要话题到 `nav.bag`，并保存 `ros_topics.txt`、`bag_topics.txt`。
 默认关闭以避免 270 trial 产生大量 bag。

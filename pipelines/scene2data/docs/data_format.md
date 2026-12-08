@@ -38,6 +38,7 @@
 - 渲染器、odom/state、DataSaver 统一按 `30 Hz`；单个目标点在内存累积，结束时一次性原子写盘。
 - 缓冲区 payload 上限 `4 GiB`（含帧数组、timestamps、expert、WAM 缓存），超过则样本不可恢复失败。
 - `saver_result.json(status=ok)` 最后写入，是样本已发布的唯一标记；崩溃残留数组不被 batch/WAM/索引/导航消费。
+- `wam_export.clean_raw_after_export=true` 时，WAM 导出成功后删除该场景的原始采集目录；删除后无法重新导出或生成索引，默认关闭。
 - 不生成 `pose.npy`、`targets.csv`、`data.csv`、`target_points.csv`、逐帧 JPG/PNG/NPZ、视频或最终 `scene_plans/`。
 
 ## 2. WAM 转换后数据

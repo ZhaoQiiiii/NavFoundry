@@ -16,7 +16,7 @@
 | `validation/` | CPU 单步冒烟验证 |
 | `pipelines/scene2data/scripts/` | 场景数据采集模块入口（独立环境，见 [`pipelines/scene2data/README.md`](../../scene2data/README.md)） |
 
-`pipelines/scene2data/scripts/` 是独立的场景数据采集模块入口，公开入口为 `run_collect.sh`（采集/管理）、`run_build.sh`（编译 SUPER）和 `run_setup.sh`（构建镜像），所需配置与子脚本位于 `pipelines/scene2data/`。它使用自己的 `pipelines/scene2data/.venv`、`zero-foundry:scene2data` 镜像和配置目录，不依赖本目录的 `common.sh` 或视频清洗环境；部署、数据和测试说明见 [`pipelines/scene2data/README.md`](../../scene2data/README.md)。
+`pipelines/scene2data/scripts/` 是独立的场景数据采集模块入口，公开入口为 `collect.sh`（按 YAML 模式采集）、`build.sh`（编译 SUPER）和 `setup.sh`（构建镜像），所需配置与子脚本位于 `pipelines/scene2data/`。它使用自己的 `pipelines/scene2data/.venv`、`zero-foundry:scene2data` 镜像和配置目录，不依赖本目录的 `common.sh` 或视频清洗环境；部署、数据和测试说明见 [`pipelines/scene2data/README.md`](../../scene2data/README.md)。
 
 ## 入口
 
