@@ -220,6 +220,57 @@ class CollectionConfigTests(unittest.TestCase):
         text = "\n".join(emit_shell(config))
         self.assertIn("export CFG_CAPTURE_FPS=30", text)
 
+    def test_depth_size_defaults_and_emit(self):
+        config, _ = load_collection_config(self.write_config())
+        self.assertEqual(config["collection"]["depth_width"], 640)
+        self.assertEqual(config["collection"]["depth_height"], 480)
+        text = "\n".join(emit_shell(config))
+        self.assertIn("export CFG_DEPTH_WIDTH=640", text)
+        self.assertIn("export CFG_DEPTH_HEIGHT=480", text)
+
+    def test_gsplat_params_path_is_resolved_and_emitted(self):
+        config, _ = load_collection_config(self.write_config())
+        self.assertEqual(config["collection"]["gsplat_params"], "")
+        text = MINIMAL.replace(
+            "collection: {max_scenes: 10, lidar_render_enabled: true}",
+            "collection: {max_scenes: 10, lidar_render_enabled: true, "
+            "gsplat_params: gsplat_params_flowpilot.yaml}",
+        )
+        config, _ = load_collection_config(self.write_config(text=text))
+        self.assertTrue(
+            config["collection"]["gsplat_params"].endswith(
+                "gsplat_params_flowpilot.yaml"))
+        emitted = "\n".join(emit_shell(config))
+        self.assertIn("export CFG_GSPLAT_PARAMS=", emitted)
+
+    def test_depth_size_accepts_flowpilot_resolution(self):
+        text = MINIMAL.replace(
+            "collection: {max_scenes: 10, lidar_render_enabled: true}",
+            "collection: {max_scenes: 10, lidar_render_enabled: true, "
+            "depth_width: 160, depth_height: 96}",
+        )
+        config, _ = load_collection_config(self.write_config(text=text))
+        self.assertEqual(config["collection"]["depth_width"], 160)
+        self.assertEqual(config["collection"]["depth_height"], 96)
+        emitted = "\n".join(emit_shell(config))
+        self.assertIn("export CFG_DEPTH_WIDTH=160", emitted)
+        self.assertIn("export CFG_DEPTH_HEIGHT=96", emitted)
+
+    def test_rejects_invalid_depth_size(self):
+        for key, value in (
+                ("depth_width", 0), ("depth_width", -1),
+                ("depth_width", 160.0), ("depth_width", True),
+                ("depth_height", 0), ("depth_height", -1),
+                ("depth_height", 96.0), ("depth_height", True)):
+            with self.subTest(key=key, value=value):
+                text = MINIMAL.replace(
+                    "collection: {max_scenes: 10, lidar_render_enabled: true}",
+                    "collection: {max_scenes: 10, lidar_render_enabled: true, "
+                    "%s: %r}" % (key, value),
+                )
+                with self.assertRaisesRegex(ConfigError, key):
+                    load_collection_config(self.write_config(text=text))
+
     def test_rejects_invalid_capture_fps(self):
         text = MINIMAL.replace(
             "collection: {max_scenes: 10, lidar_render_enabled: true}",
@@ -242,7 +293,7 @@ class CollectionConfigTests(unittest.TestCase):
 
     def test_collection_runtime_flags_default_and_emit(self):
         config, _ = load_collection_config(self.write_config())
-        for key in ("rviz", "assume_yes", "cleanup_output", "clean_before",
+        for key in ("rviz", "assume_yes", "clean_tmp",
                     "stop_on_error", "dry_run"):
             self.assertIs(config["collection"][key], False)
         self.assertIs(config["collection"]["attach"], True)
@@ -250,9 +301,20 @@ class CollectionConfigTests(unittest.TestCase):
         text = "\n".join(emit_shell(config))
         self.assertIn("export CFG_COLLECT_RVIZ=0", text)
         self.assertIn("export CFG_COLLECT_ATTACH=1", text)
-        self.assertIn("export CFG_COLLECT_CLEANUP_OUTPUT=False", text)
+        self.assertIn("export CFG_COLLECT_CLEAN_TMP=False", text)
         self.assertIn("export CFG_COLLECT_START_AT=''", text)
         self.assertIn("export CFG_COLLECT_DRY_RUN=False", text)
+
+    def test_collection_rejects_removed_cleanup_keys(self):
+        for key in ("cleanup_output", "clean_before"):
+            with self.subTest(key=key):
+                text = MINIMAL.replace(
+                    "collection: {max_scenes: 10, lidar_render_enabled: true}",
+                    "collection: {max_scenes: 10, lidar_render_enabled: true, "
+                    "%s: true}" % key,
+                )
+                with self.assertRaisesRegex(ConfigError, "unknown_key"):
+                    load_collection_config(self.write_config(text=text))
 
     def test_collect_mode_defaults_to_scene(self):
         config, _ = load_collection_config(self.write_config())

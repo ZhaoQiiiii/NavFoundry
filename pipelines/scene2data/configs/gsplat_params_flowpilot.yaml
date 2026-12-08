@@ -1,0 +1,9 @@
+render:
+  # FlowPilot camera: 160x96, 90 deg horizontal FOV (fx = fy = 80).
+  width: 160
+  height: 96
+  publish_rate: 30.0
+  cx: 79.5
+  cy: 47.5
+  fx: 80.0
+  fy: 80.0

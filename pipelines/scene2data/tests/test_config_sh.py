@@ -20,7 +20,8 @@ def run_config(config_path, env=None):
           "$TARGET_SCENE_NAME" "$VISUALIZATION_MODE" "$LIDAR_RENDER_ENABLED" \\
           "${{TARGETS_NUM-unset}}" "$CONTAINER_IMAGE" "$CONTAINER_RENDERER_IMAGE" \\
           "$RENDERER_NETWORK" "$RENDERER_SERVICE_URL" \\
-          "$RECORD_COLOR" "$RECORD_DEPTH" "$CAPTURE_FPS"
+          "$RECORD_COLOR" "$RECORD_DEPTH" "$CAPTURE_FPS" \\
+          "$DEPTH_WIDTH" "$DEPTH_HEIGHT"
     """)
     full_env = os.environ.copy()
     full_env["COLLECTION_CONFIG"] = str(config_path)
@@ -46,6 +47,8 @@ class ConfigShTests(unittest.TestCase):
         self.assertEqual(lines[19], "False")
         self.assertEqual(lines[20], "True")
         self.assertEqual(lines[21], "30")
+        self.assertEqual(lines[22], "640")
+        self.assertEqual(lines[23], "480")
 
     def test_config_sh_ignores_environment_overrides(self):
         result = run_config(
@@ -106,7 +109,7 @@ class ConfigShTests(unittest.TestCase):
         self.assertIn("RECORD_DEPTH", result.stderr)
 
     def test_repository_configs_load(self):
-        for name in ("base.yaml", "zerowam.yaml", "test_zerowam.yaml",
+        for name in ("base.yaml", "zerowam.yaml", "zerowam_test.yaml",
                      "example.yaml"):
             with self.subTest(name=name):
                 result = run_config(CONFIGS / name)

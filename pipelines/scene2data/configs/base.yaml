@@ -36,9 +36,8 @@ collection:
   rviz: false                    # scene 模式：启动 host-network RViz sidecar
   assume_yes: false              # scene 模式：跳过回车确认
   attach: true                   # scene 模式：弹终端接管 tmux 会话
-  cleanup_output: false          # scene 模式：成功后删除预处理 output/
+  clean_tmp: false               # 每个场景采集成功后删除该场景预处理 output/
   start_at: ""                   # dataset 模式：从指定场景开始
-  clean_before: false            # dataset 模式：处理前删除选中场景 output/
   stop_on_error: false           # dataset 模式：硬失败后停止循环
   dry_run: false                 # dataset 模式：只打印待处理场景
   max_scenes: 10
@@ -48,6 +47,9 @@ collection:
   record_color: false            # 默认只采集深度；需要彩色图时改为 true
   record_depth: true             # 深度必需（uint16，毫米）；不能关闭
   capture_fps: 30                # 固定 30 Hz；渲染器/odom/DataSaver 必须一致
+  depth_width: 640               # 写入 depth.npy 的宽度；默认与 gsplat 相机一致
+  depth_height: 480              # 写入 depth.npy 的高度；默认与 gsplat 相机一致
+  gsplat_params: gsplat_params.yaml  # 相对 configs/ 的渲染相机参数文件
 
 task:
   groups: 10

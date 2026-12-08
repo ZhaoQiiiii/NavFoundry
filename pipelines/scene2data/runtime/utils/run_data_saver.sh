@@ -32,6 +32,8 @@ fi
 export RECORD_COLOR="$RECORD_COLOR"
 export RECORD_DEPTH="$RECORD_DEPTH"
 export CAPTURE_FPS="${CAPTURE_FPS:-30}"
+export DEPTH_WIDTH="${DEPTH_WIDTH:-640}"
+export DEPTH_HEIGHT="${DEPTH_HEIGHT:-480}"
 
 SAVE_DIR="${1:-./temp/collect_data}"
 mkdir -p "$SAVE_DIR"

@@ -1,6 +1,9 @@
+import math
 import sys
 import unittest
 from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "data_collection"))
@@ -8,6 +11,8 @@ sys.path.insert(0, str(ROOT / "tools" / "data_collection"))
 from stamp_gate import FrameStampGate  # noqa: E402
 
 DATA_SAVER = ROOT / "tools" / "data_collection" / "data_saver.py"
+GSPLAT_PARAMS = ROOT / "configs" / "gsplat_params.yaml"
+GSPLAT_PARAMS_FLOWPILOT = ROOT / "configs" / "gsplat_params_flowpilot.yaml"
 RUN_SUPER = ROOT / "runtime" / "utils" / "run_super.sh"
 RENDERER_SERVICE = ROOT / "runtime" / "utils" / "renderer_service.sh"
 
@@ -26,6 +31,33 @@ class CaptureRateTests(unittest.TestCase):
         text = DATA_SAVER.read_text(encoding="utf-8")
         self.assertIn("CAPTURE_FPS", text)
         self.assertNotIn("self.capture_fps = 15", text)
+
+    def test_data_saver_uses_depth_size_env(self):
+        text = DATA_SAVER.read_text(encoding="utf-8")
+        self.assertIn("DEPTH_WIDTH", text)
+        self.assertIn("DEPTH_HEIGHT", text)
+
+    def test_default_gsplat_camera_keeps_640x480(self):
+        render = yaml.safe_load(GSPLAT_PARAMS.read_text(encoding="utf-8"))["render"]
+        self.assertEqual(render["width"], 640)
+        self.assertEqual(render["height"], 480)
+        self.assertAlmostEqual(render["fx"], 618.6)
+        self.assertAlmostEqual(render["fy"], 618.6)
+        self.assertAlmostEqual(render["cx"], 320.0)
+        self.assertAlmostEqual(render["cy"], 240.0)
+
+    def test_flowpilot_gsplat_camera_matches_source(self):
+        render = yaml.safe_load(
+            GSPLAT_PARAMS_FLOWPILOT.read_text(encoding="utf-8"))["render"]
+        self.assertEqual(render["width"], 160)
+        self.assertEqual(render["height"], 96)
+        self.assertAlmostEqual(render["fx"], 80.0)
+        self.assertAlmostEqual(render["fy"], 80.0)
+        self.assertAlmostEqual(render["cx"], 79.5)
+        self.assertAlmostEqual(render["cy"], 47.5)
+        horizontal_fov = 2.0 * math.degrees(
+            math.atan((render["width"] / 2.0) / render["fx"]))
+        self.assertAlmostEqual(horizontal_fov, 90.0, places=4)
 
     def test_run_super_sets_sensing_rate(self):
         text = RUN_SUPER.read_text(encoding="utf-8")

@@ -23,9 +23,10 @@ SECTION_KEYS = {
     "collection": {
         "max_scenes", "max_vel", "v_cmd_mps", "lidar_render_enabled",
         "record_color", "record_depth", "capture_fps",
+        "depth_width", "depth_height", "gsplat_params",
         "mode", "scene_path", "dataset_path", "batch",
-        "rviz", "assume_yes", "attach", "cleanup_output",
-        "start_at", "clean_before", "stop_on_error", "dry_run",
+        "rviz", "assume_yes", "attach", "clean_tmp",
+        "start_at", "stop_on_error", "dry_run",
     },
     "task": {"groups", "targets"},
 }
@@ -182,6 +183,14 @@ def validate_config(config):
         raise ConfigError(
             "collection_config_range: collection.capture_fps 仅支持 30")
     collection["capture_fps"] = capture_fps
+    for key, default in (("depth_width", 640), ("depth_height", 480)):
+        collection.setdefault(key, default)
+        _integer(collection, key, "collection.%s" % key, 1)
+    gsplat_params = collection.get("gsplat_params", "")
+    if not isinstance(gsplat_params, str):
+        raise ConfigError(
+            "collection_config_type: collection.gsplat_params 必须是字符串")
+    collection["gsplat_params"] = gsplat_params
     validate_v_cmd(collection)
     mode = collection.get("mode", "scene")
     if mode not in ("scene", "dataset"):
@@ -213,7 +222,7 @@ def validate_config(config):
     collection["batch"] = batch
     for key, default in (
             ("rviz", False), ("assume_yes", False), ("attach", True),
-            ("cleanup_output", False), ("clean_before", False),
+            ("clean_tmp", False),
             ("stop_on_error", False), ("dry_run", False)):
         value = collection.get(key, default)
         if not isinstance(value, bool):
@@ -285,12 +294,16 @@ def _collect_scope(config):
 
 
 def resolve_paths(config, base_dir):
-    """Resolve a relative data_output_dir against the declaring config dir."""
+    """Resolve relative data_output_dir and gsplat_params against config dir."""
     resolved = copy.deepcopy(config)
     output = resolved["paths"].get("data_output_dir", "")
     if output and not os.path.isabs(output):
         resolved["paths"]["data_output_dir"] = os.path.normpath(
             os.path.join(base_dir, output))
+    params = resolved["collection"].get("gsplat_params", "")
+    if params and not os.path.isabs(params):
+        resolved["collection"]["gsplat_params"] = os.path.normpath(
+            os.path.join(base_dir, params))
     return resolved
 
 
@@ -348,17 +361,18 @@ def emit_shell(config):
         _line("RECORD_DEPTH",
               "True" if collection["record_depth"] else "False"),
         _line("CAPTURE_FPS", collection["capture_fps"]),
+        _line("DEPTH_WIDTH", collection["depth_width"]),
+        _line("DEPTH_HEIGHT", collection["depth_height"]),
+        _line("GSPLAT_PARAMS", collection["gsplat_params"]),
         _line("V_CMD_MPS", collection["v_cmd_mps"]),
         _line("COLLECT_MODE", collection["mode"]),
         _line("COLLECT_BATCH", "True" if collection["batch"] else "False"),
         _line("COLLECT_RVIZ", 1 if collection["rviz"] else 0),
         _line("COLLECT_ASSUME_YES", 1 if collection["assume_yes"] else 0),
         _line("COLLECT_ATTACH", 1 if collection["attach"] else 0),
-        _line("COLLECT_CLEANUP_OUTPUT",
-              "True" if collection["cleanup_output"] else "False"),
+        _line("COLLECT_CLEAN_TMP",
+              "True" if collection["clean_tmp"] else "False"),
         _line("COLLECT_START_AT", collection["start_at"]),
-        _line("COLLECT_CLEAN_BEFORE",
-              "True" if collection["clean_before"] else "False"),
         _line("COLLECT_STOP_ON_ERROR",
               "True" if collection["stop_on_error"] else "False"),
         _line("COLLECT_DRY_RUN",

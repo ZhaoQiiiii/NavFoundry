@@ -125,6 +125,7 @@ class DataSaverMemoryTests(unittest.TestCase):
         saver.output_dir = str(self.root)
         saver.record_color = record_color
         saver.record_depth = record_depth
+        saver.depth_size = None
         kwargs = {} if max_bytes is None else {"max_bytes": max_bytes}
         saver.sample = SampleBuffer(record_color, record_depth, **kwargs)
         saver.sample_failed = False
@@ -614,6 +615,98 @@ class DataSaverMemoryTests(unittest.TestCase):
         stopper.join(2.0)
         self.assertFalse(stopper.is_alive())
         self.assertFalse(saver.recording)
+
+
+class DepthResizeTests(unittest.TestCase):
+    def test_resize_depth_downsample_preserves_constant(self):
+        depth = np.full((480, 640), 5000, dtype=np.uint16)
+        result = data_saver.resize_depth(depth, 160, 96)
+        self.assertEqual(result.shape, (96, 160))
+        self.assertEqual(result.dtype, np.uint16)
+        self.assertTrue(np.all(result == 5000))
+
+    def test_resize_depth_nearest_fallback(self):
+        depth = np.arange(20, dtype=np.uint16).reshape(4, 5)
+        result = data_saver.resize_depth(depth, 3, 3)
+        self.assertEqual(result.shape, (3, 3))
+        self.assertEqual(result.dtype, np.uint16)
+
+    def test_resize_camera_scales_intrinsics_and_projection(self):
+        camera = {
+            "frame_id": "camera",
+            "width": 640, "height": 480,
+            "K": [618.6, 0.0, 320.0, 0.0, 618.6, 240.0, 0.0, 0.0, 1.0],
+            "D": [0.0] * 5,
+            "R": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            "P": [618.6, 0.0, 320.0, 0.0, 0.0, 618.6, 240.0, 0.0,
+                  0.0, 0.0, 1.0, 0.0],
+        }
+        result = data_saver.resize_camera(camera, 160, 96)
+        self.assertEqual((result["width"], result["height"]), (160, 96))
+        expected_k = [154.65, 0.0, 80.0, 0.0, 123.72, 48.0, 0.0, 0.0, 1.0]
+        expected_p = [154.65, 0.0, 80.0, 0.0, 0.0, 123.72, 48.0, 0.0,
+                      0.0, 0.0, 1.0, 0.0]
+        for actual, expected in zip(result["K"], expected_k):
+            self.assertAlmostEqual(actual, expected, places=6)
+        for actual, expected in zip(result["P"], expected_p):
+            self.assertAlmostEqual(actual, expected, places=6)
+        self.assertEqual(result["D"], camera["D"])
+        self.assertEqual(result["R"], camera["R"])
+
+    def test_sync_callback_resizes_depth_to_target_size(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+
+        class Harness(DataSaverMemoryTests):
+            pass
+
+        harness = Harness()
+        harness.root = root
+        saver = harness.new_saver()
+        saver.depth_size = (3, 3)
+        saver.recording = True
+        saver.sync_callback(
+            None,
+            harness.depth_msg(1_000_000_000),
+            harness.odom_msg(1_000_000_000),
+            "camera0",
+        )
+        item = saver.frame_queue.get_nowait()
+        self.assertEqual(item[2].shape, (3, 3))
+        self.assertEqual(item[2].dtype, np.uint16)
+
+    def test_write_meta_scales_camera_to_depth_size(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+
+        class Harness(DataSaverMemoryTests):
+            pass
+
+        harness = Harness()
+        harness.root = root
+        saver = harness.new_saver()
+        saver.output_dir = str(root)
+        saver.depth_size = (3, 3)
+        saver._camera_info = {"depth": {
+            "frame_id": "camera",
+            "width": 5, "height": 4,
+            "K": [1.0, 0.0, 2.0, 0.0, 1.0, 2.0, 0.0, 0.0, 1.0],
+            "D": [0.0] * 5,
+            "R": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            "P": [1.0, 0.0, 2.0, 0.0, 0.0, 1.0, 2.0, 0.0,
+                  0.0, 0.0, 1.0, 0.0],
+        }}
+        np.save(root / "timestamps.npy",
+                np.array([0.0, 1.0 / 30.0], dtype=np.float64))
+        saver._write_meta(None)
+        meta = json.loads((root / "meta.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["camera"]["width"], 3)
+        self.assertEqual(meta["camera"]["height"], 3)
+        expected_k = [0.6, 0.0, 1.2, 0.0, 0.75, 1.5, 0.0, 0.0, 1.0]
+        for actual, expected in zip(meta["camera"]["K"], expected_k):
+            self.assertAlmostEqual(actual, expected, places=6)
 
 
 if __name__ == "__main__":

@@ -29,6 +29,78 @@ from stamp_gate import FrameStampGate
 SYNC_SLOP_NS = 20_000_000  # 0.02 s
 
 
+def resize_depth(depth, width, height):
+    """Downsample/upsample uint16 depth to ``height x width``."""
+    depth = np.asarray(depth)
+    source_height, source_width = depth.shape[:2]
+    if (source_width, source_height) == (width, height):
+        return depth
+
+    # Integer block average keeps all pixels and preserves zero-only holes.
+    if source_height % height == 0 and source_width % width == 0:
+        y_step = source_height // height
+        x_step = source_width // width
+        blocks = depth.reshape(
+            height, y_step, width, x_step).astype(np.float32)
+        valid = blocks > 0
+        counts = valid.sum(axis=(1, 3))
+        sums = np.where(valid, blocks, 0.0).sum(axis=(1, 3))
+        averaged = np.zeros((height, width), dtype=np.float32)
+        np.divide(sums, counts, out=averaged, where=counts > 0)
+        return np.clip(
+            np.rint(averaged), 0, np.iinfo(np.uint16).max).astype(np.uint16)
+
+    y_index = np.minimum(
+        (np.arange(height) * source_height) // height, source_height - 1)
+    x_index = np.minimum(
+        (np.arange(width) * source_width) // width, source_width - 1)
+    return np.ascontiguousarray(depth[y_index[:, None], x_index[None, :]])
+
+
+def resize_rgb(rgb, width, height):
+    """Nearest-neighbour resize for an HxWx3 uint8 RGB frame."""
+    rgb = np.asarray(rgb)
+    source_height, source_width = rgb.shape[:2]
+    if (source_width, source_height) == (width, height):
+        return rgb
+    y_index = np.minimum(
+        (np.arange(height) * source_height) // height, source_height - 1)
+    x_index = np.minimum(
+        (np.arange(width) * source_width) // width, source_width - 1)
+    return np.ascontiguousarray(rgb[y_index[:, None], x_index[None, :]])
+
+
+def resize_camera(camera, width, height):
+    """Return a copy of ``camera`` with pinhole intrinsics scaled to width/height."""
+    resized = dict(camera)
+    source_width = int(camera["width"])
+    source_height = int(camera["height"])
+    resized["width"] = int(width)
+    resized["height"] = int(height)
+    if (source_width, source_height) == (width, height):
+        return resized
+
+    scale_x = float(width) / source_width
+    scale_y = float(height) / source_height
+    intrinsics = [float(value) for value in camera.get("K", [])]
+    if len(intrinsics) == 9:
+        intrinsics[0] *= scale_x
+        intrinsics[1] *= scale_x
+        intrinsics[2] *= scale_x
+        intrinsics[3] *= scale_y
+        intrinsics[4] *= scale_y
+        intrinsics[5] *= scale_y
+        resized["K"] = intrinsics
+    projection = [float(value) for value in camera.get("P", [])]
+    if len(projection) == 12:
+        for index in (0, 1, 2, 3):
+            projection[index] *= scale_x
+        for index in (4, 5, 6, 7):
+            projection[index] *= scale_y
+        resized["P"] = projection
+    return resized
+
+
 class DataSaver:
     def __init__(self, output_dir):
         self.keep_alive = "--keep-alive" in sys.argv
@@ -39,6 +111,13 @@ class DataSaver:
 
         self.capture_fps = int(os.environ.get("CAPTURE_FPS", "30"))
         self.capture_period = 1.0 / self.capture_fps
+        depth_width = int(os.environ.get("DEPTH_WIDTH", "0") or 0)
+        depth_height = int(os.environ.get("DEPTH_HEIGHT", "0") or 0)
+        if (depth_width > 0) != (depth_height > 0):
+            raise RuntimeError(
+                "DEPTH_WIDTH and DEPTH_HEIGHT must both be set or both be 0")
+        self.depth_size = (
+            (depth_width, depth_height) if depth_width > 0 else None)
 
         self.max_extra_frames = 5
         self.reached_delay = 0.5
@@ -273,6 +352,9 @@ class DataSaver:
             "pitch_deg": 0.0,
             "pitch_source": "identity_extrinsics",
         }
+        if self.depth_size is not None:
+            camera = resize_camera(
+                camera, self.depth_size[0], self.depth_size[1])
         payload = {
             "camera": camera,
             "depth_scale_m": 0.001,
@@ -596,6 +678,15 @@ class DataSaver:
                         depth = np.clip(depth, 0.0, None)
                         depth_mm = depth * 1000.0
                     depth = np.clip(depth_mm, 0, 65535).astype(np.uint16)
+
+                if depth is not None and self.depth_size is not None:
+                    target_width, target_height = self.depth_size
+                    if depth.shape != (target_height, target_width):
+                        depth = resize_depth(
+                            depth, target_width, target_height)
+                    if (rgb is not None
+                            and rgb.shape[:2] != (target_height, target_width)):
+                        rgb = resize_rgb(rgb, target_width, target_height)
 
                 pos = odom_msg.pose.pose.position
                 ori = odom_msg.pose.pose.orientation
