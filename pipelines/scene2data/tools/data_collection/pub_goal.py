@@ -17,6 +17,7 @@ if NAV_EVAL_TOOLS not in sys.path:
 from record_run import NavigationEventPublisher
 from goal_watchdog import (
     GOAL_UNREACHABLE_EXIT,
+    failure_position,
     record_target_failure,
     watchdog_from_env,
 )
@@ -216,14 +217,15 @@ class GoalSender:
         self._wait_loop()
 
     def _record_failure(self, reason, center=None, **details):
-        position = center or self.reached.get("last_position") or self.target_pt
+        position = failure_position(
+            center, self.target_pt, self.reached.get("last_position"))
         if isinstance(position, dict):
             x, y, z = position["x"], position["y"], position["z"]
         else:
             x, y, z = position
         try:
             record_target_failure(
-                os.environ.get("TARGET_FAILURE_FILE"),
+                os.environ.get("TARGET_STATE_FILE"),
                 {"x": x, "y": y, "z": z},
                 reason,
                 scene=os.environ.get("TARGET_SCENE_NAME", ""),
@@ -266,25 +268,31 @@ class GoalSender:
                     self.reached["last_dist"],
                     self.reached["last_speed"],
                     now):
+                reason = watchdog.reason or "goal_stalled"
+                timeout_s = (
+                    watchdog.no_motion_timeout_s
+                    if reason == "goal_no_motion" else watchdog.timeout_s
+                )
                 self._record_failure(
-                    "goal_stalled",
+                    reason,
                     distance=self.reached["last_dist"],
                     speed=self.reached["last_speed"],
-                    timeout_s=watchdog.timeout_s,
+                    timeout_s=timeout_s,
                 )
                 self.publish_navigation_event(
                     "goal_unreachable",
                     adjusted=dict(self.target_pt),
                     details={
+                        "reason": reason,
                         "distance": self.reached["last_dist"],
                         "speed": self.reached["last_speed"],
-                        "timeout_s": watchdog.timeout_s,
+                        "timeout_s": timeout_s,
                     },
                 )
                 self.publish_face_center(False)
                 rospy.logerr(
-                    "目标点 %.3fs 内无进展，判定不可达: 距离=%.3fm 速度=%.3fm/s"
-                    % (watchdog.timeout_s, self.reached["last_dist"],
+                    "目标点 %.3fs 内无进展 (%s)，判定不可达: 距离=%.3fm 速度=%.3fm/s"
+                    % (timeout_s, reason, self.reached["last_dist"],
                        self.reached["last_speed"]))
                 sys.exit(GOAL_UNREACHABLE_EXIT)
 
