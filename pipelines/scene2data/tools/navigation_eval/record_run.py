@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """导航实验记录器与结果归类（导入时不依赖 ROS）。
 
-实验开关由 ZW_NAV_EVAL_DIR 控制：collect_scene 为每个 cycle 创建
+实验开关由 NAV_EVAL_DIR 控制：collect_scene 为每个 cycle 创建
 <experiment>/runs/<run_id>/，记录器写 odom.csv、events.jsonl、run.json；
 collect_scene 另写 collection.json 记录退出码。归类按 run 保留首次结果。
 """

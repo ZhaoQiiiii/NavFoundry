@@ -25,8 +25,8 @@ class CaptureFlagTests(unittest.TestCase):
     def test_environment_flags_are_independent(self):
         self.assertEqual(
             load_capture_flags({
-                "ZW_RECORD_COLOR": "0",
-                "ZW_RECORD_DEPTH": "1",
+                "RECORD_COLOR": "0",
+                "RECORD_DEPTH": "1",
             }),
             (False, True),
         )

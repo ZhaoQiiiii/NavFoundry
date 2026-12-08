@@ -1,8 +1,8 @@
 # ZeroFoundry collection 基础配置。
 # YAML 是唯一配置来源；环境变量不再覆盖这些字段。
 # 用法:
-#   bash pipelines/scene2data/scripts/run_collect.sh --scene NAME
-#   bash pipelines/scene2data/scripts/run_collect.sh --config pipelines/scene2data/configs/example.yaml --scene NAME
+#   bash pipelines/scene2data/scripts/collect.sh
+#   bash pipelines/scene2data/scripts/collect.sh --config pipelines/scene2data/configs/example.yaml
 
 profile: zero-foundry-collection
 
@@ -18,7 +18,7 @@ paths:
 
 dataset:
   name: InteriorGS
-  target_scene: ""               # run_collect.sh --scene 优先
+  target_scene: ""               # collection.scene_path 为空时的回退
   target_type: point             # 仅支持 point
 
 preprocess:
@@ -29,6 +29,18 @@ preprocess:
     sor_std_ratio: 2.0
 
 collection:
+  mode: scene                    # scene | dataset；collect.sh 按此分发
+  scene_path: /media/wzq/dr132/Datasets/InteriorGS/0001_839920  # scene 模式
+  dataset_path: /media/wzq/dr132/Datasets/InteriorGS            # dataset 模式
+  batch: false                   # dataset 模式预留；暂未接线
+  rviz: false                    # scene 模式：启动 host-network RViz sidecar
+  assume_yes: false              # scene 模式：跳过回车确认
+  attach: true                   # scene 模式：弹终端接管 tmux 会话
+  cleanup_output: false          # scene 模式：成功后删除预处理 output/
+  start_at: ""                   # dataset 模式：从指定场景开始
+  clean_before: false            # dataset 模式：处理前删除选中场景 output/
+  stop_on_error: false           # dataset 模式：硬失败后停止循环
+  dry_run: false                 # dataset 模式：只打印待处理场景
   max_scenes: 10
   max_vel: 3.0                   # 规划器速度上限 (m/s)；文档 3–10 m/s 范围下沿
   lidar_render_enabled: true
@@ -45,4 +57,5 @@ wam_export:
   phases: [1, 2]                 # 1=Video Expert, 2=Video+Action
   v_cmd_mps: 3.0                 # 显式速度指令；与 collection.max_vel 对齐
   camera_pitch_deg: 0.0          # 当前 gsplat camera0 单位外参
+  clean_raw_after_export: false  # 导出成功后删除原始采集目录（不可恢复）
   output_dir: ""                 # 空 = <data_output_dir>/wam

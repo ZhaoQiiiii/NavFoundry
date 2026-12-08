@@ -28,15 +28,15 @@ normalize_capture_flag() {
         *) printf '0' ;;
     esac
 }
-RECORD_COLOR="$(normalize_capture_flag "${ZW_RECORD_COLOR:-${RECORD_COLOR:-True}}")"
-RECORD_DEPTH="$(normalize_capture_flag "${ZW_RECORD_DEPTH:-${RECORD_DEPTH:-True}}")"
+RECORD_COLOR="$(normalize_capture_flag "${RECORD_COLOR:-True}")"
+RECORD_DEPTH="$(normalize_capture_flag "${RECORD_DEPTH:-True}")"
 if [ "$RECORD_COLOR" = "0" ] && [ "$RECORD_DEPTH" = "0" ]; then
     echo "错误: 彩色图和深度图不能同时关闭" >&2
     exit 2
 fi
-export ZW_RECORD_COLOR="$RECORD_COLOR"
-export ZW_RECORD_DEPTH="$RECORD_DEPTH"
-export ZW_CAPTURE_FPS="${ZW_CAPTURE_FPS:-${CAPTURE_FPS:-30}}"
+export RECORD_COLOR="$RECORD_COLOR"
+export RECORD_DEPTH="$RECORD_DEPTH"
+export CAPTURE_FPS="${CAPTURE_FPS:-30}"
 
 SAVE_DIR="${1:-./temp/collect_data}"
 mkdir -p "$SAVE_DIR"
@@ -71,17 +71,17 @@ if [ "$KEEP_ALIVE" = true ]; then
     echo "连续记录模式 (--keep-alive)"
 fi
 
-if [ -z "${ZW_WAM_RECORD:-}" ]; then
+if [ -z "${WAM_RECORD:-}" ]; then
     if [ "${WAM_EXPORT_ENABLED:-False}" = "True" ]; then
-        ZW_WAM_RECORD=1
+        WAM_RECORD=1
     else
-        ZW_WAM_RECORD=0
+        WAM_RECORD=0
     fi
 fi
-export ZW_WAM_RECORD
+export WAM_RECORD
 
-if [ "$ZW_WAM_RECORD" = "1" ]; then
-    export ZW_WAM_RECORD_METADATA="$("python3" - <<'PY'
+if [ "$WAM_RECORD" = "1" ]; then
+    export WAM_RECORD_METADATA="$("python3" - <<'PY'
 import hashlib
 import json
 import os
@@ -98,7 +98,7 @@ phases = [
     int(part) for part in os.environ.get("WAM_EXPORT_PHASES", "1,2").split(",")
     if part.strip()
 ]
-camera_raw = os.environ.get("ZW_WAM_CAMERA_JSON", "")
+camera_raw = os.environ.get("WAM_CAMERA_JSON", "")
 if camera_raw:
     try:
         camera = json.loads(camera_raw)
@@ -110,17 +110,17 @@ else:
 payload = {
     "record_identity": {
         "dataset": os.environ.get("DATASET_NAME", ""),
-        "scene": os.environ.get("ZW_WAM_SCENE_NAME")
+        "scene": os.environ.get("WAM_SCENE_NAME")
                  or os.environ.get("TARGET_SCENE_NAME", ""),
-        "group_id": os.environ.get("ZW_WAM_GROUP_ID", ""),
-        "cycle": os.environ.get("ZW_WAM_CYCLE", ""),
-        "target_index": os.environ.get("ZW_WAM_TARGET_INDEX", ""),
+        "group_id": os.environ.get("WAM_GROUP_ID", ""),
+        "cycle": os.environ.get("WAM_CYCLE", ""),
+        "target_index": os.environ.get("WAM_TARGET_INDEX", ""),
         "target_type": os.environ.get("TARGET_TYPE", ""),
         "task_file": os.environ.get("TASK_FILE", ""),
     },
-    "simulator": os.environ.get("ZW_WAM_SIMULATOR", "perfect_drone"),
-    "renderer": os.environ.get("ZW_WAM_RENDERER", "gsplat"),
-    "expert": os.environ.get("ZW_WAM_EXPERT", "super"),
+    "simulator": os.environ.get("WAM_SIMULATOR", "perfect_drone"),
+    "renderer": os.environ.get("WAM_RENDERER", "gsplat"),
+    "expert": os.environ.get("WAM_EXPERT", "super"),
     "config": {"path": config_path, "sha256": digest},
     "world_axes": {"x": "forward", "y": "left", "z": "up"},
     "body_axes": {"x": "forward", "y": "left", "z": "up"},
@@ -168,7 +168,7 @@ fi
 if [ "$RECORD_DEPTH" = "1" ] && [ "$DEPTH_FRAMES" != "$FRAMES" ]; then
     STATUS="failed"
 fi
-if [ "$ZW_WAM_RECORD" = "1" ] && [ "$WAM_CLOSED" -ne 1 ]; then
+if [ "$WAM_RECORD" = "1" ] && [ "$WAM_CLOSED" -ne 1 ]; then
     STATUS="failed"
 fi
 
@@ -183,14 +183,14 @@ cat > "$OUTPUT_DIR/README.txt" << EOL
 帧数: $FRAMES
 彩色帧数: $RGB_FRAMES
 深度帧数: $DEPTH_FRAMES
-WAM recording: $ZW_WAM_RECORD (closed=$WAM_CLOSED)
+WAM recording: $WAM_RECORD (closed=$WAM_CLOSED)
 EOL
 
 JSON_DIR=$(printf '%s' "$OUTPUT_DIR" | sed 's/\\/\\\\/g; s/"/\\"/g')
 RESULT_TMP="$OUTPUT_DIR/saver_result.json.tmp"
 printf '{"status":"%s","output_dir":"%s","frames":%d,"rgb_frames":%d,"depth_frames":%d,"record_color":%d,"record_depth":%d,"wam_recording":%d,"wam_recording_closed":%d,"exit_code":%d}\n' \
     "$STATUS" "$JSON_DIR" "$FRAMES" "$RGB_FRAMES" "$DEPTH_FRAMES" \
-    "$RECORD_COLOR" "$RECORD_DEPTH" "$ZW_WAM_RECORD" "$WAM_CLOSED" \
+    "$RECORD_COLOR" "$RECORD_DEPTH" "$WAM_RECORD" "$WAM_CLOSED" \
     "$EXIT_CODE" > "$RESULT_TMP"
 mv "$RESULT_TMP" "$OUTPUT_DIR/saver_result.json"
 

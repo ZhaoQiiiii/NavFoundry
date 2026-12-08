@@ -2,8 +2,8 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-COLLECT_GROUP = REPO_ROOT / "pipelines/scene2data/runtime/collect_group.sh"
-SCENE = REPO_ROOT / "pipelines/scene2data/runtime/utils/scene.sh"
+COLLECT_GROUP = REPO_ROOT / "pipelines/scene2data/runtime/group.sh"
+SCENE = REPO_ROOT / "pipelines/scene2data/runtime/utils/scene_entry.sh"
 RUN_ATTEMPT = REPO_ROOT / "pipelines/scene2data/runtime/utils/run_attempt.sh"
 CONTAINER = REPO_ROOT / "pipelines/scene2data/runtime/utils/container.sh"
 
@@ -48,21 +48,21 @@ class RendererServiceIntegrationTests(unittest.TestCase):
         self.assertNotIn("renderer_sidecar.sh", text)
         self.assertNotIn("RENDERER_SUPERVISOR_PID", text)
         for assignment in (
-            "ZW_RENDERER_SERVICE_URL='$RENDERER_SERVICE_URL'",
-            "ZW_RENDERER_SERVICE_CONTAINER='$RENDERER_SERVICE_CONTAINER'",
-            "ZW_RENDERER_NETWORK='$RENDERER_NETWORK'",
+            "RENDERER_SERVICE_URL='$RENDERER_SERVICE_URL'",
+            "RENDERER_SERVICE_CONTAINER='$RENDERER_SERVICE_CONTAINER'",
+            "RENDERER_NETWORK='$RENDERER_NETWORK'",
         ):
             self.assertIn(assignment, text)
 
     def test_run_attempt_ensures_service_and_writes_attempt_env(self):
         text = RUN_ATTEMPT.read_text(encoding="utf-8")
         self.assertIn('renderer_service.sh" ensure', text)
-        self.assertIn("ZW_RENDERER_DATASETS_DIR", text)
+        self.assertIn("RENDERER_DATASETS_DIR", text)
         self.assertNotIn("renderer_sidecar.sh", text)
         for variable in (
-            "ZW_RENDERER_SERVICE_URL",
-            "ZW_RENDERER_SERVICE_CONTAINER",
-            "ZW_RENDERER_NETWORK",
+            "RENDERER_SERVICE_URL",
+            "RENDERER_SERVICE_CONTAINER",
+            "RENDERER_NETWORK",
         ):
             self.assertIn(variable, text)
 

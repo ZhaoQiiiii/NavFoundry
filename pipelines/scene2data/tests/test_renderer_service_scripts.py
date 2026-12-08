@@ -93,11 +93,11 @@ class RendererServiceScriptTests(unittest.TestCase):
         full_env.update({
             "DOCKER_BIN": str(self.docker_stub),
             "FAKE_DOCKER_STATE": str(self.state),
-            "ZW_RENDERER_LOG_DIR": str(self.root / "logs"),
-            "ZW_RENDERER_SERVICE_CONTAINER": "zero-foundry-robokit-service",
-            "ZW_RENDERER_NETWORK": "zero-foundry-render",
-            "ZW_RENDERER_SERVICE_PORT": "8080",
-            "ZW_RENDERER_SERVICE_MAX_SESSIONS": "2",
+            "RENDERER_LOG_DIR": str(self.root / "logs"),
+            "RENDERER_SERVICE_CONTAINER": "zero-foundry-robokit-service",
+            "RENDERER_NETWORK": "zero-foundry-render",
+            "RENDERER_SERVICE_PORT": "8080",
+            "RENDERER_SERVICE_MAX_SESSIONS": "2",
         })
         full_env.update(env or {})
         return subprocess.run(
@@ -139,7 +139,7 @@ class RendererServiceScriptTests(unittest.TestCase):
         first = self.run_service("ensure")
         self.assertEqual(first.returncode, 0, first.stderr)
         second = self.run_service(
-            "ensure", {"ZW_RENDERER_SERVICE_MAX_SESSIONS": "3"})
+            "ensure", {"RENDERER_SERVICE_MAX_SESSIONS": "3"})
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(self.calls().count("docker run"), 2)
         self.assertIn("--max-sessions 3", self.calls())
@@ -149,7 +149,7 @@ class RendererServiceScriptTests(unittest.TestCase):
         self.assertEqual(first.returncode, 0, first.stderr)
         other_datasets = self.root / "other_datasets"
         second = self.run_service(
-            "ensure", {"ZW_RENDERER_DATASETS_DIR": str(other_datasets)})
+            "ensure", {"RENDERER_DATASETS_DIR": str(other_datasets)})
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(self.calls().count("docker run"), 2)
 
@@ -165,7 +165,7 @@ class RendererServiceScriptTests(unittest.TestCase):
         params = self.root / "gsplat_params.yaml"
         params.write_text("render:\n  publish_rate: 30.0\n", encoding="utf-8")
         result = self.run_service(
-            "ensure", {"ZW_GSPLAT_PARAMS": str(params)})
+            "ensure", {"GSPLAT_PARAMS": str(params)})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(
             "-v %s:/opt/gsplat-render/config/params.yaml:ro" % params,
@@ -179,13 +179,13 @@ class RendererServiceScriptTests(unittest.TestCase):
         first_params.write_text("render:\n  publish_rate: 30.0\n",
                                 encoding="utf-8")
         first = self.run_service(
-            "ensure", {"ZW_GSPLAT_PARAMS": str(first_params)})
+            "ensure", {"GSPLAT_PARAMS": str(first_params)})
         self.assertEqual(first.returncode, 0, first.stderr)
         second_params = self.root / "second.yaml"
         second_params.write_text("render:\n  publish_rate: 30.0\n# changed\n",
                                  encoding="utf-8")
         second = self.run_service(
-            "ensure", {"ZW_GSPLAT_PARAMS": str(second_params)})
+            "ensure", {"GSPLAT_PARAMS": str(second_params)})
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(self.calls().count("docker run"), 2)
 

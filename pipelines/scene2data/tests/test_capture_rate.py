@@ -24,7 +24,7 @@ class CaptureRateTests(unittest.TestCase):
 
     def test_data_saver_uses_capture_fps_env(self):
         text = DATA_SAVER.read_text(encoding="utf-8")
-        self.assertIn("ZW_CAPTURE_FPS", text)
+        self.assertIn("CAPTURE_FPS", text)
         self.assertNotIn("self.capture_fps = 15", text)
 
     def test_run_super_sets_sensing_rate(self):

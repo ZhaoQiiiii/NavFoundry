@@ -3,7 +3,7 @@
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../config.sh"
-TEMP_DIR="${ZW_TEMP_DIR:-$COLLECTION_ROOT/temp}"
+TEMP_DIR="${TEMP_DIR:-$COLLECTION_ROOT/temp}"
 SUPER_WS="$REPO_ROOT/pipelines/scene2data/vendor/SUPER"
 
 COLLECT_MODE=${1:-"discrete"}
@@ -47,7 +47,7 @@ echo "场景目录: $SCENE_DIR"
 PCD_FILE="$SCENE_DIR/output/mesh_surface.pcd"
 if [ ! -s "$PCD_FILE" ]; then
     echo "错误: 场景导航 PCD 不存在 ($PCD_FILE)"
-    echo "请先运行 run_collect.sh --scene <name> 或 pipelines/scene2data/runtime/utils/preprocess.sh --scene <name> 生成 mesh_surface.pcd"
+    echo "请先运行 collect.sh 或 pipelines/scene2data/runtime/utils/preprocess.sh 生成 mesh_surface.pcd"
     exit 1
 fi
 echo "场景 PCD: $PCD_FILE"

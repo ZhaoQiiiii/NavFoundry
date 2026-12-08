@@ -2,32 +2,27 @@
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../config.sh"
-export LIDAR_RENDER_ENABLED="${ZW_LIDAR_RENDER_ENABLED:-$LIDAR_RENDER_ENABLED}"
-export VISUALIZATION_MODE="${ZW_VISUALIZATION_MODE:-$VISUALIZATION_MODE}"
-export RECORD_COLOR="${ZW_RECORD_COLOR:-$RECORD_COLOR}"
-export RECORD_DEPTH="${ZW_RECORD_DEPTH:-$RECORD_DEPTH}"
-export CAPTURE_FPS="${ZW_CAPTURE_FPS:-$CAPTURE_FPS}"
-export ZW_RECORD_COLOR="$RECORD_COLOR"
-export ZW_RECORD_DEPTH="$RECORD_DEPTH"
-export ZW_CAPTURE_FPS="$CAPTURE_FPS"
+source "$RUNTIME_ROOT/utils/sample_retention.sh"
+# config.sh 已把 CFG_* 展开为生效值；这里保证 tmux 子进程可见。
+export LIDAR_RENDER_ENABLED VISUALIZATION_MODE RECORD_COLOR RECORD_DEPTH CAPTURE_FPS
 PROJECT_ROOT="$COLLECTION_ROOT"
-TEMP_DIR="${ZW_TEMP_DIR:-$PROJECT_ROOT/temp}"
+TEMP_DIR="${TEMP_DIR:-$PROJECT_ROOT/temp}"
 COLLECT_MODE="${1:-discrete}"  # 任务类型
 YAW_MODE="${2:-LOOK_FORWARD}"  # Yaw 模式
 
-max_timeout="${ZW_GROUP_TIMEOUT:-60}"  # 超时时间 (s)
+max_timeout="${GROUP_TIMEOUT:-60}"  # 超时时间 (s)
 SESSION_NAME="zero-foundry" # tmux 会话名
 
 LOG_DIR="${LOG_DIR:-$TEMP_DIR/logs}" # 日志目录
 mkdir -p "$LOG_DIR"
 
 # 渲染器状态目录放在 TEMP_DIR 的兄弟目录，避免 collect_scene 清空 temp 时删掉 bridge 状态。
-RENDERER_DIR="${ZW_RENDERER_DIR:-$(dirname "$TEMP_DIR")/renderer}"
+RENDERER_DIR="${RENDERER_DIR:-$(dirname "$TEMP_DIR")/renderer}"
 RENDERER_STATUS_DIR="$RENDERER_DIR/status"
 rm -rf "$RENDERER_STATUS_DIR"
 mkdir -p "$RENDERER_STATUS_DIR"
 
-RENDERER_SERVICE_URL="${ZW_RENDERER_SERVICE_URL:-http://zero-foundry-robokit-service:8080}"
+RENDERER_SERVICE_URL="${RENDERER_SERVICE_URL:-http://zero-foundry-robokit-service:8080}"
 RENDERER_SESSION_FILE="$RENDERER_DIR/session.json"
 RENDERER_SESSION_ID=""
 RENDERER_SERVICE_HOST=""
@@ -35,20 +30,23 @@ RENDERER_HEARTBEAT_PID=""
 export RENDERER_SERVICE_URL
 
 SAVE_DONE_FILE="/tmp/save_done"
+SAVE_FAILED_FILE="/tmp/save_failed"
 PUB_GOAL_DONE_FILE="/tmp/pub_goal_done"
+GOAL_FAILED_FILE="/tmp/goal_failed"
 PUB_YAW_DONE_FILE="/tmp/pub_yaw_done"
 DATA_SAVER_READY_FILE="/tmp/data_saver_ready"
 export PUB_YAW_DONE_FILE
 
-rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
+rm -f $SAVE_DONE_FILE $SAVE_FAILED_FILE $PUB_GOAL_DONE_FILE $GOAL_FAILED_FILE \
+      $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
 
-# 实验生命周期事件：只在 ZW_NAV_EVAL_DIR 开启时写 lifecycle.jsonl。
+# 实验生命周期事件：只在 NAV_EVAL_DIR 开启时写 lifecycle.jsonl。
 # wall time 与系统 monotonic 同时记录，便于和容器内 ROS 事件对齐。
 lifecycle_event() {
     local event="$1"
     shift
-    [ -n "${ZW_NAV_EVAL_DIR:-}" ] && [ -n "${ZW_NAV_RUN_DIR:-}" ] || return 0
-    python3 - "$ZW_NAV_RUN_DIR/lifecycle.jsonl" "$event" "$ZW_NAV_RUN_ID" \
+    [ -n "${NAV_EVAL_DIR:-}" ] && [ -n "${NAV_RUN_DIR:-}" ] || return 0
+    python3 - "$NAV_RUN_DIR/lifecycle.jsonl" "$event" "$NAV_RUN_ID" \
         "${LIFECYCLE_SOURCE:-collect_group}" "$*" <<'PY'
 import json
 import re
@@ -89,7 +87,7 @@ wait_lifecycle_marker() {
     local pattern="$2"
     local file="$3"
     local limit="${4:-300}"
-    [ -n "${ZW_NAV_EVAL_DIR:-}" ] || return 0
+    [ -n "${NAV_EVAL_DIR:-}" ] || return 0
     local count=0
     while [ "$count" -lt "$limit" ]; do
         if [ -f "$file" ] && grep -q "$pattern" "$file" 2>/dev/null; then
@@ -106,10 +104,10 @@ wait_lifecycle_marker() {
 # 只记录发现到的相关 topic；不预设不存在的 topic 名称。
 start_nav_bag() {
     [ "${NAV_EVAL_ENABLED:-0}" = "1" ] || return 0
-    [ "${ZW_NAV_BAG:-0}" = "1" ] || return 0
+    [ "${NAV_BAG:-0}" = "1" ] || return 0
     (
-        local topics_file="$ZW_NAV_RUN_DIR/ros_topics.txt"
-        local selected_file="$ZW_NAV_RUN_DIR/bag_topics.txt"
+        local topics_file="$NAV_RUN_DIR/ros_topics.txt"
+        local selected_file="$NAV_RUN_DIR/bag_topics.txt"
         local count=0
         while [ "$count" -lt 100 ]; do
             if timeout 5 rostopic list > "$topics_file" 2>/dev/null && [ -s "$topics_file" ]; then
@@ -122,9 +120,9 @@ start_nav_bag() {
             | grep -vE '/vis/|/unk$|/path$|/backup|/exp_|/ciri|/fov$|/astar|/replan|/traj_with_vel' \
             | sort -u > "$selected_file" || true
         if [ -s "$selected_file" ]; then
-            rosbag record --lz4 -O "$ZW_NAV_RUN_DIR/nav.bag" $(cat "$selected_file") \
-                > "$ZW_NAV_RUN_DIR/rosbag.log" 2>&1 &
-            echo $! > "$ZW_NAV_RUN_DIR/rosbag.pid"
+            rosbag record --lz4 -O "$NAV_RUN_DIR/nav.bag" $(cat "$selected_file") \
+                > "$NAV_RUN_DIR/rosbag.log" 2>&1 &
+            echo $! > "$NAV_RUN_DIR/rosbag.pid"
             lifecycle_event bag_start "topics=$(tr '\n' ' ' < "$selected_file")"
         else
             lifecycle_event bag_skipped "reason=no_discovered_topics"
@@ -133,10 +131,10 @@ start_nav_bag() {
 }
 
 stop_nav_bag() {
-    [ -n "${ZW_NAV_RUN_DIR:-}" ] || return 0
-    if [ -f "$ZW_NAV_RUN_DIR/rosbag.pid" ]; then
+    [ -n "${NAV_RUN_DIR:-}" ] || return 0
+    if [ -f "$NAV_RUN_DIR/rosbag.pid" ]; then
         local pid
-        pid=$(cat "$ZW_NAV_RUN_DIR/rosbag.pid" 2>/dev/null || true)
+        pid=$(cat "$NAV_RUN_DIR/rosbag.pid" 2>/dev/null || true)
         if [ -n "$pid" ]; then
             kill -INT "$pid" 2>/dev/null || true
             sleep 0.5
@@ -164,13 +162,14 @@ launch_tmux_window() {
     # tmux server 可能早于本组创建，显式同步显示与实际 ROS Master 环境
     local env_key
     for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP LIDAR_RENDER_ENABLED \
-                   ZW_LIDAR_RENDER_ENABLED ZW_VISUALIZATION_MODE \
-                   RECORD_COLOR RECORD_DEPTH CAPTURE_FPS ZW_RECORD_COLOR ZW_RECORD_DEPTH ZW_CAPTURE_FPS \
-                   ZW_NAV_EVAL_DIR ZW_NAV_RUN_DIR ZW_NAV_RUN_ID \
+                   RECORD_COLOR RECORD_DEPTH CAPTURE_FPS \
+                   NAV_EVAL_DIR NAV_RUN_DIR NAV_RUN_ID \
                    WAM_EXPORT_ENABLED WAM_EXPORT_PHASES WAM_V_CMD_MPS WAM_CAMERA_PITCH_DEG WAM_EXPORT_OUTPUT_DIR \
-                   ZW_WAM_RECORD ZW_WAM_RECORD_METADATA ZW_WAM_SCENE_NAME \
-                   ZW_WAM_GROUP_ID ZW_WAM_CYCLE ZW_WAM_TARGET_INDEX \
-                   ZW_WAM_SIMULATOR ZW_WAM_RENDERER ZW_WAM_EXPERT ZW_WAM_CAMERA_JSON COLLECTION_CONFIG; do
+                   WAM_RECORD WAM_RECORD_METADATA WAM_SCENE_NAME \
+                   WAM_GROUP_ID WAM_CYCLE WAM_TARGET_INDEX \
+                   WAM_SIMULATOR WAM_RENDERER WAM_EXPERT WAM_CAMERA_JSON COLLECTION_CONFIG \
+                   GOAL_STALL_TIMEOUT GOAL_PROGRESS_EPS GOAL_STALL_SPEED \
+                   TARGET_FAILURE_FILE TARGET_EXCLUDE_RADIUS; do
         if [[ -v "$env_key" ]]; then
             tmux set-environment -t "$SESSION_NAME" "$env_key" "${!env_key}"
         fi
@@ -178,13 +177,14 @@ launch_tmux_window() {
     # 新窗口在 set-environment 前已创建，其 shell 需要显式 export
     local exports=""
     for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP LIDAR_RENDER_ENABLED \
-                   ZW_LIDAR_RENDER_ENABLED ZW_VISUALIZATION_MODE \
-                   RECORD_COLOR RECORD_DEPTH CAPTURE_FPS ZW_RECORD_COLOR ZW_RECORD_DEPTH ZW_CAPTURE_FPS \
-                   ZW_NAV_EVAL_DIR ZW_NAV_RUN_DIR ZW_NAV_RUN_ID \
+                   RECORD_COLOR RECORD_DEPTH CAPTURE_FPS \
+                   NAV_EVAL_DIR NAV_RUN_DIR NAV_RUN_ID \
                    WAM_EXPORT_ENABLED WAM_EXPORT_PHASES WAM_V_CMD_MPS WAM_CAMERA_PITCH_DEG WAM_EXPORT_OUTPUT_DIR \
-                   ZW_WAM_RECORD ZW_WAM_RECORD_METADATA ZW_WAM_SCENE_NAME \
-                   ZW_WAM_GROUP_ID ZW_WAM_CYCLE ZW_WAM_TARGET_INDEX \
-                   ZW_WAM_SIMULATOR ZW_WAM_RENDERER ZW_WAM_EXPERT ZW_WAM_CAMERA_JSON COLLECTION_CONFIG; do
+                   WAM_RECORD WAM_RECORD_METADATA WAM_SCENE_NAME \
+                   WAM_GROUP_ID WAM_CYCLE WAM_TARGET_INDEX \
+                   WAM_SIMULATOR WAM_RENDERER WAM_EXPERT WAM_CAMERA_JSON COLLECTION_CONFIG \
+                   GOAL_STALL_TIMEOUT GOAL_PROGRESS_EPS GOAL_STALL_SPEED \
+                   TARGET_FAILURE_FILE TARGET_EXCLUDE_RADIUS; do
         if [[ -v "$env_key" ]]; then
             printf -v exports '%sexport %s=%q; ' "$exports" "$env_key" "${!env_key}"
         fi
@@ -314,7 +314,7 @@ PY
     if ! python3 "$RUNTIME_ROOT/renderer_service/client.py" wait \
         --server "$RENDERER_SERVICE_URL" \
         --session "$RENDERER_SESSION_ID" \
-        --timeout "${ZW_RENDERER_READY_TIMEOUT:-1200}"; then
+        --timeout "${RENDERER_READY_TIMEOUT:-1200}"; then
         echo "[$(date)] 错误: 渲染服务 session 未就绪" >&2
         exit 5
     fi
@@ -390,13 +390,13 @@ cleanup() {
     echo -e "[$(date)] 正在关闭所有程序和 tmux 会话..."
 
     # 0. 实验记录器先落盘（所有退出路径都保留轨迹）
-    if [ "$NAV_EVAL_ENABLED" = 1 ] && [ -n "${ZW_NAV_RUN_DIR:-}" ]; then
-        touch "$ZW_NAV_RUN_DIR/recorder_stop" 2>/dev/null || true
+    if [ "$NAV_EVAL_ENABLED" = 1 ] && [ -n "${NAV_RUN_DIR:-}" ]; then
+        touch "$NAV_RUN_DIR/recorder_stop" 2>/dev/null || true
         for _ in $(seq 1 50); do
-            [ -f "$ZW_NAV_RUN_DIR/recorder_stopped" ] && break
+            [ -f "$NAV_RUN_DIR/recorder_stopped" ] && break
             sleep 0.1
         done
-        pkill -TERM -f "record_run.py --out $ZW_NAV_RUN_DIR" 2>/dev/null || true
+        pkill -TERM -f "record_run.py --out $NAV_RUN_DIR" 2>/dev/null || true
     fi
     stop_nav_bag
 
@@ -420,21 +420,21 @@ cleanup() {
         fi
     fi
 
-    if [ "${ZW_WAM_RECORD:-0}" = "1" ]; then
+    if [ "${WAM_RECORD:-0}" = "1" ]; then
         wait_wam_recordings_closed 10 || true
     fi
 
     # 2. 关闭所有节点窗口，保留会话（宿主机终端仍在 attach）
     reset_session_to_idle
 
-    rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE \
-          /tmp/program_start_dirs.txt /tmp/current_all_dirs.txt
+    rm -f $SAVE_DONE_FILE $SAVE_FAILED_FILE $PUB_GOAL_DONE_FILE $GOAL_FAILED_FILE \
+          $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
     echo -e "[$(date)] 所有程序已终止！"
     sleep 1
     lifecycle_event cleanup_done
 }
 
-trap 'echo -e "\n[$(date)] collect_group.sh 收到中断信号！"; cleanup; exit 130' SIGINT
+trap 'echo -e "\n[$(date)] group.sh 收到中断信号！"; cleanup; exit 130' SIGINT
 trap 'cleanup; exit' EXIT
 
 
@@ -448,14 +448,6 @@ fi
 reset_session_to_idle
 lifecycle_event group_start "mode=$COLLECT_MODE;yaw_mode=$YAW_MODE;group_timeout=$max_timeout"
 
-# 记录程序启动前 collect_data 目录中的文件夹列表
-PROGRAM_START_DIRS="/tmp/program_start_dirs.txt"
-if [ -d "$TEMP_DIR/collect_data" ]; then
-    find "$TEMP_DIR/collect_data" -maxdepth 1 -type d ! -path "$TEMP_DIR/collect_data" | sort > "$PROGRAM_START_DIRS"
-else
-    touch "$PROGRAM_START_DIRS"
-fi
-echo "[$(date)] 已记录程序启动前的文件夹状态！"
 
 
 # 读取 scene.txt 和 task.txt 文件配置
@@ -465,15 +457,15 @@ if [ ! -f "$TEMP_DIR/task.txt" ]; then
 fi
 SCENE_DIR=$(head -n 1 "$TEMP_DIR/scene.txt")
 SCENE_NAME=$(basename "$SCENE_DIR")
-export ZW_WAM_SCENE_NAME="${ZW_WAM_SCENE_NAME:-$SCENE_NAME}"
-export ZW_WAM_SIMULATOR="${ZW_WAM_SIMULATOR:-perfect_drone}"
-export ZW_WAM_RENDERER="${ZW_WAM_RENDERER:-gsplat}"
-export ZW_WAM_EXPERT="${ZW_WAM_EXPERT:-super}"
-if [ -z "${ZW_WAM_RECORD:-}" ]; then
+export WAM_SCENE_NAME="${WAM_SCENE_NAME:-$SCENE_NAME}"
+export WAM_SIMULATOR="${WAM_SIMULATOR:-perfect_drone}"
+export WAM_RENDERER="${WAM_RENDERER:-gsplat}"
+export WAM_EXPERT="${WAM_EXPERT:-super}"
+if [ -z "${WAM_RECORD:-}" ]; then
     if [ "${WAM_EXPORT_ENABLED:-True}" = "True" ]; then
-        export ZW_WAM_RECORD=1
+        export WAM_RECORD=1
     else
-        export ZW_WAM_RECORD=0
+        export WAM_RECORD=0
     fi
 fi
 
@@ -495,8 +487,8 @@ TASK_COUNT=$(wc -l < "$TEMP_DIR/task.txt") # 总行数 (含 #C)
 
 # 扰动文件 offset.txt：批量模式复用冻结计划中的偏移，交互模式按本组任务生成
 export OFFSET_FILE="$TEMP_DIR/offset.txt"
-if [ -n "${ZW_PLAN_DIR:-}" ] && [ -f "$ZW_PLAN_DIR/offset.txt" ]; then
-    cp "$ZW_PLAN_DIR/offset.txt" "$OFFSET_FILE"
+if [ -n "${PLAN_DIR:-}" ] && [ -f "$PLAN_DIR/offset.txt" ]; then
+    cp "$PLAN_DIR/offset.txt" "$OFFSET_FILE"
 else
     $RUNTIME_ROOT/utils/offset.sh "$TEMP_DIR/task.txt"
 fi
@@ -518,7 +510,7 @@ while timeout 1 bash -c "echo >/dev/tcp/127.0.0.1/${ROS_MASTER_PORT}" 2>/dev/nul
 done
 
 export ROS_MASTER_URI="http://localhost:${ROS_MASTER_PORT}"
-export ROS_IP="${ZW_ROS_IP:-127.0.0.1}"
+export ROS_IP="${ROS_IP:-127.0.0.1}"
 
 echo "[$(date)] ROS Core (http://127.0.0.1:${ROS_MASTER_PORT})"
 launch_tmux_window "ROS-Core" \
@@ -528,25 +520,25 @@ launch_tmux_window "ROS-Core" \
      roscore -p ${ROS_MASTER_PORT};
      echo '=== ROS Core 结束 (\$(date)) ===';"
 
-# 实验记录器在 SUPER/目标发布前订阅就绪；普通采集未设置 ZW_NAV_EVAL_DIR 时不启动
-if [ -n "${ZW_NAV_EVAL_DIR:-}" ] && [ -n "${ZW_NAV_RUN_DIR:-}" ]; then
+# 实验记录器在 SUPER/目标发布前订阅就绪；普通采集未设置 NAV_EVAL_DIR 时不启动
+if [ -n "${NAV_EVAL_DIR:-}" ] && [ -n "${NAV_RUN_DIR:-}" ]; then
     NAV_EVAL_ENABLED=1
-    mkdir -p "$ZW_NAV_RUN_DIR"
-    rm -f "$ZW_NAV_RUN_DIR/recorder_ready" "$ZW_NAV_RUN_DIR/recorder_stop" "$ZW_NAV_RUN_DIR/recorder_stopped"
+    mkdir -p "$NAV_RUN_DIR"
+    rm -f "$NAV_RUN_DIR/recorder_ready" "$NAV_RUN_DIR/recorder_stop" "$NAV_RUN_DIR/recorder_stopped"
     echo "[$(date)] 启动导航实验记录器"
     launch_tmux_window "Nav-Eval" \
         "echo '=== 导航记录器启动 (\$(date)) ===';
          python3 $TOOLS_ROOT/navigation_eval/record_run.py \
-             --out \"$ZW_NAV_RUN_DIR\" --task \"${TASK_FILE:-}\" --offset \"${OFFSET_FILE:-}\" \
-             --run-id \"${ZW_NAV_RUN_ID:-}\" 2>&1 | tee -a \"$ZW_NAV_RUN_DIR/recorder.log\";
-         rc=\$?; echo \$rc > \"$ZW_NAV_RUN_DIR/recorder.exit\";
+             --out \"$NAV_RUN_DIR\" --task \"${TASK_FILE:-}\" --offset \"${OFFSET_FILE:-}\" \
+             --run-id \"${NAV_RUN_ID:-}\" 2>&1 | tee -a \"$NAV_RUN_DIR/recorder.log\";
+         rc=\$?; echo \$rc > \"$NAV_RUN_DIR/recorder.exit\";
          echo '=== 导航记录器结束 (\$(date)) rc='\$rc' ===';"
     recorder_tries=200
-    while [ "$recorder_tries" -gt 0 ] && [ ! -f "$ZW_NAV_RUN_DIR/recorder_ready" ]; do
+    while [ "$recorder_tries" -gt 0 ] && [ ! -f "$NAV_RUN_DIR/recorder_ready" ]; do
         sleep 0.1
         recorder_tries=$((recorder_tries - 1))
     done
-    if [ -f "$ZW_NAV_RUN_DIR/recorder_ready" ]; then
+    if [ -f "$NAV_RUN_DIR/recorder_ready" ]; then
         echo "[$(date)] 导航实验记录器已就绪"
     else
         echo "[$(date)] 警告: 导航实验记录器未就绪，继续采集" >&2
@@ -581,9 +573,9 @@ GOAL_SENDER_TITLE="Goal Sender"
 if [ "$COLLECT_MODE" = "continuous" ]; then
 
     lifecycle_event data_saver_start "cycle=continuous"
-    export ZW_WAM_GROUP_ID="${GROUP_ID:-continuous}"
-    export ZW_WAM_CYCLE="continuous"
-    export ZW_WAM_TARGET_INDEX=""
+    export WAM_GROUP_ID="${GROUP_ID:-continuous}"
+    export WAM_CYCLE="continuous"
+    export WAM_TARGET_INDEX=""
     echo "[$(date)] 启动 Data Saver"
     launch_tmux_window "$DATA_SAVER_TITLE" \
         "echo '=== $DATA_SAVER_TITLE 启动 (\$(date)) ===';
@@ -596,7 +588,7 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
     echo "[$(date)] 启动 Goal Sender"
     launch_tmux_window "$GOAL_SENDER_TITLE" \
         "echo '=== $GOAL_SENDER_TITLE 启动 (\$(date)) ===';
-         tail -n +$((DATA_OFFSET + 1)) $TASK_FILE | $RUNTIME_ROOT/utils/run_goal_sender.sh --multi $FACE_CENTER_ARGS && touch $PUB_GOAL_DONE_FILE;
+         tail -n +$((DATA_OFFSET + 1)) $TASK_FILE | $RUNTIME_ROOT/utils/run_goal_sender.sh --multi $FACE_CENTER_ARGS && touch $PUB_GOAL_DONE_FILE || echo \$? > $GOAL_FAILED_FILE;
          echo '=== $GOAL_SENDER_TITLE 完成 (\$(date)) ===';
          sleep 2;"
     sleep 0.5
@@ -610,6 +602,12 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
         sleep 1
         timeout_counter=$((timeout_counter + 1))
         echo -e "[$(date)] $GOAL_SENDER_TITLE ⏳ (${timeout_counter}/${max_timeout}s)"
+
+        if [ -f "$GOAL_FAILED_FILE" ]; then
+            echo "[$(date)] Goal Sender 失败 (exit $(cat "$GOAL_FAILED_FILE" 2>/dev/null))，提前终止！"
+            task_stuck=true
+            break
+        fi
 
         super_liveness_state
         if [ $? -eq 2 ]; then
@@ -676,7 +674,9 @@ elif [ $TASK_COUNT -gt 1 ]; then
 
   for cycle in $(seq 1 $((TASK_COUNT-1))); do
 
-    rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
+    rm -f $SAVE_DONE_FILE $SAVE_FAILED_FILE $PUB_GOAL_DONE_FILE $GOAL_FAILED_FILE \
+          $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE "$TEMP_DIR/group_failure_reason"
+    CYCLE_FAILURE_REASON=""
     TASK_CONFIG=(${TASK_CONFIGS[$cycle]})
 
     GOAL_PARAMS=(${TASK_CONFIG[@]})
@@ -690,40 +690,39 @@ elif [ $TASK_COUNT -gt 1 ]; then
     echo
     echo -e "[$(date)] 第 $cycle 轮"
 
-    # 启动 Goal Sender
+    # 启动 Goal Sender；WAM/失败记录元数据在窗口创建前导出，保证 tmux 继承。
+    export WAM_GROUP_ID="$GROUP_ID"
+    export WAM_CYCLE="$cycle"
+    export WAM_TARGET_INDEX="$cycle"
     lifecycle_event goal_sender_start "cycle=$cycle"
     echo -e "[$(date)] 启动 $GOAL_SENDER_TITLE (第 $cycle 轮)"
     CYCLE_WIN1="Pub-${cycle}"
 
-    PUB_COMMAND="ZW_NAV_TARGET_INDEX=$cycle $RUNTIME_ROOT/utils/run_goal_sender.sh ${TASK_CONFIG[@]} $FACE_CENTER_ARGS && \
-    echo '[$(date)] 已到达目标点' && \
-    touch $PUB_GOAL_DONE_FILE"
+    PUB_COMMAND="NAV_TARGET_INDEX=$cycle $RUNTIME_ROOT/utils/run_goal_sender.sh ${TASK_CONFIG[@]} $FACE_CENTER_ARGS"
 
     launch_tmux_window "$CYCLE_WIN1" \
         "echo '=== $GOAL_SENDER_TITLE (轮次 $cycle) 启动 (\$(date)) ===';
-         { $PUB_COMMAND; } 2>&1 | tee -a $LOG_DIR/goal_sender.log;
+         { $PUB_COMMAND && \
+           echo '[$(date)] 已到达目标点' && \
+           touch $PUB_GOAL_DONE_FILE || echo \$? > $GOAL_FAILED_FILE; } 2>&1 | tee -a $LOG_DIR/goal_sender.log;
          echo '=== $GOAL_SENDER_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
          sleep 2;"
     sleep 0.5
 
     # 启动 Data Saver
     lifecycle_event data_saver_start "cycle=$cycle"
-    export ZW_WAM_GROUP_ID="$GROUP_ID"
-    export ZW_WAM_CYCLE="$cycle"
-    export ZW_WAM_TARGET_INDEX="$cycle"
     echo -e "[$(date)] 启动 $DATA_SAVER_TITLE (第 $cycle 轮)"
     CYCLE_WIN2="Save-${cycle}"
     launch_tmux_window "$CYCLE_WIN2" \
         "echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 等待旋转完成 (\$(date)) ===';
          while [ ! -f $PUB_YAW_DONE_FILE ]; do sleep 0.5; done;
          echo '=== 旋转完成，开始记录数据 (\$(date)) ===';
-         { $RUNTIME_ROOT/utils/run_data_saver.sh $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
+         { $RUNTIME_ROOT/utils/run_data_saver.sh $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE || echo \$? > $SAVE_FAILED_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
          echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
          sleep 1;"
     sleep 0.5
 
     timeout_counter=0
-    task_stuck=false
     super_liveness_failures=0
     save_done_logged=0
     pub_done_logged=0
@@ -733,6 +732,17 @@ elif [ $TASK_COUNT -gt 1 ]; then
     while [ ! -f $SAVE_DONE_FILE ] || [ ! -f $PUB_GOAL_DONE_FILE ]; do
         sleep 1
         timeout_counter=$((timeout_counter + 1))
+
+        if [ -f "$GOAL_FAILED_FILE" ]; then
+            CYCLE_FAILURE_REASON="goal_unreachable"
+            echo "[$(date)] Goal Sender 失败 (exit $(cat "$GOAL_FAILED_FILE" 2>/dev/null))，目标不可达"
+            break
+        fi
+        if [ -f "$SAVE_FAILED_FILE" ]; then
+            CYCLE_FAILURE_REASON="data_saver_failed"
+            echo "[$(date)] Data Saver 失败 (exit $(cat "$SAVE_FAILED_FILE" 2>/dev/null))"
+            break
+        fi
 
         save_status="⏳"
         pub_status="⏳"
@@ -765,57 +775,25 @@ elif [ $TASK_COUNT -gt 1 ]; then
         if [ $timeout_counter -ge $max_timeout ]; then
             lifecycle_event group_timeout "cycle=$cycle;elapsed=${timeout_counter}"
             echo "[$(date)] 警告：第 $cycle 轮任务运行超过 ${max_timeout} 秒，判定为卡住状态"
-            echo "[$(date)] 开始清理程序启动后创建的所有文件夹..."
-
-            # 强制关闭卡住的 tmux 窗口
-            tmux kill-window -t "${SESSION_NAME}:${CYCLE_WIN1}" 2>/dev/null
-            tmux kill-window -t "${SESSION_NAME}:${CYCLE_WIN2}" 2>/dev/null
-
-            # 删除程序启动后创建的所有文件夹
-            if [ -d "$TEMP_DIR/collect_data" ] && [ -f "$PROGRAM_START_DIRS" ]; then
-                CURRENT_ALL_DIRS="/tmp/current_all_dirs.txt"
-                find "$TEMP_DIR/collect_data" -maxdepth 1 -type d ! -path "$TEMP_DIR/collect_data" | sort > "$CURRENT_ALL_DIRS"
-
-                PROGRAM_NEW_DIRS=$(comm -13 "$PROGRAM_START_DIRS" "$CURRENT_ALL_DIRS")
-
-                deleted_count=0
-                if [ -n "$PROGRAM_NEW_DIRS" ]; then
-                    echo "[$(date)] 程序启动后创建的所有文件夹："
-                    echo "$PROGRAM_NEW_DIRS"
-
-                    while IFS= read -r dir; do
-                        if [ -d "$dir" ] && [[ "$dir" =~ /temp/collect_data/[0-9]+$ ]]; then
-                            echo "[$(date)] 删除程序启动后创建的文件夹: $dir"
-                            rm -rf "$dir"
-                            deleted_count=$((deleted_count + 1))
-                        else
-                            echo "[$(date)] 跳过非数字命名的文件夹: $dir"
-                        fi
-                    done <<< "$PROGRAM_NEW_DIRS"
-                else
-                    echo "[$(date)] 程序启动后未创建新的文件夹，无需删除"
-                fi
-                echo "[$(date)] 已删除 $deleted_count 个程序启动后创建的文件夹"
-
-                rm -f "$CURRENT_ALL_DIRS"
-            else
-                echo "[$(date)] 警告: collect_data 目录不存在或程序启动记录文件丢失"
-            fi
-
-
-            # 清理标记文件
-            rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
-
-            echo "[$(date)] 由于第 $cycle 轮任务卡住，准备退出循环！"
-            task_stuck=true
+            CYCLE_FAILURE_REASON="timeout"
             break
         fi
     done
 
-    # 如果任务卡住 (运行超时) 则跳出循环
-    if [ "$task_stuck" = true ]; then
-        echo "[$(date)] 任务循环由于超时而提前终止 (在第 $cycle 轮)！"
-        exit 1
+    if [ -n "$CYCLE_FAILURE_REASON" ]; then
+        tmux kill-window -t "${SESSION_NAME}:${CYCLE_WIN1}" 2>/dev/null
+        tmux kill-window -t "${SESSION_NAME}:${CYCLE_WIN2}" 2>/dev/null
+        DATA_SAVER_PID=$(pgrep -f "data_saver.py" 2>/dev/null || true)
+        if [ -n "$DATA_SAVER_PID" ]; then
+            kill -TERM $DATA_SAVER_PID 2>/dev/null || true
+            sleep 1
+        fi
+        remove_incomplete_samples "$TEMP_DIR/collect_data"
+        rm -f $SAVE_DONE_FILE $SAVE_FAILED_FILE $PUB_GOAL_DONE_FILE $GOAL_FAILED_FILE \
+              $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
+        echo "$CYCLE_FAILURE_REASON" > "$TEMP_DIR/group_failure_reason"
+        echo "[$(date)] 第 $cycle 轮失败 ($CYCLE_FAILURE_REASON)，保留已成功样本并结束当前组"
+        exit 7
     fi
 
     # 正常完成时对文件进行清理

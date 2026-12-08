@@ -6,9 +6,10 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-ENTRYPOINT = REPO_ROOT / "pipelines" / "scene2data" / "scripts" / "run_collect.sh"
-BUILD_ENTRYPOINT = REPO_ROOT / "pipelines" / "scene2data" / "scripts" / "run_build.sh"
-SETUP_ENTRYPOINT = REPO_ROOT / "pipelines" / "scene2data" / "scripts" / "run_setup.sh"
+COLLECT_ENTRYPOINT = (
+    REPO_ROOT / "pipelines" / "scene2data" / "scripts" / "collect.sh")
+BUILD_ENTRYPOINT = REPO_ROOT / "pipelines" / "scene2data" / "scripts" / "build.sh"
+SETUP_ENTRYPOINT = REPO_ROOT / "pipelines" / "scene2data" / "scripts" / "setup.sh"
 OLD_VENV_SCRIPT = REPO_ROOT / "pipelines" / "scene2data" / "runtime" / "utils" / "setup_venv.sh"
 
 
@@ -16,13 +17,14 @@ class EntrypointTests(unittest.TestCase):
     def test_help_from_another_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = subprocess.run(
-                ["bash", str(ENTRYPOINT), "--help"],
+                ["bash", str(COLLECT_ENTRYPOINT), "--help"],
                 cwd=tmp,
                 capture_output=True,
                 text=True,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("run_collect.sh", result.stdout)
+        self.assertIn("collect.sh", result.stdout)
+        self.assertIn("collection.mode", result.stdout)
 
 
 class BuildEntrypointTests(unittest.TestCase):
@@ -35,7 +37,7 @@ class BuildEntrypointTests(unittest.TestCase):
                 text=True,
             )
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("run_build.sh", result.stderr)
+        self.assertIn("build.sh", result.stderr)
 
 
 class SetupEntrypointTests(unittest.TestCase):

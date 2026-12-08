@@ -132,27 +132,27 @@ cleanup_attempt() {
 trap cleanup_attempt EXIT
 
 cat > "$ATTEMPT_DIR/attempt.env" <<EOF
-ZW_ATTEMPT_DIR=$(printf '%q' "$ATTEMPT_DIR")
-ZW_BATCH_ID=$(printf '%q' "$BATCH_ID")
-ZW_ATTEMPT_ID=$(printf '%q' "$ATTEMPT_ID")
-ZW_SCENE_KEY=$(printf '%q' "$SCENE_KEY")
-ZW_SCENE_DIR=$(printf '%q' "$SCENE_DIR")
-ZW_TARGET_TYPE=$(printf '%q' "$TARGET_TYPE")
-ZW_YAW_MODE=$(printf '%q' "$YAW_MODE")
-ZW_TASK_GROUPS_NUM=$TASK_GROUPS
-ZW_TARGETS_NUM=${TARGETS_NUM:-0}
-ZW_LIDAR_RENDER_ENABLED=$(printf '%q' "$LIDAR_ENABLED")
-ZW_RECORD_COLOR=$(printf '%q' "$RECORD_COLOR")
-ZW_RECORD_DEPTH=$(printf '%q' "$RECORD_DEPTH")
-ZW_CAPTURE_FPS=$CAPTURE_FPS
-ZW_START_ID=$START_ID
-ZW_COLLECT_ONLY=$COLLECT_ONLY
-ZW_GROUP_IDS=$(printf '%q' "$GROUP_IDS")
-ZW_PLAN_WAIT_TIMEOUT=600
-ZW_VISUALIZATION_MODE=off
-ZW_RENDERER_SERVICE_URL=$(printf '%q' "$RENDERER_SERVICE_URL")
-ZW_RENDERER_SERVICE_CONTAINER=$(printf '%q' "$RENDERER_SERVICE_CONTAINER")
-ZW_RENDERER_NETWORK=$(printf '%q' "$RENDERER_NETWORK")
+ATTEMPT_DIR=$(printf '%q' "$ATTEMPT_DIR")
+BATCH_ID=$(printf '%q' "$BATCH_ID")
+ATTEMPT_ID=$(printf '%q' "$ATTEMPT_ID")
+SCENE_KEY=$(printf '%q' "$SCENE_KEY")
+SCENE_DIR=$(printf '%q' "$SCENE_DIR")
+TARGET_TYPE=$(printf '%q' "$TARGET_TYPE")
+YAW_MODE=$(printf '%q' "$YAW_MODE")
+TASK_GROUPS_NUM=$TASK_GROUPS
+TARGETS_NUM=${TARGETS_NUM:-0}
+LIDAR_RENDER_ENABLED=$(printf '%q' "$LIDAR_ENABLED")
+RECORD_COLOR=$(printf '%q' "$RECORD_COLOR")
+RECORD_DEPTH=$(printf '%q' "$RECORD_DEPTH")
+CAPTURE_FPS=$CAPTURE_FPS
+START_ID=$START_ID
+COLLECT_ONLY=$COLLECT_ONLY
+GROUP_IDS=$(printf '%q' "$GROUP_IDS")
+PLAN_WAIT_TIMEOUT=600
+VISUALIZATION_MODE=off
+RENDERER_SERVICE_URL=$(printf '%q' "$RENDERER_SERVICE_URL")
+RENDERER_SERVICE_CONTAINER=$(printf '%q' "$RENDERER_SERVICE_CONTAINER")
+RENDERER_NETWORK=$(printf '%q' "$RENDERER_NETWORK")
 EOF
 
 printf 'COLLECTION_CONFIG=%q\n' \
@@ -161,13 +161,13 @@ printf 'COLLECTION_CONFIG=%q\n' \
 
 if [ "$NAV_EVAL" -eq 1 ]; then
     mkdir -p "$ATTEMPT_DIR/navigation_eval"
-    printf 'ZW_NAV_EVAL_DIR=%s\n' "/workspace/attempt/navigation_eval" >> "$ATTEMPT_DIR/attempt.env"
+    printf 'NAV_EVAL_DIR=%s\n' "/workspace/attempt/navigation_eval" >> "$ATTEMPT_DIR/attempt.env"
 fi
-if [ -n "${ZW_NAV_BAG:-}" ]; then
-    printf 'ZW_NAV_BAG=%s\n' "$ZW_NAV_BAG" >> "$ATTEMPT_DIR/attempt.env"
+if [ -n "${NAV_BAG:-}" ]; then
+    printf 'NAV_BAG=%s\n' "$NAV_BAG" >> "$ATTEMPT_DIR/attempt.env"
 fi
 
-if ! ZW_RENDERER_DATASETS_DIR="${DATASETS_OVERRIDE:-$DATASETS_DIR}" \
+if ! RENDERER_DATASETS_DIR="${DATASETS_OVERRIDE:-$DATASETS_DIR}" \
     bash "$RUNTIME_ROOT/utils/renderer_service.sh" ensure; then
     die "failed to start renderer service"
 fi

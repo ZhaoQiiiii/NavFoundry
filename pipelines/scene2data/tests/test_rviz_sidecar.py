@@ -84,6 +84,7 @@ class RvizSidecarTests(unittest.TestCase):
             "DOCKER_BIN": str(self.docker),
             "XHOST_BIN": str(self.xhost),
             "FAKE_DOCKER_STATE": str(self.state),
+            "RVIZ_ROS_IP": "127.0.0.1",
         })
         return subprocess.run(
             ["bash", str(SIDECAR), *args],
@@ -129,6 +130,7 @@ class RvizSidecarTests(unittest.TestCase):
         self.assertIn("DISPLAY=:1", calls)
         self.assertIn(
             "ROS_MASTER_URI=http://127.0.0.1:%d" % self.master_port, calls)
+        self.assertIn("ROS_IP=127.0.0.1", calls)
         self.assertIn("/tmp/.X11-unix:/tmp/.X11-unix", calls)
         self.assertIn(
             "rviz -d /workspace/ZeroFoundry/pipelines/scene2data/"

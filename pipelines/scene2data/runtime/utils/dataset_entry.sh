@@ -2,29 +2,47 @@
 set -uo pipefail
 
 # ------------------------------------------------------------------------
-# 全场景总调度：枚举真实场景，逐场景调用单场景入口 scene.sh
+# 全场景总调度：枚举真实场景，逐场景调用单场景入口 scene_entry.sh
 # ------------------------------------------------------------------------
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-LIMIT=0
-START_AT=""
-CLEAN=0
-STOP_ON_ERROR=0
-DRY_RUN=0
-
 usage() {
-    cat >&2 <<'EOF'
-用法: run_collect.sh dataset [选项]
+    cat <<'EOF'
+用法: dataset_entry.sh [选项]
 
-  --limit N        最多处理 N 个场景；0 或省略表示全部（默认 0）
+  默认值来自 YAML collection.*；下列参数仅用于内部调试覆盖。
+
+  --limit N        最多处理 N 个场景；默认 collection.max_scenes
   --start-at NAME  从指定场景开始（包含该场景）
   --clean          处理前删除选中场景的 output/ 目录
   --stop-on-error  任一场景硬失败后停止循环
   --dry-run        只打印将要处理的场景，不预处理、不创建容器
-  --help           显示帮助
 EOF
 }
+
+for argument in "$@"; do
+    case "$argument" in
+        --help|-h) usage; exit 0 ;;
+    esac
+done
+
+source "$SCRIPT_DIR/../../config.sh"
+
+LIMIT="${MAX_SCENES_NUM:-0}"
+START_AT="${COLLECT_START_AT:-}"
+CLEAN=0
+case "${COLLECT_CLEAN_BEFORE:-False}" in
+    True|true|1) CLEAN=1 ;;
+esac
+STOP_ON_ERROR=0
+case "${COLLECT_STOP_ON_ERROR:-False}" in
+    True|true|1) STOP_ON_ERROR=1 ;;
+esac
+DRY_RUN=0
+case "${COLLECT_DRY_RUN:-False}" in
+    True|true|1) DRY_RUN=1 ;;
+esac
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -33,7 +51,6 @@ while [ "$#" -gt 0 ]; do
         --clean) CLEAN=1; shift ;;
         --stop-on-error) STOP_ON_ERROR=1; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
-        --help|-h) usage; exit 0 ;;
         *) echo "错误: 未知参数 $1" >&2; usage >&2; exit 2 ;;
     esac
 done
@@ -43,7 +60,6 @@ if ! [[ "$LIMIT" =~ ^[0-9]+$ ]]; then
     exit 2
 fi
 
-source "$SCRIPT_DIR/../../config.sh"
 mkdir -p "$DATA_OUTPUT_DIR/staging" "$DATA_OUTPUT_DIR/ready"
 
 # 总调度是无人值守入口：不启 RViz，也不依赖 X11/xhost
@@ -79,7 +95,7 @@ SUMMARY_FILE="$LOG_DIR/scenes.tsv"
 printf 'scene\tstatus\texit_code\tduration_s\tstarted_at\n' > "$SUMMARY_FILE"
 exec > >(tee -a "$LOG_DIR/main.log") 2>&1
 
-# 定向信号只发给总调度时，必须转发给当前 run_collect.sh 并等它清理完再退出
+# 定向信号只发给总调度时，必须转发给当前 scene_entry.sh 并等它清理完再退出
 CHILD_PID=""
 handle_signal() {
     local signame="$1" code="$2"
@@ -132,7 +148,7 @@ scene_failed() {
     [ -f "$FAILED_LOG" ] && grep -Eq -- "^[[:space:]]*$1[[:space:]]*\|" "$FAILED_LOG"
 }
 
-# 与 collect_dataset.sh 一致：先根据 staging 数据刷新完成记录
+# 与 dataset.sh 一致：先根据 staging 数据刷新完成记录
 bash "$RUNTIME_ROOT/utils/data_manager.sh" update \
     --source "$STAGING_DATASET_DIR" --file "$FINISHED_LOG" \
     -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE" --dataset-name "$DATASET_NAME" \
@@ -189,7 +205,9 @@ for scene in "${SCENES[@]}"; do
 
     started_at=$(date -Iseconds)
     start_ts=$(date +%s)
-    bash "$RUNTIME_ROOT/utils/scene.sh" --scene "$scene" --yes --no-attach &
+    COLLECT_RVIZ=0 COLLECT_ATTACH=0 COLLECT_ASSUME_YES=1 \
+        COLLECT_CLEANUP_OUTPUT=0 \
+        bash "$RUNTIME_ROOT/utils/scene_entry.sh" --scene "$scene" --yes --no-attach &
     CHILD_PID=$!
     wait "$CHILD_PID"
     code=$?

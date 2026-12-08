@@ -26,7 +26,7 @@ signal.signal(signal.SIGINT, signal.SIG_DFL)
 signal.signal(signal.SIGQUIT, signal.SIG_DFL)
 stamp = pathlib.Path("/proc/self/stat").read_text().split()[21]
 pathlib.Path(sys.argv[1], "process").write_text(f"{os.getpid()} {stamp}\n")
-os.execvp("bash", ["bash", sys.argv[2] + "/collect_dataset.sh"])
+os.execvp("bash", ["bash", sys.argv[2] + "/dataset.sh"])
 ' "$STATE" "$RUNTIME_DIR"
         ;;
     stop)
@@ -53,5 +53,5 @@ os.execvp("bash", ["bash", sys.argv[2] + "/collect_dataset.sh"])
         fi
         exit 1
         ;;
-    *) echo "用法: collect_session.sh start|stop|is-running" >&2; exit 2 ;;
+    *) echo "用法: session.sh start|stop|is-running" >&2; exit 2 ;;
 esac

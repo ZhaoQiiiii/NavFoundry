@@ -15,13 +15,13 @@ set -a
 source "$ENV_FILE"
 set +a
 
-export ZW_LIDAR_RENDER_ENABLED="${ZW_LIDAR_RENDER_ENABLED:-True}"
-export ZW_VISUALIZATION_MODE="${ZW_VISUALIZATION_MODE:-off}"
-export ZW_RECORD_COLOR="${ZW_RECORD_COLOR:-True}"
-export ZW_RECORD_DEPTH="${ZW_RECORD_DEPTH:-True}"
-SCENE_DIR="${ZW_SCENE_DIR:?}"
-ATTEMPT_ID="${ZW_ATTEMPT_ID:?}"
-SCENE_KEY="${ZW_SCENE_KEY:?}"
+export LIDAR_RENDER_ENABLED="${LIDAR_RENDER_ENABLED:-True}"
+export VISUALIZATION_MODE="${VISUALIZATION_MODE:-off}"
+export RECORD_COLOR="${RECORD_COLOR:-True}"
+export RECORD_DEPTH="${RECORD_DEPTH:-True}"
+SCENE_DIR="${SCENE_DIR:?}"
+ATTEMPT_ID="${ATTEMPT_ID:?}"
+SCENE_KEY="${SCENE_KEY:?}"
 PLAN_CANDIDATE="$ATTEMPT_DIR/plan_candidate"
 PLAN_FROZEN="$ATTEMPT_DIR/plan_frozen"
 
@@ -51,15 +51,15 @@ source /opt/ros/noetic/setup.bash
 source "$COLLECTION_VENV/bin/activate"
 set -u
 
-if [ "${ZW_COLLECT_ONLY:-0}" = "1" ]; then
+if [ "${COLLECT_ONLY:-0}" = "1" ]; then
     [ -f "$PLAN_FROZEN/plan.json" ] || fail 20 "missing frozen plan"
 else
     rm -rf "$PLAN_CANDIDATE"
-    ZW_TEMP_DIR="$ATTEMPT_DIR/work/plan" ZW_PLAN_ONLY=1 \
-        bash "$COLLECTION_ROOT/runtime/collect_scene.sh" \
+    TEMP_DIR="$ATTEMPT_DIR/work/plan" PLAN_ONLY=1 \
+        bash "$COLLECTION_ROOT/runtime/scene.sh" \
         "$COLLECTION_ROOT" "$SCENE_DIR" "$ATTEMPT_DIR" \
-        "$ZW_TARGET_TYPE" "$ZW_YAW_MODE" "$ZW_TASK_GROUPS_NUM" \
-        "${ZW_TARGETS_NUM:-0}" "${ZW_START_ID:-1}"
+        "$TARGET_TYPE" "$YAW_MODE" "$TASK_GROUPS_NUM" \
+        "${TARGETS_NUM:-0}" "${START_ID:-1}"
     rc=$?
     [ "$rc" -eq 0 ] || fail "$rc" "plan generation failed"
 
@@ -69,7 +69,7 @@ else
     touch "$ATTEMPT_DIR/plan_ready"
     echo "[attempt] 候选计划已生成，等待调度器冻结"
 
-    deadline=$((SECONDS + ${ZW_PLAN_WAIT_TIMEOUT:-600}))
+    deadline=$((SECONDS + ${PLAN_WAIT_TIMEOUT:-600}))
     while [ ! -f "$ATTEMPT_DIR/go" ]; do
         [ "$SECONDS" -ge "$deadline" ] && fail 21 "timed out waiting for plan freeze"
         sleep 1
@@ -81,17 +81,17 @@ else
 fi
 
 mkdir -p "$ATTEMPT_DIR/groups" "$ATTEMPT_DIR/group_results"
-ZW_TEMP_DIR="$ATTEMPT_DIR/work/collect" \
-ZW_PLAN_DIR="$PLAN_FROZEN" \
-ZW_OUTPUT_ROOT="$ATTEMPT_DIR/groups" \
-ZW_GROUP_RESULT_DIR="$ATTEMPT_DIR/group_results" \
-ZW_GROUP_IDS="${ZW_GROUP_IDS:-}" \
-ZW_SCENE_KEY="$SCENE_KEY" \
-ZW_ATTEMPT_ID="$ATTEMPT_ID" \
-    bash "$COLLECTION_ROOT/runtime/collect_scene.sh" \
+TEMP_DIR="$ATTEMPT_DIR/work/collect" \
+PLAN_DIR="$PLAN_FROZEN" \
+OUTPUT_ROOT="$ATTEMPT_DIR/groups" \
+GROUP_RESULT_DIR="$ATTEMPT_DIR/group_results" \
+GROUP_IDS="${GROUP_IDS:-}" \
+SCENE_KEY="$SCENE_KEY" \
+ATTEMPT_ID="$ATTEMPT_ID" \
+    bash "$COLLECTION_ROOT/runtime/scene.sh" \
     "$COLLECTION_ROOT" "$SCENE_DIR" "$ATTEMPT_DIR" \
-    "$ZW_TARGET_TYPE" "$ZW_YAW_MODE" "$ZW_TASK_GROUPS_NUM" \
-    "${ZW_TARGETS_NUM:-0}" "${ZW_START_ID:-1}"
+    "$TARGET_TYPE" "$YAW_MODE" "$TASK_GROUPS_NUM" \
+    "${TARGETS_NUM:-0}" "${START_ID:-1}"
 rc=$?
 
 if [ "$rc" -eq 0 ]; then

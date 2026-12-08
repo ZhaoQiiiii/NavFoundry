@@ -276,13 +276,13 @@ class NavigationEvalPropagationTests(unittest.TestCase):
             )
             attempt_dir = batch / "attempts" / "final" / "r1"
             attempt_env = (attempt_dir / "attempt.env").read_text()
-            self.assertIn("ZW_NAV_EVAL_DIR=/workspace/attempt/navigation_eval", attempt_env)
+            self.assertIn("NAV_EVAL_DIR=/workspace/attempt/navigation_eval", attempt_env)
             self.assertIn(
                 "COLLECTION_CONFIG=/workspace/ZeroFoundry/pipelines/scene2data/configs/base.yaml",
                 attempt_env,
             )
-            self.assertIn("ZW_LIDAR_RENDER_ENABLED=", attempt_env)
-            self.assertIn("ZW_VISUALIZATION_MODE=off", attempt_env)
+            self.assertIn("LIDAR_RENDER_ENABLED=", attempt_env)
+            self.assertIn("VISUALIZATION_MODE=off", attempt_env)
             self.assertTrue((attempt_dir / "navigation_eval").is_dir())
             # 容器由 stub 立即退出；关键是环境与目录在启动前已落盘
             self.assertIn("attempt_status.json", " ".join(p.name for p in attempt_dir.iterdir()))

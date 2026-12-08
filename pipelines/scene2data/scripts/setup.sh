@@ -1,7 +1,7 @@
 #!/bin/bash
-# run_setup.sh — 构建 ZeroFoundry 的三个 Docker 镜像。
+# setup.sh — 构建 ZeroFoundry 的三个 Docker 镜像。
 #
-# 用法: bash pipelines/scene2data/scripts/run_setup.sh [scene2data|robokit|splat-transform|all] [--force] [--no-proxy]
+# 用法: bash pipelines/scene2data/scripts/setup.sh [scene2data|robokit|splat-transform|all] [--force] [--no-proxy]
 #
 #   scene2data       构建 Dockerfile.scene2data（zero-foundry:scene2data）
 #   robokit          构建渲染服务镜像 robokit:latest

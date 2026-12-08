@@ -4,7 +4,6 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../config.sh"
 
-MAX_SCENES_NUM="${ZW_MAX_SCENES_NUM:-$MAX_SCENES_NUM}"  # 最大处理场景数量
 TARGETS_NUM="${TARGETS_NUM:-0}"  # 连续任务可省略
 
 if [ ! -d "$DATASETS_DIR" ]; then
@@ -181,8 +180,8 @@ while read -r SCENE_DIR; do
         echo -e "[$(date)] 开始采集场景：$SCENE_NAME (当前任务组数量：0/$TASK_GROUPS_NUM)"
     fi
 
-    # 启动 collect_scene.sh
-    "$SCRIPT_DIR/collect_scene.sh" \
+    # 启动 scene.sh
+    "$SCRIPT_DIR/scene.sh" \
         "$SRC_DIR" \
         "$SCENE_DIR" \
         "$STAGING_DATA_DIR" \
@@ -192,7 +191,7 @@ while read -r SCENE_DIR; do
         "$TARGETS_NUM" \
         "$START_ID"
     
-    # 处理 collect_scene.sh 退出码
+    # 处理 scene.sh 退出码
     EXIT_CODE=$?
     LAST_SCENE_EXIT_CODE=$EXIT_CODE
 
@@ -203,6 +202,13 @@ while read -r SCENE_DIR; do
         bash "$RUNTIME_ROOT/utils/data_manager.sh" update \
             --source "$STAGING_DATASET_DIR" --file "$FINISHED_SCENES_LOG" \
             -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE" --dataset-name "$DATASET_NAME"
+
+        if [ "${WAM_CLEAN_RAW_AFTER_EXPORT:-False}" = "True" ] \
+            && [ "${WAM_EXPORT_ENABLED:-True}" = "True" ]; then
+            echo -e "[$(date)] WAM 已导出，删除原始采集目录: $SAVE_SCENE_DIR"
+            rm -rf "$SAVE_SCENE_DIR" || \
+                echo -e "[$(date)] 警告: 删除原始采集目录失败: $SAVE_SCENE_DIR" >&2
+        fi
 
     elif [ "$EXIT_CODE" -eq 1 ]; then
         COLLECT_SCENES_COUNT=$((COLLECT_SCENES_COUNT + 1))

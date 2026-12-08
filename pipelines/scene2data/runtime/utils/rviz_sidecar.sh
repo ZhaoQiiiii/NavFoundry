@@ -70,6 +70,13 @@ start_sidecar() {
     local port="${host_port##*:}"
     [ "$host" != "$host_port" ] || die "ROS master URI 缺少端口: $URI"
 
+    local ros_ip="${RVIZ_ROS_IP:-}"
+    if [ -z "$ros_ip" ]; then
+        ros_ip="$(ip route get "$host" 2>/dev/null | awk '
+            { for (i = 1; i <= NF; i++) if ($i == "src") { print $(i + 1); exit } }')"
+    fi
+    [ -n "$ros_ip" ] || die "无法确定 ROS_IP；请设置 RVIZ_ROS_IP"
+
     if command -v "$XHOST_BIN" >/dev/null 2>&1; then
         "$XHOST_BIN" +local: >/dev/null 2>&1 || \
             echo "rviz_sidecar.sh: 警告: xhost +local: 失败" >&2
@@ -109,6 +116,7 @@ start_sidecar() {
         -e HOME=/tmp
         -e "DISPLAY=$DISPLAY_ARG"
         -e "ROS_MASTER_URI=$URI"
+        -e "ROS_IP=$ros_ip"
         -e NVIDIA_DRIVER_CAPABILITIES=all
         -e QT_X11_NO_MITSHM=1
         -v /tmp/.X11-unix:/tmp/.X11-unix:rw
@@ -131,7 +139,6 @@ start_sidecar() {
     local attempt
     for attempt in $(seq 1 20); do
         if container_running "$NAME"; then
-            echo "rviz sidecar: $NAME"
             return 0
         fi
         sleep 0.1

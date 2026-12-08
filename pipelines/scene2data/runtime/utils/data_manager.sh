@@ -4,7 +4,7 @@
 
 # 注:
 # - scan/move/index: 由 main.sh 自动调用，需要依赖其 export 的采集参数
-# - organize: 由 collect_scene.sh 调用
+# - organize: 由 scene.sh 调用
 
 # 示例:
 # - SAVE_SCENES_DIR="..." READY_SCENES_DIR="..." FINISHED_SCENES_LOG="..."

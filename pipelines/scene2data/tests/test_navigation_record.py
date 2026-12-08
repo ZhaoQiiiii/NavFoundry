@@ -13,8 +13,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RECORD_RUN = REPO_ROOT / "pipelines/scene2data/tools/navigation_eval/record_run.py"
 PUB_GOAL = REPO_ROOT / "pipelines/scene2data/tools/data_collection/pub_goal.py"
-COLLECT_GROUP = REPO_ROOT / "pipelines/scene2data/runtime/collect_group.sh"
-COLLECT_SCENE = REPO_ROOT / "pipelines/scene2data/runtime/collect_scene.sh"
+COLLECT_GROUP = REPO_ROOT / "pipelines/scene2data/runtime/group.sh"
+COLLECT_SCENE = REPO_ROOT / "pipelines/scene2data/runtime/scene.sh"
 
 
 def load_record_module():
@@ -268,7 +268,7 @@ class RecordingWiringTests(unittest.TestCase):
     def test_pub_goal_publishes_structured_events_only_when_enabled(self):
         text = PUB_GOAL.read_text(encoding="utf-8")
         self.assertIn("/collection/navigation_event", text)
-        self.assertIn("ZW_NAV_EVAL_DIR", text)
+        self.assertIn("NAV_EVAL_DIR", text)
         self.assertIn("NavigationEventPublisher", text)
         self.assertIn("goal_published", text)
         self.assertIn("goal_adjusted", text)
@@ -303,13 +303,13 @@ class RecordingWiringTests(unittest.TestCase):
 
     def test_collect_scene_creates_persistent_run_dir_and_exit_record(self):
         text = COLLECT_SCENE.read_text(encoding="utf-8")
-        self.assertIn("ZW_NAV_EVAL_DIR", text)
+        self.assertIn("NAV_EVAL_DIR", text)
         self.assertIn("runs", text)
         self.assertIn("collection.json", text)
         self.assertIn("finish_nav_eval_run", text)
         # 清理 collect_data 时不能碰实验目录
-        self.assertNotIn('rm -rf "$ZW_NAV_EVAL_DIR"', text)
-        self.assertNotIn('find "$ZW_NAV_EVAL_DIR"', text)
+        self.assertNotIn('rm -rf "$NAV_EVAL_DIR"', text)
+        self.assertNotIn('find "$NAV_EVAL_DIR"', text)
 
     def test_collect_group_emits_lifecycle_for_saver_cleanup_and_load(self):
         text = COLLECT_GROUP.read_text(encoding="utf-8")
@@ -333,7 +333,7 @@ class RecordingWiringTests(unittest.TestCase):
         text = COLLECT_GROUP.read_text(encoding="utf-8")
         self.assertIn("rostopic list", text)
         self.assertIn("rosbag record", text)
-        self.assertIn("ZW_NAV_BAG", text)
+        self.assertIn("NAV_BAG", text)
 
     def test_collect_scene_emits_archive_done(self):
         text = COLLECT_SCENE.read_text(encoding="utf-8")

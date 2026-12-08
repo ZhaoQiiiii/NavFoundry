@@ -16,7 +16,7 @@ SCRIPTS = REPO_ROOT / "pipelines/scene2data/scripts"
 RUNTIME = REPO_ROOT / "pipelines/scene2data/runtime"
 SCENE_PLAN = REPO_ROOT / "pipelines/scene2data/tools/batch_collection/scene_plan.py"
 PRODUCTION_NAV_FILES = (
-    RUNTIME / "utils/scene.sh",
+    RUNTIME / "utils/scene_entry.sh",
     RUNTIME / "utils/run_super.sh",
     RUNTIME / "utils/attempt_entry.sh",
     SCENE_PLAN,
@@ -59,10 +59,20 @@ def write_sandbox_scripts(root, container_exit=1, collect_exit=0):
         "datasets_dir: /media/wzq/dr132/Datasets",
         "datasets_dir: %s" % (root / "datasets"),
     )
+    base_config = re.sub(
+        r"^  scene_path:.*$", "  scene_path: scene_a",
+        base_config, count=1, flags=re.M)
+    base_config = re.sub(
+        r"^  dataset_path:.*\n", "", base_config, count=1, flags=re.M)
     (configs / "base.yaml").write_text(base_config, encoding="utf-8")
-    shutil.copyfile(REPO_ROOT / "pipelines/scene2data/scripts/run_collect.sh", public / "run_collect.sh")
+    shutil.copyfile(
+        REPO_ROOT / "pipelines/scene2data/scripts/collect.sh",
+        public / "collect.sh")
+    shutil.copyfile(
+        REPO_ROOT / "pipelines/scene2data/runtime/utils/entry_config.sh",
+        utils / "entry_config.sh")
     shutil.copyfile(REPO_ROOT / "pipelines/scene2data/config.sh", collection / "config.sh")
-    shutil.copyfile(RUNTIME / "utils/scene.sh", utils / "scene.sh")
+    shutil.copyfile(RUNTIME / "utils/scene_entry.sh", utils / "scene_entry.sh")
     (utils / "preprocess.sh").write_text(
         "#!/bin/bash\n"
         'printf "%s\\n" "$*" >> "' + str(root / "preprocess.log") + '"\n'
@@ -78,13 +88,13 @@ def write_sandbox_scripts(root, container_exit=1, collect_exit=0):
     bin_dir.mkdir()
     (bin_dir / "docker").write_text(
         "#!/bin/bash\n"
-        f'case "$*" in *collect_session.sh\\ start*) exit {collect_exit} ;; esac\n'
+        f'case "$*" in *session.sh\\ start*) exit {collect_exit} ;; esac\n'
         "exit 0\n"
     )
     for path in (utils / "preprocess.sh", utils / "container.sh",
                  utils / "renderer_service.sh", bin_dir / "docker"):
         path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return public / "run_collect.sh"
+    return public / "collect.sh"
 
 
 class RunCollectReadinessTests(unittest.TestCase):
@@ -101,7 +111,7 @@ class RunCollectReadinessTests(unittest.TestCase):
 
     def run_collect(self):
         return subprocess.run(
-            ["bash", str(self.script), "--scene", "scene_a", "--yes", "--no-attach"],
+            ["bash", str(self.script)],
             capture_output=True,
             text=True,
         )
@@ -150,7 +160,7 @@ class RunCollectReadinessTests(unittest.TestCase):
         env = os.environ.copy()
         env["COLLECTION_CONFIG"] = str(outside)
         result = subprocess.run(
-            ["bash", str(self.root / "pipelines/scene2data/runtime/utils/scene.sh"),
+            ["bash", str(self.root / "pipelines/scene2data/runtime/utils/scene_entry.sh"),
              "--scene", "scene_a", "--yes", "--no-attach"],
             env=env, capture_output=True, text=True,
         )
@@ -192,7 +202,7 @@ class NavigationPathContractTests(unittest.TestCase):
     def test_attempt_entry_checks_inputs_before_collection_and_never_writes_scene(self):
         text = (RUNTIME / "utils/attempt_entry.sh").read_text(encoding="utf-8")
         check_index = text.index("missing scene input")
-        self.assertLess(check_index, text.index("collect_scene.sh"))
+        self.assertLess(check_index, text.index("runtime/scene.sh"))
         self.assertNotIn('> "$SCENE_DIR', text)
         self.assertNotIn('rm -rf "$SCENE_DIR', text)
 
@@ -289,28 +299,36 @@ class NavigationPathContractTests(unittest.TestCase):
 
 
 class SceneCleanupTests(unittest.TestCase):
-    def make_sandbox(self, container_exit, collect_exit=0):
+    def make_sandbox(self, container_exit, collect_exit=0, cleanup=False):
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)
         script = write_sandbox_scripts(
             root, container_exit=container_exit, collect_exit=collect_exit)
+        config = root / "pipelines/scene2data/configs/base.yaml"
+        text = config.read_text(encoding="utf-8")
+        text = re.sub(
+            r"^  cleanup_output:.*$",
+            "  cleanup_output: %s" % ("true" if cleanup else "false"),
+            text, count=1, flags=re.M)
+        config.write_text(text, encoding="utf-8")
         scene = root / "datasets" / "InteriorGS" / "scene_a"
         scene.mkdir(parents=True)
         write_required_scene(scene, mesh_pcd=True)
         return tmp, root, script, scene
 
-    def run_collect(self, root, script, *extra):
+    def run_collect(self, root, script):
         env = os.environ.copy()
         env["PATH"] = f"{root / 'bin'}:{os.environ['PATH']}"
         return subprocess.run(
-            ["bash", str(script), "--scene", "scene_a", "--yes", "--no-attach", *extra],
+            ["bash", str(script)],
             env=env, capture_output=True, text=True,
         )
 
     def test_cleanup_removes_output_after_success(self):
-        tmp, root, script, scene = self.make_sandbox(container_exit=0)
+        tmp, root, script, scene = self.make_sandbox(
+            container_exit=0, cleanup=True)
         self.addCleanup(tmp.cleanup)
-        result = self.run_collect(root, script, "--cleanup")
+        result = self.run_collect(root, script)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse((scene / "output").exists())
 
@@ -323,9 +341,9 @@ class SceneCleanupTests(unittest.TestCase):
 
     def test_cleanup_keeps_output_when_collection_fails(self):
         tmp, root, script, scene = self.make_sandbox(
-            container_exit=0, collect_exit=1)
+            container_exit=0, collect_exit=1, cleanup=True)
         self.addCleanup(tmp.cleanup)
-        result = self.run_collect(root, script, "--cleanup")
+        result = self.run_collect(root, script)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertTrue((scene / "output" / "3dgs.ply").exists())
 

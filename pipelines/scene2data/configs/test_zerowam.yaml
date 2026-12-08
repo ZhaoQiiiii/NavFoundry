@@ -1,4 +1,5 @@
-# WAM 真实采集验收：单场景、1 组、1 次执行、1 个目标，显式速度条件。
+# WAM 真实采集验收
+
 extends: base.yaml
 
 container:
@@ -9,14 +10,17 @@ paths:
 
 dataset:
   name: InteriorGS
-  target_scene: "0002_839955"
+  target_scene: "0001_839920"
 
 collection:
+  scene_path: /media/wzq/dr132/Datasets/InteriorGS/0001_839920
   max_scenes: 1
+  rviz: true
+  assume_yes: true              # scene 模式：跳过回车确认
 
 task:
   groups: 1
-  targets: 1
+  targets: 10
 
 wam_export:
   enabled: true

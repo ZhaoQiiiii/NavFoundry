@@ -4,8 +4,6 @@
 SRC_DIR="$1"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../config.sh"
-export LIDAR_RENDER_ENABLED="${ZW_LIDAR_RENDER_ENABLED:-$LIDAR_RENDER_ENABLED}"
-export VISUALIZATION_MODE="${ZW_VISUALIZATION_MODE:-$VISUALIZATION_MODE}"
 SCENE_DIR="$2"
 STAGING_DATA_DIR="$3"
 TARGET_TYPE="$4"
@@ -18,13 +16,13 @@ trap '' PIPE
 SIG_RECEIVED=false
 trap 'SIG_RECEIVED=true' SIGINT
 
-TEMP_DIR="${ZW_TEMP_DIR:-$COLLECTION_ROOT/temp}" # 临时文件目录（批量模式由 ZW_TEMP_DIR 覆盖）
-if [ -n "${ZW_NAV_EVAL_DIR:-}" ]; then
-    eval_real="$(realpath -m "$ZW_NAV_EVAL_DIR")"
+TEMP_DIR="${TEMP_DIR:-$COLLECTION_ROOT/temp}" # 临时文件目录（批量模式由 TEMP_DIR 覆盖）
+if [ -n "${NAV_EVAL_DIR:-}" ]; then
+    eval_real="$(realpath -m "$NAV_EVAL_DIR")"
     temp_real="$(realpath -m "$TEMP_DIR")"
     case "$eval_real" in
         "$temp_real"|"$temp_real"/*)
-            echo "错误: ZW_NAV_EVAL_DIR 不能位于会被清空的临时目录: $ZW_NAV_EVAL_DIR" >&2
+            echo "错误: NAV_EVAL_DIR 不能位于会被清空的临时目录: $NAV_EVAL_DIR" >&2
             exit 2
             ;;
     esac
@@ -32,16 +30,16 @@ fi
 rm -rf "$TEMP_DIR" && mkdir -p "$TEMP_DIR"
 
 # 批量模式：使用调度器冻结的计划，跳过生成；输出到尝试目录而不是 data/staging。
-PLAN_DIR="${ZW_PLAN_DIR:-}"
-PLAN_ONLY="${ZW_PLAN_ONLY:-0}"
-OUTPUT_ROOT="${ZW_OUTPUT_ROOT:-}"
-GROUP_RESULT_DIR="${ZW_GROUP_RESULT_DIR:-}"
-GROUP_FILTER="${ZW_GROUP_IDS:-}"
+PLAN_DIR="${PLAN_DIR:-}"
+PLAN_ONLY="${PLAN_ONLY:-0}"
+OUTPUT_ROOT="${OUTPUT_ROOT:-}"
+GROUP_RESULT_DIR="${GROUP_RESULT_DIR:-}"
+GROUP_FILTER="${GROUP_IDS:-}"
 GROUP_FILTER="${GROUP_FILTER//,/ }"
-SCENE_KEY="${ZW_SCENE_KEY:-}"
-ATTEMPT_ID="${ZW_ATTEMPT_ID:-}"
+SCENE_KEY="${SCENE_KEY:-}"
+ATTEMPT_ID="${ATTEMPT_ID:-}"
 
-# collect_scene 被批量入口直接调用时没有 collect_dataset.sh 导出的函数
+# scene.sh 被批量入口直接调用时没有 dataset.sh 导出的函数
 if ! declare -F IS_DISCRETE_TASK >/dev/null; then
     DISCRETE_TASKS="point"
     IS_DISCRETE_TASK() { [[ " $DISCRETE_TASKS " =~ " $TARGET_TYPE " ]]; }
@@ -64,6 +62,11 @@ SCENE_NAME=$(basename "$SCENE_DIR")  # 场景名称
 DATASET_NAME=$(basename "$(dirname "$SCENE_DIR")")  # 数据集名称
 DATASETS_DIR=$(dirname "$(dirname "$SCENE_DIR")")  # 数据集目录
 SAVE_SCENE_DIR="$STAGING_DATA_DIR/$DATASET_NAME/$SCENE_NAME"  # 场景数据暂存目录
+
+# 目标失败区域跨运行保留，供下一次目标生成排除同一片不可达区域。
+TARGET_FAILURE_FILE="${TARGET_FAILURE_FILE:-$DATA_OUTPUT_DIR/target_failures/${DATASET_NAME}_${SCENE_NAME}.jsonl}"
+mkdir -p "$(dirname "$TARGET_FAILURE_FILE")"
+export TARGET_FAILURE_FILE="$TARGET_FAILURE_FILE"
 
 
 # 生成指定类型目标点；批量模式直接使用冻结计划
@@ -132,9 +135,9 @@ write_group_result() {
     printf '{"schema":"zero-foundry/group-result-v1","scene_key":"%s","attempt_id":"%s","group_id":"%s","status":"%s","expected_samples":%d,"actual_samples":%d,"collect_cycles":%d,"reason":"%s","artifact_rel":"groups/%s","finished_at":"%s"}\n' \
         "$SCENE_KEY" "$ATTEMPT_ID" "$gid" "$status" "$expected" "$actual" "$cycles" "$reason" "$gid" "$(date -Iseconds)" \
         > "$GROUP_RESULT_DIR/group_${gid}.json"
-    if [ -n "${ZW_NAV_EVAL_DIR:-}" ]; then
-        python3 - "$ZW_NAV_EVAL_DIR/lifecycle.jsonl" "$gid" "$status" "$reason" \
-            "${ZW_NAV_RUN_ID:-}" <<'PY'
+    if [ -n "${NAV_EVAL_DIR:-}" ]; then
+        python3 - "$NAV_EVAL_DIR/lifecycle.jsonl" "$gid" "$status" "$reason" \
+            "${NAV_RUN_ID:-}" <<'PY'
 import json
 import re
 import sys
@@ -160,18 +163,18 @@ PY
     fi
 }
 
-# 实验记录：每个 cycle 一个持久目录；普通采集无 ZW_NAV_EVAL_DIR 时全部 no-op
+# 实验记录：每个 cycle 一个持久目录；普通采集无 NAV_EVAL_DIR 时全部 no-op
 start_nav_eval_run() {
     local gid="$1" cycle="$2"
-    ZW_NAV_RUN_DIR=""
-    ZW_NAV_RUN_ID=""
-    [ -n "${ZW_NAV_EVAL_DIR:-}" ] || return 0
+    NAV_RUN_DIR=""
+    NAV_RUN_ID=""
+    [ -n "${NAV_EVAL_DIR:-}" ] || return 0
     local stamp
     stamp="$(date +%Y%m%d_%H%M%S)_g${gid}_c${cycle}_$$"
-    export ZW_NAV_RUN_ID="$stamp"
-    export ZW_NAV_RUN_DIR="$ZW_NAV_EVAL_DIR/runs/$stamp"
-    mkdir -p "$ZW_NAV_RUN_DIR"
-    python3 - "$ZW_NAV_RUN_DIR/collection.json" "$stamp" "$SCENE_DIR" "$SCENE_NAME" \
+    export NAV_RUN_ID="$stamp"
+    export NAV_RUN_DIR="$NAV_EVAL_DIR/runs/$stamp"
+    mkdir -p "$NAV_RUN_DIR"
+    python3 - "$NAV_RUN_DIR/collection.json" "$stamp" "$SCENE_DIR" "$SCENE_NAME" \
         "${SCENE_KEY:-}" "${ATTEMPT_ID:-}" "$gid" "$cycle" <<'PY'
 import json
 import sys
@@ -199,9 +202,9 @@ PY
 
 finish_nav_eval_run() {
     local exit_code="$1"
-    [ -n "${ZW_NAV_RUN_DIR:-}" ] || return 0
-    [ -f "$ZW_NAV_RUN_DIR/collection.json" ] || return 0
-    python3 - "$ZW_NAV_RUN_DIR/collection.json" "$exit_code" <<'PY'
+    [ -n "${NAV_RUN_DIR:-}" ] || return 0
+    [ -f "$NAV_RUN_DIR/collection.json" ] || return 0
+    python3 - "$NAV_RUN_DIR/collection.json" "$exit_code" <<'PY'
 import json
 import os
 import sys
@@ -215,6 +218,7 @@ status_map = {
     1: "timeout",
     3: "planner_crash",
     5: "renderer_failed",
+    7: "partial",
     99: "interrupted",
     130: "interrupted",
 }
@@ -263,6 +267,7 @@ CURRENT_GROUP=0
 
 
 SUCCESSFUL_GROUPS=0
+PARTIAL_GROUPS=0
 FAILED_GROUPS=0
 
 INTERRUPT_FLAG="false"
@@ -314,6 +319,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
 
         # 循环执行直到当前任务组收集到足够文件
         cycle=1
+        GROUP_PARTIAL="false"
         while true; do
             # 获取当前 collect_data 目录中的文件夹数量
             if [ -d "$TEMP_SAVE_DATA_DIR" ]; then
@@ -362,13 +368,13 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             # 实验记录目录与退出码独立于临时采集数据
             start_nav_eval_run "$GROUP_ID" "$cycle"
 
-            # 启动 collect_group.sh
+            # 启动 group.sh
             (
                 cd "$SRC_DIR" || exit 404
-                "$SCRIPT_DIR/collect_group.sh" "$COLLECT_MODE" "$YAW_MODE"
+                "$SCRIPT_DIR/group.sh" "$COLLECT_MODE" "$YAW_MODE"
             )
 
-            # 处理 collect_group.sh 退出码
+            # 处理 group.sh 退出码
             EXIT_CODE=$?
             finish_nav_eval_run "$EXIT_CODE"
             if [ $EXIT_CODE -eq 0 ]; then
@@ -391,6 +397,10 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             elif [ $EXIT_CODE -eq 5 ]; then
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行: 渲染器意外退出！"
                 GROUP_RENDER_FAILED="true"
+                break
+            elif [ $EXIT_CODE -eq 7 ]; then
+                echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行部分完成，保留已成功样本！"
+                GROUP_PARTIAL="true"
                 break
             else
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP | 第 $cycle 次执行出现异常错误！"
@@ -467,15 +477,25 @@ print(count)
 PY
 )
                 fi
-                if [ "$ACTUAL_SAMPLES" != "$TARGET_FILES" ]; then
-                    write_group_result "$GROUP_ID" failed "$TARGET_FILES" "$ACTUAL_SAMPLES" "$cycle" "incomplete_samples"
-                        find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
-                    FAILED_GROUPS=$((FAILED_GROUPS + 1))
-                else
+                GROUP_REASON=""
+                if [ -f "$TEMP_DIR/group_failure_reason" ]; then
+                    GROUP_REASON="$(cat "$TEMP_DIR/group_failure_reason" 2>/dev/null || true)"
+                fi
+                if [ "$ACTUAL_SAMPLES" = "$TARGET_FILES" ]; then
                     write_group_result "$GROUP_ID" complete "$TARGET_FILES" "$ACTUAL_SAMPLES" "$cycle" ""
                     find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
                     SUCCESSFUL_GROUPS=$((SUCCESSFUL_GROUPS + 1))
+                elif [ "$ACTUAL_SAMPLES" -gt 0 ]; then
+                    echo -e "[$(date)] 任务组 $CURRENT_GROUP 部分完成: $ACTUAL_SAMPLES/$TARGET_FILES ($GROUP_REASON)，保留已成功样本"
+                    write_group_result "$GROUP_ID" partial "$TARGET_FILES" "$ACTUAL_SAMPLES" "$cycle" "${GROUP_REASON:-partial_samples}"
+                    find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
+                    PARTIAL_GROUPS=$((PARTIAL_GROUPS + 1))
+                else
+                    write_group_result "$GROUP_ID" failed "$TARGET_FILES" "$ACTUAL_SAMPLES" "$cycle" "${GROUP_REASON:-incomplete_samples}"
+                    find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
+                    FAILED_GROUPS=$((FAILED_GROUPS + 1))
                 fi
+                rm -f "$TEMP_DIR/group_failure_reason"
             fi
         fi
 
@@ -523,7 +543,7 @@ if [ "$PLANNER_CRASH" = "true" ]; then
     echo -e "[$(date)] 正在转移已采集数据..."
     trap '' SIGINT
     
-    if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
+    if [ $((SUCCESSFUL_GROUPS + PARTIAL_GROUPS)) -gt 0 ]; then
         echo -e "[$(date)] 已成功转移数据！"
         run_wam_export "$SAVE_SCENE_DIR" || true
     else
@@ -537,7 +557,7 @@ elif [ "$INTERRUPT_FLAG" = "true" ]; then
     trap '' SIGINT
     
 
-    if [ $SUCCESSFUL_GROUPS -gt 0 ]; then
+    if [ $((SUCCESSFUL_GROUPS + PARTIAL_GROUPS)) -gt 0 ]; then
         echo -e "[$(date)] 已成功转移数据！"
         run_wam_export "$SAVE_SCENE_DIR" || true
     else
@@ -545,14 +565,14 @@ elif [ "$INTERRUPT_FLAG" = "true" ]; then
     fi
     exit 99
 
-elif [ $FAILED_GROUPS -gt 0 ]; then
-    if [ $SUCCESSFUL_GROUPS -eq 0 ]; then
+elif [ $FAILED_GROUPS -gt 0 ] || [ $PARTIAL_GROUPS -gt 0 ]; then
+    if [ $SUCCESSFUL_GROUPS -eq 0 ] && [ $PARTIAL_GROUPS -eq 0 ]; then
         echo -e "[$(date)] 当前场景 $SCENE_NAME 所有任务组均失败（超时或渲染器退出）！"
         echo -e "[$(date)] 无成功采集的任务组，跳过数据转移！"
         exit 2
     fi
 
-    echo -e "\n[$(date)] 采集完成，$SUCCESSFUL_GROUPS 个成功，$FAILED_GROUPS 个失败（超时或渲染器退出）！"
+    echo -e "\n[$(date)] 采集完成，$SUCCESSFUL_GROUPS 个成功，$PARTIAL_GROUPS 个部分，$FAILED_GROUPS 个失败（超时或渲染器退出）！"
     echo -e "[$(date)] 正在转移已采集数据..."
     trap '' SIGINT
 

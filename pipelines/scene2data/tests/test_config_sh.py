@@ -76,9 +76,9 @@ class ConfigShTests(unittest.TestCase):
         result = run_config(
             CONFIGS / "base.yaml",
             {
-                "ZW_TARGET_SCENE_NAME": "scene_runtime",
-                "ZW_VISUALIZATION_MODE": "off",
-                "ZW_LIDAR_RENDER_ENABLED": "False",
+                "TARGET_SCENE_NAME": "scene_runtime",
+                "VISUALIZATION_MODE": "off",
+                "LIDAR_RENDER_ENABLED": "False",
             },
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -91,8 +91,8 @@ class ConfigShTests(unittest.TestCase):
         result = run_config(
             CONFIGS / "base.yaml",
             {
-                "ZW_RECORD_COLOR": "False",
-                "ZW_RECORD_DEPTH": "True",
+                "RECORD_COLOR": "False",
+                "RECORD_DEPTH": "True",
             },
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -135,8 +135,8 @@ class ConfigShTests(unittest.TestCase):
         result = run_config(
             CONFIGS / "base.yaml",
             {
-                "ZW_RENDERER_SERVICE_PORT": "9090",
-                "ZW_RENDERER_SERVICE_CONTAINER": "renderer-test",
+                "RENDERER_SERVICE_PORT": "9090",
+                "RENDERER_SERVICE_CONTAINER": "renderer-test",
             },
         )
         self.assertEqual(result.returncode, 0, result.stderr)

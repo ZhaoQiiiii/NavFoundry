@@ -1,7 +1,7 @@
 #!/bin/bash
-# run_build.sh — 在容器内编译 catkin 工作区（SUPER 规划器）
+# build.sh — 在容器内编译 catkin 工作区（SUPER 规划器）
 
-# 用法: bash pipelines/scene2data/scripts/run_build.sh [--clean | --rebuild] [all|super]
+# 用法: bash pipelines/scene2data/scripts/build.sh [--clean | --rebuild] [all|super]
 #   --clean     只清理编译产物（build/devel/logs/.catkin_tools），不编译
 #   --rebuild   先清理再重新编译
 #   缺省        增量编译
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: run_build.sh [--clean | --rebuild] [all|super]" >&2
+    echo "Usage: build.sh [--clean | --rebuild] [all|super]" >&2
     exit 1
 }
 
@@ -160,7 +160,7 @@ case "$TARGET" in
         build_super
         ;;
     *)
-        echo "Usage: run_build.sh [all|super]" >&2
+        echo "Usage: build.sh [all|super]" >&2
         exit 1
         ;;
 esac

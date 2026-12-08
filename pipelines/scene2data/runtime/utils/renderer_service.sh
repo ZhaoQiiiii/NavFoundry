@@ -10,15 +10,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../config.sh"
 
 DOCKER_BIN="${DOCKER_BIN:-docker}"
-DATASETS_DIR="${ZW_RENDERER_DATASETS_DIR:-$DATASETS_DIR}"
-SERVICE_CONTAINER="${ZW_RENDERER_SERVICE_CONTAINER:-${RENDERER_SERVICE_CONTAINER:-zero-foundry-robokit-service}}"
-RENDERER_NETWORK="${ZW_RENDERER_NETWORK:-${RENDERER_NETWORK:-zero-foundry-render}}"
-SERVICE_PORT="${ZW_RENDERER_SERVICE_PORT:-${RENDERER_SERVICE_PORT:-8080}}"
-MAX_SESSIONS="${ZW_RENDERER_SERVICE_MAX_SESSIONS:-${RENDERER_SERVICE_MAX_SESSIONS:-2}}"
-RENDERER_LOG_DIR="${ZW_RENDERER_LOG_DIR:-${RENDERER_LOG_DIR:-$COLLECTION_ROOT/logs/renderer-service}}"
+DATASETS_DIR="${RENDERER_DATASETS_DIR:-$DATASETS_DIR}"
+SERVICE_CONTAINER="${RENDERER_SERVICE_CONTAINER:-zero-foundry-robokit-service}"
+RENDERER_NETWORK="${RENDERER_NETWORK:-zero-foundry-render}"
+SERVICE_PORT="${RENDERER_SERVICE_PORT:-8080}"
+MAX_SESSIONS="${RENDERER_SERVICE_MAX_SESSIONS:-2}"
+RENDERER_LOG_DIR="${RENDERER_LOG_DIR:-$COLLECTION_ROOT/logs/renderer-service}"
 SERVICE_IMAGE="${CONTAINER_RENDERER_IMAGE:?config.sh 未提供 CONTAINER_RENDERER_IMAGE}"
 SERVICE_IMAGE_ID=""
-GSPLAT_PARAMS="${ZW_GSPLAT_PARAMS:-$COLLECTION_ROOT/configs/gsplat_params.yaml}"
+GSPLAT_PARAMS="${GSPLAT_PARAMS:-$COLLECTION_ROOT/configs/gsplat_params.yaml}"
 GSPLAT_PARAMS_SHA=""
 
 usage() {
@@ -31,11 +31,11 @@ status  打印 running 或 absent；running 返回 0，absent 返回 1
 
 环境变量:
   DOCKER_BIN                           docker 可执行文件（测试可注入）
-  ZW_RENDERER_SERVICE_CONTAINER        服务容器名（默认 zero-foundry-robokit-service）
-  ZW_RENDERER_NETWORK                  私有网络名（默认 zero-foundry-render）
-  ZW_RENDERER_SERVICE_PORT             服务端口（默认 8080）
-  ZW_RENDERER_SERVICE_MAX_SESSIONS     最大并发会话数（默认 2）
-  ZW_RENDERER_LOG_DIR                  服务日志目录
+  RENDERER_SERVICE_CONTAINER        服务容器名（默认 zero-foundry-robokit-service）
+  RENDERER_NETWORK                  私有网络名（默认 zero-foundry-render）
+  RENDERER_SERVICE_PORT             服务端口（默认 8080）
+  RENDERER_SERVICE_MAX_SESSIONS     最大并发会话数（默认 2）
+  RENDERER_LOG_DIR                  服务日志目录
 EOF
 }
 

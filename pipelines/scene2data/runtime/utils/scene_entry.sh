@@ -1,21 +1,34 @@
 #!/bin/bash
 set -uo pipefail
 
-# 命令行参数优先于配置文件默认值，解析完成后再进行任何容器操作
-SCENE_ARG=""
-ASSUME_YES=0
-ATTACH=1
-RVIZ=0
-CLEANUP=0
+# 参数默认来自 YAML；命令行参数仅用于内部调试覆盖。
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 usage() {
-    echo "用法: run_collect.sh --scene NAME [--rviz] [--yes] [--no-attach] [--cleanup] [--help]"
-    echo "  --scene NAME   必填；省略时回退到 config.sh 的 TARGET_SCENE_NAME"
+    echo "用法: scene_entry.sh [--scene NAME] [--rviz] [--yes] [--no-attach] [--cleanup] [--help]"
+    echo "  默认值来自 YAML collection.*；下列参数仅用于内部调试覆盖"
+    echo "  --scene NAME   覆盖 collection.scene_path"
     echo "  --rviz         启动 host-network RViz sidecar"
     echo "  --yes          非交互运行，跳过回车确认"
     echo "  --no-attach    不弹终端接管 tmux 会话"
     echo "  --cleanup      采集成功后删除该场景的预处理产物 output/"
-    echo "  --help         显示帮助"
 }
+for argument in "$@"; do
+    case "$argument" in
+        --help|-h) usage; exit 0 ;;
+    esac
+done
+
+source "$SCRIPT_DIR/../../config.sh"
+
+SCENE_ARG=""
+ASSUME_YES="${COLLECT_ASSUME_YES:-0}"
+ATTACH="${COLLECT_ATTACH:-1}"
+RVIZ="${COLLECT_RVIZ:-0}"
+CLEANUP=0
+case "${COLLECT_CLEANUP_OUTPUT:-False}" in
+    True|true|1) CLEANUP=1 ;;
+esac
+
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --scene) SCENE_ARG="${2:?missing value for --scene}"; shift 2 ;;
@@ -23,14 +36,9 @@ while [ "$#" -gt 0 ]; do
         --yes) ASSUME_YES=1; shift ;;
         --no-attach) ATTACH=0; shift ;;
         --cleanup) CLEANUP=1; shift ;;
-        --help|-h) usage; exit 0 ;;
         *) echo "错误: 未知参数 $1" >&2; usage >&2; exit 2 ;;
     esac
 done
-
-# 加载参数
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../../config.sh"
 
 # 单场景入口默认无头运行；--rviz 才启用可视化。
 # service 模式下 RViz 由 host-network sidecar 启动，采集容器保持无头。
@@ -96,7 +104,7 @@ scene_ready() {
 }
 
 # 采集会话和清理：容器创建、采集、中断路径统一走这里
-SESSION_SCRIPT="/workspace/ZeroFoundry/pipelines/scene2data/runtime/collect_session.sh"
+SESSION_SCRIPT="/workspace/ZeroFoundry/pipelines/scene2data/runtime/session.sh"
 ATTACH_PID=""
 COLLECT_PID=""
 SIGNAL_EXIT_CODE=""
@@ -164,7 +172,7 @@ if [ "$RVIZ_EXTERNAL" -eq 1 ]; then
     RVIZ_SIDECAR_NAME="zero-foundry-rviz-${CONTAINER_NAME}"
 fi
 
-# 渲染器状态目录放在 temp 的兄弟目录，collect_scene 清空 temp 时不会删掉 bridge 状态。
+# 渲染器状态目录放在 temp 的兄弟目录，scene.sh 清空 temp 时不会删掉 bridge 状态。
 RENDERER_DIR="$COLLECTION_ROOT/renderer"
 rm -rf "$RENDERER_DIR/status"
 
@@ -180,7 +188,7 @@ fi
 echo -e ""
 
 # 采集节点跑在容器内的 tmux 会话里；这里在宿主机弹一个终端接管该会话。
-# 会话由 collect_group.sh 创建，必须先等它出现再 attach，不能用固定 sleep。
+# 会话由 group.sh 创建，必须先等它出现再 attach，不能用固定 sleep。
 ATTACH_SESSION="zero-foundry"
 ATTACH_TERMINAL_TITLE="ZeroFoundry"
 
@@ -225,30 +233,26 @@ docker exec "${EXEC_OPTS[@]}" "$CONTAINER_NAME" bash -c "
     source /opt/zero-foundry/bin/activate
     export DATASETS_DIR='$DATASETS_DIR'
     export DATA_OUTPUT_DIR='$DATA_OUTPUT_DIR'
-    export ZW_TEMP_DIR='${ZW_TEMP_DIR:-}'
+    export TEMP_DIR='${TEMP_DIR:-}'
     export DATASET_NAME='$DATASET_NAME'
     export TARGET_SCENE_NAME='$SCENE_NAME'
     export TARGET_TYPE='$TARGET_TYPE'
     export TASK_GROUPS_NUM=$TASK_GROUPS_NUM
     export TARGETS_NUM="${TARGETS_NUM:-}"
-    export ZW_MAX_SCENES_NUM=1
-    export ZW_VISUALIZATION_MODE='$CONTAINER_VIS_MODE'
-    export ZW_ROS_IP='${CONTAINER_IP:-}'
-    export ZW_TARGET_SCENE_NAME='$SCENE_NAME'
+    export MAX_SCENES_NUM=1
+    export VISUALIZATION_MODE='$CONTAINER_VIS_MODE'
+    export ROS_IP='${CONTAINER_IP:-}'
     export COLLECTION_CONFIG='$COLLECTION_CONFIG'
     export LIDAR_RENDER_ENABLED='$LIDAR_RENDER_ENABLED'
-    export ZW_LIDAR_RENDER_ENABLED='$LIDAR_RENDER_ENABLED'
     export RECORD_COLOR='$RECORD_COLOR'
     export RECORD_DEPTH='$RECORD_DEPTH'
-    export ZW_RECORD_COLOR='$RECORD_COLOR'
-    export ZW_RECORD_DEPTH='$RECORD_DEPTH'
-    export ZW_NAV_EVAL_DIR='${ZW_NAV_EVAL_DIR:-}'
-    export ZW_GROUP_TIMEOUT='${ZW_GROUP_TIMEOUT:-}'
-    export ZW_RENDERER_SERVICE_URL='$RENDERER_SERVICE_URL'
-    export ZW_RENDERER_SERVICE_CONTAINER='$RENDERER_SERVICE_CONTAINER'
-    export ZW_RENDERER_NETWORK='$RENDERER_NETWORK'
-    export ZW_RENDERER_READY_TIMEOUT='${ZW_RENDERER_READY_TIMEOUT:-}'
-    cd /workspace/ZeroFoundry/pipelines/scene2data/runtime && exec bash collect_session.sh start
+    export NAV_EVAL_DIR='${NAV_EVAL_DIR:-}'
+    export GROUP_TIMEOUT='${GROUP_TIMEOUT:-}'
+    export RENDERER_SERVICE_URL='$RENDERER_SERVICE_URL'
+    export RENDERER_SERVICE_CONTAINER='$RENDERER_SERVICE_CONTAINER'
+    export RENDERER_NETWORK='$RENDERER_NETWORK'
+    export RENDERER_READY_TIMEOUT='${RENDERER_READY_TIMEOUT:-}'
+    cd /workspace/ZeroFoundry/pipelines/scene2data/runtime && exec bash session.sh start
 " <&3 &
 COLLECT_PID=$!
 

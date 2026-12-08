@@ -253,9 +253,9 @@ wam_export:
   output_dir: ""
 """)
         text = "\n".join(emit_shell(config))
-        self.assertIn("export WAM_EXPORT_ENABLED=True", text)
-        self.assertIn("export WAM_EXPORT_PHASES=1,2", text)
-        self.assertIn("export WAM_V_CMD_MPS=''", text)
+        self.assertIn("export CFG_WAM_EXPORT_ENABLED=True", text)
+        self.assertIn("export CFG_WAM_EXPORT_PHASES=1,2", text)
+        self.assertIn("export CFG_WAM_V_CMD_MPS=''", text)
 
     def test_positive_v_cmd_is_explicit(self):
         config = self.load(MINIMAL + """
@@ -266,9 +266,9 @@ wam_export:
   output_dir: /data/wam
 """)
         text = "\n".join(emit_shell(config))
-        self.assertIn("export WAM_V_CMD_MPS=6.5", text)
-        self.assertIn("export WAM_EXPORT_PHASES=2", text)
-        self.assertIn("export WAM_EXPORT_OUTPUT_DIR=/data/wam", text)
+        self.assertIn("export CFG_WAM_V_CMD_MPS=6.5", text)
+        self.assertIn("export CFG_WAM_EXPORT_PHASES=2", text)
+        self.assertIn("export CFG_WAM_EXPORT_OUTPUT_DIR=/data/wam", text)
 
     def test_wam_export_defaults(self):
         config = self.load()
@@ -299,7 +299,7 @@ class WamCollectionIntegrationTests(unittest.TestCase):
         text = (ROOT / "tools" / "data_collection" / "data_saver.py").read_text(
             encoding="utf-8")
         self.assertIn("WamRecorder", text)
-        self.assertIn("ZW_WAM_RECORD_METADATA", text)
+        self.assertIn("WAM_RECORD_METADATA", text)
 
     def test_data_saver_does_not_shadow_pathlib_path(self):
         text = (ROOT / "tools" / "data_collection" / "data_saver.py").read_text(
@@ -316,15 +316,15 @@ class WamCollectionIntegrationTests(unittest.TestCase):
         self.assertNotIn("np.savez_compressed", text)
         self.assertNotIn("ffmpeg", text)
         self.assertNotIn("video_procs", text)
-        self.assertIn("ZW_RECORD_COLOR", text)
-        self.assertIn("ZW_RECORD_DEPTH", text)
+        self.assertIn("RECORD_COLOR", text)
+        self.assertIn("RECORD_DEPTH", text)
 
     def test_run_data_saver_checks_closed_recording(self):
         text = (ROOT / "runtime" / "utils" / "run_data_saver.sh").read_text(
             encoding="utf-8")
         self.assertIn("recording.json", text)
         self.assertIn("wam_recording_closed", text)
-        self.assertIn("ZW_WAM_RECORD", text)
+        self.assertIn("WAM_RECORD", text)
 
     def test_run_data_saver_exposes_super_message_path(self):
         text = (ROOT / "runtime" / "utils" / "run_data_saver.sh").read_text(
@@ -345,10 +345,10 @@ class WamCollectionIntegrationTests(unittest.TestCase):
         self.assertNotIn("IMAGE_DIR/front", text)
 
     def test_collect_group_propagates_wam_environment(self):
-        text = (ROOT / "runtime" / "collect_group.sh").read_text(
+        text = (ROOT / "runtime" / "group.sh").read_text(
             encoding="utf-8")
-        for key in ("ZW_WAM_RECORD", "ZW_WAM_RECORD_METADATA",
-                    "ZW_WAM_GROUP_ID", "ZW_WAM_CYCLE", "ZW_WAM_SCENE_NAME"):
+        for key in ("WAM_RECORD", "WAM_RECORD_METADATA",
+                    "WAM_GROUP_ID", "WAM_CYCLE", "WAM_SCENE_NAME"):
             self.assertIn(key, text)
 
     def test_goal_sender_multi_waits_for_data_saver(self):
@@ -438,9 +438,9 @@ class RunDataSaverWrapperTests(unittest.TestCase):
             "PATH": "%s:%s" % (self.bin, env.get("PATH", "")),
             "REAL_PYTHON": sys.executable,
             "COLLECTION_CONFIG": str(ROOT / "configs" / "base.yaml"),
-            "ZW_RECORD_COLOR": "0",
-            "ZW_RECORD_DEPTH": "1",
-            "ZW_WAM_RECORD": "0",
+            "RECORD_COLOR": "0",
+            "RECORD_DEPTH": "1",
+            "WAM_RECORD": "0",
             "FAKE_FRAMES": "2",
             "FAKE_RGB_FRAMES": "2",
             "FAKE_DEPTH_FRAMES": "2",
@@ -481,7 +481,7 @@ class RunDataSaverWrapperTests(unittest.TestCase):
 
     def test_unclosed_wam_recording_is_failed(self):
         result = self.run_wrapper(
-            ZW_WAM_RECORD="1", FAKE_WAM="1", FAKE_WAM_CLOSED="false")
+            WAM_RECORD="1", FAKE_WAM="1", FAKE_WAM_CLOSED="false")
         self.assertNotEqual(result.returncode, 0)
         payload = self.result()
         self.assertEqual(payload["status"], "failed")
