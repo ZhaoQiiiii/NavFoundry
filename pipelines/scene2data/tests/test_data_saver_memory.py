@@ -4,6 +4,7 @@ import queue
 import sys
 import tempfile
 import threading
+import time
 import types
 import unittest
 from pathlib import Path
@@ -345,6 +346,53 @@ class DataSaverMemoryTests(unittest.TestCase):
         self.assertTrue(saver._finalize_sample())
         self.assertEqual(
             np.load(self.root / "state.npy", mmap_mode="r").shape, (2, 12))
+
+    def test_late_frame_after_finalize_does_not_fail_shutdown(self):
+        saver = self.new_saver()
+        saver._writer_thread = threading.Thread(
+            target=saver.writer_loop, daemon=True)
+        saver._writer_thread.start()
+        saver.frame_queue.put(self.frame_item(0, 1.0))
+        deadline = time.time() + 5.0
+        while saver.sample.frame_count < 1 and time.time() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(saver.sample.frame_count, 1)
+
+        self.assertTrue(saver._finalize_sample())
+        self.assertTrue((self.root / "state.npy").is_file())
+        self.assertTrue((self.root / "depth.npy").is_file())
+
+        # finalize 之后仍在处理中的 sync_callback 可能再入队一帧。
+        saver.frame_queue.put(self.frame_item(1, 2.0))
+        saver.shutdown()
+
+        self.assertEqual(saver.exit_status, 0)
+
+    def test_stop_accepting_frames_waits_for_inflight_callback(self):
+        saver = self.new_saver()
+        producer_started = threading.Event()
+        release_producer = threading.Event()
+
+        def in_flight_callback():
+            with saver.lock:
+                producer_started.set()
+                release_producer.wait(2.0)
+
+        producer = threading.Thread(target=in_flight_callback)
+        producer.start()
+        self.assertTrue(producer_started.wait(1.0))
+
+        stopper = threading.Thread(target=saver._stop_accepting_frames)
+        stopper.start()
+        time.sleep(0.05)
+        self.assertTrue(stopper.is_alive(),
+                        "停止接收帧必须等待在途生产者退出临界区")
+
+        release_producer.set()
+        producer.join(2.0)
+        stopper.join(2.0)
+        self.assertFalse(stopper.is_alive())
+        self.assertFalse(saver.recording)
 
 
 if __name__ == "__main__":

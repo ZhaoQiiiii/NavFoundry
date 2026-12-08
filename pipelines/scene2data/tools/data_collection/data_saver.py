@@ -45,9 +45,9 @@ class DataSaver:
         self.record_color, self.record_depth = load_capture_flags()
         if not self.record_color and not self.record_depth:
             raise RuntimeError(
-                "ZW_RECORD_COLOR 和 ZW_RECORD_DEPTH 不能同时为 false")
+                "RECORD_COLOR 和 RECORD_DEPTH 不能同时为 false")
 
-        self.capture_fps = int(os.environ.get("ZW_CAPTURE_FPS", "30"))
+        self.capture_fps = int(os.environ.get("CAPTURE_FPS", "30"))
         self.capture_period = 1.0 / self.capture_fps
 
         self.extra_frames_count = 0
@@ -57,15 +57,15 @@ class DataSaver:
         self.odom_topic = "/super/sim/lidar_slam/odom"
 
         self.sample = SampleBuffer(self.record_color, self.record_depth)
-        self.wam_enabled = os.environ.get("ZW_WAM_RECORD", "0") == "1"
+        self.wam_enabled = os.environ.get("WAM_RECORD", "0") == "1"
         self.wam_metadata = {}
         if self.wam_enabled:
             try:
                 self.wam_metadata = json.loads(os.environ.get(
-                    "ZW_WAM_RECORD_METADATA", "{}"))
+                    "WAM_RECORD_METADATA", "{}"))
             except ValueError as exc:
                 raise RuntimeError(
-                    "ZW_WAM_RECORD_METADATA 不是合法 JSON: %s" % exc)
+                    "WAM_RECORD_METADATA 不是合法 JSON: %s" % exc)
         self.wam_events = []
         self.wam_frames = []
         self.wam_lock = threading.Lock()
@@ -90,7 +90,8 @@ class DataSaver:
         self.frame_counters = {"camera0": 0}
         self.image_save_interval = 1
 
-        self.lock = threading.Lock()
+        # 可重入：SIGTERM 处理器可能在主线程正持锁时关闭接收。
+        self.lock = threading.RLock()
         self.bridge = CvBridge()
 
         self.target = None
@@ -238,6 +239,12 @@ class DataSaver:
         except Exception:
             pass
 
+    def _stop_accepting_frames(self):
+        # sync_callback 在同一把锁内检查 recording 并入队；拿到锁再关闭，
+        # 保证返回后不会再有在途回调把帧放进队列。
+        with self.lock:
+            self.recording = False
+
     def _drain_writer(self):
         writer = getattr(self, "_writer_thread", None)
         if writer is None:
@@ -248,7 +255,15 @@ class DataSaver:
             except queue.Full:
                 return False
             writer.join(timeout=10.0)
-        return not writer.is_alive() and self.frame_queue.empty()
+        remaining = self.frame_queue.qsize()
+        if writer.is_alive() or remaining:
+            try:
+                rospy.logerr(
+                    "样本写入队列未清空: writer_alive=%s remaining=%d"
+                    % (writer.is_alive(), remaining))
+            except Exception:
+                pass
+        return not writer.is_alive() and remaining == 0
 
     def _finalize_sample(self):
         with self._finalize_lock:
@@ -256,7 +271,7 @@ class DataSaver:
                 return False
             if self.sample_finalized:
                 return True
-            self.recording = False
+            self._stop_accepting_frames()
             if not self._drain_writer():
                 self.sample_failed = True
                 self.exit_status = 2
@@ -290,7 +305,7 @@ class DataSaver:
             Path(self.output_dir) / "timestamps.npy", mmap_mode="r")
         camera_source = self._camera_info.get(
             "depth") or self._camera_info.get("color") or {}
-        renderer = os.environ.get("ZW_WAM_RENDERER", "gsplat")
+        renderer = os.environ.get("WAM_RENDERER", "gsplat")
         actual_pitch = 0.0 if renderer == "gsplat" else None
         camera = {
             "K": camera_source.get("K"),
@@ -306,10 +321,10 @@ class DataSaver:
         }
         payload = {
             "schema": SAMPLE_SCHEMA,
-            "scene_id": (os.environ.get("ZW_WAM_SCENE_NAME")
+            "scene_id": (os.environ.get("WAM_SCENE_NAME")
                          or os.environ.get("TARGET_SCENE_NAME", "")),
-            "group_id": os.environ.get("ZW_WAM_GROUP_ID", ""),
-            "target_index": _env_index("ZW_WAM_TARGET_INDEX"),
+            "group_id": os.environ.get("WAM_GROUP_ID", ""),
+            "target_index": _env_index("WAM_TARGET_INDEX"),
             "v_cmd_mps": _env_float("WAM_V_CMD_MPS"),
             "fps": _measured_fps(timestamps),
             "state_frame": "world",
@@ -366,15 +381,12 @@ class DataSaver:
             return
         self._shutting_down = True
         self.interrupted_while_recording = self.recording
-        self.recording = False
+        self._stop_accepting_frames()
         rospy.signal_shutdown("SIGTERM received")
 
     def shutdown(self):
-        self.recording = False
-        if not self._drain_writer():
-            self.sample_failed = True
-            self.exit_status = 2
-        elif not self.sample_failed and not self.sample_finalized:
+        self._stop_accepting_frames()
+        if not self.sample_failed and not self.sample_finalized:
             self._finalize_sample()
         if not self.sample_finalized and self.exit_status == 0:
             self.exit_status = 2
@@ -767,7 +779,7 @@ class DataSaver:
                 cycle_marker = os.path.join(self.output_dir, "cycle_done")
                 with open(cycle_marker, "w", encoding="utf-8") as handle:
                     handle.write(f"{self.completed_recordings}\n")
-                self.recording = False
+                self._stop_accepting_frames()
                 self.reached_target = False
                 self.extra_frames_count = 0
                 if self.extra_frame_timer:
@@ -782,7 +794,7 @@ class DataSaver:
     def stop_recording(self, reason):
         if self.sample_finalized:
             return
-        self.recording = False
+        self._stop_accepting_frames()
         self._finalize_sample()
         self.target = None
         self.target_count = 0
