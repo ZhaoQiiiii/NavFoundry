@@ -62,6 +62,37 @@ while not stop:
     time.sleep(0.02)
 '''
 
+FAKE_ACCEPTING_RENDERER = r'''
+import socket
+import sys
+import time
+
+log_path = sys.argv[1]
+ports = [int(value) for value in sys.argv[2:]]
+sockets = []
+for port in ports:
+    sock = socket.socket()
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("127.0.0.1", port))
+    sock.listen(1)
+    sock.settimeout(0.05)
+    sockets.append(sock)
+
+accepted = 0
+deadline = time.time() + 10
+while time.time() < deadline:
+    for sock in sockets:
+        try:
+            client, _ = sock.accept()
+        except socket.timeout:
+            continue
+        client.close()
+        accepted += 1
+        with open(log_path, "w", encoding="utf-8") as handle:
+            handle.write(str(accepted))
+    time.sleep(0.01)
+'''
+
 
 class RendererServiceCoreTests(unittest.TestCase):
     def setUp(self):
@@ -198,6 +229,23 @@ class RendererServiceCoreTests(unittest.TestCase):
         with self.assertRaises(ProtocolError) as ctx:
             manager.create(SessionRequest("/tmp/outside", lidar=False))
         self.assertEqual(ctx.exception.code, "scene_outside_datasets")
+
+    def test_readiness_probe_does_not_consume_renderer_connections(self):
+        accepting = self.root / "accepting_renderer.py"
+        accepting.write_text(FAKE_ACCEPTING_RENDERER, encoding="utf-8")
+        accepts = self.root / "accepts.txt"
+
+        def builder(request, ports, config):
+            flat = []
+            for group in ports.values():
+                flat.extend(str(port) for port in group.values())
+            return [[sys.executable, str(accepting), str(accepts), *flat]]
+
+        session = self.make_session(builder=builder, lidar=False)
+        session.start()
+        self.assertTrue(self.wait_for_state(session, "ready", timeout=5))
+        time.sleep(0.5)
+        self.assertFalse(accepts.exists())
 
     def test_readiness_timeout_marks_session_failed(self):
         def builder(request, ports, config):

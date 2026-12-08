@@ -2,7 +2,6 @@
 
 import os
 import signal
-import socket
 import subprocess
 import threading
 import time
@@ -61,12 +60,30 @@ def validate_scene(request: SessionRequest, config: SessionConfig) -> str:
     return scene_dir
 
 
-def port_open(port: int, host: str = "127.0.0.1", timeout: float = 0.2) -> bool:
-    try:
-        with socket.create_connection((host, port), timeout=timeout):
-            return True
-    except OSError:
-        return False
+def port_listening(port: int) -> bool:
+    """Return True when a TCP socket is listening on port.
+
+    Read /proc instead of connecting: the renderer accepts a single image
+    client, so a readiness probe would be mistaken for the bridge and steal
+    that connection.
+    """
+    for path in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            with open(path, "r", encoding="ascii") as handle:
+                next(handle, None)
+                for line in handle:
+                    fields = line.split()
+                    if len(fields) < 4 or fields[3] != "0A":
+                        continue
+                    try:
+                        local_port = int(fields[1].rsplit(":", 1)[1], 16)
+                    except (IndexError, ValueError):
+                        continue
+                    if local_port == port:
+                        return True
+        except OSError:
+            continue
+    return False
 
 
 class RendererSession:
@@ -193,7 +210,7 @@ class RendererSession:
                 port for group in self.ports.values()
                 for port in group.values()
             ]
-            if ports and all(port_open(port) for port in ports):
+            if ports and all(port_listening(port) for port in ports):
                 with self._lock:
                     if self.state == "loading":
                         self.state = "ready"
