@@ -4,13 +4,13 @@ set -uo pipefail
 # 参数默认来自 YAML；命令行参数仅用于内部调试覆盖。
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 usage() {
-    echo "用法: scene_entry.sh [--scene NAME] [--rviz] [--yes] [--no-attach] [--cleanup] [--help]"
+    echo "用法: scene_entry.sh [--scene NAME] [--rviz] [--yes] [--no-attach] [--clean-tmp] [--help]"
     echo "  默认值来自 YAML collection.*；下列参数仅用于内部调试覆盖"
     echo "  --scene NAME   覆盖 collection.scene_path"
     echo "  --rviz         启动 host-network RViz sidecar"
     echo "  --yes          非交互运行，跳过回车确认"
     echo "  --no-attach    不弹终端接管 tmux 会话"
-    echo "  --cleanup      采集成功后删除该场景的预处理产物 output/"
+    echo "  --clean-tmp    采集成功后删除该场景的预处理产物 output/"
 }
 for argument in "$@"; do
     case "$argument" in
@@ -24,9 +24,9 @@ SCENE_ARG=""
 ASSUME_YES="${COLLECT_ASSUME_YES:-0}"
 ATTACH="${COLLECT_ATTACH:-1}"
 RVIZ="${COLLECT_RVIZ:-0}"
-CLEANUP=0
-case "${COLLECT_CLEANUP_OUTPUT:-False}" in
-    True|true|1) CLEANUP=1 ;;
+CLEAN_TMP=0
+case "${COLLECT_CLEAN_TMP:-False}" in
+    True|true|1) CLEAN_TMP=1 ;;
 esac
 
 while [ "$#" -gt 0 ]; do
@@ -35,7 +35,7 @@ while [ "$#" -gt 0 ]; do
         --rviz) RVIZ=1; shift ;;
         --yes) ASSUME_YES=1; shift ;;
         --no-attach) ATTACH=0; shift ;;
-        --cleanup) CLEANUP=1; shift ;;
+        --clean-tmp) CLEAN_TMP=1; shift ;;
         *) echo "错误: 未知参数 $1" >&2; usage >&2; exit 2 ;;
     esac
 done
@@ -75,6 +75,15 @@ SCENE_DIR="$DATASETS_DIR/$DATASET_NAME/$SCENE_NAME"
 if [ ! -d "$SCENE_DIR" ]; then
     echo "错误: 场景目录不存在: $SCENE_DIR" >&2
     exit 16
+fi
+
+# 已完成/失败场景不创建容器，也不启动 RViz sidecar。
+SCENE_STATUS="$(python3 "$TOOLS_ROOT/data_collection/scene_state.py" status \
+    --scene-dir "$DATA_OUTPUT_DIR/$DATASET_NAME/$SCENE_NAME" \
+    --target-type "$TARGET_TYPE" 2>/dev/null || true)"
+if [ "$SCENE_STATUS" = "finished" ] || [ "$SCENE_STATUS" = "failed" ]; then
+    echo "[skip] 场景 $SCENE_NAME 状态为 $SCENE_STATUS，跳过采集"
+    exit 10
 fi
 
 require_free_space() {
@@ -127,9 +136,9 @@ cleanup() {
         docker exec "$CONTAINER_NAME" bash "$SESSION_SCRIPT" stop >/dev/null 2>&1 || true
         bash "$RUNTIME_ROOT/utils/container.sh" stop --container "$CONTAINER_NAME" >/dev/null 2>&1 || true
     fi
-    if [ "$CLEANUP" -eq 1 ] && [ "$rc" -eq 0 ]; then
+    if [ "$CLEAN_TMP" -eq 1 ] && [ "$rc" -eq 0 ]; then
         rm -rf "$SCENE_DIR/output"
-        echo "[cleanup] 已删除预处理产物: $SCENE_DIR/output"
+        echo "[clean_tmp] 已删除预处理产物: $SCENE_DIR/output"
     fi
     exit "$rc"
 }
@@ -246,6 +255,8 @@ docker exec "${EXEC_OPTS[@]}" "$CONTAINER_NAME" bash -c "
     export LIDAR_RENDER_ENABLED='$LIDAR_RENDER_ENABLED'
     export RECORD_COLOR='$RECORD_COLOR'
     export RECORD_DEPTH='$RECORD_DEPTH'
+    export DEPTH_WIDTH='$DEPTH_WIDTH'
+    export DEPTH_HEIGHT='$DEPTH_HEIGHT'
     export V_CMD_MPS='$V_CMD_MPS'
     export SCENE_RETRY_BUDGET='${SCENE_RETRY_BUDGET:-}'
     export GOAL_NO_MOTION_TIMEOUT='${GOAL_NO_MOTION_TIMEOUT:-}'

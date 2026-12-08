@@ -97,6 +97,12 @@ class PointTarget:
                 ):
                     continue
 
+                # Check 6: 连续目标之间的直线净空
+                if not utils.segment_is_safe(
+                    last_pos, cur_pos, self.grid_ctx, deadline=deadline
+                ):
+                    continue
+
                 result = backtrack(cur_pos, depth + 1)
                 if result is not None:
                     return [cur_pos] + result

@@ -299,7 +299,7 @@ class NavigationPathContractTests(unittest.TestCase):
 
 
 class SceneCleanupTests(unittest.TestCase):
-    def make_sandbox(self, container_exit, collect_exit=0, cleanup=False):
+    def make_sandbox(self, container_exit, collect_exit=0, clean_tmp=False):
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)
         script = write_sandbox_scripts(
@@ -307,8 +307,8 @@ class SceneCleanupTests(unittest.TestCase):
         config = root / "pipelines/scene2data/configs/base.yaml"
         text = config.read_text(encoding="utf-8")
         text = re.sub(
-            r"^  cleanup_output:.*$",
-            "  cleanup_output: %s" % ("true" if cleanup else "false"),
+            r"^  clean_tmp:.*$",
+            "  clean_tmp: %s" % ("true" if clean_tmp else "false"),
             text, count=1, flags=re.M)
         config.write_text(text, encoding="utf-8")
         scene = root / "datasets" / "InteriorGS" / "scene_a"
@@ -324,24 +324,24 @@ class SceneCleanupTests(unittest.TestCase):
             env=env, capture_output=True, text=True,
         )
 
-    def test_cleanup_removes_output_after_success(self):
+    def test_clean_tmp_removes_output_after_success(self):
         tmp, root, script, scene = self.make_sandbox(
-            container_exit=0, cleanup=True)
+            container_exit=0, clean_tmp=True)
         self.addCleanup(tmp.cleanup)
         result = self.run_collect(root, script)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse((scene / "output").exists())
 
-    def test_without_cleanup_keeps_output(self):
+    def test_without_clean_tmp_keeps_output(self):
         tmp, root, script, scene = self.make_sandbox(container_exit=0)
         self.addCleanup(tmp.cleanup)
         result = self.run_collect(root, script)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue((scene / "output" / "3dgs.ply").exists())
 
-    def test_cleanup_keeps_output_when_collection_fails(self):
+    def test_clean_tmp_keeps_output_when_collection_fails(self):
         tmp, root, script, scene = self.make_sandbox(
-            container_exit=0, collect_exit=1, cleanup=True)
+            container_exit=0, collect_exit=1, clean_tmp=True)
         self.addCleanup(tmp.cleanup)
         result = self.run_collect(root, script)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)

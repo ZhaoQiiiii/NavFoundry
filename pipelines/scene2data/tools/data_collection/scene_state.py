@@ -5,6 +5,7 @@ import argparse
 import json
 import math
 import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -152,6 +153,25 @@ def scene_complete(scene_dir, target_type, targets_num, target_groups_num):
     return True
 
 
+def clean_empty_groups(scene_dir):
+    """删除没有任何已发布样本的组目录，返回被删除的组编号。"""
+    scene_dir = Path(scene_dir)
+    try:
+        groups = numeric_dirs(scene_dir)
+    except OSError:
+        return []
+    removed = []
+    for group_dir in groups:
+        published = [
+            entry for entry in numeric_dirs(group_dir) if is_published(entry)
+        ]
+        if published:
+            continue
+        shutil.rmtree(group_dir, ignore_errors=True)
+        removed.append(group_dir.name)
+    return removed
+
+
 def existing_targets(scene_dir, target_type, group_id):
     """返回该组已发布样本的 goal 位置，用于续采时避免重复采点。"""
     del target_type
@@ -251,6 +271,9 @@ def main(argv=None):
     complete_parser.add_argument(
         "--target-groups-num", type=int, required=True)
 
+    clean_parser = subparsers.add_parser("clean-empty-groups")
+    clean_parser.add_argument("--scene-dir", type=Path, required=True)
+
     args = parser.parse_args(argv)
     if args.command == "status":
         print(read_status(args.scene_dir, args.target_type))
@@ -280,6 +303,9 @@ def main(argv=None):
         return 0 if scene_complete(
             args.scene_dir, args.target_type, args.targets_num,
             args.target_groups_num) else 1
+    elif args.command == "clean-empty-groups":
+        for group_id in clean_empty_groups(args.scene_dir):
+            print(group_id)
     return 0
 
 

@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "tools" / "data_collection"))
 
 from scene_state import (  # noqa: E402
     append_failed_target,
+    clean_empty_groups,
     existing_targets,
     export_failed_targets,
     read_status,
@@ -131,6 +132,16 @@ class SceneStateTests(unittest.TestCase):
         for index in range(1, 3):
             write_published_sample(self.scene / "1" / str(index))
         self.assertIsNone(resume_info(self.scene, "point", 2))
+
+    def test_clean_empty_groups_preserves_published(self):
+        write_published_sample(self.scene / "1" / "1")
+        (self.scene / "2" / "1").mkdir(parents=True)
+
+        removed = clean_empty_groups(self.scene)
+
+        self.assertEqual(removed, ["2"])
+        self.assertTrue((self.scene / "1" / "1").is_dir())
+        self.assertFalse((self.scene / "2").exists())
 
     def test_scene_complete_requires_every_group(self):
         for index in range(1, 3):

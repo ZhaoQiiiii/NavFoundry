@@ -5,7 +5,7 @@ source "$SCRIPT_DIR/../config.sh"
 source "$RUNTIME_ROOT/utils/record_status.sh"
 source "$RUNTIME_ROOT/utils/sample_retention.sh"
 # config.sh 已把 CFG_* 展开为生效值；这里保证 tmux 子进程可见。
-export LIDAR_RENDER_ENABLED VISUALIZATION_MODE RECORD_COLOR RECORD_DEPTH CAPTURE_FPS
+export LIDAR_RENDER_ENABLED VISUALIZATION_MODE RECORD_COLOR RECORD_DEPTH CAPTURE_FPS DEPTH_WIDTH DEPTH_HEIGHT
 PROJECT_ROOT="$COLLECTION_ROOT"
 TEMP_DIR="${TEMP_DIR:-$PROJECT_ROOT/temp}"
 COLLECT_MODE="${1:-discrete}"  # 任务类型
@@ -34,12 +34,10 @@ SAVE_DONE_FILE="/tmp/save_done"
 SAVE_FAILED_FILE="/tmp/save_failed"
 PUB_GOAL_DONE_FILE="/tmp/pub_goal_done"
 GOAL_FAILED_FILE="/tmp/goal_failed"
-PUB_YAW_DONE_FILE="/tmp/pub_yaw_done"
 DATA_SAVER_READY_FILE="/tmp/data_saver_ready"
-export PUB_YAW_DONE_FILE
 
 rm -f $SAVE_DONE_FILE $SAVE_FAILED_FILE $PUB_GOAL_DONE_FILE $GOAL_FAILED_FILE \
-      $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
+      $DATA_SAVER_READY_FILE
 
 # 实验生命周期事件：只在 NAV_EVAL_DIR 开启时写 lifecycle.jsonl。
 # wall time 与系统 monotonic 同时记录，便于和容器内 ROS 事件对齐。
@@ -163,7 +161,7 @@ launch_tmux_window() {
     # tmux server 可能早于本组创建，显式同步显示与实际 ROS Master 环境
     local env_key
     for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP LIDAR_RENDER_ENABLED \
-                   RECORD_COLOR RECORD_DEPTH CAPTURE_FPS \
+                   RECORD_COLOR RECORD_DEPTH CAPTURE_FPS DEPTH_WIDTH DEPTH_HEIGHT \
                    NAV_EVAL_DIR NAV_RUN_DIR NAV_RUN_ID \
                    V_CMD_MPS TARGET_SCENE_NAME TARGET_TYPE \
                    COLLECTION_GROUP_ID COLLECTION_TARGET_INDEX \
@@ -178,7 +176,7 @@ launch_tmux_window() {
     # 新窗口在 set-environment 前已创建，其 shell 需要显式 export
     local exports=""
     for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP LIDAR_RENDER_ENABLED \
-                   RECORD_COLOR RECORD_DEPTH CAPTURE_FPS \
+                   RECORD_COLOR RECORD_DEPTH CAPTURE_FPS DEPTH_WIDTH DEPTH_HEIGHT \
                    NAV_EVAL_DIR NAV_RUN_DIR NAV_RUN_ID \
                    V_CMD_MPS TARGET_SCENE_NAME TARGET_TYPE \
                    COLLECTION_GROUP_ID COLLECTION_TARGET_INDEX \
@@ -404,7 +402,7 @@ cleanup() {
     reset_session_to_idle
 
     rm -f $SAVE_DONE_FILE $SAVE_FAILED_FILE $PUB_GOAL_DONE_FILE $GOAL_FAILED_FILE \
-          $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
+          $DATA_SAVER_READY_FILE
     echo -e "[$(date)] 所有程序已终止！"
     sleep 1
     lifecycle_event cleanup_done
@@ -655,8 +653,10 @@ elif [ $TASK_COUNT -gt 1 ]; then
   for cycle in $(seq 1 $((TASK_COUNT-1))); do
 
     rm -f $SAVE_DONE_FILE $SAVE_FAILED_FILE $PUB_GOAL_DONE_FILE $GOAL_FAILED_FILE \
-          $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE "$TEMP_DIR/group_failure_reason"
+          $DATA_SAVER_READY_FILE "$TEMP_DIR/group_failure_reason"
     CYCLE_FAILURE_REASON=""
+    CYCLE_WIN1=""
+    CYCLE_WIN2=""
     TASK_CONFIG=(${TASK_CONFIGS[$cycle]})
 
     GOAL_PARAMS=(${TASK_CONFIG[@]})
@@ -673,9 +673,36 @@ elif [ $TASK_COUNT -gt 1 ]; then
     # 续采时目标编号从已有目标之后继续。
     TARGET_INDEX=$((cycle + TARGET_INDEX_OFFSET))
 
-    # 启动 Goal Sender；采集/失败记录元数据在窗口创建前导出，保证 tmux 继承。
+    # 先完成原地旋转；旋转失败时目标尚未发送，不应记为 goal_unreachable。
+    lifecycle_event rotation_start "cycle=$cycle"
+    if ! bash "$RUNTIME_ROOT/utils/run_rotate.sh" "$TARGET_X" "$TARGET_Y" \
+        >> "$LOG_DIR/rotation.log" 2>&1; then
+        tail -n 20 "$LOG_DIR/rotation.log" >&2
+        lifecycle_event rotation_failed "cycle=$cycle"
+        echo "rotation_failed" > "$TEMP_DIR/group_failure_reason"
+        rm -f $SAVE_DONE_FILE $SAVE_FAILED_FILE $PUB_GOAL_DONE_FILE $GOAL_FAILED_FILE \
+              $DATA_SAVER_READY_FILE
+        echo "[$(date)] 第 $cycle 轮失败 (rotation_failed)，保留已成功样本并结束当前组"
+        exit 7
+    fi
+    lifecycle_event rotation_done "cycle=$cycle"
+
+    # 采集/失败记录元数据在窗口创建前导出，保证 tmux 继承。
     export COLLECTION_GROUP_ID="$GROUP_ID"
     export COLLECTION_TARGET_INDEX="$TARGET_INDEX"
+
+    # 启动 Data Saver；订阅就绪后 Goal Sender 才发送目标点。
+    lifecycle_event data_saver_start "cycle=$cycle"
+    echo -e "[$(date)] 启动 $DATA_SAVER_TITLE (第 $cycle 轮)"
+    CYCLE_WIN2="Save-${cycle}"
+    launch_tmux_window "$CYCLE_WIN2" \
+        "echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 启动 (\$(date)) ===';
+         { $RUNTIME_ROOT/utils/run_data_saver.sh $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE || echo \$? > $SAVE_FAILED_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
+         echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
+         sleep 1;"
+    sleep 0.5
+
+    # 启动 Goal Sender
     lifecycle_event goal_sender_start "cycle=$cycle"
     echo -e "[$(date)] 启动 $GOAL_SENDER_TITLE (第 $cycle 轮)"
     CYCLE_WIN1="Pub-${cycle}"
@@ -689,19 +716,6 @@ elif [ $TASK_COUNT -gt 1 ]; then
            touch $PUB_GOAL_DONE_FILE || echo \$? > $GOAL_FAILED_FILE; } 2>&1 | tee -a $LOG_DIR/goal_sender.log;
          echo '=== $GOAL_SENDER_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
          sleep 2;"
-    sleep 0.5
-
-    # 启动 Data Saver
-    lifecycle_event data_saver_start "cycle=$cycle"
-    echo -e "[$(date)] 启动 $DATA_SAVER_TITLE (第 $cycle 轮)"
-    CYCLE_WIN2="Save-${cycle}"
-    launch_tmux_window "$CYCLE_WIN2" \
-        "echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 等待旋转完成 (\$(date)) ===';
-         while [ ! -f $PUB_YAW_DONE_FILE ]; do sleep 0.5; done;
-         echo '=== 旋转完成，开始记录数据 (\$(date)) ===';
-         { $RUNTIME_ROOT/utils/run_data_saver.sh $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE || echo \$? > $SAVE_FAILED_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
-         echo '=== $DATA_SAVER_TITLE (轮次 $cycle) 完成 (\$(date)) ===';
-         sleep 1;"
     sleep 0.5
 
     timeout_counter=0
@@ -763,8 +777,12 @@ elif [ $TASK_COUNT -gt 1 ]; then
     done
 
     if [ -n "$CYCLE_FAILURE_REASON" ]; then
-        tmux kill-window -t "${SESSION_NAME}:${CYCLE_WIN1}" 2>/dev/null
-        tmux kill-window -t "${SESSION_NAME}:${CYCLE_WIN2}" 2>/dev/null
+        if [ -n "$CYCLE_WIN1" ]; then
+            tmux kill-window -t "${SESSION_NAME}:${CYCLE_WIN1}" 2>/dev/null
+        fi
+        if [ -n "$CYCLE_WIN2" ]; then
+            tmux kill-window -t "${SESSION_NAME}:${CYCLE_WIN2}" 2>/dev/null
+        fi
         DATA_SAVER_PID=$(pgrep -f "data_saver.py" 2>/dev/null || true)
         if [ -n "$DATA_SAVER_PID" ]; then
             kill -TERM $DATA_SAVER_PID 2>/dev/null || true
@@ -772,7 +790,7 @@ elif [ $TASK_COUNT -gt 1 ]; then
         fi
         remove_incomplete_samples "$TEMP_DIR/collect_data"
         rm -f $SAVE_DONE_FILE $SAVE_FAILED_FILE $PUB_GOAL_DONE_FILE $GOAL_FAILED_FILE \
-              $PUB_YAW_DONE_FILE $DATA_SAVER_READY_FILE
+              $DATA_SAVER_READY_FILE
         echo "$CYCLE_FAILURE_REASON" > "$TEMP_DIR/group_failure_reason"
         echo "[$(date)] 第 $cycle 轮失败 ($CYCLE_FAILURE_REASON)，保留已成功样本并结束当前组"
         exit 7

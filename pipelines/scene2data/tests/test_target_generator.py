@@ -352,6 +352,19 @@ class GeneratorCliTests(unittest.TestCase):
                 self.assertGreaterEqual(distance, min_dist)
                 self.assertLessEqual(distance, max_dist)
                 self.assertTrue(utils.are_points_connected(first, second, ctx))
+                self.assertTrue(utils.segment_is_safe(first, second, ctx))
+
+    def test_segment_is_safe_rejects_wall_crossing(self):
+        scene = make_scene(self.root, "segment_wall", wall_room_mesh())
+        ctx = load_grid(scene)
+        self.assertFalse(
+            utils.segment_is_safe((-2.0, 0.0, 1.5), (2.0, 0.0, 1.5), ctx))
+
+    def test_segment_is_safe_accepts_open_room(self):
+        scene = make_scene(self.root, "segment_open", [room_shell_mesh()])
+        ctx = load_grid(scene)
+        self.assertTrue(
+            utils.segment_is_safe((-1.0, 0.0, 1.5), (1.0, 0.0, 1.5), ctx))
 
     def test_max_target_distance_is_capped(self):
         scene = make_scene(self.root, "distance_cap", [room_mesh()])

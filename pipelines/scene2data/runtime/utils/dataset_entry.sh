@@ -15,7 +15,6 @@ usage() {
 
   --limit N        最多处理 N 个场景；默认 collection.max_scenes
   --start-at NAME  从指定场景开始（包含该场景）
-  --clean          处理前删除选中场景的 output/ 目录
   --stop-on-error  任一场景硬失败后停止循环
   --dry-run        只打印将要处理的场景，不预处理、不创建容器
 EOF
@@ -31,10 +30,6 @@ source "$SCRIPT_DIR/../../config.sh"
 
 LIMIT="${MAX_SCENES_NUM:-0}"
 START_AT="${COLLECT_START_AT:-}"
-CLEAN=0
-case "${COLLECT_CLEAN_BEFORE:-False}" in
-    True|true|1) CLEAN=1 ;;
-esac
 STOP_ON_ERROR=0
 case "${COLLECT_STOP_ON_ERROR:-False}" in
     True|true|1) STOP_ON_ERROR=1 ;;
@@ -48,7 +43,6 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --limit) LIMIT="${2:?missing value for --limit}"; shift 2 ;;
         --start-at) START_AT="${2:?missing value for --start-at}"; shift 2 ;;
-        --clean) CLEAN=1; shift ;;
         --stop-on-error) STOP_ON_ERROR=1; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
         *) echo "错误: 未知参数 $1" >&2; usage >&2; exit 2 ;;
@@ -195,15 +189,9 @@ for scene in "${SCENES[@]}"; do
         continue
     fi
 
-    if [ "$CLEAN" -eq 1 ]; then
-        echo "[clean] $DATASET_DIR/$scene/output"
-        rm -rf "$DATASET_DIR/$scene/output"
-    fi
-
     started_at=$(date -Iseconds)
     start_ts=$(date +%s)
     COLLECT_RVIZ=0 COLLECT_ATTACH=0 COLLECT_ASSUME_YES=1 \
-        COLLECT_CLEANUP_OUTPUT=0 \
         bash "$RUNTIME_ROOT/utils/scene_entry.sh" --scene "$scene" --yes --no-attach &
     CHILD_PID=$!
     wait "$CHILD_PID"

@@ -57,6 +57,10 @@ class CollectionRuntimeTests(unittest.TestCase):
         self.assertIn("GOAL_NO_MOTION_TIMEOUT", text)
         self.assertIn("GOAL_MOVEMENT_EPS", text)
 
+    def test_collect_group_forwards_depth_size(self):
+        text = COLLECT_GROUP.read_text(encoding="utf-8")
+        self.assertIn("DEPTH_WIDTH DEPTH_HEIGHT", text)
+
     def test_scene_entry_forwards_fallback_env(self):
         text = SCENE.read_text(encoding="utf-8")
         self.assertIn("SCENE_RETRY_BUDGET", text)
@@ -66,6 +70,33 @@ class CollectionRuntimeTests(unittest.TestCase):
     def test_scene_resume_checks_whole_scene_before_finished(self):
         text = COLLECT_SCENE.read_text(encoding="utf-8")
         self.assertIn("scene-complete", text)
+
+    def test_scene_entry_skips_finished_scene_before_container(self):
+        text = SCENE.read_text(encoding="utf-8")
+        status_index = text.index('scene_state.py" status')
+        container_index = text.index('container.sh" "${CONTAINER_ARGS[@]}"')
+        self.assertLess(status_index, container_index)
+        self.assertIn('"$SCENE_STATUS" = "finished"', text)
+        self.assertIn('"$SCENE_STATUS" = "failed"', text)
+        self.assertIn("exit 10", text)
+
+    def test_scene_entry_uses_clean_tmp(self):
+        text = SCENE.read_text(encoding="utf-8")
+        self.assertIn("COLLECT_CLEAN_TMP", text)
+        self.assertIn("[clean_tmp]", text)
+        self.assertNotIn("COLLECT_CLEANUP_OUTPUT", text)
+
+    def test_dataset_entry_does_not_clean_before_scene(self):
+        text = DATASET_ENTRY.read_text(encoding="utf-8")
+        self.assertNotIn("COLLECT_CLEAN_BEFORE", text)
+        self.assertNotIn("COLLECT_CLEANUP_OUTPUT", text)
+        self.assertNotIn('rm -rf "$DATASET_DIR/$scene/output"', text)
+
+    def test_collect_help_uses_clean_tmp(self):
+        text = (SCRIPTS / "collect.sh").read_text(encoding="utf-8")
+        self.assertIn("collection.clean_tmp", text)
+        self.assertNotIn("cleanup_output", text)
+        self.assertNotIn("clean_before", text)
 
     def test_run_super_passes_configured_max_vel(self):
         text = RUN_SUPER.read_text(encoding="utf-8")
@@ -115,7 +146,7 @@ class CollectionRuntimeTests(unittest.TestCase):
             self.assertNotIn("DATA_OUTPUT_DIR/staging", text)
             self.assertNotIn("DATA_OUTPUT_DIR/ready", text)
         self.assertIn('DATA_ROOT="$DATA_OUTPUT_DIR"', dataset_text)
-        self.assertIn('"$DATA_ROOT" \\', dataset_text)
+        self.assertIn('"$SRC_DIR" "$SCENE_DIR" "$DATA_ROOT"', dataset_text)
         self.assertIn(
             'SAVE_SCENE_DIR="$DATASET_DATA_DIR/$SCENE_NAME"', dataset_text)
 
@@ -238,6 +269,35 @@ class CollectionRuntimeTests(unittest.TestCase):
         text = (UTILS / "run_goal_sender.sh").read_text(encoding="utf-8")
         self.assertIn('EXIT_CODE=$?', text)
         self.assertIn('exit "$EXIT_CODE"', text)
+
+    def test_run_rotate_uses_pub_yaw_and_timeout(self):
+        text = (UTILS / "run_rotate.sh").read_text(encoding="utf-8")
+        self.assertIn("pub_yaw.py", text)
+        self.assertIn("timeout", text)
+
+    def test_goal_sender_no_longer_rotates(self):
+        text = (UTILS / "run_goal_sender.sh").read_text(encoding="utf-8")
+        self.assertNotIn("pub_yaw.py", text)
+        self.assertNotIn("PUB_YAW_DONE_FILE", text)
+
+    def test_group_rotates_before_starting_goal_and_data_saver(self):
+        text = COLLECT_GROUP.read_text(encoding="utf-8")
+        self.assertIn("run_rotate.sh", text)
+        rotate_index = text.index("run_rotate.sh")
+        save_index = text.index('CYCLE_WIN2="Save-')
+        pub_index = text.index('CYCLE_WIN1="Pub-')
+        self.assertLess(rotate_index, save_index)
+        self.assertLess(save_index, pub_index)
+        self.assertIn("rotation.log", text)
+        self.assertNotIn("PUB_YAW_DONE_FILE", text)
+
+    def test_goal_sender_times_out_waiting_for_data_saver(self):
+        text = (UTILS / "run_goal_sender.sh").read_text(encoding="utf-8")
+        self.assertIn("wait_for_data_saver", text)
+        self.assertNotIn(
+            'while [ ! -f "$DATA_SAVER_READY_FILE" ]; do sleep 0.2; done',
+            text,
+        )
 
     def test_pub_goal_uses_stall_watchdog_and_failure_record(self):
         text = (COLLECTION / "tools/data_collection/pub_goal.py").read_text(
@@ -686,6 +746,51 @@ class CollectionRuntimeTests(unittest.TestCase):
                 env_log.read_text(encoding="utf-8").splitlines(),
                 ["1|2|2|5|1|4.0 5.0 6.0 0.0",
                  "1|2|2|5|1|4.0 5.0 6.0 0.0"])
+
+    def test_collect_dataset_retries_failed_scene_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            runtime, configs = self._prepare_partial_scene_fixture(root)
+            shutil.rmtree(root / "output")
+            (root / "output" / "InteriorGS" / "scene_a"
+             / "states.json").unlink(missing_ok=True)
+            scene_log = root / "scene_args.log"
+            env_log = root / "scene_env.log"
+            call_count = root / "scene_calls"
+            clean_log = root / "scene_clean.log"
+            scene_stub = runtime / "scene.sh"
+            scene_stub.write_text(
+                "#!/bin/bash\n"
+                'count=0; [ -f "$CALL_COUNT" ] && count=$(cat "$CALL_COUNT")\n'
+                'count=$((count + 1)); echo $count > "$CALL_COUNT"\n'
+                'printf "%s %s %s\\n" "$6" "$7" "$8" >> "$SCENE_LOG"\n'
+                'if [ "$count" -eq 1 ]; then\n'
+                '  mkdir -p "$DATA_OUTPUT_DIR/InteriorGS/scene_a/1/1"\n'
+                '  exit 2\n'
+                'fi\n'
+                '[ ! -d "$DATA_OUTPUT_DIR/InteriorGS/scene_a/1" ] && '
+                'echo cleaned > "$CLEAN_LOG"\n'
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            scene_stub.chmod(0o755)
+
+            env = self._partial_scene_env(
+                configs, scene_log, env_log, call_count)
+            env["SCENE_RETRY_BUDGET"] = "1"
+            env["CLEAN_LOG"] = str(clean_log)
+            result = subprocess.run(
+                ["bash", str(runtime / "dataset.sh")],
+                env=env, capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(result.returncode, 0,
+                             result.stdout + result.stderr)
+            self.assertEqual(
+                call_count.read_text(encoding="utf-8").strip(), "2")
+            self.assertEqual(
+                scene_log.read_text(encoding="utf-8").splitlines(),
+                ["1 5 1", "1 5 1"])
+            self.assertTrue(clean_log.exists())
 
     def test_collect_dataset_retry_budget_is_bounded(self):
         with tempfile.TemporaryDirectory() as tmp:

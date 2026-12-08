@@ -99,6 +99,12 @@ run_resume_scene() {
         "$ACTUAL_TASK_GROUPS_NUM" "$RESUME_REMAINING" "$START_ID"
 }
 
+run_fresh_scene() {
+    "$SCRIPT_DIR/scene.sh" \
+        "$SRC_DIR" "$SCENE_DIR" "$DATA_ROOT" "$TARGET_TYPE" "$YAW_MODE" \
+        "$ACTUAL_TASK_GROUPS_NUM" "$TARGETS_NUM" "$START_ID"
+}
+
 COLLECT_SCENES_COUNT=0
 
 while read -r SCENE_DIR; do
@@ -181,31 +187,35 @@ while read -r SCENE_DIR; do
     if [ "$RESUME_MODE" -eq 1 ]; then
         run_resume_scene
     else
-        "$SCRIPT_DIR/scene.sh" \
-            "$SRC_DIR" \
-            "$SCENE_DIR" \
-            "$DATA_ROOT" \
-            "$TARGET_TYPE" \
-            "$YAW_MODE" \
-            "$ACTUAL_TASK_GROUPS_NUM" \
-            "$TARGETS_NUM" \
-            "$START_ID"
+        run_fresh_scene
     fi
     
     # 处理 scene.sh 退出码
     EXIT_CODE=$?
     SCENE_RETRIES=0
-    while [ "$EXIT_CODE" -eq 1 ] && [ "$SCENE_RETRIES" -lt "$SCENE_RETRY_BUDGET" ]; do
+    while [ "$SCENE_RETRIES" -lt "$SCENE_RETRY_BUDGET" ]; do
+        if [ "$EXIT_CODE" -ne 1 ] && [ "$EXIT_CODE" -ne 2 ]; then
+            break
+        fi
         SCENE_RETRIES=$((SCENE_RETRIES + 1))
-        RESUME_ENV="$(python3 "$TOOLS_ROOT/data_collection/scene_state.py" resume-info \
-            --scene-dir "$SAVE_SCENE_DIR" --target-type "$TARGET_TYPE" \
-            --targets-num "$TARGETS_NUM" 2>/dev/null || true)"
-        [ -n "$RESUME_ENV" ] || break
-        eval "$RESUME_ENV"
-        ACTUAL_TASK_GROUPS_NUM=1
-        START_ID="$RESUME_GROUP_ID"
-        echo "[$(date)] partial 场景自动重试 $SCENE_RETRIES/$SCENE_RETRY_BUDGET: $SCENE_NAME (组 $RESUME_GROUP_ID, 剩余 $RESUME_REMAINING)"
-        run_resume_scene
+        if [ "$EXIT_CODE" -eq 1 ]; then
+            RESUME_ENV="$(python3 "$TOOLS_ROOT/data_collection/scene_state.py" resume-info \
+                --scene-dir "$SAVE_SCENE_DIR" --target-type "$TARGET_TYPE" \
+                --targets-num "$TARGETS_NUM" 2>/dev/null || true)"
+            [ -n "$RESUME_ENV" ] || break
+            eval "$RESUME_ENV"
+            ACTUAL_TASK_GROUPS_NUM=1
+            START_ID="$RESUME_GROUP_ID"
+            echo "[$(date)] partial 场景自动重试 $SCENE_RETRIES/$SCENE_RETRY_BUDGET: $SCENE_NAME (组 $RESUME_GROUP_ID, 剩余 $RESUME_REMAINING)"
+            run_resume_scene
+        else
+            echo "[$(date)] failed 场景自动重试 $SCENE_RETRIES/$SCENE_RETRY_BUDGET: $SCENE_NAME"
+            python3 "$TOOLS_ROOT/data_collection/scene_state.py" clean-empty-groups \
+                --scene-dir "$SAVE_SCENE_DIR" >/dev/null 2>&1 || true
+            ACTUAL_TASK_GROUPS_NUM=$TASK_GROUPS_NUM
+            START_ID=1
+            run_fresh_scene
+        fi
         EXIT_CODE=$?
     done
     LAST_SCENE_EXIT_CODE=$EXIT_CODE

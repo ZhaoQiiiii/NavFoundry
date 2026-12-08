@@ -257,6 +257,20 @@ def _supercover_segment(p0, p1, grid_ctx, deadline=None):
     return voxels
 
 
+def segment_is_safe(start, goal, grid_ctx, deadline=None):
+    """连续两点之间的直线是否全程位于安全可飞体素内。"""
+    if "safe_mask" not in grid_ctx:
+        prepare_navigation_space(grid_ctx, deadline=deadline)
+    dims = grid_ctx["dims"]
+    safe_mask = grid_ctx["safe_mask"]
+    for voxel in _supercover_segment(start, goal, grid_ctx, deadline=deadline):
+        if any(value < 0 or value >= dim for value, dim in zip(voxel, dims)):
+            return False
+        if not safe_mask[voxel]:
+            return False
+    return True
+
+
 def _endpoint_component(pos, disturb, grid_ctx, labels, deadline=None):
     # 端点容差区域与端点到体素中心线段必须同属一个非零分量
 
@@ -330,6 +344,10 @@ def validate_output_path(path, grid_ctx, deadline=None):
             return None
         if not are_points_connected(
             previous, pos, grid_ctx, disturb=DEFAULT_DISTURB, deadline=deadline
+        ):
+            return None
+        if not segment_is_safe(
+            previous, pos, grid_ctx, deadline=deadline
         ):
             return None
 
