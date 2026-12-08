@@ -41,4 +41,4 @@
 
 > 正式采集固定读取 `output/mesh_surface.pcd`;`3dgs.pcd` 不再是导航输入。
 
-> 原始点云始终保留,去噪只产新文件不覆盖。`pipelines/scene2data/scripts/collect.sh` 在 `collection.mode: dataset`、`collection.clean_before: true` 时只删除选中场景的 `output/`;已完成/已失败场景仍会按进度记录跳过,换参重跑需先清理 `progress/finished_*.txt` 与 `failed_*.txt` 中对应场景。
+> 原始点云始终保留,去噪只产新文件不覆盖。`pipelines/scene2data/scripts/collect.sh` 在 `collection.mode: dataset`、`collection.clean_before: true` 时只删除选中场景的 `output/`;已完成/已失败场景仍会按场景状态跳过,换参重跑需先删除对应场景目录下的 `states.json`。

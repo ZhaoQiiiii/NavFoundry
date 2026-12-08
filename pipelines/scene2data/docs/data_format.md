@@ -133,8 +133,8 @@
 |---|---|
 | `tools/data_collection/sample_summary.py` | 六个数据文件；发布前即可校验，不要求已有 `record.json` |
 | `tools/batch_collection/manifest.py` | `record.json(status=ok)` + summary 计数/标志 |
-| `tools/data_manager/index_generator.py` | `goal.json`、`trajectory.npz`、`meta.json`、`record.json` |
+| `tools/data_manager/records_generator.py` | `record.json`；生成场景级 `records.json` 派生汇总 |
 | `tools/navigation_eval/prepare_crossing_case.py` | `trajectory.npz`、`timestamps.npy`、`depth.npy`、`record.json` |
 | `runtime/utils/sample_retention.sh` / `runtime/scene.sh` | `record.json.status=ok` |
 
-`index_generator` 与 `prepare_crossing_case` 把 wxyz 转为 xyzw 输出；索引的起点姿态取 `trajectory.npz` 首行。
+`prepare_crossing_case` 把 wxyz 转为 xyzw 输出。场景级 `records.json` 由 `records_generator.py` 汇总各样本的 `record.json` 生成（`derived: true`），场景结束时自动刷新、也可随时重建，不作为发布依据；发布仍以样本目录内的 `record.json(status=ok)` 为准。

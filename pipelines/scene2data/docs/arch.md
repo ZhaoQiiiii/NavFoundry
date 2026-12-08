@@ -21,8 +21,9 @@ dataset 模式: collect.sh -> dataset_entry.sh -> scene_entry.sh（逐场景）
 
 - 渲染服务每组 create/close，session ready 后才开始采集。
 - `collection.rviz: true` 启动 host-network RViz；采集容器保持无头。
-- Goal Sender 有 10 秒无进展看门狗；目标不可达时组以 `partial` 结束，已成功样本保留。
-- 目标失败区域写入 `data/target_failures/`，下一次目标生成自动排除。
+- Goal Sender 有 3 秒起步无位移 / 10 秒进展停滞两级看门狗；目标不可达时组以 `partial` 结束，已成功样本保留。
+- 目标失败区域写入场景目录的 `states.json`，下一次目标生成自动排除。
+- 采集层通过目标距离上限、两级 watchdog 和 partial 自动重试兜底；续采完成前校验整个场景，避免只补完一个组就标记 `finished`；SUPER 的 SFC/优化器行为不变，根因修复属于后续独立任务。
 - 采集端只落最小样本（`depth/trajectory/timestamps/goal/meta/record`）；窗口切分、`state_goal` 与动作拟合由 ZeroWAM 预处理负责，采集端不导出 WAM 训练包。
 
 ## 文件结构
