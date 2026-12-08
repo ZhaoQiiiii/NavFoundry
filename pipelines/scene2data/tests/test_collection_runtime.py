@@ -7,6 +7,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 COLLECTION = REPO_ROOT / "pipelines/scene2data"
 SCRIPTS = COLLECTION / "scripts"
@@ -15,6 +17,7 @@ UTILS = RUNTIME / "utils"
 COLLECT_DATASET = RUNTIME / "dataset.sh"
 COLLECT_GROUP = RUNTIME / "group.sh"
 ATTEMPT_ENTRY = UTILS / "attempt_entry.sh"
+DATASET_ENTRY = UTILS / "dataset_entry.sh"
 MANAGER = UTILS / "manager.sh"
 SCENE = UTILS / "scene_entry.sh"
 RUN_ATTEMPT = UTILS / "run_attempt.sh"
@@ -49,6 +52,21 @@ class CollectionRuntimeTests(unittest.TestCase):
         self.assertIn("LIDAR_RENDER_ENABLED VISUALIZATION_MODE", text)
         self.assertIn("COLLECTION_CONFIG", text)
 
+    def test_collect_group_forwards_goal_watchdog_env(self):
+        text = COLLECT_GROUP.read_text(encoding="utf-8")
+        self.assertIn("GOAL_NO_MOTION_TIMEOUT", text)
+        self.assertIn("GOAL_MOVEMENT_EPS", text)
+
+    def test_scene_entry_forwards_fallback_env(self):
+        text = SCENE.read_text(encoding="utf-8")
+        self.assertIn("SCENE_RETRY_BUDGET", text)
+        self.assertIn("GOAL_NO_MOTION_TIMEOUT", text)
+        self.assertIn("GOAL_MOVEMENT_EPS", text)
+
+    def test_scene_resume_checks_whole_scene_before_finished(self):
+        text = COLLECT_SCENE.read_text(encoding="utf-8")
+        self.assertIn("scene-complete", text)
+
     def test_run_super_passes_configured_max_vel(self):
         text = RUN_SUPER.read_text(encoding="utf-8")
         self.assertIn('--max-vel "$MAX_VEL"', text)
@@ -80,8 +98,40 @@ class CollectionRuntimeTests(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             self.assertNotIn('$SCENE_NAME/$TARGET_TYPE', text)
         manager_text = MANAGER.read_text(encoding="utf-8")
-        self.assertIn("for scene_dir in $READY/*;", manager_text)
-        self.assertNotIn("$READY/*/$TARGET_TYPE", manager_text)
+        self.assertIn('DATA="$DATA_OUTPUT_DIR/$DATASET_NAME"', manager_text)
+        self.assertIn("for scene_dir in $DATA/*;", manager_text)
+        self.assertIn("bash $DM record --scene_dir", manager_text)
+        self.assertNotIn("bash $DM index", manager_text)
+        self.assertNotIn("$READY", manager_text)
+        self.assertNotIn("$STAGING", manager_text)
+
+    def test_data_and_state_live_under_output_root(self):
+        dataset_text = COLLECT_DATASET.read_text(encoding="utf-8")
+        entry_text = DATASET_ENTRY.read_text(encoding="utf-8")
+        for text in (dataset_text, entry_text):
+            self.assertIn('scene_state.py" status', text)
+            self.assertNotIn("progress", text)
+            self.assertNotIn("target_failures", text)
+            self.assertNotIn("DATA_OUTPUT_DIR/staging", text)
+            self.assertNotIn("DATA_OUTPUT_DIR/ready", text)
+        self.assertIn('DATA_ROOT="$DATA_OUTPUT_DIR"', dataset_text)
+        self.assertIn('"$DATA_ROOT" \\', dataset_text)
+        self.assertIn(
+            'SAVE_SCENE_DIR="$DATASET_DATA_DIR/$SCENE_NAME"', dataset_text)
+
+        scene_text = COLLECT_SCENE.read_text(encoding="utf-8")
+        self.assertIn('DATA_ROOT="$3"', scene_text)
+        self.assertIn(
+            'SAVE_SCENE_DIR="$DATA_ROOT/$DATASET_NAME/$SCENE_NAME"',
+            scene_text)
+        self.assertIn(
+            'TARGET_STATE_FILE="$SAVE_SCENE_DIR/states.json"', scene_text)
+        self.assertNotIn("DATA_OUTPUT_DIR/target_failures", scene_text)
+        self.assertNotIn("STAGING_DATA_DIR", scene_text)
+
+        scene_entry_text = SCENE.read_text(encoding="utf-8")
+        self.assertNotIn("DATA_OUTPUT_DIR/staging", scene_entry_text)
+        self.assertNotIn("DATA_OUTPUT_DIR/ready", scene_entry_text)
 
     def test_execution_plumbing_removed(self):
         for path in (BATCH, RUN_ATTEMPT, COLLECT_DATASET, COLLECT_SCENE, SCENE, MANAGER):
@@ -97,7 +147,7 @@ class CollectionRuntimeTests(unittest.TestCase):
     def test_successful_group_reports_one_pass(self):
         text = COLLECT_SCENE.read_text(encoding="utf-8")
         self.assertIn(
-            'write_group_result "$GROUP_ID" complete "$TARGET_FILES" '
+            'write_group_result "$GROUP_ID" complete "$EXPECTED_SAMPLES" '
             '"$ACTUAL_SAMPLES" "$cycle"', text)
 
     def test_collect_group_no_longer_launches_inprocess_renderers(self):
@@ -195,6 +245,7 @@ class CollectionRuntimeTests(unittest.TestCase):
         self.assertIn("watchdog_from_env", text)
         self.assertIn("GOAL_UNREACHABLE_EXIT", text)
         self.assertIn("record_target_failure", text)
+        self.assertIn("failure_position", text)
         self.assertIn("goal_stalled", text)
 
     def test_targets_generator_uses_failure_exclusions(self):
@@ -218,10 +269,20 @@ class CollectionRuntimeTests(unittest.TestCase):
             for name in ("config_loader.py", "collection_config.py",
                          "read_config.py", "record_status.sh"):
                 shutil.copyfile(UTILS / name, utils / name)
+            state_tools = collection / "tools" / "data_collection"
+            state_tools.mkdir(parents=True, exist_ok=True)
+            for name in ("scene_state.py", "sample_summary.py"):
+                shutil.copyfile(
+                    REPO_ROOT / "pipelines/scene2data/tools/data_collection" / name,
+                    state_tools / name)
+            manager_tools = collection / "tools" / "data_manager"
+            manager_tools.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(
+                REPO_ROOT / "pipelines/scene2data/tools/data_manager/records_generator.py",
+                manager_tools / "records_generator.py")
 
             scene_dir = root / "datasets/InteriorGS/scene_a"
             scene_dir.mkdir(parents=True)
-            staging = root / "staging"
             output = root / "output"
             group_results = root / "group_results"
             (configs / "base.yaml").write_text(textwrap.dedent(f"""
@@ -249,7 +310,10 @@ class CollectionRuntimeTests(unittest.TestCase):
                 'temp="${TEMP_DIR:-$COLLECTION_ROOT/temp}"\n'
                 'printf \'%s\\n\' "${GROUP_ID:-}" > "$GROUP_ENV_FILE"\n'
                 'mkdir -p "$temp/collect_data/1" "$temp/collect_data/2"\n'
-                "echo '{\"status\":\"ok\",\"frames\":10}' "
+                "echo '{\"schema\":\"zero-foundry/sample-v1\","
+                "\"status\":\"ok\",\"frames\":10,\"rgb_frames\":0,"
+                "\"depth_frames\":10,\"record_color\":0,"
+                "\"record_depth\":1,\"exit_code\":0}' "
                 '> "$temp/collect_data/1/record.json"\n'
                 "echo '{\"status\":\"failed\",\"frames\":3}' "
                 '> "$temp/collect_data/2/record.json"\n'
@@ -276,17 +340,19 @@ class CollectionRuntimeTests(unittest.TestCase):
                 "COLLECTION_CONFIG": str(configs / "base.yaml"),
                 "GROUP_RESULT_DIR": str(group_results),
                 "GROUP_ENV_FILE": str(root / "group_env.txt"),
+                "PATH": str(REPO_ROOT / "pipelines/scene2data/.venv/bin")
+                        + os.pathsep + env.get("PATH", ""),
             })
             env.pop("GROUP_ID", None)
             result = subprocess.run(
                 ["bash", str(runtime / "scene.sh"),
-                 str(root), str(scene_dir), str(staging),
+                 str(root), str(scene_dir), str(output),
                  "point", "LOOK_FORWARD", "1", "2", "1"],
                 env=env, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 1,
                              result.stdout + result.stderr)
-            sample_root = staging / "InteriorGS/scene_a/1"
+            sample_root = output / "InteriorGS/scene_a/1"
             self.assertTrue((sample_root / "1/record.json").is_file())
             self.assertFalse((sample_root / "2").exists())
             group_result = group_results / "group_1.json"
@@ -299,6 +365,19 @@ class CollectionRuntimeTests(unittest.TestCase):
             self.assertEqual(
                 (root / "group_env.txt").read_text(encoding="utf-8").strip(),
                 "1")
+
+            state_path = output / "InteriorGS/scene_a/states.json"
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            point_state = state["collections"]["point"]
+            self.assertEqual(point_state["status"], "partial")
+            self.assertEqual(point_state["exit_code"], 1)
+            self.assertEqual(point_state["target_groups_num"], 1)
+
+            records = json.loads(
+                (output / "InteriorGS/scene_a/records.json").read_text(
+                    encoding="utf-8"))
+            self.assertEqual(records["target_count"], 1)
+            self.assertEqual(records["published_count"], 1)
 
     def test_collect_scene_counts_published_samples(self):
         text = COLLECT_SCENE.read_text(encoding="utf-8")
@@ -361,8 +440,11 @@ class CollectionRuntimeTests(unittest.TestCase):
         self.assertIn('export COLLECTION_GROUP_ID="$GROUP_ID"', text)
         self.assertIn('export COLLECTION_GROUP_ID="${GROUP_ID:-continuous}"',
                       text)
-        self.assertIn('export COLLECTION_TARGET_INDEX="$cycle"', text)
+        self.assertIn(
+            'TARGET_INDEX=$((cycle + TARGET_INDEX_OFFSET))', text)
+        self.assertIn('export COLLECTION_TARGET_INDEX="$TARGET_INDEX"', text)
         self.assertIn('export COLLECTION_TARGET_INDEX=""', text)
+        self.assertIn("NAV_TARGET_INDEX=$TARGET_INDEX", text)
         self.assertIn('export TARGET_SCENE_NAME="$SCENE_NAME"', text)
         self.assertIn("COLLECTION_RENDERER", text)
         self.assertIn("COLLECTION_SIMULATOR", text)
@@ -399,6 +481,11 @@ class CollectionRuntimeTests(unittest.TestCase):
             for name in ("config_loader.py", "collection_config.py",
                          "read_config.py", "record_status.sh"):
                 shutil.copyfile(UTILS / name, utils / name)
+            state_tools = collection / "tools" / "data_collection"
+            state_tools.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(
+                REPO_ROOT / "pipelines/scene2data/tools/data_collection/scene_state.py",
+                state_tools / "scene_state.py")
             datasets = root / "datasets"
             for scene in ("scene_a", "scene_b"):
                 (datasets / "InteriorGS" / scene / "output").mkdir(parents=True)
@@ -439,6 +526,250 @@ class CollectionRuntimeTests(unittest.TestCase):
                 scene_log.read_text(encoding="utf-8").splitlines(),
                 [str(datasets / "InteriorGS" / "scene_b")],
             )
+
+
+    def _prepare_partial_scene_fixture(self, root):
+        collection = root / "pipelines/scene2data"
+        runtime = collection / "runtime"
+        utils = runtime / "utils"
+        configs = collection / "configs"
+        for path in (utils, runtime, configs):
+            path.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(COLLECT_DATASET, runtime / "dataset.sh")
+        shutil.copyfile(
+            REPO_ROOT / "pipelines/scene2data/config.sh",
+            collection / "config.sh")
+        for name in ("config_loader.py", "collection_config.py",
+                     "read_config.py", "record_status.sh"):
+            shutil.copyfile(UTILS / name, utils / name)
+        state_tools = collection / "tools" / "data_collection"
+        state_tools.mkdir(parents=True, exist_ok=True)
+        for name in ("scene_state.py", "sample_summary.py"):
+            shutil.copyfile(
+                REPO_ROOT / "pipelines/scene2data/tools/data_collection" / name,
+                state_tools / name)
+
+        datasets = root / "datasets"
+        scene = datasets / "InteriorGS" / "scene_a"
+        (scene / "output").mkdir(parents=True)
+        output = root / "output"
+        group = output / "InteriorGS" / "scene_a" / "1"
+        for index, position in ((1, (1.0, 2.0, 3.0)),
+                                (2, (4.0, 5.0, 6.0))):
+            target = group / str(index)
+            target.mkdir(parents=True)
+            (target / "record.json").write_text(json.dumps({
+                "schema": "zero-foundry/sample-v1",
+                "status": "ok", "exit_code": 0,
+            }), encoding="utf-8")
+            np.savez(
+                target / "trajectory.npz",
+                p=np.tile(np.asarray(position, dtype=np.float32), (2, 1)),
+                v=np.zeros((2, 3), dtype=np.float32),
+                a=np.zeros((2, 3), dtype=np.float32),
+                j=np.zeros((2, 3), dtype=np.float32),
+                q=np.tile(np.array([1.0, 0.0, 0.0, 0.0],
+                                   dtype=np.float32), (2, 1)),
+            )
+        state_dir = group.parent
+        (state_dir / "states.json").write_text(json.dumps({
+            "schema": "zero-foundry/scene-state-v1",
+            "dataset": "InteriorGS",
+            "scene": "scene_a",
+            "collections": {
+                "point": {
+                    "status": "partial", "exit_code": 1,
+                    "target_groups_num": 1, "updated_at": "now",
+                    "failed_targets": [],
+                }
+            },
+        }), encoding="utf-8")
+
+        (configs / "base.yaml").write_text(textwrap.dedent(f"""
+            profile: zero-foundry-collection
+            container: {{name: zero-foundry, visualization_mode: "off", image: zero-foundry:scene2data, renderer_image: robokit:latest}}
+            paths: {{datasets_dir: "{datasets}", data_output_dir: "{output}"}}
+            dataset: {{name: InteriorGS, target_scene: "scene_a", target_type: point}}
+            preprocess:
+              denoise: {{max_size: 3.0, min_opacity: 0.1, sor_neighbors: 20, sor_std_ratio: 2.0}}
+            collection: {{max_scenes: 1, lidar_render_enabled: true}}
+            task: {{groups: 1, targets: 5}}
+        """), encoding="utf-8")
+        return runtime, configs
+
+    def _partial_scene_env(self, configs, scene_log, env_log, call_count):
+        env = os.environ.copy()
+        env.update({
+            "COLLECTION_CONFIG": str(configs / "base.yaml"),
+            "MAX_SCENES_NUM": "1",
+            "SCENE_LOG": str(scene_log),
+            "ENV_LOG": str(env_log),
+            "CALL_COUNT": str(call_count),
+            "PATH": str(REPO_ROOT / "pipelines/scene2data/.venv/bin")
+                    + os.pathsep + env.get("PATH", ""),
+        })
+        return env
+
+    def test_collect_dataset_resumes_partial_group(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            runtime, configs = self._prepare_partial_scene_fixture(root)
+            scene_log = root / "scene_args.log"
+            env_log = root / "scene_env.log"
+            scene_stub = runtime / "scene.sh"
+            scene_stub.write_text(
+                "#!/bin/bash\n"
+                'printf "%s %s %s\\n" "$6" "$7" "$8" > "$SCENE_LOG"\n'
+                'printf "%s|%s|%s|%s|%s|%s\\n" '
+                '"$RESUME_GROUP_ID" "$TARGET_INDEX_OFFSET" '
+                '"$RESUME_EXISTING_TARGETS" "$RESUME_TOTAL_TARGETS" '
+                '"$RESUME_TARGET_GROUPS_NUM" "$TARGET_START_POSE" '
+                '> "$ENV_LOG"\n'
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            scene_stub.chmod(0o755)
+
+            env = self._partial_scene_env(
+                configs, scene_log, env_log, root / "scene_calls")
+            result = subprocess.run(
+                ["bash", str(runtime / "dataset.sh")],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0,
+                             result.stdout + result.stderr)
+            self.assertEqual(
+                scene_log.read_text(encoding="utf-8").strip(), "1 3 1")
+            self.assertEqual(
+                env_log.read_text(encoding="utf-8").strip(),
+                "1|2|2|5|1|4.0 5.0 6.0 0.0")
+
+    def test_collect_dataset_retries_partial_scene_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            runtime, configs = self._prepare_partial_scene_fixture(root)
+            scene_log = root / "scene_args.log"
+            env_log = root / "scene_env.log"
+            call_count = root / "scene_calls"
+            scene_stub = runtime / "scene.sh"
+            scene_stub.write_text(
+                "#!/bin/bash\n"
+                'count=0; [ -f "$CALL_COUNT" ] && count=$(cat "$CALL_COUNT")\n'
+                'count=$((count + 1)); echo $count > "$CALL_COUNT"\n'
+                'printf "%s %s %s\\n" "$6" "$7" "$8" >> "$SCENE_LOG"\n'
+                'printf "%s|%s|%s|%s|%s|%s\\n" '
+                '"$RESUME_GROUP_ID" "$TARGET_INDEX_OFFSET" '
+                '"$RESUME_EXISTING_TARGETS" "$RESUME_TOTAL_TARGETS" '
+                '"$RESUME_TARGET_GROUPS_NUM" "$TARGET_START_POSE" '
+                '>> "$ENV_LOG"\n'
+                'if [ "$count" -eq 1 ]; then exit 1; fi\n'
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            scene_stub.chmod(0o755)
+
+            env = self._partial_scene_env(
+                configs, scene_log, env_log, call_count)
+            env["SCENE_RETRY_BUDGET"] = "1"
+            result = subprocess.run(
+                ["bash", str(runtime / "dataset.sh")],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0,
+                             result.stdout + result.stderr)
+            self.assertEqual(
+                call_count.read_text(encoding="utf-8").strip(), "2")
+            self.assertEqual(
+                scene_log.read_text(encoding="utf-8").splitlines(),
+                ["1 3 1", "1 3 1"])
+            self.assertEqual(
+                env_log.read_text(encoding="utf-8").splitlines(),
+                ["1|2|2|5|1|4.0 5.0 6.0 0.0",
+                 "1|2|2|5|1|4.0 5.0 6.0 0.0"])
+
+    def test_collect_dataset_retry_budget_is_bounded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            runtime, configs = self._prepare_partial_scene_fixture(root)
+            scene_log = root / "scene_args.log"
+            env_log = root / "scene_env.log"
+            call_count = root / "scene_calls"
+            scene_stub = runtime / "scene.sh"
+            scene_stub.write_text(
+                "#!/bin/bash\n"
+                'count=0; [ -f "$CALL_COUNT" ] && count=$(cat "$CALL_COUNT")\n'
+                'count=$((count + 1)); echo $count > "$CALL_COUNT"\n'
+                'printf "%s %s %s\\n" "$6" "$7" "$8" >> "$SCENE_LOG"\n'
+                "exit 1\n",
+                encoding="utf-8",
+            )
+            scene_stub.chmod(0o755)
+
+            env = self._partial_scene_env(
+                configs, scene_log, env_log, call_count)
+            env["SCENE_RETRY_BUDGET"] = "1"
+            result = subprocess.run(
+                ["bash", str(runtime / "dataset.sh")],
+                env=env, capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(result.returncode, 1,
+                             result.stdout + result.stderr)
+            self.assertEqual(
+                call_count.read_text(encoding="utf-8").strip(), "2")
+
+    def test_collect_dataset_retry_budget_zero_disables_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            runtime, configs = self._prepare_partial_scene_fixture(root)
+            scene_log = root / "scene_args.log"
+            env_log = root / "scene_env.log"
+            call_count = root / "scene_calls"
+            scene_stub = runtime / "scene.sh"
+            scene_stub.write_text(
+                "#!/bin/bash\n"
+                'count=0; [ -f "$CALL_COUNT" ] && count=$(cat "$CALL_COUNT")\n'
+                'count=$((count + 1)); echo $count > "$CALL_COUNT"\n'
+                "exit 1\n",
+                encoding="utf-8",
+            )
+            scene_stub.chmod(0o755)
+
+            env = self._partial_scene_env(
+                configs, scene_log, env_log, call_count)
+            env["SCENE_RETRY_BUDGET"] = "0"
+            result = subprocess.run(
+                ["bash", str(runtime / "dataset.sh")],
+                env=env, capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(result.returncode, 1,
+                             result.stdout + result.stderr)
+            self.assertEqual(
+                call_count.read_text(encoding="utf-8").strip(), "1")
+
+    def test_run_attempt_writes_super_diagnostic_flag(self):
+        text = RUN_ATTEMPT.read_text(encoding="utf-8")
+        self.assertIn("SUPER_DIAGNOSTIC_LOG", text)
+
+    def test_run_super_enables_optimizer_log_only_when_requested(self):
+        text = RUN_SUPER.read_text(encoding="utf-8")
+        self.assertIn("SUPER_DIAGNOSTIC_LOG", text)
+        self.assertIn("print_optimizer_log", text)
+
+    def test_super_diagnostic_logging_is_gated(self):
+        fsm = (REPO_ROOT / "pipelines/scene2data/vendor/SUPER/src/super_planner/src/super_core/fsm.cpp").read_text(encoding="utf-8")
+        planner = (REPO_ROOT / "pipelines/scene2data/vendor/SUPER/src/super_planner/src/super_core/super_planner.cpp").read_text(encoding="utf-8")
+        self.assertIn("SUPER_DIAGNOSTIC_LOG", fsm)
+        self.assertIn("effective_goal", fsm)
+        self.assertIn("SUPER_DIAGNOSTIC_LOG", planner)
+        self.assertIn("path_search", planner)
+
+    def test_attempt_env_uses_container_attempt_dir(self):
+        text = RUN_ATTEMPT.read_text(encoding="utf-8")
+        self.assertIn("ATTEMPT_DIR=/workspace/attempt", text)
+
+    def test_run_attempt_has_no_undefined_renderer_supervisor(self):
+        text = RUN_ATTEMPT.read_text(encoding="utf-8")
+        self.assertNotIn("stop_renderer_supervisor", text)
 
 
 if __name__ == "__main__":
