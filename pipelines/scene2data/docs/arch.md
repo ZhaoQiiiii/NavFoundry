@@ -23,6 +23,7 @@ dataset 模式: collect.sh -> dataset_entry.sh -> scene_entry.sh（逐场景）
 - `collection.rviz: true` 启动 host-network RViz；采集容器保持无头。
 - Goal Sender 有 10 秒无进展看门狗；目标不可达时组以 `partial` 结束，已成功样本保留。
 - 目标失败区域写入 `data/target_failures/`，下一次目标生成自动排除。
+- 采集端只落最小样本（`depth/trajectory/timestamps/goal/meta/record`）；窗口切分、`state_goal` 与动作拟合由 ZeroWAM 预处理负责，采集端不导出 WAM 训练包。
 
 ## 文件结构
 
@@ -32,7 +33,7 @@ runtime/utils/scene_entry.sh        单场景编排、service ensure、RViz
 runtime/utils/dataset_entry.sh      数据集遍历调度
 runtime/session.sh                  容器内会话 start/stop
 runtime/dataset.sh                  数据集级场景循环
-runtime/scene.sh                    场景级任务组循环、WAM 导出
+runtime/scene.sh                    场景级任务组循环
 runtime/group.sh                    每组 session、bridge、ROS 控制
 runtime/utils/container.sh          主容器与 attempt 容器
 runtime/utils/renderer_service.sh   渲染副容器生命周期

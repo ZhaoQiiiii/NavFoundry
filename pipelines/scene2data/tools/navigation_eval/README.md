@@ -132,6 +132,11 @@ AABB 宽阶段 + Möller–Trumbore 精确求交，并对加密轨迹点求精�
 都保留；开放 mesh 只限制实体内部推断，不取消已确认交点。`>0.2 s`
 odom 缺口不当作已知线段。
 
+样本读取采用最小采集格式：`record.json(status=ok)` 判定发布，
+`trajectory.npz` 提供位置/姿态（wxyz → xyzw），`timestamps.npy` 提供时间，
+`depth.npy` 提供深度证据；不再读取 `state.npy` / `quat.npy` / `saver_result.json`。
+本目录的 `events.jsonl` 是导航实验事件，和样本级事件无关，继续保留。
+
 ## 开发对比脚本（Task 5，仅实现期间使用）
 
 ```bash

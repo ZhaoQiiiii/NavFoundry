@@ -1,92 +1,140 @@
 # Scene2Data 数据格式
 
-## 1. 原始采集数据
+采集层只落真实观测、真实飞行状态、最终目标与采集流程信息。窗口切分、`state_goal`、动作拟合等预处理由 ZeroWAM 负责，本模块不再生成 WAM/Phase 2 训练包。
 
-每个目标点一个目录：
+## 1. 样本目录
+
+每个目标点一个目录（连续任务每组一个样本）：
 
 ```text
 <scene>/<group>/<target>/
-├── rgb.npy          # 可选；record_color=true 时存在
-├── depth.npy
-├── state.npy
-├── quat.npy
-├── timestamps.npy
-├── meta.json
-├── expert.npz
-├── events.jsonl
-├── README.txt
-├── saver_result.json
-└── recording.json / frames.jsonl   # WAM 开启时
+├── depth.npy        # (N,H,W) uint16，毫米
+├── trajectory.npz   # p/v/a/j [N,3] float32；q [N,4] float32（wxyz）
+├── timestamps.npy   # (N,) float64，秒
+├── goal.json        # 最终生效且实际到达的目标
+├── meta.json        # 数据语义
+├── record.json      # 采集流程信息与发布状态
+└── rgb.npy          # 可选；record_color=true 时存在
 ```
 
 | 文件 | 形状 | 类型 | 说明 |
 |---|---|---|---|
-| `rgb.npy` | `(F,H,W,3)` | `uint8` | RGB 顺序，不缩放 |
-| `depth.npy` | `(F,H,W)` | `uint16` | 毫米，原始分辨率 |
-| `state.npy` | `(F,12)` | `float32` | 世界系 `p(3), v(3), a(3), j(3)` |
-| `quat.npy` | `(F,4)` | `float32` | `wxyz`，world ← body |
-| `timestamps.npy` | `(F,)` | `float64` | 秒，来自 odom header |
-| `meta.json` | — | — | `scene_id`、`group_id`、`target_index`、`v_cmd_mps`、`fps`、`state_frame`、`quat_order`、`camera` |
-| `expert.npz` | — | — | `ctrl_pts_world (M,8,3)`、`replan_time (M,)`、`start_time (M,)`、`horizon_s (M,)`、`valid (M,)`、`fit_residual (M,)` |
+| `depth.npy` | `(N,H,W)` | `uint16` | 毫米，原始分辨率；必需 |
+| `trajectory.npz` | — | — | 字段固定为 `p/v/a/j/q`，见下 |
+| `timestamps.npy` | `(N,)` | `float64` | 秒，取**深度帧 header 时间** |
+| `goal.json` | — | — | `frame`、`position(3)`、`orientation(4, wxyz)` |
+| `meta.json` | — | — | `camera`、`depth_scale_m`、`timestamps_unit`、`fps`、`state_frame`、`orientation_order` |
+| `record.json` | — | — | `schema`、`status`、采集流程字段、完整性计数 |
+| `rgb.npy` | `(N,H,W,3)` | `uint8` | RGB 顺序，不缩放；可选 |
 
-`meta.json.camera` 保存实际 `K/D/R/P`、`width`、`height`、`pitch_deg`、`pitch_source`。`fps` 是同一连续段内正时间间隔中位数的倒数，不把 continuous 模式 cycle 间停顿时计入。
+### trajectory.npz
 
-`events.jsonl` 保存 goal/plan 事件；goal 无论 WAM 是否开启都会写，索引从 `details.effective` 或最后一条带位置的 goal 读取。`recording.json` / `frames.jsonl` 仅在 WAM 开启时生成，帧行用 `depth.npy` / `rgb.npy` + `depth_index` / `rgb_index` 引用数组。
+| 字段 | 形状 | 类型 | 说明 |
+|---|---|---|---|
+| `p` | `(N,3)` | `float32` | 位置，world 系，米 |
+| `v` | `(N,3)` | `float32` | 速度，world 系，米/秒 |
+| `a` | `(N,3)` | `float32` | 加速度，world 系，米/秒² |
+| `j` | `(N,3)` | `float32` | 加加速度，world 系，米/秒³ |
+| `q` | `(N,4)` | `float32` | 姿态，wxyz，已归一化 |
 
-采集约束：
+- `p`、`v`、`q` 来自配对 odom。
+- `a`、`j` 在 finalize 时由 `v` 沿深度时间轴做有限差分补齐；短片段无法估计时保持零值。它们是派生估计，不是直接测量值。
+- 文件通过临时文件 + `os.replace` 原子发布。
 
-- 渲染器、odom/state、DataSaver 统一按 `30 Hz`；单个目标点在内存累积，结束时一次性原子写盘。
-- 缓冲区 payload 上限 `4 GiB`（含帧数组、timestamps、expert、WAM 缓存），超过则样本不可恢复失败。
-- `saver_result.json(status=ok)` 最后写入，是样本已发布的唯一标记；崩溃残留数组不被 batch/WAM/索引/导航消费。
-- `wam_export.clean_raw_after_export=true` 时，WAM 导出成功后删除该场景的原始采集目录；删除后无法重新导出或生成索引，默认关闭。
-- 不生成 `pose.npy`、`targets.csv`、`data.csv`、`target_points.csv`、逐帧 JPG/PNG/NPZ、视频或最终 `scene_plans/`。
+### 时间语义
 
-## 2. WAM 转换后数据
+- 第 `i` 行 `depth.npy`、`trajectory.npz` 各字段与 `timestamps.npy[i]` 一一对应。
+- `timestamps.npy` 来自深度帧 header，不回退到 RGB/odom 时间；严格递增，finalize 时校验。
+- 轨迹状态是同一同步窗口内配对的 odom 样本，允许与深度时间相差最多 `0.02 s`（`ApproximateTimeSynchronizer` slop）。
+- 深度时间无效的帧直接拒绝，不保存。
 
-```text
-data/wam/
-├── splits.json
-└── <export_id>/
-    ├── dataset.json
-    └── clips/
-        └── clip_<recording_id>/
-            ├── depth.npy
-            ├── samples.npz
-            └── phase2_samples.npz   # 可选
+### goal.json
+
+```json
+{
+  "frame": "world",
+  "position": [x, y, z],
+  "orientation": [w, x, y, z]
+}
 ```
 
-`splits.json`：`{scene_id: "train" | "validation" | "test"}`。
+只记录最终生效且实际到达的目标；不保存 raw 目标或目标调整历史。`trajectory.npz` 最后一行是实际到达状态，与 goal 一个是实际值、一个是参考值。连续任务每组一个样本，goal 是整条轨迹的最终目标，不能表示中间航点的逐帧监督目标。
 
-### `samples.npz`
+### meta.json
 
-| 键 | 形状 | 类型 | 说明 |
-|---|---|---|---|
-| `sample_ids` | `(S,)` | `str` | 样本 ID |
-| `frame_indices` | `(S,9)` | `int64` | 指向 `depth.npy` |
-| `timestamps` | `(S,9)` | `float64` | 9 帧相对时间 |
-| `state_goal` | `(S,25)` | `float32` | `p0(3),v0(3),a0(3),j0(3),quat_wxyz(4),goal_body(3),vg(3),ag(3)`，`p0=0` |
+```json
+{
+  "camera": {
+    "frame_id": "camera",
+    "K": [9 floats],
+    "D": [5 floats],
+    "R": [9 floats],
+    "P": [12 floats],
+    "width": 640,
+    "height": 480,
+    "pitch_deg": 0.0,
+    "pitch_source": "identity_extrinsics"
+  },
+  "depth_scale_m": 0.001,
+  "timestamps_unit": "seconds",
+  "fps": 30.0,
+  "state_frame": "world",
+  "orientation_order": "wxyz"
+}
+```
 
-### `phase2_samples.npz`
+- 顶层字段恰为这六个；`fps` 由 `timestamps.npy` 实测，单帧为 `null`。
+- `camera` 来自深度相机 CameraInfo；`orientation_order` 同时约束 `trajectory.npz` 的 `q` 和 `goal.json` 的 `orientation`。
+- 不记录场景、组、目标、配置、渲染器等信息；样本格式版本 `schema` 在 `record.json`。
 
-| 键 | 形状 | 类型 | 说明 |
-|---|---|---|---|
-| `sample_indices` | `(K,)` | `int64` | 指向 `samples.npz` |
-| `v_cmd` | `(K,)` | `float32` | 速度指令 |
-| `action_free` | `(K,5,3)` | `float32` | Bernstein `b3..b7`，body frame |
-| `prev_ctrl` | `(K,8,3)` | `float32` | 上一版 8 个控制点，body frame |
-| `prev_available` | `(K,)` | `bool` | 上一版轨迹是否存在 |
-| `fit_position_error` | `(K,)` | `float32` | 拟合最大位置误差 |
-| `fit_velocity_error` | `(K,)` | `float32` | 拟合最大速度误差 |
-| `fit_acceleration_error` | `(K,)` | `float32` | 拟合最大加速度误差 |
+### record.json
 
-### `dataset.json`
+```json
+{
+  "schema": "zero-foundry/sample-v1",
+  "status": "ok",
+  "dataset": "InteriorGS",
+  "scene": "0001_839920",
+  "group_id": "1",
+  "target_index": 1,
+  "target_type": "point",
+  "v_cmd_mps": 3.0,
+  "config": {"path": "pipelines/scene2data/configs/test_zerowam.yaml", "sha256": "..."},
+  "renderer": "gsplat",
+  "simulator": "perfect_drone",
+  "created_at_ns": 1796705357929841032,
+  "frames": 203,
+  "rgb_frames": 0,
+  "depth_frames": 203,
+  "record_color": 0,
+  "record_depth": 1,
+  "exit_code": 0
+}
+```
 
-每个 clip 记录 `clip_id`、`depth`、`samples`、`phase2_samples`、`F`、`S`、`K`、`scene_id`、`split`、`camera`、`quality`、`files(sha256)`。
+- `status=ok` 是样本完成的唯一发布标记；只有目标到达、尾帧收尾完成、DataSaver 成功退出且完整契约（行数、goal、meta、相机）校验通过时才写 `ok`。
+- 由 `run_data_saver.sh` 在所有数据文件之后写 `record.json.tmp` → `os.replace` → `record.json`；DataSaver 不写 record。
+- 离散任务 `target_index` 为正整数；连续任务为 `null`。
+- 失败样本可以没有 `record.json`，或写 `status=failed`；不得出现 `status=ok`。
+- 所有消费者解析 JSON 字段判定状态，不依赖空格、字段顺序或固定文本；读取时不解析临时 `.tmp` 文件。
 
-### 转换规则
+## 2. 采集约束
 
-- `depth.npy`：`(F,96,160) float32 [0,1]`。中心裁剪 5:3，面积重采样到 96×160，毫米转米，无效值填 20 m，再除以 20。
-- 窗口：9 帧、间隔 0.2 s。30 Hz 下 Phase 1 每 6 帧取一帧；Phase 2 直接使用 30 Hz 专家轨迹，不另建 30 Hz observation。
-- `state_goal`：读 `state.npy` / `quat.npy`；goal 从 `events.jsonl` 读取。
-- Phase 2 门禁：`meta.json.fps >= 29.7`、实际 `camera.pitch_deg` 与 `wam_export.camera_pitch_deg` 一致、`meta.json.v_cmd_mps` 与 `wam_export.v_cmd_mps` 一致、`expert.npz` 覆盖 `[anchor, anchor+1.6 s]`。任一失败只影响 Phase 2，Phase 1 继续导出。
-- Phase 2 动作：按 anchor 绝对时间选择已发布且已生效的 plan，重新求值 `[anchor, anchor+1.6 s]`，在当前 body frame 中用当前 `p0/v0/a0` 约束拟合 7 阶 Bernstein，取 `b3..b7` 为 `action_free`；`prev_ctrl` 只用上一 anchor 当时可见的 plan。
+- 渲染器、odom/state、DataSaver 统一按 `30 Hz`；单个样本在内存累积，结束时一次性原子写盘。
+- 缓冲区 payload 上限 `4 GiB`（帧数组 + timestamps），超过则样本不可恢复失败。
+- 深度是必需数据：配置、环境变量覆盖和运行时都拒绝 `record_depth=false`；RGB 可选。
+- `depth.npy`、`trajectory.npz` 各字段、`timestamps.npy` 行数必须一致；任一不等长都拒绝发布。
+- 不生成 `state.npy`、`quat.npy`、`expert.npz`、`events.jsonl`、`frames.jsonl`、`recording.json`、`saver_result.json`、`README.txt`。
+- 不再有 WAM 导出、expert 订阅或样本级 SUPER plan；导航评估目录的实验级 `events.jsonl` 继续保留。
+
+## 3. 消费者
+
+| 工具 | 读取 |
+|---|---|
+| `tools/data_collection/sample_summary.py` | 六个数据文件；发布前即可校验，不要求已有 `record.json` |
+| `tools/batch_collection/manifest.py` | `record.json(status=ok)` + summary 计数/标志 |
+| `tools/data_manager/index_generator.py` | `goal.json`、`trajectory.npz`、`meta.json`、`record.json` |
+| `tools/navigation_eval/prepare_crossing_case.py` | `trajectory.npz`、`timestamps.npy`、`depth.npy`、`record.json` |
+| `runtime/utils/sample_retention.sh` / `runtime/scene.sh` | `record.json.status=ok` |
+
+`index_generator` 与 `prepare_crossing_case` 把 wxyz 转为 xyzw 输出；索引的起点姿态取 `trajectory.npz` 首行。

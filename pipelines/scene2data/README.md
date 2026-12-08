@@ -80,28 +80,28 @@ bash pipelines/scene2data/scripts/build.sh --rebuild
 ```text
 data/staging/InteriorGS/0001_839920/1/1
 ├── depth.npy
-├── state.npy
-├── quat.npy
+├── trajectory.npz
 ├── timestamps.npy
+├── goal.json
 ├── meta.json
-├── expert.npz
-├── events.jsonl
-├── README.txt
-└── saver_result.json
+├── record.json
+└── rgb.npy          # 可选；record_color=true 时存在
 ```
 
-每组默认 5 个目标，即 5 个样本；单场景默认 10 组，即 50 个样本。连续任务每组只产生 1 个样本。
+每组默认 5 个目标，即 5 个样本；单场景默认 10 组，即 50 个样本。连续任务每组只产生 1 个样本，`goal.json` 是整条轨迹的最终目标。
 
-`collection.record_color` / `collection.record_depth` 控制是否保存彩色图和深度图，至少开启一种；`base.yaml` 默认只采集深度。`record_color=true` 时另写 `rgb.npy`。渲染器 `publish_rate`、odom/state、DataSaver 统一为 30 Hz；一个目标点在内存累积（payload 上限 4 GiB），结束后用 `open_memmap` 一次性写盘。`saver_result.json(status=ok)` 最后原子写入，是样本已发布的唯一标记；崩溃残留数组不会被 batch、索引、导航或 WAM 导出消费。
+深度是必需数据，`record_color` 控制是否另写 `rgb.npy`。`depth.npy`、`trajectory.npz` 各字段与 `timestamps.npy` 行数必须一致；时间戳取深度帧 header，轨迹状态与深度时间允许最多 `0.02 s` 同步误差。`trajectory.npz` 的 `a/j` 由 `v` 沿深度时间轴做有限差分补齐，是派生估计值；`goal.json` 只记录最终到达的目标，不保存目标调整历史。
 
-WAM 开启时另写 `recording.json` / `frames.jsonl`；帧行用 `depth.npy` / `rgb.npy` + `depth_index` / `rgb_index` 引用数组，不再写逐帧图片。goal 始终写入 `events.jsonl`，索引和 WAM 都从事件读取目标位姿。
+渲染器 `publish_rate`、odom/state、DataSaver 统一为 30 Hz；一个目标点在内存累积（payload 上限 4 GiB），结束后一次性原子写盘。`record.json` 在所有数据文件之后由 `run_data_saver.sh` 原子写入，`status=ok` 是样本已发布的唯一标记；`DataSaver` 只有在目标到达、尾帧收尾完成且 finalize 成功时才以 0 退出。崩溃残留目录不会被 retention、batch、索引或导航读取。
+
+窗口切分、`state_goal`、动作拟合等预处理由 ZeroWAM 负责，本模块不再导出 WAM/Phase 2 训练包。
 
 ## 失败恢复与部分样本
 
 单个目标失败不再回滚整组数据：
 
 - Goal Sender 连续 `10s` 没有距离改善且速度接近静止时判定目标不可达，退出码 `42`；
-- `group.sh` 立即停止当前轮次，只删除未完成样本（没有 `saver_result.json(status=ok)` 的目录），保留之前成功样本，并以退出码 `7` 结束当前组；
+- `group.sh` 立即停止当前轮次，只删除未完成样本（没有 `record.json(status=ok)` 的目录），保留之前成功样本，并以退出码 `7` 结束当前组；
 - `scene.sh` 将部分组归档为 `partial`，继续处理后续组；场景有部分数据时退出码为 `1`，全部组失败且无数据时为 `2`；
 - Data Saver 非零退出会写失败标记，组循环立即失败，不再空等 60 秒超时。
 
@@ -143,46 +143,6 @@ pipelines/scene2data/.venv/bin/python -m unittest discover -s pipelines/scene2da
 ```
 
 根目录的 pytest 通过 `pipelines/pyproject.toml` 的 `norecursedirs` 跳过本模块；采集测试必须用上面的独立命令运行。
-
-## WAM 训练包导出
-
-采集成功归档后，`runtime/scene.sh` 会自动调用独立入口生成 Phase 1/Phase 2 训练包：
-
-```bash
-bash pipelines/scene2data/runtime/utils/build_wam_dataset.sh \
-  --config pipelines/scene2data/configs/base.yaml \
-  --source pipelines/scene2data/data/staging/<dataset>/<scene> \
-  --output pipelines/scene2data/data/wam
-```
-
-输出是 `<output>/<export_id>/dataset.json` 加 `clips/<clip_id>/{depth.npy,samples.npz,phase2_samples.npz?}`；同一份 `depth.npy` 被 `samples.npz` 和可选的 `phase2_samples.npz` 共用。`samples.npz` 只保存 `frame_indices`，不复制深度。原始采集目录不移动、不删除；导出失败可用同一命令重试，已发布的同身份结果会被复用。
-
-配置在 YAML 的 `wam_export` 段：
-
-```yaml
-wam_export:
-  enabled: true
-  phases: [1, 2]
-  v_cmd_mps: 3.0          # null 时只允许 Phase 1
-  camera_pitch_deg: 0.0   # 与 meta.json.camera.pitch_deg 一致
-  clean_raw_after_export: false  # 导出成功后删除原始采集目录
-  output_dir: ""          # 空 = <data_output_dir>/wam
-```
-
-`clean_raw_after_export=true` 时，场景导出成功且退出码为 0 后删除该场景的原始采集目录；导出失败、Phase 2 请求未满足或 WAM 关闭时不会删除。删除后无法重新导出、补做 Phase 2 或重新生成索引，开启前请确认 WAM 包已可用。该选项只作用于单场景/数据集采集流程，batch 调度器不走这条清理路径。
-
-Phase 2 独立门禁：`meta.json.fps >= 29.7`、实际 `camera.pitch_deg` 与 `camera_pitch_deg` 一致、`meta.json.v_cmd_mps` 与 `v_cmd_mps` 一致、`expert.npz` 覆盖 `[anchor, anchor+1.6 s]`。任一失败只跳过 Phase 2，Phase 1 继续导出。当前采集链路为 30 Hz、pitch 0°、`v_cmd=3.0 m/s`；FlowPilot 默认的 -15°、6.0 m/s 是对照值，训练/推理必须使用数据实际配置。
-
-退出码约定：
-
-- `0`：采集/导出完成，请求的阶段均可用；
-- `20`：训练包已发布，但请求了 Phase 2 而没有有效动作（或缺少 `v_cmd_mps`）；
-- `21`：没有可发布的训练包（例如没有已关闭的 recording）；
-- 采集本身失败时保持采集原退出码，不被导出状态覆盖。
-
-`phase2_samples.npz` 只在 `K>0` 时存在；Phase 2 还要求渲染 pose 与图像的时间/身份关联已核实（`render_pose_verified=true`）。Phase 2 动作来自 `expert.npz` 记录的 SUPER plan：按 anchor 绝对时间重新求值 `[anchor, anchor+1.6 s]`，转到当前 body frame 后用当前 `p0/v0/a0` 约束拟合 7 阶 Bernstein，取 `b3..b7` 作为 `action_free`；`prev_ctrl` 只使用上一 anchor 当时可见的 plan。
-
-batch 模式不在 attempt 内自动导出；`scheduler.py` 只在 `manifest.commit_group` 接受并冻结逻辑组后，对 `artifacts/<scene_key>/<group_id>/<attempt_id>` 调用同一 `build_dataset`。
 
 ## 与视频模块的边界
 
