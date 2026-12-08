@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# shellcheck source=/dev/null
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/record_status.sh"
+
 # 只保留已发布成功的样本；失败轮次不能把前面成功的目录一起删掉。
 remove_incomplete_samples() {
     local collect_dir="${1:-}"
@@ -9,8 +12,7 @@ remove_incomplete_samples() {
         [ -d "$dir" ] || continue
         name="$(basename "$dir")"
         [[ "$name" =~ ^[0-9]+$ ]] || continue
-        if [ -f "$dir/saver_result.json" ] && \
-           grep -q '"status":"ok"' "$dir/saver_result.json" 2>/dev/null; then
+        if record_is_ok "$dir/record.json"; then
             continue
         fi
         echo "[$(date)] 删除未完成样本: $dir"

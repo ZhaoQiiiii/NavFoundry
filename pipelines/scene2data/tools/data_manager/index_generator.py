@@ -3,112 +3,122 @@
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
 from scipy.spatial.transform import Rotation
+
+TOOLS_ROOT = Path(__file__).resolve().parents[1]
+DATA_COLLECTION = TOOLS_ROOT / "data_collection"
+if str(DATA_COLLECTION) not in sys.path:
+    sys.path.insert(0, str(DATA_COLLECTION))
+
+from sample_summary import SAMPLE_SCHEMA, summarize_sample  # noqa: E402
 
 
 class IndexGenerationError(RuntimeError):
     pass
 
 
-def load_goal_events(task_dir):
-    path = Path(task_dir) / "events.jsonl"
-    if not path.is_file():
-        raise IndexGenerationError("missing events.jsonl: %s" % path)
-    events = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            value = json.loads(line)
-        except ValueError as exc:
-            raise IndexGenerationError("invalid events.jsonl: %s" % exc) from exc
-        if isinstance(value, dict):
-            events.append(value)
-    return events
+def _read_json(path, name):
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise IndexGenerationError(
+            "missing or invalid %s: %s" % (name, path)) from exc
+    if not isinstance(payload, dict):
+        raise IndexGenerationError("invalid %s: %s" % (name, path))
+    return payload
+
+
+def load_goal(task_dir):
+    """Return the final goal position and wxyz quaternion."""
+    task_dir = Path(task_dir)
+    payload = _read_json(task_dir / "goal.json", "goal.json")
+    if payload.get("frame") != "world":
+        raise IndexGenerationError("invalid goal frame: %s" % task_dir)
+    try:
+        position = np.asarray(payload.get("position"), dtype=np.float64)
+        orientation = np.asarray(payload.get("orientation"), dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise IndexGenerationError("invalid goal pose: %s" % task_dir) from exc
+    if position.shape != (3,) or not np.all(np.isfinite(position)):
+        raise IndexGenerationError("invalid goal position: %s" % task_dir)
+    if orientation.shape != (4,) or not np.all(np.isfinite(orientation)):
+        raise IndexGenerationError("invalid goal orientation: %s" % task_dir)
+    if float(np.linalg.norm(orientation)) <= 0.0:
+        raise IndexGenerationError("zero goal orientation: %s" % task_dir)
+    return position, orientation
+
+
+def orientation_order(task_dir):
+    payload = _read_json(Path(task_dir) / "meta.json", "meta.json")
+    order = payload.get("orientation_order")
+    if order != "wxyz":
+        raise IndexGenerationError(
+            "invalid orientation_order: %s" % task_dir)
+    return order
 
 
 def parse_goal_pose(task_dir):
-    """Return the effective goal pose as [x, y, z, qx, qy, qz, qw]."""
-    events = load_goal_events(task_dir)
-    goals = [
-        event for event in events
-        if event.get("event") == "goal"
-        and isinstance(event.get("details"), dict)
-    ]
-    effective = [
-        event for event in goals
-        if event["details"].get("effective") is True
-    ]
-    if effective:
-        chosen = effective[-1]
-    else:
-        with_position = [
-            event for event in goals
-            if event["details"].get("position") is not None
-            or event["details"].get("waypoints")
-        ]
-        if not with_position:
-            raise IndexGenerationError("missing goal event: %s" % task_dir)
-        chosen = with_position[-1]
-
-    details = chosen["details"]
-    position = details.get("position")
-    if position is None and details.get("waypoints"):
-        position = details["waypoints"][-1]
-    if position is None:
-        raise IndexGenerationError("goal has no position: %s" % task_dir)
-    position = np.asarray(position, dtype=np.float64)
-    if position.shape != (3,) or not np.all(np.isfinite(position)):
-        raise IndexGenerationError("invalid goal position: %s" % task_dir)
-
-    orientation = details.get("orientation", [0.0, 0.0, 0.0, 1.0])
-    order = details.get("orientation_order", "xyzw")
-    orientation = np.asarray(orientation, dtype=np.float64)
-    if orientation.shape != (4,) or not np.all(np.isfinite(orientation)):
-        raise IndexGenerationError("invalid goal orientation: %s" % task_dir)
-    if order == "wxyz":
+    """Return the final goal pose as [x, y, z, qx, qy, qz, qw]."""
+    position, orientation = load_goal(task_dir)
+    if orientation_order(task_dir) == "wxyz":
         orientation = orientation[[1, 2, 3, 0]]
-    elif order != "xyzw":
-        raise IndexGenerationError("invalid orientation_order: %s" % task_dir)
-    if float(np.linalg.norm(orientation)) <= 0.0:
-        raise IndexGenerationError("zero goal orientation: %s" % task_dir)
     return np.concatenate([position, orientation])
 
 
+def _count(payload, key):
+    value = payload.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
 def require_published(task_dir):
-    path = Path(task_dir) / "saver_result.json"
+    task_dir = Path(task_dir)
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(
+            (task_dir / "record.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise IndexGenerationError("unpublished sample: %s" % task_dir) from exc
-    if not isinstance(payload, dict) or payload.get("status") != "ok":
+        raise IndexGenerationError(
+            "unpublished sample: %s" % task_dir) from exc
+    if (not isinstance(payload, dict)
+            or payload.get("schema") != SAMPLE_SCHEMA
+            or payload.get("status") != "ok"
+            or _count(payload, "exit_code") != 0):
+        raise IndexGenerationError("unpublished sample: %s" % task_dir)
+    summary = summarize_sample(task_dir)
+    if not summary["valid"]:
+        raise IndexGenerationError(
+            "unpublished sample: %s: %s"
+            % (task_dir, "; ".join(summary["errors"])))
+    if (_count(payload, "frames") != summary["frames"]
+            or _count(payload, "rgb_frames") != summary["rgb_frames"]
+            or _count(payload, "depth_frames") != summary["depth_frames"]):
         raise IndexGenerationError("unpublished sample: %s" % task_dir)
 
 
 def load_start_pose(task_dir):
-    state_path = Path(task_dir) / "state.npy"
-    quat_path = Path(task_dir) / "quat.npy"
+    task_dir = Path(task_dir)
     try:
-        state = np.load(state_path, mmap_mode="r", allow_pickle=False)
-        quat = np.load(quat_path, mmap_mode="r", allow_pickle=False)
-    except (OSError, ValueError) as exc:
-        raise IndexGenerationError("missing state/quat: %s" % task_dir) from exc
-    if state.ndim != 2 or state.shape[1] != 12 or state.shape[0] < 1:
-        raise IndexGenerationError("invalid state.npy: %s" % task_dir)
-    if quat.ndim != 2 or quat.shape[1] != 4 or quat.shape[0] < 1:
-        raise IndexGenerationError("invalid quat.npy: %s" % task_dir)
-    position = np.asarray(state[0, 0:3], dtype=np.float64)
-    w, x, y, z = [float(value) for value in quat[0]]
-    orientation = np.asarray([x, y, z, w], dtype=np.float64)
-    if not np.all(np.isfinite(position)) \
-            or not np.all(np.isfinite(orientation)) \
-            or float(np.linalg.norm(orientation)) <= 0.0:
-        raise IndexGenerationError("invalid start pose: %s" % task_dir)
-    return np.concatenate([position, orientation])
+        with np.load(task_dir / "trajectory.npz", allow_pickle=False) as data:
+            position = np.asarray(data["p"][0], dtype=np.float64)
+            quat = np.asarray(data["q"][0], dtype=np.float64)
+    except (OSError, ValueError, KeyError, IndexError) as exc:
+        raise IndexGenerationError(
+            "missing trajectory.npz: %s" % task_dir) from exc
+    if position.shape != (3,) or not np.all(np.isfinite(position)):
+        raise IndexGenerationError("invalid start position: %s" % task_dir)
+    if quat.shape != (4,) or not np.all(np.isfinite(quat)):
+        raise IndexGenerationError(
+            "invalid start orientation: %s" % task_dir)
+    if float(np.linalg.norm(quat)) <= 0.0:
+        raise IndexGenerationError("zero start orientation: %s" % task_dir)
+    if orientation_order(task_dir) == "wxyz":
+        quat = quat[[1, 2, 3, 0]]
+    return np.concatenate([position, quat])
 
 
 def pose_text(pose):

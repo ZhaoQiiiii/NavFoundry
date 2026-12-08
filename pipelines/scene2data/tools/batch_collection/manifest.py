@@ -21,23 +21,16 @@ if str(TOOLS_ROOT) not in sys.path:
 from data_collection.sample_summary import summarize_sample
 
 SCHEMA = "zero-foundry/group-manifest-v1"
-SAMPLE_MARKERS = {
-    "state.npy", "quat.npy", "timestamps.npy", "meta.json",
-    "saver_result.json",
-}
+SAMPLE_SCHEMA = "zero-foundry/sample-v1"
+SAMPLE_MARKERS = {"record.json"}
 ROLES = {
-    "rgb.npy": "rgb",
+    "trajectory.npz": "trajectory",
     "depth.npy": "depth",
-    "state.npy": "state",
-    "quat.npy": "quat",
+    "rgb.npy": "rgb",
     "timestamps.npy": "timestamps",
     "meta.json": "metadata",
-    "expert.npz": "expert",
-    "recording.json": "metadata",
-    "frames.jsonl": "metadata",
-    "events.jsonl": "metadata",
-    "saver_result.json": "metadata",
-    "README.txt": "metadata",
+    "goal.json": "goal",
+    "record.json": "metadata",
 }
 
 
@@ -81,22 +74,11 @@ def _flag(saver, key, default=True):
     return bool(value)
 
 
-def _int_field(saver, key):
-    value = saver.get(key)
+def _int_field(record, key):
+    value = record.get(key)
     if isinstance(value, bool) or not isinstance(value, int):
         return -1
     return value
-
-
-def _closed_recording(record):
-    path = record / "recording.json"
-    if not path.is_file():
-        return False
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError:
-        return False
-    return isinstance(payload, dict) and payload.get("closed") is True
 
 
 def validate_group(group_dir, expected_samples, group_id=None):
@@ -113,43 +95,45 @@ def validate_group(group_dir, expected_samples, group_id=None):
             for error in summary["errors"]:
                 errors.append(f"{rel}: {error}")
 
-        saver_file = record / "saver_result.json"
-        if not saver_file.is_file():
-            errors.append(f"{rel}: missing saver_result.json")
-            continue
+        record_file = record / "record.json"
         try:
-            saver = json.loads(saver_file.read_text(encoding="utf-8"))
-        except ValueError:
-            errors.append(f"{rel}: invalid saver_result.json")
+            payload = json.loads(record_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            errors.append(f"{rel}: invalid record.json")
             continue
-        if not isinstance(saver, dict) or saver.get("status") != "ok":
-            errors.append(f"{rel}: saver status {saver.get('status')!r}")
+        if not isinstance(payload, dict):
+            errors.append(f"{rel}: record.json must be an object")
             continue
+        if payload.get("schema") != SAMPLE_SCHEMA:
+            errors.append(
+                f"{rel}: record schema {payload.get('schema')!r}")
+            continue
+        if payload.get("status") != "ok":
+            errors.append(f"{rel}: status {payload.get('status')!r}")
+            continue
+        if _int_field(payload, "exit_code") != 0:
+            errors.append(f"{rel}: record exit_code mismatch")
 
         frames = summary["frames"]
-        if _int_field(saver, "frames") != frames:
-            errors.append(f"{rel}: saver frame count mismatch")
-        if _int_field(saver, "rgb_frames") != summary["rgb_frames"]:
-            errors.append(f"{rel}: saver rgb count mismatch")
-        if _int_field(saver, "depth_frames") != summary["depth_frames"]:
-            errors.append(f"{rel}: saver depth count mismatch")
+        if _int_field(payload, "frames") != frames:
+            errors.append(f"{rel}: record frame count mismatch")
+        if _int_field(payload, "rgb_frames") != summary["rgb_frames"]:
+            errors.append(f"{rel}: record rgb count mismatch")
+        if _int_field(payload, "depth_frames") != summary["depth_frames"]:
+            errors.append(f"{rel}: record depth count mismatch")
 
         record_color = _flag(
-            saver, "record_color", default=summary["record_color"])
+            payload, "record_color", default=summary["record_color"])
         record_depth = _flag(
-            saver, "record_depth", default=summary["record_depth"])
+            payload, "record_depth", default=summary["record_depth"])
+        if not record_depth:
+            errors.append(f"{rel}: record_depth disabled; depth is required")
         if not record_color and not record_depth:
             errors.append(f"{rel}: no capture modality enabled")
         if record_color and summary["rgb_frames"] != frames:
             errors.append(f"{rel}: missing rgb.npy for enabled color")
         if record_depth and summary["depth_frames"] != frames:
             errors.append(f"{rel}: missing depth.npy for enabled depth")
-
-        wam_expected = _flag(
-            saver, "wam_recording",
-            default=(record / "recording.json").is_file())
-        if wam_expected and not _closed_recording(record):
-            errors.append(f"{rel}: WAM recording is not closed")
 
     sample_group = group_id if group_id is not None else Path(group_dir).name
     samples = [

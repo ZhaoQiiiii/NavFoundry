@@ -170,63 +170,6 @@ class CollectionRuntimeTests(unittest.TestCase):
         group_text = COLLECT_GROUP.read_text(encoding="utf-8")
         self.assertIn("RECORD_COLOR RECORD_DEPTH CAPTURE_FPS", group_text)
 
-    def test_collect_dataset_cleans_raw_after_export(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            collection = root / "pipelines/scene2data"
-            runtime = collection / "runtime"
-            utils = runtime / "utils"
-            configs = collection / "configs"
-            for path in (utils, runtime, configs):
-                path.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(COLLECT_DATASET, runtime / "dataset.sh")
-            shutil.copyfile(
-                REPO_ROOT / "pipelines/scene2data/config.sh",
-                collection / "config.sh")
-            for name in ("config_loader.py", "collection_config.py",
-                         "read_config.py"):
-                shutil.copyfile(UTILS / name, utils / name)
-            datasets = root / "datasets"
-            (datasets / "InteriorGS" / "scene_a" / "output").mkdir(
-                parents=True)
-            output = root / "output"
-            (configs / "base.yaml").write_text(textwrap.dedent(f"""
-                profile: zero-foundry-collection
-                container: {{name: zero-foundry, visualization_mode: "off", image: zero-foundry:scene2data, renderer_image: robokit:latest}}
-                paths: {{datasets_dir: "{datasets}", data_output_dir: "{output}"}}
-                dataset: {{name: InteriorGS, target_scene: "", target_type: point}}
-                preprocess:
-                  denoise: {{max_size: 3.0, min_opacity: 0.1, sor_neighbors: 20, sor_std_ratio: 2.0}}
-                collection: {{max_scenes: 1, lidar_render_enabled: true}}
-                task: {{groups: 1, targets: 1}}
-                wam_export: {{enabled: true, clean_raw_after_export: true}}
-            """), encoding="utf-8")
-            (utils / "data_manager.sh").write_text(
-                "#!/bin/bash\nexit 0\n", encoding="utf-8")
-            collect_scene = runtime / "scene.sh"
-            collect_scene.write_text(
-                "#!/bin/bash\n"
-                'mkdir -p "$3/InteriorGS/scene_a/1/1"\n'
-                'touch "$3/InteriorGS/scene_a/1/1/state.npy"\n'
-                "exit 0\n",
-                encoding="utf-8",
-            )
-            collect_scene.chmod(0o755)
-            env = os.environ.copy()
-            env.update({
-                "COLLECTION_CONFIG": str(configs / "base.yaml"),
-                "TARGET_SCENE_NAME": "scene_a",
-                "MAX_SCENES_NUM": "1",
-            })
-            result = subprocess.run(
-                ["bash", str(runtime / "dataset.sh")],
-                env=env, capture_output=True, text=True,
-            )
-            self.assertEqual(result.returncode, 0,
-                             result.stdout + result.stderr)
-            self.assertFalse(
-                (output / "staging/InteriorGS/scene_a").exists())
-
     def test_group_reports_partial_and_keeps_successful_samples(self):
         text = COLLECT_GROUP.read_text(encoding="utf-8")
         self.assertIn("SAVE_FAILED_FILE", text)
@@ -273,7 +216,7 @@ class CollectionRuntimeTests(unittest.TestCase):
                 REPO_ROOT / "pipelines/scene2data/config.sh",
                 collection / "config.sh")
             for name in ("config_loader.py", "collection_config.py",
-                         "read_config.py"):
+                         "read_config.py", "record_status.sh"):
                 shutil.copyfile(UTILS / name, utils / name)
 
             scene_dir = root / "datasets/InteriorGS/scene_a"
@@ -290,7 +233,6 @@ class CollectionRuntimeTests(unittest.TestCase):
                   denoise: {{max_size: 3.0, min_opacity: 0.1, sor_neighbors: 20, sor_std_ratio: 2.0}}
                 collection: {{max_scenes: 1, lidar_render_enabled: true}}
                 task: {{groups: 1, targets: 2}}
-                wam_export: {{enabled: false}}
             """), encoding="utf-8")
 
             (utils / "targets_generator.sh").write_text(
@@ -305,11 +247,12 @@ class CollectionRuntimeTests(unittest.TestCase):
                 "#!/bin/bash\n"
                 'source "$(dirname "$0")/../config.sh"\n'
                 'temp="${TEMP_DIR:-$COLLECTION_ROOT/temp}"\n'
+                'printf \'%s\\n\' "${GROUP_ID:-}" > "$GROUP_ENV_FILE"\n'
                 'mkdir -p "$temp/collect_data/1" "$temp/collect_data/2"\n'
                 "echo '{\"status\":\"ok\",\"frames\":10}' "
-                '> "$temp/collect_data/1/saver_result.json"\n'
+                '> "$temp/collect_data/1/record.json"\n'
                 "echo '{\"status\":\"failed\",\"frames\":3}' "
-                '> "$temp/collect_data/2/saver_result.json"\n'
+                '> "$temp/collect_data/2/record.json"\n'
                 'rm -rf "$temp/collect_data/2"\n'
                 'echo goal_unreachable > "$temp/group_failure_reason"\n'
                 "exit 7\n",
@@ -332,7 +275,9 @@ class CollectionRuntimeTests(unittest.TestCase):
             env.update({
                 "COLLECTION_CONFIG": str(configs / "base.yaml"),
                 "GROUP_RESULT_DIR": str(group_results),
+                "GROUP_ENV_FILE": str(root / "group_env.txt"),
             })
+            env.pop("GROUP_ID", None)
             result = subprocess.run(
                 ["bash", str(runtime / "scene.sh"),
                  str(root), str(scene_dir), str(staging),
@@ -342,7 +287,7 @@ class CollectionRuntimeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1,
                              result.stdout + result.stderr)
             sample_root = staging / "InteriorGS/scene_a/1"
-            self.assertTrue((sample_root / "1/saver_result.json").is_file())
+            self.assertTrue((sample_root / "1/record.json").is_file())
             self.assertFalse((sample_root / "2").exists())
             group_result = group_results / "group_1.json"
             self.assertTrue(group_result.is_file())
@@ -351,12 +296,16 @@ class CollectionRuntimeTests(unittest.TestCase):
             self.assertEqual(payload["status"], "partial")
             self.assertEqual(payload["actual_samples"], 1)
             self.assertEqual(payload["reason"], "goal_unreachable")
+            self.assertEqual(
+                (root / "group_env.txt").read_text(encoding="utf-8").strip(),
+                "1")
 
     def test_collect_scene_counts_published_samples(self):
         text = COLLECT_SCENE.read_text(encoding="utf-8")
-        self.assertIn('saver_result.json', text)
-        self.assertIn('payload.get("status") == "ok"', text)
+        self.assertIn("count_published_samples", text)
+        self.assertIn("record_status.sh", text)
         self.assertIn("incomplete_samples", text)
+        self.assertNotIn("saver_result.json", text)
         self.assertNotIn('-name data.csv', text)
 
     def test_collect_scene_counts_interactive_samples(self):
@@ -386,6 +335,50 @@ class CollectionRuntimeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertIn("configs", result.stderr)
 
+    def test_scene_has_no_wam_export(self):
+        text = COLLECT_SCENE.read_text(encoding="utf-8")
+        self.assertNotIn("build_wam_dataset.sh", text)
+        self.assertNotIn("run_wam_export", text)
+
+    def test_group_has_no_wam_wait(self):
+        text = COLLECT_GROUP.read_text(encoding="utf-8")
+        self.assertNotIn("wait_wam_recordings_closed", text)
+        self.assertNotIn("WAM_RECORD", text)
+
+    def test_scheduler_has_no_wam_export(self):
+        path = COLLECTION / "tools/batch_collection/scheduler.py"
+        self.assertNotIn("wam_export", path.read_text(encoding="utf-8"))
+
+    def test_group_uses_record_and_sibling_cycle_done(self):
+        text = COLLECT_GROUP.read_text(encoding="utf-8")
+        self.assertNotIn("saver_result.json", text)
+        self.assertIn("collect_data/*.cycle_done", text)
+        self.assertIn("record.json", text)
+        self.assertIn('record_is_ok "$RECORD_FILE"', text)
+
+    def test_group_exports_collection_identity(self):
+        text = COLLECT_GROUP.read_text(encoding="utf-8")
+        self.assertIn('export COLLECTION_GROUP_ID="$GROUP_ID"', text)
+        self.assertIn('export COLLECTION_GROUP_ID="${GROUP_ID:-continuous}"',
+                      text)
+        self.assertIn('export COLLECTION_TARGET_INDEX="$cycle"', text)
+        self.assertIn('export COLLECTION_TARGET_INDEX=""', text)
+        self.assertIn('export TARGET_SCENE_NAME="$SCENE_NAME"', text)
+        self.assertIn("COLLECTION_RENDERER", text)
+        self.assertIn("COLLECTION_SIMULATOR", text)
+
+    def test_pub_goal_failure_uses_collection_identity(self):
+        text = (COLLECTION / "tools/data_collection/pub_goal.py").read_text(
+            encoding="utf-8")
+        self.assertIn('os.environ.get("TARGET_SCENE_NAME"', text)
+        self.assertIn('os.environ.get("COLLECTION_GROUP_ID"', text)
+        self.assertNotIn("WAM_", text)
+
+    def test_v_cmd_reaches_entry_points(self):
+        for path in (SCENE, ATTEMPT_ENTRY, RUN_ATTEMPT):
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("V_CMD_MPS", text, str(path))
+
     def test_collect_dataset_selects_runtime_scene(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -403,7 +396,8 @@ class CollectionRuntimeTests(unittest.TestCase):
                 REPO_ROOT / "pipelines/scene2data/config.sh",
                 collection / "config.sh",
             )
-            for name in ("config_loader.py", "collection_config.py", "read_config.py"):
+            for name in ("config_loader.py", "collection_config.py",
+                         "read_config.py", "record_status.sh"):
                 shutil.copyfile(UTILS / name, utils / name)
             datasets = root / "datasets"
             for scene in ("scene_a", "scene_b"):

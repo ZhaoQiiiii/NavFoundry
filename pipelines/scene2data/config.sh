@@ -60,6 +60,15 @@ for cfg_name in $(compgen -v CFG_); do
 done
 unset CONFIG_RUNTIME_OVERRIDES
 
+# 深度是必需数据；运行时的 RECORD_DEPTH=False 覆盖必须在启动容器前被拒绝。
+case "${RECORD_DEPTH:-}" in
+    True|true|1) ;;
+    *)
+        echo "错误: RECORD_DEPTH 只能为 True/true/1（深度是必需数据）" >&2
+        exit 2
+        ;;
+esac
+
 # data_output_dir 为空时落到 collection 根目录下的 data。
 if [ -z "${DATA_OUTPUT_DIR:-}" ]; then
     DATA_OUTPUT_DIR="$COLLECTION_ROOT/data"

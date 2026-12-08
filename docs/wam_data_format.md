@@ -11,7 +11,7 @@
 - 深度窗口固定为 **9 帧 × 96×160**:1 个条件帧 + 8 个未来帧,间隔 0.2 s,覆盖 1.6 s。
 - 动作使用 **7 阶 Bernstein 多项式**,`T=1.6 s`,8 个控制点;`b0..b2` 由当前 `p0,v0,a0` 硬约束,网络只预测 `b3..b7`(5×3)。
 - 原始数据建议**按 episode 存 HDF5**,训练时按窗口索引采样;不要把大量重叠窗口重复落盘。
-- scene2data 新采集格式为 30 Hz 的 `state.npy/quat.npy/timestamps.npy` + `depth.npy` + `events.jsonl` + `expert.npz`;Phase 1 用 0.2 s 降采样窗口,Phase 2 用同一 30 Hz 数据上的密集 SUPER 专家轨迹。
+- scene2data 采集交付为最小样本：30 Hz 的 `depth.npy` + `trajectory.npz`（`p/v/a/j/q`）+ `timestamps.npy` + `goal.json` + `meta.json` + `record.json`；窗口切分、`state_goal`、Bernstein 拟合与动作筛选由 ZeroWAM 预处理完成，采集端不再导出 WAM/Phase 2 训练包。
 
 ## 1. 分析来源
 
@@ -48,9 +48,9 @@
 | 路径 | 用途 |
 | --- | --- |
 | `/home/wzq/workspace/ZeroFoundry/docs/new_arch.md:24-56` | Phase 1 候选交付格式:`depth.npy [T,96,160]`、`samples.npz(frame_indices/timestamps/state_goal)`、`dataset.json`;State `[16]` + Goal `[9]` = `[25]` |
-| `pipelines/scene2data/docs/data_format.md` | scene2data 原始 npy 采集与 WAM 训练包契约 |
-| `pipelines/scene2data/tools/data_collection/data_saver.py` | 30 Hz 内存累积:写 `state.npy/quat.npy/timestamps.npy/depth.npy/meta.json/expert.npz/events.jsonl` |
-| `pipelines/scene2data/configs/base.yaml` | 采集数据集、目标类型、30 Hz、彩色/深度开关与 WAM 导出配置 |
+| `pipelines/scene2data/docs/data_format.md` | scene2data 最小样本契约（depth/trajectory/timestamps/goal/meta/record） |
+| `pipelines/scene2data/tools/data_collection/data_saver.py` | 30 Hz 内存累积：写 `depth.npy/trajectory.npz/timestamps.npy/meta.json/goal.json`；`record.json` 由 wrapper 写 |
+| `pipelines/scene2data/configs/base.yaml` | 采集数据集、目标类型、30 Hz、深度/RGB 开关与 `v_cmd_mps` |
 
 ## 2. 模型输入契约
 
@@ -332,20 +332,17 @@ data/wam/
 
 ## 6. 与现有 ZeroWAM / ZeroFoundry 采集格式的映射
 
-scene2data 新采集产物(`pipelines/scene2data/docs/data_format.md`):
+scene2data 采集产物(`pipelines/scene2data/docs/data_format.md`):
 
 ```text
 <scene>/<group>/<target>/
-  depth.npy        # (F,H,W) uint16,毫米
-  rgb.npy          # 可选,(F,H,W,3) uint8
-  state.npy        # (F,12) float32,世界系 p,v,a,j
-  quat.npy         # (F,4) float32,wxyz
-  timestamps.npy   # (F,) float64,秒
-  meta.json        # fps、v_cmd_mps、camera(K/D/R/P,width,height,pitch_deg)
-  expert.npz       # ctrl_pts_world/replan_time/start_time/horizon_s/valid/fit_residual
-  events.jsonl     # goal/plan 事件;goal 始终有
-  recording.json / frames.jsonl   # WAM 开启时
-  saver_result.json               # status=ok 发布标记
+  depth.npy        # (N,H,W) uint16,毫米;必需
+  trajectory.npz   # p/v/a/j [N,3] float32;q [N,4] float32(wxyz)
+  timestamps.npy   # (N,) float64,秒;深度帧 header 时间
+  goal.json        # 最终到达目标:frame/position/orientation(wxyz)
+  meta.json        # camera、depth_scale_m、timestamps_unit、fps、state_frame、orientation_order
+  record.json      # schema/status/采集流程字段/计数;status=ok 是发布标记
+  rgb.npy          # 可选
 ```
 
 映射到训练包:
@@ -353,24 +350,28 @@ scene2data 新采集产物(`pipelines/scene2data/docs/data_format.md`):
 | 原始字段 | 映射后 | 说明 |
 | --- | --- | --- |
 | `timestamps.npy` | 窗口时间/`timestamps` | 按 0.2 s 间隔取 9 帧;窗口不跨分段/丢帧/失败边界 |
-| `state.npy[:,0:3]` / `quat.npy` | `state_goal` 的 p/v/a/j/quat | quat 已是 `wxyz`;`a/j` 全 0 时采集端按时间差分补齐 |
+| `trajectory.npz` 的 `p/v/q` | `state_goal` 的 p/v/a/j/quat | `a/j` 是沿深度时间轴的有限差分估计,不是直接测量值;短片段无法估计时保持零值 |
 | `depth.npy` | clip `depth.npy` | 中心裁剪 5:3、面积重采样 96×160、毫米转米、无效填 20 m、`/20` |
-| `events.jsonl` goal | `goal_body` | 优先 `details.effective=true`,否则最后一条带位置的 goal |
-| `expert.npz` + plan events | `action_free` / `prev_ctrl` | 按 anchor 绝对时间重新求值 SUPER plan,body 系约束拟合 |
-| `meta.json` | Phase 2 门禁 | `fps>=29.7`、pitch 与导出配置一致、`v_cmd_mps` 一致 |
+| `goal.json` | `goal_body` | 只保存最终目标;连续模式按最终目标重标注,不恢复中间航点意图 |
+| `meta.json` | Phase 2 门禁 | fps、pitch、`v_cmd_mps` 以数据实际值为准 |
+| `record.json` | 发布与分组 | `status=ok` 才能消费;`target_index` 等用于分组和筛选 |
 
-`expert.npz` 中的 `ctrl_pts_world` 只用于记录和覆盖检查;anchor 重采样仍使用 `events.jsonl` 中保留的原始 SUPER 分段多项式。SUPER `getCoeffMat()` 每段为降幂系数,导出适配层先反转为升幂再求值。
+数据边界:
+
+- 深度是必需数据;`record_color=false` 时没有 `rgb.npy`。
+- 不再保存样本级 SUPER plan、expert、events、frames、recording;原 Phase 2 的 plan-derived `action_free` / `prev_ctrl` 无法从新样本恢复。
+- ZeroWAM 需要另行实现基于实际轨迹的动作拟合,并明确 `prev_ctrl` 缺失策略或经验证的替代定义;本次不修改 ZeroWAM,也不宣称其已支持新格式。
+- 采集时间戳是深度帧时间;轨迹状态与深度允许最多 0.02 s 同步误差,不能精确还原 odom 时间或执行严格的时间插值。
+- 导航评估的实验级 `events.jsonl` 保留,但不属于样本。
 
 当前 gsplat 相机为 640×480、`fx=fy=618.6`、pitch 0°;FlowPilot 默认 -15°,训练/推理必须与数据实际 pitch 一致。当前 `v_cmd=3.0 m/s`,FlowPilot 默认 6.0 m/s;两者不能混用。
-
-`phase2_samples.npz` 的 `fit_position_error` / `fit_velocity_error` / `fit_acceleration_error` 记录每个 anchor 的 7 阶 Bernstein 拟合残差;覆盖不足、超过阈值或缺少有效 expert 时不生成 Phase 2 样本。
 
 建议流水线:
 
 ```text
-现有采集/仿真输出
-  → 转换为 wam-episode-v1(补齐 v/a/j、goal、v_cmd、meta)
-  → 预处理:body 系 state_goal、Bernstein 拟合、prev_ctrl、统计量、split
+采集最小样本(depth/trajectory/timestamps/goal/meta/record)
+  → 读取并校验发布状态,转换为 wam-episode-v1
+  → 预处理:窗口切片、body 系 state_goal、实际轨迹动作拟合、prev_ctrl 策略、统计量、split
   → Phase 1 / Phase 2 窗口索引
   → 训练 dataloader
 ```

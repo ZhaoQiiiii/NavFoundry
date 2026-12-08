@@ -118,7 +118,6 @@ echo
 
 
 COLLECT_SCENES_COUNT=0
-WAM_EXPORT_FAILED=0
 
 while read -r SCENE_DIR; do
 
@@ -203,13 +202,6 @@ while read -r SCENE_DIR; do
             --source "$STAGING_DATASET_DIR" --file "$FINISHED_SCENES_LOG" \
             -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE" --dataset-name "$DATASET_NAME"
 
-        if [ "${WAM_CLEAN_RAW_AFTER_EXPORT:-False}" = "True" ] \
-            && [ "${WAM_EXPORT_ENABLED:-True}" = "True" ]; then
-            echo -e "[$(date)] WAM 已导出，删除原始采集目录: $SAVE_SCENE_DIR"
-            rm -rf "$SAVE_SCENE_DIR" || \
-                echo -e "[$(date)] 警告: 删除原始采集目录失败: $SAVE_SCENE_DIR" >&2
-        fi
-
     elif [ "$EXIT_CODE" -eq 1 ]; then
         COLLECT_SCENES_COUNT=$((COLLECT_SCENES_COUNT + 1))
         echo -e "[$(date)] 警告：场景 $SCENE_NAME 部分采集成功（有任务组失败），退出码: $EXIT_CODE"
@@ -234,11 +226,6 @@ while read -r SCENE_DIR; do
 
     elif [ "$EXIT_CODE" -eq 404 ]; then
         echo -e "[$(date)] 错误：出现未知错误，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-
-    elif [ "$EXIT_CODE" -eq 20 ] || [ "$EXIT_CODE" -eq 21 ]; then
-        echo -e "[$(date)] 警告：WAM 训练包导出未完成 (退出码: $EXIT_CODE)\n"
-        WAM_EXPORT_FAILED=1
-        LAST_SCENE_EXIT_CODE=$EXIT_CODE
     fi
 
 done < <(find "$DATASET_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
@@ -252,10 +239,5 @@ if [ -n "$SINGLE_SCENE" ]; then
 fi
 
 echo "[$(date)] 采集结束：共成功采集 $COLLECT_SCENES_COUNT 个场景！"
-if [ "$WAM_EXPORT_FAILED" -eq 1 ]; then
-    echo "[$(date)] 警告：至少一个场景的训练包导出未完成！" >&2
-    trap '' SIGINT
-    exit 20
-fi
 trap '' SIGINT
 exit 0

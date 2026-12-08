@@ -160,6 +160,46 @@ def write_geometry(geometry_path, run_dir, frame="world"):
     geometry_path.write_text(json.dumps(payload), encoding="utf-8")
 
 
+def write_data_sample(root, frames=3, color=True):
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    np.save(root / "depth.npy",
+            np.full((frames, 480, 640), 10000, dtype=np.uint16))
+    if color:
+        np.save(root / "rgb.npy",
+                np.zeros((frames, 480, 640, 3), dtype=np.uint8))
+    np.savez(
+        root / "trajectory.npz",
+        p=np.tile(np.array([1.0, 2.0, 3.0], dtype=np.float32), (frames, 1)),
+        v=np.zeros((frames, 3), dtype=np.float32),
+        a=np.zeros((frames, 3), dtype=np.float32),
+        j=np.zeros((frames, 3), dtype=np.float32),
+        q=np.tile(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32),
+                  (frames, 1)),
+    )
+    np.save(root / "timestamps.npy",
+            np.arange(frames, dtype=np.float64) / 30.0)
+    (root / "goal.json").write_text(json.dumps({
+        "frame": "world", "position": [5.0, 1.0, 0.2],
+        "orientation": [1.0, 0.0, 0.0, 0.0]}))
+    (root / "meta.json").write_text(json.dumps({
+        "camera": {
+            "frame_id": "camera", "width": 640, "height": 480,
+            "K": [618.6, 0, 320, 0, 618.6, 240, 0, 0, 1], "D": [0] * 5,
+            "R": np.eye(3).reshape(-1).tolist(),
+            "P": [618.6, 0, 320, 0, 0, 618.6, 240, 0, 0, 0, 1, 0],
+            "pitch_deg": 0.0, "pitch_source": "identity_extrinsics"},
+        "depth_scale_m": 0.001, "timestamps_unit": "seconds",
+        "fps": 30.0 if frames > 1 else None,
+        "state_frame": "world", "orientation_order": "wxyz"}))
+    (root / "record.json").write_text(json.dumps({
+        "schema": "zero-foundry/sample-v1", "status": "ok",
+        "frames": frames, "rgb_frames": frames if color else 0,
+        "depth_frames": frames, "record_color": 1 if color else 0,
+        "record_depth": 1, "exit_code": 0}))
+    return root
+
+
 class Fixture:
     def __init__(self, root, repeat_id="r1", run_id="run_r1", group_id="2", target_index=1):
         self.root = Path(root)
@@ -293,26 +333,56 @@ class ProjectionTests(unittest.TestCase):
     def setUpClass(cls):
         cls.module = load_prepare_module()
 
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_published_sample_requires_record_ok(self):
+        sample = write_data_sample(self.root / "sample")
+        self.assertTrue(self.module._is_published_sample(sample))
+        (sample / "record.json").write_text('{"status":"failed"}')
+        self.assertFalse(self.module._is_published_sample(sample))
+
+    def test_load_data_rows_reads_trajectory_and_depth(self):
+        sample = write_data_sample(self.root / "sample")
+        rows = self.module.load_data_rows(sample)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[0]["position"], [1.0, 2.0, 3.0])
+        self.assertEqual(rows[0]["quaternion"], [0.0, 0.0, 0.0, 1.0])
+        self.assertEqual(rows[0]["depth_index"], 0)
+
+    def test_unpublished_sample_has_no_rows(self):
+        sample = write_data_sample(self.root / "sample")
+        (sample / "record.json").write_text('{"status":"failed"}')
+        self.assertEqual(self.module.load_data_rows(sample), [])
+
+    def test_missing_depth_has_no_rows(self):
+        sample = write_data_sample(self.root / "sample")
+        (sample / "depth.npy").unlink()
+        self.assertEqual(self.module.load_data_rows(sample), [])
+
+    def test_unknown_schema_has_no_rows(self):
+        sample = write_data_sample(self.root / "sample")
+        record_path = sample / "record.json"
+        record = json.loads(record_path.read_text())
+        record["schema"] = "other/sample-v0"
+        record_path.write_text(json.dumps(record))
+        self.assertFalse(self.module._is_published_sample(sample))
+        self.assertEqual(self.module.load_data_rows(sample), [])
+
+    def test_row_count_mismatch_has_no_rows(self):
+        sample = write_data_sample(self.root / "sample", frames=3)
+        np.save(sample / "depth.npy",
+                np.full((2, 480, 640), 10000, dtype=np.uint16))
+        self.assertEqual(self.module.load_data_rows(sample), [])
+
     def test_npy_sample_rows_and_depth_evidence(self):
         module = load_prepare_module()
         with tempfile.TemporaryDirectory() as tmp:
-            data_dir = Path(tmp) / "sample"
-            data_dir.mkdir()
-            frames = 2
-            state = np.zeros((frames, 12), dtype=np.float32)
-            state[:, 0:3] = [1.0, 2.0, 3.0]
-            np.save(data_dir / "state.npy", state)
-            np.save(data_dir / "quat.npy",
-                    np.tile(np.array([1, 0, 0, 0],
-                                     dtype=np.float32), (frames, 1)))
-            np.save(data_dir / "timestamps.npy",
-                    np.asarray([0.0, 1.0 / 30], dtype=np.float64))
-            np.save(data_dir / "depth.npy",
-                    np.full((frames, 480, 640), 10000, dtype=np.uint16))
-            np.save(data_dir / "rgb.npy",
-                    np.zeros((frames, 480, 640, 3), dtype=np.uint8))
-            (data_dir / "saver_result.json").write_text(
-                json.dumps({"status": "ok"}), encoding="utf-8")
+            data_dir = write_data_sample(Path(tmp) / "sample", frames=2)
 
             rows = module.load_data_rows(data_dir)
             self.assertEqual(len(rows), 2)

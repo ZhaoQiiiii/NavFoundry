@@ -10,44 +10,27 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "batch_collection"))
 
 import manifest  # noqa: E402
+try:
+    from tests.test_sample_summary import write_trajectory_sample  # noqa: E402
+except ImportError:  # discover -s tests imports top-level modules
+    from test_sample_summary import write_trajectory_sample  # noqa: E402
 
 
-def write_npy_sample(record, *, frames=2, color=False, depth=True,
-                     record_color=None, record_depth=None,
-                     wam_closed=None):
-    record.mkdir(parents=True)
-    np.save(record / "state.npy",
-            np.zeros((frames, 12), dtype=np.float32))
-    np.save(record / "quat.npy",
-            np.tile(np.array([1, 0, 0, 0], dtype=np.float32), (frames, 1)))
-    np.save(record / "timestamps.npy",
-            np.arange(frames, dtype=np.float64) / 30.0)
-    if color:
-        np.save(record / "rgb.npy",
-                np.zeros((frames, 4, 5, 3), dtype=np.uint8))
-    if depth:
-        np.save(record / "depth.npy",
-                np.full((frames, 4, 5), 5000, dtype=np.uint16))
-    (record / "meta.json").write_text(
-        json.dumps({"scene_id": "scene_a"}), encoding="utf-8")
-    if record_color is None:
-        record_color = color
-    if record_depth is None:
-        record_depth = depth
-    saver = {
-        "status": "ok",
+def write_published_sample(root, frames=3, status="ok", **record_overrides):
+    root = write_trajectory_sample(root, frames)
+    record = {
+        "schema": "zero-foundry/sample-v1",
+        "status": status,
         "frames": frames,
-        "rgb_frames": frames if color else 0,
-        "depth_frames": frames if depth else 0,
-        "record_color": 1 if record_color else 0,
-        "record_depth": 1 if record_depth else 0,
-        "wam_recording": 1 if wam_closed is not None else 0,
+        "rgb_frames": 0,
+        "depth_frames": frames,
+        "record_color": 0,
+        "record_depth": 1,
+        "exit_code": 0,
     }
-    if wam_closed is not None:
-        (record / "recording.json").write_text(
-            json.dumps({"closed": wam_closed}), encoding="utf-8")
-    (record / "saver_result.json").write_text(
-        json.dumps(saver), encoding="utf-8")
+    record.update(record_overrides)
+    (root / "record.json").write_text(json.dumps(record), encoding="utf-8")
+    return root
 
 
 class CaptureManifestTests(unittest.TestCase):
@@ -58,72 +41,147 @@ class CaptureManifestTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_npy_sample_is_accepted(self):
+    def test_published_record_is_accepted(self):
         group = self.root / "group"
-        write_npy_sample(group / "1", frames=2, color=False, depth=True)
+        write_published_sample(group / "1", frames=2)
         errors, samples = manifest.validate_group(group, 1)
         self.assertEqual(errors, [])
         self.assertEqual(len(samples), 1)
 
-    def test_state_npy_is_required_for_new_sample(self):
+    def test_missing_record_is_rejected(self):
         group = self.root / "group"
-        write_npy_sample(group / "1", frames=2, color=False, depth=True)
-        (group / "1" / "state.npy").unlink()
+        write_published_sample(group / "1", frames=2)
+        (group / "1" / "record.json").unlink()
         errors, _ = manifest.validate_group(group, 1)
-        self.assertIn("state.npy", "\n".join(errors))
+        self.assertIn("sample count 0 != expected 1", "\n".join(errors))
 
-    def test_enabled_depth_missing_is_rejected_even_with_zero_counts(self):
+    def test_failed_record_is_rejected(self):
         group = self.root / "group"
-        write_npy_sample(
-            group / "1", frames=2, color=False, depth=False,
-            record_depth=True)
+        write_published_sample(group / "1", frames=2, status="failed")
         errors, _ = manifest.validate_group(group, 1)
-        self.assertIn("depth.npy", "\n".join(errors))
+        self.assertIn("status 'failed'", "\n".join(errors))
 
-    def test_no_capture_modality_is_rejected(self):
+    def test_unknown_schema_is_rejected(self):
         group = self.root / "group"
-        write_npy_sample(
-            group / "1", frames=2, color=False, depth=False,
-            record_color=False, record_depth=False)
+        write_published_sample(group / "1", frames=2,
+                               schema="other/sample-v0")
         errors, _ = manifest.validate_group(group, 1)
-        self.assertIn("no capture modality", "\n".join(errors))
+        self.assertIn("schema", "\n".join(errors))
 
-    def test_unclosed_wam_recording_is_rejected(self):
+    def test_invalid_record_json_is_rejected(self):
         group = self.root / "group"
-        write_npy_sample(
-            group / "1", frames=2, color=False, depth=True,
-            wam_closed=False)
+        write_published_sample(group / "1", frames=2)
+        (group / "1" / "record.json").write_text("{oops")
         errors, _ = manifest.validate_group(group, 1)
-        self.assertIn("WAM recording is not closed", "\n".join(errors))
+        self.assertIn("invalid record.json", "\n".join(errors))
 
-    def test_null_saver_counters_are_rejected_without_crashing(self):
+    def test_non_object_record_is_rejected(self):
         group = self.root / "group"
-        write_npy_sample(group / "1", frames=2, color=False, depth=True)
-        path = group / "1" / "saver_result.json"
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        payload["frames"] = None
-        payload["depth_frames"] = "many"
-        path.write_text(json.dumps(payload), encoding="utf-8")
+        write_published_sample(group / "1", frames=2)
+        (group / "1" / "record.json").write_text("[]")
         errors, _ = manifest.validate_group(group, 1)
-        self.assertIn("saver frame count mismatch", "\n".join(errors))
-        self.assertIn("saver depth count mismatch", "\n".join(errors))
+        self.assertIn("record.json must be an object", "\n".join(errors))
 
-    def test_closed_wam_recording_is_accepted(self):
+    def test_record_frame_count_mismatch_is_rejected(self):
         group = self.root / "group"
-        write_npy_sample(
-            group / "1", frames=2, color=False, depth=True,
-            wam_closed=True)
+        sample = write_published_sample(group / "1", frames=2)
+        record_path = sample / "record.json"
+        record = json.loads(record_path.read_text())
+        record["frames"] = 3
+        record_path.write_text(json.dumps(record))
         errors, _ = manifest.validate_group(group, 1)
-        self.assertEqual(errors, [])
+        self.assertIn("record frame count mismatch", "\n".join(errors))
 
-    def test_extra_candidate_missing_state_is_rejected(self):
+    def test_missing_depth_is_rejected(self):
         group = self.root / "group"
-        write_npy_sample(group / "1", frames=2, color=False, depth=True)
-        (group / "2").mkdir()
-        (group / "2" / "meta.json").write_text("{}", encoding="utf-8")
+        write_published_sample(group / "1", frames=2)
+        (group / "1" / "depth.npy").unlink()
+        errors, _ = manifest.validate_group(group, 1)
+        self.assertIn("missing depth.npy", "\n".join(errors))
+
+    def test_missing_goal_is_rejected(self):
+        group = self.root / "group"
+        write_published_sample(group / "1", frames=2)
+        (group / "1" / "goal.json").unlink()
+        errors, _ = manifest.validate_group(group, 1)
+        self.assertIn("missing goal.json", "\n".join(errors))
+
+    def test_missing_meta_is_rejected(self):
+        group = self.root / "group"
+        write_published_sample(group / "1", frames=2)
+        (group / "1" / "meta.json").unlink()
+        errors, _ = manifest.validate_group(group, 1)
+        self.assertIn("missing meta.json", "\n".join(errors))
+
+    def test_trajectory_row_mismatch_is_rejected(self):
+        group = self.root / "group"
+        write_published_sample(group / "1", frames=3)
+        with np.load(group / "1" / "trajectory.npz") as data:
+            arrays = {key: data[key] for key in data.files}
+        arrays["v"] = arrays["v"][:2]
+        np.savez(group / "1" / "trajectory.npz", **arrays)
+        errors, _ = manifest.validate_group(group, 1)
+        self.assertIn("trajectory v frame count 2 != 3", "\n".join(errors))
+
+    def test_trajectory_dtype_is_rejected(self):
+        group = self.root / "group"
+        write_published_sample(group / "1", frames=2)
+        with np.load(group / "1" / "trajectory.npz") as data:
+            arrays = {key: data[key] for key in data.files}
+        arrays["p"] = arrays["p"].astype(np.float64)
+        np.savez(group / "1" / "trajectory.npz", **arrays)
+        errors, _ = manifest.validate_group(group, 1)
+        self.assertIn("trajectory p dtype must be float32", "\n".join(errors))
+
+    def test_zero_goal_quaternion_is_rejected(self):
+        group = self.root / "group"
+        write_published_sample(group / "1", frames=2)
+        goal_path = group / "1" / "goal.json"
+        goal = json.loads(goal_path.read_text())
+        goal["orientation"] = [0, 0, 0, 0]
+        goal_path.write_text(json.dumps(goal))
+        errors, _ = manifest.validate_group(group, 1)
+        self.assertIn("goal orientation must be a unit quaternion",
+                      "\n".join(errors))
+
+    def test_camera_missing_intrinsics_is_rejected(self):
+        group = self.root / "group"
+        write_published_sample(group / "1", frames=2)
+        meta_path = group / "1" / "meta.json"
+        meta = json.loads(meta_path.read_text())
+        del meta["camera"]["K"]
+        meta_path.write_text(json.dumps(meta))
+        errors, _ = manifest.validate_group(group, 1)
+        self.assertIn("camera K must be 9 finite values", "\n".join(errors))
+
+    def test_camera_size_mismatch_is_rejected(self):
+        group = self.root / "group"
+        write_published_sample(group / "1", frames=2)
+        meta_path = group / "1" / "meta.json"
+        meta = json.loads(meta_path.read_text())
+        meta["camera"]["width"] = 6
+        meta_path.write_text(json.dumps(meta))
+        errors, _ = manifest.validate_group(group, 1)
+        self.assertIn("camera size 6x4 != depth 5x4", "\n".join(errors))
+
+    def test_record_depth_disabled_is_rejected(self):
+        group = self.root / "group"
+        write_published_sample(group / "1", frames=2, record_depth=0)
+        errors, _ = manifest.validate_group(group, 1)
+        self.assertIn("record_depth", "\n".join(errors))
+
+    def test_enabled_color_missing_rgb_is_rejected(self):
+        group = self.root / "group"
+        write_published_sample(group / "1", frames=2,
+                               record_color=1, rgb_frames=2)
+        errors, _ = manifest.validate_group(group, 1)
+        self.assertIn("missing rgb.npy for enabled color", "\n".join(errors))
+
+    def test_expected_sample_count_mismatch_is_rejected(self):
+        group = self.root / "group"
+        write_published_sample(group / "1", frames=2)
         errors, _ = manifest.validate_group(group, 2)
-        self.assertIn("state.npy", "\n".join(errors))
-        self.assertIn("saver_result.json", "\n".join(errors))
+        self.assertIn("sample count 1 != expected 2", "\n".join(errors))
 
 
 if __name__ == "__main__":

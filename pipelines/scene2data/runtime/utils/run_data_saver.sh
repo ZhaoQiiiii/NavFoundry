@@ -3,11 +3,6 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../config.sh"
 
-SUPER_MESSAGE_PATH="$REPO_ROOT/pipelines/scene2data/vendor/SUPER/devel/lib/python3/dist-packages"
-if [ -d "$SUPER_MESSAGE_PATH" ]; then
-    export PYTHONPATH="$SUPER_MESSAGE_PATH${PYTHONPATH:+:$PYTHONPATH}"
-fi
-
 KEEP_ALIVE=false
 
 while [[ $# -gt 0 ]]; do
@@ -30,8 +25,8 @@ normalize_capture_flag() {
 }
 RECORD_COLOR="$(normalize_capture_flag "${RECORD_COLOR:-True}")"
 RECORD_DEPTH="$(normalize_capture_flag "${RECORD_DEPTH:-True}")"
-if [ "$RECORD_COLOR" = "0" ] && [ "$RECORD_DEPTH" = "0" ]; then
-    echo "错误: 彩色图和深度图不能同时关闭" >&2
+if [ "$RECORD_DEPTH" != "1" ]; then
+    echo "错误: RECORD_DEPTH 必须为 True/true/1（深度是必需数据）" >&2
     exit 2
 fi
 export RECORD_COLOR="$RECORD_COLOR"
@@ -71,71 +66,6 @@ if [ "$KEEP_ALIVE" = true ]; then
     echo "连续记录模式 (--keep-alive)"
 fi
 
-if [ -z "${WAM_RECORD:-}" ]; then
-    if [ "${WAM_EXPORT_ENABLED:-False}" = "True" ]; then
-        WAM_RECORD=1
-    else
-        WAM_RECORD=0
-    fi
-fi
-export WAM_RECORD
-
-if [ "$WAM_RECORD" = "1" ]; then
-    export WAM_RECORD_METADATA="$("python3" - <<'PY'
-import hashlib
-import json
-import os
-from pathlib import Path
-
-config_path = os.environ.get("COLLECTION_CONFIG", "")
-digest = ""
-if config_path and Path(config_path).is_file():
-    digest = hashlib.sha256(Path(config_path).read_bytes()).hexdigest()
-
-v_cmd_raw = os.environ.get("WAM_V_CMD_MPS", "")
-v_cmd = None if v_cmd_raw in ("", "null") else float(v_cmd_raw)
-phases = [
-    int(part) for part in os.environ.get("WAM_EXPORT_PHASES", "1,2").split(",")
-    if part.strip()
-]
-camera_raw = os.environ.get("WAM_CAMERA_JSON", "")
-if camera_raw:
-    try:
-        camera = json.loads(camera_raw)
-    except ValueError:
-        camera = {"source": "invalid", "raw": camera_raw}
-else:
-    camera = {"source": "unconfigured"}
-
-payload = {
-    "record_identity": {
-        "dataset": os.environ.get("DATASET_NAME", ""),
-        "scene": os.environ.get("WAM_SCENE_NAME")
-                 or os.environ.get("TARGET_SCENE_NAME", ""),
-        "group_id": os.environ.get("WAM_GROUP_ID", ""),
-        "cycle": os.environ.get("WAM_CYCLE", ""),
-        "target_index": os.environ.get("WAM_TARGET_INDEX", ""),
-        "target_type": os.environ.get("TARGET_TYPE", ""),
-        "task_file": os.environ.get("TASK_FILE", ""),
-    },
-    "simulator": os.environ.get("WAM_SIMULATOR", "perfect_drone"),
-    "renderer": os.environ.get("WAM_RENDERER", "gsplat"),
-    "expert": os.environ.get("WAM_EXPERT", "super"),
-    "config": {"path": config_path, "sha256": digest},
-    "world_axes": {"x": "forward", "y": "left", "z": "up"},
-    "body_axes": {"x": "forward", "y": "left", "z": "up"},
-    "camera": camera,
-    "clock": {"unit": "ns", "source": "ros"},
-    "state_source": "odom:/super/sim/lidar_slam/odom",
-    "goal_strategy": "task_goal_with_adjustments",
-    "v_cmd_mps": v_cmd,
-    "phases": phases,
-}
-print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
-PY
-)"
-fi
-
 python3 "$COLLECTION_ROOT/tools/data_collection/data_saver.py" \
     $KEEP_ALIVE_FLAG "$OUTPUT_DIR"
 SAVER_RC=$?
@@ -152,12 +82,6 @@ if SUMMARY_OUTPUT="$(python3 \
     eval "$SUMMARY_OUTPUT"
 fi
 
-WAM_RECORDING="$OUTPUT_DIR/recording.json"
-WAM_CLOSED=0
-if [ -f "$WAM_RECORDING" ] && grep -q '"closed": true' "$WAM_RECORDING"; then
-    WAM_CLOSED=1
-fi
-
 STATUS="ok"
 if [ "$SAVER_RC" -ne 0 ] || [ "$SAMPLE_VALID" != "1" ] || [ "$FRAMES" -lt 1 ]; then
     STATUS="failed"
@@ -165,10 +89,7 @@ fi
 if [ "$RECORD_COLOR" = "1" ] && [ "$RGB_FRAMES" != "$FRAMES" ]; then
     STATUS="failed"
 fi
-if [ "$RECORD_DEPTH" = "1" ] && [ "$DEPTH_FRAMES" != "$FRAMES" ]; then
-    STATUS="failed"
-fi
-if [ "$WAM_RECORD" = "1" ] && [ "$WAM_CLOSED" -ne 1 ]; then
+if [ "$DEPTH_FRAMES" != "$FRAMES" ]; then
     STATUS="failed"
 fi
 
@@ -177,22 +98,78 @@ if [ "$STATUS" = "failed" ] && [ "$EXIT_CODE" -eq 0 ]; then
     EXIT_CODE=2
 fi
 
-cat > "$OUTPUT_DIR/README.txt" << EOL
-记录编号: $NEW_NUM
-记录时间: $(date)
-帧数: $FRAMES
-彩色帧数: $RGB_FRAMES
-深度帧数: $DEPTH_FRAMES
-WAM recording: $WAM_RECORD (closed=$WAM_CLOSED)
-EOL
+# 显式导出给 record 写入器：普通 shell 局部变量不会进入 os.environ。
+export RECORD_STATUS="$STATUS"
+export RECORD_FRAMES="$FRAMES"
+export RECORD_RGB_FRAMES="$RGB_FRAMES"
+export RECORD_DEPTH_FRAMES="$DEPTH_FRAMES"
+export RECORD_COLOR_FLAG="$RECORD_COLOR"
+export RECORD_DEPTH_FLAG="$RECORD_DEPTH"
+export RECORD_EXIT_CODE="$EXIT_CODE"
+export COLLECTION_GROUP_ID="${COLLECTION_GROUP_ID:-}"
+export COLLECTION_TARGET_INDEX="${COLLECTION_TARGET_INDEX:-}"
+export COLLECTION_RENDERER="${COLLECTION_RENDERER:-gsplat}"
+export COLLECTION_SIMULATOR="${COLLECTION_SIMULATOR:-perfect_drone}"
+export V_CMD_MPS="${V_CMD_MPS:-}"
 
-JSON_DIR=$(printf '%s' "$OUTPUT_DIR" | sed 's/\\/\\\\/g; s/"/\\"/g')
-RESULT_TMP="$OUTPUT_DIR/saver_result.json.tmp"
-printf '{"status":"%s","output_dir":"%s","frames":%d,"rgb_frames":%d,"depth_frames":%d,"record_color":%d,"record_depth":%d,"wam_recording":%d,"wam_recording_closed":%d,"exit_code":%d}\n' \
-    "$STATUS" "$JSON_DIR" "$FRAMES" "$RGB_FRAMES" "$DEPTH_FRAMES" \
-    "$RECORD_COLOR" "$RECORD_DEPTH" "$WAM_RECORD" "$WAM_CLOSED" \
-    "$EXIT_CODE" > "$RESULT_TMP"
-mv "$RESULT_TMP" "$OUTPUT_DIR/saver_result.json"
+python3 - "$OUTPUT_DIR" <<'PY'
+import hashlib
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+output_dir = Path(sys.argv[1])
+target_raw = os.environ.get("COLLECTION_TARGET_INDEX", "")
+if target_raw in ("", "null"):
+    target_index = None
+else:
+    target_index = int(target_raw)
+    if target_index < 1:
+        raise SystemExit(
+            "invalid COLLECTION_TARGET_INDEX: %s" % target_raw)
+
+config_path = os.environ.get("COLLECTION_CONFIG", "")
+digest = ""
+if config_path and Path(config_path).is_file():
+    digest = hashlib.sha256(Path(config_path).read_bytes()).hexdigest()
+
+v_cmd_raw = os.environ.get("V_CMD_MPS", "")
+v_cmd_mps = None if v_cmd_raw in ("", "null") else float(v_cmd_raw)
+
+payload = {
+    "schema": "zero-foundry/sample-v1",
+    "status": os.environ["RECORD_STATUS"],
+    "dataset": os.environ.get("DATASET_NAME", ""),
+    "scene": os.environ.get("TARGET_SCENE_NAME", ""),
+    "group_id": os.environ.get("COLLECTION_GROUP_ID", ""),
+    "target_index": target_index,
+    "target_type": os.environ.get("TARGET_TYPE", ""),
+    "v_cmd_mps": v_cmd_mps,
+    "config": {"path": config_path, "sha256": digest},
+    "renderer": os.environ.get("COLLECTION_RENDERER", "gsplat"),
+    "simulator": os.environ.get("COLLECTION_SIMULATOR", "perfect_drone"),
+    "created_at_ns": time.time_ns(),
+    "frames": int(os.environ["RECORD_FRAMES"]),
+    "rgb_frames": int(os.environ["RECORD_RGB_FRAMES"]),
+    "depth_frames": int(os.environ["RECORD_DEPTH_FRAMES"]),
+    "record_color": int(os.environ["RECORD_COLOR_FLAG"]),
+    "record_depth": int(os.environ["RECORD_DEPTH_FLAG"]),
+    "exit_code": int(os.environ["RECORD_EXIT_CODE"]),
+}
+
+tmp = output_dir / "record.json.tmp"
+with tmp.open("w", encoding="utf-8") as handle:
+    json.dump(payload, handle, sort_keys=True, allow_nan=False)
+    handle.write("\n")
+os.replace(tmp, output_dir / "record.json")
+PY
+RECORD_RC=$?
+if [ "$RECORD_RC" -ne 0 ]; then
+    echo "错误: 写入 record.json 失败" >&2
+    exit 3
+fi
 
 echo "=========================================="
 echo "位置和图像记录已完成!"

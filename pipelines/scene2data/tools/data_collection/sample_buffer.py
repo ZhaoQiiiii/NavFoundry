@@ -34,14 +34,6 @@ class SampleBuffer:
         self._state = []
         self._quat = []
         self._timestamps = []
-        self._expert = {
-            "ctrl_pts_world": [],
-            "replan_time": [],
-            "start_time": [],
-            "horizon_s": [],
-            "valid": [],
-            "fit_residual": [],
-        }
         self._height = None
         self._width = None
         self._failed = False
@@ -57,9 +49,6 @@ class SampleBuffer:
             total = sum(frame.nbytes for frame in self._rgb)
             total += sum(frame.nbytes for frame in self._depth)
             total += FRAME_BYTES * len(self._timestamps)
-            total += sum(
-                np.asarray(item).nbytes
-                for values in self._expert.values() for item in values)
             return total
 
     @property
@@ -93,25 +82,6 @@ class SampleBuffer:
             self._quat.append(quat_row)
             self._timestamps.append(stamp)
 
-    def append_expert(self, ctrl_pts_world, replan_time, start_time,
-                      horizon_s, valid, fit_residual):
-        with self._lock:
-            if self._failed:
-                raise SampleBufferFull("sample buffer is already failed")
-            try:
-                added = self._normalize_expert(
-                    ctrl_pts_world, replan_time, start_time,
-                    horizon_s, valid, fit_residual)
-                pending = sum(np.asarray(values).nbytes for values in added)
-                if self.memory_bytes + pending > self._max_bytes:
-                    raise SampleBufferFull(
-                        "sample buffer exceeds %d bytes" % self._max_bytes)
-            except Exception:
-                self._failed = True
-                raise
-            for key, values in added.items():
-                self._expert[key].append(values)
-
     def finalize(self, output_dir):
         with self._lock:
             if self._failed:
@@ -124,6 +94,8 @@ class SampleBuffer:
             output_dir.mkdir(parents=True, exist_ok=True)
             state = np.asarray(self._state, dtype=np.float32)
             timestamps = np.asarray(self._timestamps, dtype=np.float64)
+            if not bool(np.all(np.diff(timestamps) > 0)):
+                raise ValueError("timestamps must be strictly increasing")
             self._fill_derivatives(state, timestamps)
 
             if self.record_color:
@@ -134,27 +106,19 @@ class SampleBuffer:
                 self._write_frames(
                     output_dir / "depth.npy", np.uint16,
                     (frames, self._height, self._width), self._depth)
-            self._write_array(output_dir / "state.npy", state)
-            self._write_array(
-                output_dir / "quat.npy",
-                np.asarray(self._quat, dtype=np.float32))
             self._write_array(output_dir / "timestamps.npy", timestamps)
-            expert = {
-                key: (np.concatenate(values) if values else _empty(key))
-                for key, values in self._expert.items()
-            }
-            expert_path = output_dir / "expert.npz"
-            expert_tmp = output_dir / "expert.tmp.npz"
+
+            quat = np.asarray(self._quat, dtype=np.float32)
+            trajectory_tmp = output_dir / "trajectory.tmp.npz"
             np.savez(
-                expert_tmp,
-                ctrl_pts_world=expert["ctrl_pts_world"].astype(np.float32),
-                replan_time=expert["replan_time"].astype(np.float64),
-                start_time=expert["start_time"].astype(np.float64),
-                horizon_s=expert["horizon_s"].astype(np.float32),
-                valid=expert["valid"].astype(bool),
-                fit_residual=expert["fit_residual"].astype(np.float32),
+                trajectory_tmp,
+                p=state[:, 0:3],
+                v=state[:, 3:6],
+                a=state[:, 6:9],
+                j=state[:, 9:12],
+                q=quat,
             )
-            os.replace(expert_tmp, expert_path)
+            os.replace(trajectory_tmp, output_dir / "trajectory.npz")
 
             counts = SampleCounts(
                 frames=frames,
@@ -171,14 +135,6 @@ class SampleBuffer:
             self._state = []
             self._quat = []
             self._timestamps = []
-            self._expert = {
-                "ctrl_pts_world": [],
-                "replan_time": [],
-                "start_time": [],
-                "horizon_s": [],
-                "valid": [],
-                "fit_residual": [],
-            }
             self._height = None
             self._width = None
 
@@ -266,33 +222,6 @@ class SampleBuffer:
                 acceleration[start:end], segment_t, axis=0, edge_order=1)
 
     @staticmethod
-    def _normalize_expert(ctrl_pts_world, replan_time, start_time,
-                          horizon_s, valid, fit_residual):
-        ctrl = np.asarray(ctrl_pts_world, dtype=np.float32)
-        if ctrl.ndim != 3 or ctrl.shape[1:] != (8, 3):
-            raise ValueError("ctrl_pts_world must be (M,8,3)")
-        count = ctrl.shape[0]
-        arrays = {
-            "ctrl_pts_world": ctrl,
-            "replan_time": np.asarray(replan_time, dtype=np.float64),
-            "start_time": np.asarray(start_time, dtype=np.float64),
-            "horizon_s": np.asarray(horizon_s, dtype=np.float32),
-            "valid": np.asarray(valid, dtype=bool),
-            "fit_residual": np.asarray(fit_residual, dtype=np.float32),
-        }
-        for key in ("replan_time", "start_time", "horizon_s",
-                    "valid", "fit_residual"):
-            if arrays[key].shape != (count,):
-                raise ValueError("%s must have %d rows" % (key, count))
-        for key in ("ctrl_pts_world", "replan_time", "start_time",
-                    "horizon_s", "fit_residual"):
-            if not np.all(np.isfinite(arrays[key])):
-                raise ValueError("%s must be finite" % key)
-        if np.any(arrays["horizon_s"] <= 0.0):
-            raise ValueError("horizon_s must be positive")
-        return arrays
-
-    @staticmethod
     def _write_frames(path, dtype, shape, frames):
         def fill(array):
             for index, frame in enumerate(frames):
@@ -316,11 +245,3 @@ class SampleBuffer:
         array.flush()
         del array
         os.replace(tmp_path, path)
-
-
-def _empty(key):
-    if key == "ctrl_pts_world":
-        return np.zeros((0, 8, 3), dtype=np.float32)
-    if key == "valid":
-        return np.zeros(0, dtype=bool)
-    return np.zeros(0, dtype=np.float64)

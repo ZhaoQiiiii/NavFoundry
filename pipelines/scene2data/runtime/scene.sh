@@ -4,6 +4,7 @@
 SRC_DIR="$1"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../config.sh"
+source "$RUNTIME_ROOT/utils/record_status.sh"
 SCENE_DIR="$2"
 STAGING_DATA_DIR="$3"
 TARGET_TYPE="$4"
@@ -286,6 +287,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
     if [[ "$LINE_CONTENT" =~ ^Group\ ([0-9]+) ]]; then
         CURRENT_GROUP=$((CURRENT_GROUP + 1))
         GROUP_ID="${BASH_REMATCH[1]}"
+        export GROUP_ID
 
         # 检查当前任务组编号是否小于 START_GROUP
         if [ $CURRENT_GROUP -lt $START_GROUP ]; then
@@ -459,23 +461,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                     COUNT_ROOT="$SAVE_SCENE_DIR/$GROUP_ID"
                 fi
                 if [ -d "$COUNT_ROOT" ]; then
-                    ACTUAL_SAMPLES=$(python3 - "$COUNT_ROOT" <<'PY'
-import json
-import pathlib
-import sys
-
-root = pathlib.Path(sys.argv[1])
-count = 0
-for result in root.rglob("saver_result.json"):
-    try:
-        payload = json.loads(result.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        continue
-    if payload.get("status") == "ok":
-        count += 1
-print(count)
-PY
-)
+                    ACTUAL_SAMPLES=$(count_published_samples "$COUNT_ROOT")
                 fi
                 GROUP_REASON=""
                 if [ -f "$TEMP_DIR/group_failure_reason" ]; then
@@ -519,24 +505,6 @@ PY
 done
 
 
-# 采集成功/部分成功后生成 WAM 训练包。batch 模式由调度器在组提交后导出。
-run_wam_export() {
-    local source="$1"
-    if [ "${WAM_EXPORT_ENABLED:-True}" != "True" ]; then
-        return 0
-    fi
-    if [ -n "${OUTPUT_ROOT:-}" ]; then
-        return 0
-    fi
-    local output="${WAM_EXPORT_OUTPUT_DIR:-$DATA_OUTPUT_DIR/wam}"
-    echo -e "[$(date)] 生成 WAM 训练包: $source -> $output"
-    bash "$RUNTIME_ROOT/utils/build_wam_dataset.sh" \
-        --config "$COLLECTION_CONFIG" --source "$source" --output "$output" \
-        2>&1 | tee -a "$LOG_DIR/wam_export.log"
-    return "${PIPESTATUS[0]}"
-}
-
-
 # 处理各类采集情况
 if [ "$PLANNER_CRASH" = "true" ]; then
     echo -e "[$(date)] 轨迹规划器节点崩溃，放弃当前场景！"
@@ -545,7 +513,6 @@ if [ "$PLANNER_CRASH" = "true" ]; then
     
     if [ $((SUCCESSFUL_GROUPS + PARTIAL_GROUPS)) -gt 0 ]; then
         echo -e "[$(date)] 已成功转移数据！"
-        run_wam_export "$SAVE_SCENE_DIR" || true
     else
         echo -e "[$(date)] 无成功采集的任务组，跳过数据转移！"
     fi
@@ -559,7 +526,6 @@ elif [ "$INTERRUPT_FLAG" = "true" ]; then
 
     if [ $((SUCCESSFUL_GROUPS + PARTIAL_GROUPS)) -gt 0 ]; then
         echo -e "[$(date)] 已成功转移数据！"
-        run_wam_export "$SAVE_SCENE_DIR" || true
     else
         echo -e "[$(date)] 无成功采集的任务组，跳过数据转移！"
     fi
@@ -578,18 +544,11 @@ elif [ $FAILED_GROUPS -gt 0 ] || [ $PARTIAL_GROUPS -gt 0 ]; then
 
 
     echo -e "[$(date)] 已成功转移数据！"
-    run_wam_export "$SAVE_SCENE_DIR" || true
     exit 1
 
 else
     echo -e "[$(date)] 所有任务组处理完成！"
     echo -e "[$(date)] 正在转移已采集数据..."
     echo -e "[$(date)] 已成功转移数据！"
-    WAM_EXPORT_RC=0
-    run_wam_export "$SAVE_SCENE_DIR" || WAM_EXPORT_RC=$?
-    if [ "$WAM_EXPORT_RC" -ne 0 ]; then
-        echo -e "[$(date)] WAM 训练包导出未满足请求阶段 (exit $WAM_EXPORT_RC)！" >&2
-        exit "$WAM_EXPORT_RC"
-    fi
     exit 0
 fi

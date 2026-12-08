@@ -226,8 +226,8 @@ class GoalSender:
                 os.environ.get("TARGET_FAILURE_FILE"),
                 {"x": x, "y": y, "z": z},
                 reason,
-                scene=os.environ.get("WAM_SCENE_NAME", ""),
-                group=os.environ.get("WAM_GROUP_ID", ""),
+                scene=os.environ.get("TARGET_SCENE_NAME", ""),
+                group=os.environ.get("COLLECTION_GROUP_ID", ""),
                 target_index=self.target_index,
                 **details,
             )

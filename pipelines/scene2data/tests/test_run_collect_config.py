@@ -63,7 +63,6 @@ class CollectConfigTests(unittest.TestCase):
             "  max_scenes: 10\n"
             "  lidar_render_enabled: true\n"
             "task: {groups: 1, targets: 1}\n"
-            "wam_export: {enabled: false}\n"
             % (self.root / "datasets", mode, self.root / "datasets/InteriorGS"),
             encoding="utf-8",
         )

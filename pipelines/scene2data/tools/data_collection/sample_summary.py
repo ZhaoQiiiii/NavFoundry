@@ -1,118 +1,281 @@
 #!/usr/bin/env python3
-"""Summarize and validate a finalized per-target npy sample."""
+"""Summarize and validate a finalized per-target sample."""
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
 import numpy as np
 
 SAMPLE_SCHEMA = "zero-foundry/sample-v1"
+TRAJECTORY_FIELDS = {"p": 3, "v": 3, "a": 3, "j": 3, "q": 4}
+META_FIELDS = {
+    "camera", "depth_scale_m", "timestamps_unit", "fps",
+    "state_frame", "orientation_order",
+}
 
 
-def _load(path, errors, required=True):
+def _load_array(path, errors, required=True):
     if not path.is_file():
         if required:
             errors.append("missing %s" % path.name)
         return None
     try:
-        return np.load(path, mmap_mode="r")
-    except (OSError, ValueError) as exc:
+        return np.load(path, mmap_mode="r", allow_pickle=False)
+    except Exception as exc:
         errors.append("invalid %s: %s" % (path.name, exc))
         return None
 
 
-def _check_array(array, name, errors, ndim, dtype, last=None):
-    if array.ndim != ndim:
-        errors.append("%s must have %d dimensions" % (name, ndim))
-        return False
-    if last is not None and array.shape[-1] != last:
-        errors.append("%s must end with %d" % (name, last))
-        return False
-    if array.dtype != dtype:
-        errors.append("%s dtype must be %s" % (name, np.dtype(dtype).name))
-        return False
-    return True
+def _load_json(path, name, errors):
+    if not path.is_file():
+        errors.append("missing %s" % name)
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        errors.append("invalid %s: %s" % (name, exc))
+        return None
+    if not isinstance(payload, dict):
+        errors.append("%s must be an object" % name)
+        return None
+    return payload
+
+
+def _load_trajectory(path, errors):
+    if not path.is_file():
+        errors.append("missing trajectory.npz")
+        return None
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            if set(data.files) != set(TRAJECTORY_FIELDS):
+                errors.append(
+                    "trajectory.npz fields must be exactly p/v/a/j/q")
+                return None
+            return {key: np.array(data[key]) for key in TRAJECTORY_FIELDS}
+    except Exception as exc:
+        errors.append("invalid trajectory.npz: %s" % exc)
+        return None
+
+
+def _finite_values(value, length):
+    if not isinstance(value, (list, tuple)) or len(value) != length:
+        return None
+    try:
+        numbers = [float(item) for item in value]
+    except (TypeError, ValueError):
+        return None
+    if not all(math.isfinite(number) for number in numbers):
+        return None
+    return numbers
+
+
+def _is_number(value):
+    return (not isinstance(value, bool)
+            and isinstance(value, (int, float))
+            and math.isfinite(float(value)))
+
+
+def _positive_int(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _measured_fps(timestamps):
+    if len(timestamps) < 2:
+        return None
+    diffs = np.diff(np.asarray(timestamps, dtype=np.float64))
+    diffs = diffs[diffs > 0]
+    if diffs.size == 0:
+        return None
+    return float(1.0 / np.median(diffs))
+
+
+def _validate_goal(goal, errors):
+    if goal.get("frame") != "world":
+        errors.append("goal frame must be world")
+    position = goal.get("position")
+    if not isinstance(position, (list, tuple)) or len(position) != 3:
+        errors.append("goal position must have 3 values")
+    elif _finite_values(position, 3) is None:
+        errors.append("goal position must be finite")
+    orientation = goal.get("orientation")
+    if not isinstance(orientation, (list, tuple)) or len(orientation) != 4:
+        errors.append("goal orientation must have 4 values")
+    elif _finite_values(orientation, 4) is None:
+        errors.append("goal orientation must be finite")
+    else:
+        values = np.asarray(_finite_values(orientation, 4))
+        norm = float(np.linalg.norm(values))
+        if not np.isclose(norm, 1.0, atol=1e-4, rtol=0):
+            errors.append("goal orientation must be a unit quaternion")
+
+
+def _validate_camera(camera, depth, height, width, errors):
+    if not isinstance(camera, dict):
+        errors.append("meta camera must be an object")
+        return
+    frame_id = camera.get("frame_id")
+    if not isinstance(frame_id, str) or not frame_id.strip():
+        errors.append("camera frame_id must be a non-empty string")
+    for key, length in (("K", 9), ("D", 5), ("R", 9), ("P", 12)):
+        values = camera.get(key)
+        if not isinstance(values, (list, tuple)) or len(values) != length \
+                or _finite_values(values, length) is None:
+            errors.append("camera %s must be %d finite values" % (key, length))
+    intrinsics = camera.get("K")
+    if _finite_values(intrinsics, 9) is not None:
+        if float(intrinsics[0]) <= 0.0 or float(intrinsics[4]) <= 0.0:
+            errors.append("camera focal length must be positive")
+    camera_width = camera.get("width")
+    camera_height = camera.get("height")
+    if not _positive_int(camera_width) or not _positive_int(camera_height):
+        errors.append("camera width/height must be positive integers")
+    elif depth is not None and (camera_width, camera_height) != (width, height):
+        errors.append(
+            "camera size %sx%s != depth %sx%s"
+            % (camera_width, camera_height, width, height))
+    pitch = camera.get("pitch_deg")
+    if not _is_number(pitch):
+        errors.append("camera pitch_deg must be a finite number")
+    source = camera.get("pitch_source")
+    if not isinstance(source, str) or not source.strip():
+        errors.append("camera pitch_source must be a non-empty string")
+
+
+def _validate_meta(meta, timestamps, frames, depth, height, width, errors):
+    if set(meta) != META_FIELDS:
+        errors.append(
+            "meta.json fields must be exactly camera/depth_scale_m/"
+            "timestamps_unit/fps/state_frame/orientation_order")
+        return
+    scale = meta.get("depth_scale_m")
+    if not _is_number(scale) or not math.isclose(
+            float(scale), 0.001, rel_tol=0.0, abs_tol=1e-12):
+        errors.append("meta depth_scale_m must be 0.001")
+    if meta.get("timestamps_unit") != "seconds":
+        errors.append("meta timestamps_unit must be seconds")
+    if meta.get("state_frame") != "world":
+        errors.append("meta state_frame must be world")
+    if meta.get("orientation_order") != "wxyz":
+        errors.append("meta orientation_order must be wxyz")
+    _validate_camera(meta.get("camera"), depth, height, width, errors)
+
+    fps = meta.get("fps")
+    measured = _measured_fps(timestamps) if timestamps is not None else None
+    if frames is not None and timestamps is not None:
+        if measured is None:
+            if fps is not None:
+                errors.append("meta fps must be null for a single frame")
+        elif not _is_number(fps) or not math.isclose(
+                float(fps), measured, rel_tol=1e-6, abs_tol=1e-9):
+            errors.append("meta fps %r != measured %.6g" % (fps, measured))
 
 
 def summarize_sample(directory):
     directory = Path(directory)
     errors = []
 
-    state = _load(directory / "state.npy", errors)
-    quat = _load(directory / "quat.npy", errors)
-    timestamps = _load(directory / "timestamps.npy", errors)
-    rgb = _load(directory / "rgb.npy", errors, required=False)
-    depth = _load(directory / "depth.npy", errors, required=False)
-    if rgb is not None and rgb.size == 0:
-        rgb = None
-    if depth is not None and depth.size == 0:
-        depth = None
+    trajectory = _load_trajectory(directory / "trajectory.npz", errors)
+    timestamps = _load_array(directory / "timestamps.npy", errors)
+    depth = _load_array(directory / "depth.npy", errors)
+    rgb = _load_array(directory / "rgb.npy", errors, required=False)
+    goal = _load_json(directory / "goal.json", "goal.json", errors)
+    meta = _load_json(directory / "meta.json", "meta.json", errors)
 
-    if state is not None and not _check_array(
-            state, "state.npy", errors, 2, np.float32, last=12):
-        state = None
-    if quat is not None and not _check_array(
-            quat, "quat.npy", errors, 2, np.float32, last=4):
-        quat = None
-    if timestamps is not None and not _check_array(
-            timestamps, "timestamps.npy", errors, 1, np.float64):
-        timestamps = None
-    if rgb is not None and not _check_array(
-            rgb, "rgb.npy", errors, 4, np.uint8, last=3):
-        rgb = None
-    if depth is not None and not _check_array(
-            depth, "depth.npy", errors, 3, np.uint16):
-        depth = None
-
-    source = state if state is not None else quat
-    if source is None:
-        source = timestamps
-    frames = int(source.shape[0]) if source is not None else 0
-
-    for name, array in (("state", state), ("quat", quat),
-                        ("timestamps", timestamps), ("rgb", rgb),
-                        ("depth", depth)):
-        if array is not None and int(array.shape[0]) != frames:
-            errors.append("%s frame count %d != %d"
-                          % (name, int(array.shape[0]), frames))
+    field_frames = {}
+    if trajectory is not None:
+        for key, columns in TRAJECTORY_FIELDS.items():
+            array = trajectory[key]
+            if array.ndim != 2 or array.shape[1] != columns:
+                errors.append(
+                    "trajectory %s must be [N, %d]" % (key, columns))
+                continue
+            if array.dtype != np.float32:
+                errors.append(
+                    "trajectory %s dtype must be float32" % key)
+                continue
+            if not bool(np.all(np.isfinite(array))):
+                errors.append("trajectory %s must be finite" % key)
+                continue
+            field_frames[key] = int(array.shape[0])
+        frames = field_frames.get("p")
+        if frames is None and field_frames:
+            frames = next(iter(field_frames.values()))
+        for key, rows in field_frames.items():
+            if key != "p" and frames is not None and rows != frames:
+                errors.append(
+                    "trajectory %s frame count %d != %d"
+                    % (key, rows, frames))
+        if "q" in field_frames:
+            norms = np.linalg.norm(trajectory["q"], axis=1)
+            if not bool(np.all(norms > 0)):
+                errors.append("quat must be non-zero")
+            elif not bool(np.allclose(norms, 1.0, atol=1e-4, rtol=0)):
+                errors.append("quat must be unit norm")
+    else:
+        frames = None
 
     height = 0
     width = 0
-    if rgb is not None:
-        height, width = int(rgb.shape[1]), int(rgb.shape[2])
     if depth is not None:
-        depth_height, depth_width = int(depth.shape[1]), int(depth.shape[2])
-        if rgb is not None and (depth_height, depth_width) != (height, width):
-            errors.append("rgb and depth sizes differ")
-        if rgb is None:
-            height, width = depth_height, depth_width
+        if depth.ndim != 3:
+            errors.append("depth.npy must have 3 dimensions")
+            depth = None
+        elif depth.dtype != np.uint16:
+            errors.append("depth.npy dtype must be uint16")
+            depth = None
+        else:
+            height, width = int(depth.shape[1]), int(depth.shape[2])
+            if height < 1 or width < 1:
+                errors.append("depth frame size must be positive")
 
-    if rgb is None and depth is None:
-        errors.append("missing image modality")
-    if frames < 1:
+    if timestamps is not None:
+        if timestamps.ndim != 1 or timestamps.dtype != np.float64:
+            errors.append("timestamps.npy must be [N] float64")
+            timestamps = None
+        else:
+            if not bool(np.all(np.isfinite(timestamps))):
+                errors.append("timestamps must be finite")
+            elif len(timestamps) > 1 and not bool(
+                    np.all(np.diff(timestamps) > 0)):
+                errors.append("timestamps must be strictly increasing")
+
+    if rgb is not None:
+        if rgb.ndim != 4 or rgb.shape[3] != 3 or rgb.dtype != np.uint8:
+            errors.append("rgb.npy must be [N, H, W, 3] uint8")
+            rgb = None
+        else:
+            if depth is not None \
+                    and tuple(rgb.shape[1:3]) != (height, width):
+                errors.append("rgb and depth sizes differ")
+
+    if frames is not None:
+        if depth is not None and int(depth.shape[0]) != frames:
+            errors.append("depth frame count %d != %d"
+                          % (int(depth.shape[0]), frames))
+        if timestamps is not None and int(timestamps.shape[0]) != frames:
+            errors.append("timestamps frame count %d != %d"
+                          % (int(timestamps.shape[0]), frames))
+        if rgb is not None and int(rgb.shape[0]) != frames:
+            errors.append("rgb frame count %d != %d"
+                          % (int(rgb.shape[0]), frames))
+
+    if goal is not None:
+        _validate_goal(goal, errors)
+    if meta is not None:
+        _validate_meta(meta, timestamps, frames, depth, height, width, errors)
+
+    frames_out = frames if frames is not None else 0
+    if frames_out < 1:
         errors.append("sample has no frames")
-
-    if timestamps is not None and frames > 0:
-        if not bool(np.all(np.isfinite(timestamps))):
-            errors.append("timestamps must be finite")
-        elif frames > 1 and not bool(np.all(np.diff(timestamps) > 0)):
-            errors.append("timestamps must be strictly increasing")
-    if state is not None and not bool(np.all(np.isfinite(state))):
-        errors.append("state must be finite")
-    if quat is not None:
-        if not bool(np.all(np.isfinite(quat))):
-            errors.append("quat must be finite")
-        elif frames > 0 and not bool(
-                np.all(np.linalg.norm(quat, axis=1) > 0)):
-            errors.append("quat must be non-zero")
 
     return {
         "schema": SAMPLE_SCHEMA,
-        "frames": frames,
-        "rgb_frames": frames if rgb is not None else 0,
-        "depth_frames": frames if depth is not None else 0,
+        "frames": frames_out,
+        "rgb_frames": frames_out if rgb is not None else 0,
+        "depth_frames": frames_out if depth is not None else 0,
         "height": height,
         "width": width,
         "record_color": rgb is not None,

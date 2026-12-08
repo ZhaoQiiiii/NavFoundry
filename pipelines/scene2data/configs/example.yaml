@@ -12,13 +12,8 @@ collection:
   mode: scene
   scene_path: 0001_839920
   max_scenes: 5
+  v_cmd_mps: 3.0
 
 task:
   groups: 2
   targets: 3
-
-wam_export:
-  enabled: true
-  phases: [1, 2]
-  v_cmd_mps: 3.0
-  output_dir: ""

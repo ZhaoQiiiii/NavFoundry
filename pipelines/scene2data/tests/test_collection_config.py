@@ -175,7 +175,7 @@ class CollectionConfigTests(unittest.TestCase):
             text=MINIMAL.replace(
                 "lidar_render_enabled: true}",
                 "lidar_render_enabled: true, record_color: false, "
-                "record_depth: true}") + "wam_export: {enabled: false}\n")
+                "record_depth: true}"))
         merged, _ = load_collection_config(path)
         self.assertIs(merged["collection"]["record_color"], False)
         self.assertIs(merged["collection"]["record_depth"], True)
@@ -200,29 +200,18 @@ class CollectionConfigTests(unittest.TestCase):
             text=MINIMAL.replace(
                 "lidar_render_enabled: true}",
                 "lidar_render_enabled: true, record_color: false, "
-                "record_depth: false}") + "wam_export: {enabled: false}\n")
+                "record_depth: false}"))
         with self.assertRaisesRegex(
                 ConfigError, "collection_config_capture_disabled"):
             load_collection_config(path)
 
-    def test_wam_export_allows_depth_only(self):
-        path = self.write_config(
-            text=MINIMAL.replace(
-                "lidar_render_enabled: true}",
-                "lidar_render_enabled: true, record_color: false, "
-                "record_depth: true}"))
-        merged, _ = load_collection_config(path)
-        self.assertIs(merged["collection"]["record_color"], False)
-        self.assertIs(merged["collection"]["record_depth"], True)
-
-    def test_wam_export_requires_depth(self):
+    def test_depth_cannot_be_disabled(self):
         path = self.write_config(
             text=MINIMAL.replace(
                 "lidar_render_enabled: true}",
                 "lidar_render_enabled: true, record_color: true, "
                 "record_depth: false}"))
-        with self.assertRaisesRegex(
-                ConfigError, "collection_config_wam_depth_required"):
+        with self.assertRaisesRegex(ConfigError, "record_depth"):
             load_collection_config(path)
 
 
@@ -340,50 +329,37 @@ class CollectionConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ConfigError, "batch"):
             load_collection_config(path)
 
-    def test_clean_raw_after_export_defaults_to_false(self):
+    def test_v_cmd_defaults_to_three(self):
         config, _ = load_collection_config(self.write_config())
-        self.assertIs(config["wam_export"]["clean_raw_after_export"], False)
-        self.assertIn(
-            "export CFG_WAM_CLEAN_RAW_AFTER_EXPORT=False",
-            "\n".join(emit_shell(config)))
+        self.assertEqual(config["collection"]["v_cmd_mps"], 3.0)
+        self.assertIn("export CFG_V_CMD_MPS=3.0", "\n".join(emit_shell(config)))
 
-    def test_clean_raw_after_export_can_be_enabled(self):
+    def test_v_cmd_override_is_emitted(self):
         path = self.write_config(
-            text=MINIMAL + "wam_export: {clean_raw_after_export: true}\n")
+            text=MINIMAL.replace(
+                "collection: {max_scenes: 10, lidar_render_enabled: true}",
+                "collection: {max_scenes: 10, lidar_render_enabled: true, "
+                "v_cmd_mps: 6.5}"))
         config, _ = load_collection_config(path)
-        self.assertIs(config["wam_export"]["clean_raw_after_export"], True)
-        self.assertIn(
-            "export CFG_WAM_CLEAN_RAW_AFTER_EXPORT=True",
-            "\n".join(emit_shell(config)))
+        self.assertEqual(config["collection"]["v_cmd_mps"], 6.5)
+        self.assertIn("export CFG_V_CMD_MPS=6.5", "\n".join(emit_shell(config)))
 
-    def test_clean_raw_after_export_rejects_non_boolean(self):
-        path = self.write_config(
-            text=MINIMAL
-            + "wam_export: {clean_raw_after_export: 'true'}\n")
-        with self.assertRaisesRegex(ConfigError, "clean_raw_after_export"):
+    def test_invalid_v_cmd_rejected(self):
+        for value in ("0", "-1", ".nan", "fast"):
+            path = self.write_config(
+                text=MINIMAL.replace(
+                    "collection: {max_scenes: 10, lidar_render_enabled: true}",
+                    "collection: {max_scenes: 10, lidar_render_enabled: true, "
+                    "v_cmd_mps: %s}" % value))
+            with self.assertRaisesRegex(
+                    ConfigError,
+                    "collection_config_(type|range): collection.v_cmd_mps"):
+                load_collection_config(path)
+
+    def test_wam_export_section_is_rejected(self):
+        path = self.write_config(text=MINIMAL + "wam_export: {enabled: true}\n")
+        with self.assertRaisesRegex(ConfigError, "wam_export"):
             load_collection_config(path)
-
-    def test_camera_pitch_is_optional_and_emitted(self):
-        config, _ = load_collection_config(self.write_config())
-        self.assertIsNone(config["wam_export"]["camera_pitch_deg"])
-        self.assertIn(
-            "export CFG_WAM_CAMERA_PITCH_DEG=''", "\n".join(emit_shell(config)))
-        path = self.write_config(
-            text=MINIMAL + "wam_export: {camera_pitch_deg: -15.0}\n")
-        config, _ = load_collection_config(path)
-        self.assertEqual(config["wam_export"]["camera_pitch_deg"], -15.0)
-        self.assertIn(
-            "export CFG_WAM_CAMERA_PITCH_DEG=-15.0", "\n".join(emit_shell(config)))
-
-    def test_camera_pitch_rejects_bool_and_nan(self):
-        for value in ("true", ".nan", "fast"):
-            with self.subTest(value=value):
-                path = self.write_config(
-                    text=MINIMAL
-                    + "wam_export: {camera_pitch_deg: %s}\n" % value)
-                with self.assertRaisesRegex(
-                        ConfigError, "camera_pitch_deg"):
-                    load_collection_config(path)
 
     def test_extends_outside_within_rejected(self):
         within = self.root / "configs"

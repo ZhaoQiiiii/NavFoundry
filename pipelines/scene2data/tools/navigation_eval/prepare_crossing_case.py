@@ -21,10 +21,13 @@ import trimesh
 from scipy.spatial.transform import Rotation
 
 TOOLS_DIR = Path(__file__).resolve().parent
-for path in (TOOLS_DIR, TOOLS_DIR.parent / "splat-transform_tools"):
+TOOLS_ROOT = TOOLS_DIR.parent
+for path in (TOOLS_DIR, TOOLS_DIR.parent / "splat-transform_tools",
+             TOOLS_ROOT / "data_manager", TOOLS_ROOT / "data_collection"):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 from evaluate_runs import load_odom  # noqa: E402
+from index_generator import IndexGenerationError, require_published  # noqa: E402
 from inspect_clearance import ReferenceGeometry, exact_surface_distance, triangles_in_aabb  # noqa: E402
 from mesh_to_pcd import SPLAT_TO_WORLD  # noqa: E402
 from record_run import read_events, read_json  # noqa: E402
@@ -397,44 +400,42 @@ def discover_data_dir(run_dir, identity):
 
 
 def _is_published_sample(data_dir):
-    if not (Path(data_dir) / "state.npy").is_file():
-        return False
-    if not (Path(data_dir) / "quat.npy").is_file():
-        return False
     try:
-        payload = json.loads(
-            (Path(data_dir) / "saver_result.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        require_published(data_dir)
+    except IndexGenerationError:
         return False
-    return isinstance(payload, dict) and payload.get("status") == "ok"
+    return True
 
 
 def load_data_rows(data_dir):
     data_dir = Path(data_dir)
+    if not _is_published_sample(data_dir):
+        return []
     try:
-        state = np.load(
-            data_dir / "state.npy", mmap_mode="r", allow_pickle=False)
-        quat = np.load(
-            data_dir / "quat.npy", mmap_mode="r", allow_pickle=False)
+        with np.load(data_dir / "trajectory.npz", allow_pickle=False) as data:
+            positions = np.asarray(data["p"], dtype=np.float64)
+            quats = np.asarray(data["q"], dtype=np.float64)
         timestamps = np.load(
             data_dir / "timestamps.npy", mmap_mode="r", allow_pickle=False)
-    except (OSError, ValueError):
+    except (OSError, ValueError, KeyError):
         return []
-    if state.ndim != 2 or state.shape[1] != 12:
+    if positions.ndim != 2 or positions.shape[1] != 3:
         return []
-    if quat.ndim != 2 or quat.shape[1] != 4:
+    if quats.ndim != 2 or quats.shape[1] != 4:
         return []
     if timestamps.ndim != 1:
         return []
-    frames = min(state.shape[0], quat.shape[0], timestamps.shape[0])
+    frames = int(positions.shape[0])
+    if quats.shape[0] != frames or timestamps.shape[0] != frames:
+        return []
     has_rgb = (data_dir / "rgb.npy").is_file()
     has_depth = (data_dir / "depth.npy").is_file()
     rows = []
     for index in range(frames):
-        w, x, y, z = [float(value) for value in quat[index]]
+        w, x, y, z = [float(value) for value in quats[index]]
         rows.append({
             "stamp": float(timestamps[index]),
-            "position": [float(value) for value in state[index, 0:3]],
+            "position": [float(value) for value in positions[index]],
             "quaternion": [x, y, z, w],
             "rgb_index": index if has_rgb else None,
             "depth_index": index if has_depth else None,

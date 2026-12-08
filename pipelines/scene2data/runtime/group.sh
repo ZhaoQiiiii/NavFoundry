@@ -2,6 +2,7 @@
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../config.sh"
+source "$RUNTIME_ROOT/utils/record_status.sh"
 source "$RUNTIME_ROOT/utils/sample_retention.sh"
 # config.sh 已把 CFG_* 展开为生效值；这里保证 tmux 子进程可见。
 export LIDAR_RENDER_ENABLED VISUALIZATION_MODE RECORD_COLOR RECORD_DEPTH CAPTURE_FPS
@@ -164,10 +165,9 @@ launch_tmux_window() {
     for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP LIDAR_RENDER_ENABLED \
                    RECORD_COLOR RECORD_DEPTH CAPTURE_FPS \
                    NAV_EVAL_DIR NAV_RUN_DIR NAV_RUN_ID \
-                   WAM_EXPORT_ENABLED WAM_EXPORT_PHASES WAM_V_CMD_MPS WAM_CAMERA_PITCH_DEG WAM_EXPORT_OUTPUT_DIR \
-                   WAM_RECORD WAM_RECORD_METADATA WAM_SCENE_NAME \
-                   WAM_GROUP_ID WAM_CYCLE WAM_TARGET_INDEX \
-                   WAM_SIMULATOR WAM_RENDERER WAM_EXPERT WAM_CAMERA_JSON COLLECTION_CONFIG \
+                   V_CMD_MPS TARGET_SCENE_NAME TARGET_TYPE \
+                   COLLECTION_GROUP_ID COLLECTION_TARGET_INDEX \
+                   COLLECTION_RENDERER COLLECTION_SIMULATOR COLLECTION_CONFIG \
                    GOAL_STALL_TIMEOUT GOAL_PROGRESS_EPS GOAL_STALL_SPEED \
                    TARGET_FAILURE_FILE TARGET_EXCLUDE_RADIUS; do
         if [[ -v "$env_key" ]]; then
@@ -179,10 +179,9 @@ launch_tmux_window() {
     for env_key in DISPLAY XAUTHORITY VISUALIZATION_MODE ROS_MASTER_URI ROS_IP LIDAR_RENDER_ENABLED \
                    RECORD_COLOR RECORD_DEPTH CAPTURE_FPS \
                    NAV_EVAL_DIR NAV_RUN_DIR NAV_RUN_ID \
-                   WAM_EXPORT_ENABLED WAM_EXPORT_PHASES WAM_V_CMD_MPS WAM_CAMERA_PITCH_DEG WAM_EXPORT_OUTPUT_DIR \
-                   WAM_RECORD WAM_RECORD_METADATA WAM_SCENE_NAME \
-                   WAM_GROUP_ID WAM_CYCLE WAM_TARGET_INDEX \
-                   WAM_SIMULATOR WAM_RENDERER WAM_EXPERT WAM_CAMERA_JSON COLLECTION_CONFIG \
+                   V_CMD_MPS TARGET_SCENE_NAME TARGET_TYPE \
+                   COLLECTION_GROUP_ID COLLECTION_TARGET_INDEX \
+                   COLLECTION_RENDERER COLLECTION_SIMULATOR COLLECTION_CONFIG \
                    GOAL_STALL_TIMEOUT GOAL_PROGRESS_EPS GOAL_STALL_SPEED \
                    TARGET_FAILURE_FILE TARGET_EXCLUDE_RADIUS; do
         if [[ -v "$env_key" ]]; then
@@ -359,27 +358,6 @@ renderer_service_failure_state() {
     return 1
 }
 
-# 等待本次采集创建的 WAM recording 全部关闭，避免窗口被提前清理。
-wait_wam_recordings_closed() {
-    local timeout="${1:-10}"
-    local deadline=$((SECONDS + timeout))
-    while [ "$SECONDS" -lt "$deadline" ]; do
-        local pending=0
-        local recording
-        for recording in "$TEMP_DIR"/collect_data/*/recording.json; do
-            [ -f "$recording" ] || continue
-            if ! grep -q '"closed": true' "$recording" 2>/dev/null; then
-                pending=1
-                break
-            fi
-        done
-        [ "$pending" -eq 0 ] && return 0
-        sleep 0.1
-    done
-    echo "[$(date)] 警告: 仍有 WAM recording 未关闭" >&2
-    return 1
-}
-
 # 清理函数
 cleanup() {
     if [ "$CLEANED_UP" = true ]; then return; fi
@@ -420,10 +398,6 @@ cleanup() {
         fi
     fi
 
-    if [ "${WAM_RECORD:-0}" = "1" ]; then
-        wait_wam_recordings_closed 10 || true
-    fi
-
     # 2. 关闭所有节点窗口，保留会话（宿主机终端仍在 attach）
     reset_session_to_idle
 
@@ -457,17 +431,9 @@ if [ ! -f "$TEMP_DIR/task.txt" ]; then
 fi
 SCENE_DIR=$(head -n 1 "$TEMP_DIR/scene.txt")
 SCENE_NAME=$(basename "$SCENE_DIR")
-export WAM_SCENE_NAME="${WAM_SCENE_NAME:-$SCENE_NAME}"
-export WAM_SIMULATOR="${WAM_SIMULATOR:-perfect_drone}"
-export WAM_RENDERER="${WAM_RENDERER:-gsplat}"
-export WAM_EXPERT="${WAM_EXPERT:-super}"
-if [ -z "${WAM_RECORD:-}" ]; then
-    if [ "${WAM_EXPORT_ENABLED:-True}" = "True" ]; then
-        export WAM_RECORD=1
-    else
-        export WAM_RECORD=0
-    fi
-fi
+export TARGET_SCENE_NAME="$SCENE_NAME"
+export COLLECTION_RENDERER="${COLLECTION_RENDERER:-gsplat}"
+export COLLECTION_SIMULATOR="${COLLECTION_SIMULATOR:-perfect_drone}"
 
 # 检测 task.txt 是否有 #C 头行
 HAS_FACE_CENTER=false
@@ -573,9 +539,8 @@ GOAL_SENDER_TITLE="Goal Sender"
 if [ "$COLLECT_MODE" = "continuous" ]; then
 
     lifecycle_event data_saver_start "cycle=continuous"
-    export WAM_GROUP_ID="${GROUP_ID:-continuous}"
-    export WAM_CYCLE="continuous"
-    export WAM_TARGET_INDEX=""
+    export COLLECTION_GROUP_ID="${GROUP_ID:-continuous}"
+    export COLLECTION_TARGET_INDEX=""
     echo "[$(date)] 启动 Data Saver"
     launch_tmux_window "$DATA_SAVER_TITLE" \
         "echo '=== $DATA_SAVER_TITLE 启动 (\$(date)) ===';
@@ -638,7 +603,7 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
     lifecycle_event goal_sender_done "cycle=continuous"
     echo "[$(date)] Goal Sender 已完成，等待本组记录周期收尾..."
     for _ in $(seq 1 100); do
-        compgen -G "$TEMP_DIR/collect_data/*/cycle_done" >/dev/null 2>&1 && break
+        compgen -G "$TEMP_DIR/collect_data/*.cycle_done" >/dev/null 2>&1 && break
         sleep 0.1
     done
     DATA_SAVER_PID=$(pgrep -f "data_saver.py" 2>/dev/null || true)
@@ -653,13 +618,25 @@ if [ "$COLLECT_MODE" = "continuous" ]; then
         done
     fi
 
-    SAVER_RESULT=$(find "$TEMP_DIR/collect_data" -maxdepth 2 -name saver_result.json 2>/dev/null | head -n 1)
-    if [ -z "$SAVER_RESULT" ] || ! grep -q '"status":"ok"' "$SAVER_RESULT"; then
-        lifecycle_event data_saver_failed "cycle=continuous;saver_result=${SAVER_RESULT:-none}"
+    # wrapper 在 data_saver 退出后才写 record.json；等发布标记落盘再归档。
+    RECORD_FILE=""
+    for _ in $(seq 1 100); do
+        RECORD_FILE=$(find "$TEMP_DIR/collect_data" -maxdepth 2 \
+            -name record.json 2>/dev/null | head -n 1)
+        [ -n "$RECORD_FILE" ] && break
+        sleep 0.1
+    done
+    RECORD_OK=0
+    if record_is_ok "$RECORD_FILE"; then
+        RECORD_OK=1
+    fi
+    if [ "$RECORD_OK" -ne 1 ]; then
+        lifecycle_event data_saver_failed "cycle=continuous;record=${RECORD_FILE:-none}"
         echo "[$(date)] Data Saver 未成功完成记录，任务组判失败！"
         rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE
         exit 1
     fi
+    rm -f "$TEMP_DIR/collect_data/"*.cycle_done
 
     lifecycle_event data_saver_done "cycle=continuous"
     touch $SAVE_DONE_FILE 2>/dev/null || true
@@ -690,10 +667,9 @@ elif [ $TASK_COUNT -gt 1 ]; then
     echo
     echo -e "[$(date)] 第 $cycle 轮"
 
-    # 启动 Goal Sender；WAM/失败记录元数据在窗口创建前导出，保证 tmux 继承。
-    export WAM_GROUP_ID="$GROUP_ID"
-    export WAM_CYCLE="$cycle"
-    export WAM_TARGET_INDEX="$cycle"
+    # 启动 Goal Sender；采集/失败记录元数据在窗口创建前导出，保证 tmux 继承。
+    export COLLECTION_GROUP_ID="$GROUP_ID"
+    export COLLECTION_TARGET_INDEX="$cycle"
     lifecycle_event goal_sender_start "cycle=$cycle"
     echo -e "[$(date)] 启动 $GOAL_SENDER_TITLE (第 $cycle 轮)"
     CYCLE_WIN1="Pub-${cycle}"

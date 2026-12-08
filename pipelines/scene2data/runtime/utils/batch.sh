@@ -79,12 +79,7 @@ SCHEDULER="$COLLECTION_ROOT/tools/batch_collection/scheduler.py"
     --image "$CONTAINER_IMAGE" \
     --max-scenes "$MAX_SCENES" --target-scene "$TARGET_SCENE" \
     --concurrency "$CONCURRENCY" --max-attempts "$MAX_ATTEMPTS" \
-    --gpu "$GPU" --timeout "$TIMEOUT" --project-root "$REPO_ROOT" \
-    --wam-enabled "${WAM_EXPORT_ENABLED:-True}" \
-    --wam-phases "${WAM_EXPORT_PHASES:-1,2}" \
-    --wam-v-cmd "${WAM_V_CMD_MPS:-}" \
-    --wam-camera-pitch "${WAM_CAMERA_PITCH_DEG:-}" \
-    --wam-output "${WAM_EXPORT_OUTPUT_DIR:-}"
+    --gpu "$GPU" --timeout "$TIMEOUT" --project-root "$REPO_ROOT"
 rc=$?
 
 if [ "$CLOSE_PARTIAL" -eq 1 ] && [ "$rc" -ne 0 ]; then

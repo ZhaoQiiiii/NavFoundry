@@ -2,6 +2,8 @@
 
 import importlib.util
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +14,9 @@ from unittest import mock
 REPO_ROOT = Path(__file__).resolve().parents[3]
 BATCH_DIR = REPO_ROOT / "pipelines/scene2data/tools/batch_collection"
 RUN_ATTEMPT = REPO_ROOT / "pipelines/scene2data/runtime/utils/run_attempt.sh"
+BATCH = REPO_ROOT / "pipelines/scene2data/runtime/utils/batch.sh"
+CONFIG_SH = REPO_ROOT / "pipelines/scene2data/config.sh"
+UTILS = REPO_ROOT / "pipelines/scene2data/runtime/utils"
 sys.path.insert(0, str(BATCH_DIR))
 from scene_plan import expected_samples  # noqa: E402
 import scene_plan  # noqa: E402
@@ -91,6 +96,49 @@ class RealRunnerPathTests(unittest.TestCase):
 
         self.assertEqual(cmd[1], str(RUN_ATTEMPT))
         self.assertTrue(RUN_ATTEMPT.is_file())
+
+
+    def test_batch_wrapper_passes_no_wam_args(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            collection = root / "pipelines/scene2data"
+            runtime = collection / "runtime"
+            utils = runtime / "utils"
+            configs = collection / "configs"
+            tools = collection / "tools/batch_collection"
+            for path in (utils, configs, tools):
+                path.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(BATCH, utils / "batch.sh")
+            shutil.copyfile(CONFIG_SH, collection / "config.sh")
+            for name in ("config_loader.py", "collection_config.py",
+                         "read_config.py"):
+                shutil.copyfile(UTILS / name, utils / name)
+            shutil.copyfile(
+                REPO_ROOT / "pipelines/scene2data/configs/base.yaml",
+                configs / "base.yaml")
+            venv_bin = collection / ".venv/bin"
+            venv_bin.mkdir(parents=True)
+            (venv_bin / "python3").symlink_to(sys.executable)
+            argv_file = root / "argv.json"
+            (tools / "scheduler.py").write_text(
+                "import json, sys\n"
+                "from pathlib import Path\n"
+                f"Path({str(argv_file)!r}).write_text("
+                "json.dumps(sys.argv[1:]), encoding='utf-8')\n"
+                "sys.exit(0)\n",
+                encoding="utf-8")
+            env = os.environ.copy()
+            env["COLLECTION_CONFIG"] = str(configs / "base.yaml")
+            result = subprocess.run(
+                ["bash", str(utils / "batch.sh"), "--batch-id", "test_batch"],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0,
+                             result.stdout + result.stderr)
+            argv = json.loads(argv_file.read_text(encoding="utf-8"))
+        self.assertEqual(argv[0], "run")
+        self.assertFalse(
+            [arg for arg in argv if arg.startswith("--wam")], argv)
 
 
 if __name__ == "__main__":

@@ -34,11 +34,40 @@ class SampleBufferTests(unittest.TestCase):
         self.assertEqual(counts, SampleCounts(1, 1, 1))
         self.assertEqual(np.load(self.root / "rgb.npy").shape, (1, 4, 5, 3))
         self.assertEqual(np.load(self.root / "depth.npy").dtype, np.uint16)
-        self.assertEqual(np.load(self.root / "state.npy").shape, (1, 12))
-        self.assertEqual(np.load(self.root / "quat.npy").shape, (1, 4))
         self.assertEqual(np.load(self.root / "timestamps.npy").shape, (1,))
-        self.assertFalse((self.root / "targets.csv").exists())
+        with np.load(self.root / "trajectory.npz") as data:
+            self.assertEqual(data["p"].shape, (1, 3))
+        for legacy in ("state.npy", "quat.npy", "expert.npz"):
+            self.assertFalse((self.root / legacy).exists(), legacy)
         self.assertEqual(buffer.frame_count, 0)
+
+    def test_finalize_writes_trajectory_npz(self):
+        buffer = SampleBuffer(record_color=False, record_depth=True)
+        buffer.append_frame(
+            None, np.full((4, 5), 5000, dtype=np.uint16), 1.0,
+            state=(0.0,) * 12, quat=(1.0, 0.0, 0.0, 0.0))
+        buffer.finalize(self.root)
+        with np.load(self.root / "trajectory.npz") as data:
+            self.assertEqual(set(data.files), {"p", "v", "a", "j", "q"})
+            self.assertEqual(data["p"].shape, (1, 3))
+            self.assertEqual(data["q"].shape, (1, 4))
+
+    def test_finalize_does_not_write_expert(self):
+        buffer = SampleBuffer(record_color=False, record_depth=True)
+        buffer.append_frame(
+            None, np.full((4, 5), 5000, dtype=np.uint16), 1.0,
+            state=(0.0,) * 12, quat=(1.0, 0.0, 0.0, 0.0))
+        buffer.finalize(self.root)
+        self.assertFalse((self.root / "expert.npz").exists())
+
+    def test_finalize_rejects_non_increasing_timestamps(self):
+        buffer = SampleBuffer(record_color=False, record_depth=True)
+        for timestamp in (2.0, 1.0):
+            buffer.append_frame(
+                None, np.full((4, 5), 5000, dtype=np.uint16), timestamp,
+                state=(0.0,) * 12, quat=(1.0, 0.0, 0.0, 0.0))
+        with self.assertRaisesRegex(ValueError, "strictly increasing"):
+            buffer.finalize(self.root)
 
     def test_rejects_frame_shape_change(self):
         buffer = SampleBuffer(record_color=True, record_depth=False)
@@ -75,42 +104,9 @@ class SampleBufferTests(unittest.TestCase):
                 quat=(1.0, 0.0, 0.0, 0.0),
             )
         buffer.finalize(self.root)
-        state = np.load(self.root / "state.npy")
-        np.testing.assert_allclose(state[:, 6], 1.0, atol=1e-5)
-        np.testing.assert_allclose(state[:, 9], 0.0, atol=1e-5)
-
-    def test_finalize_writes_expert(self):
-        buffer = SampleBuffer(record_color=False, record_depth=True)
-        buffer.append_frame(
-            None,
-            np.full((4, 5), 5000, dtype=np.uint16),
-            100.0,
-            state=(1, 2, 3, 0.1, 0.2, 0.3, 0, 0, 0, 0, 0, 0),
-            quat=(1, 0, 0, 0),
-        )
-        buffer.append_expert(
-            np.zeros((1, 8, 3), dtype=np.float32),
-            np.asarray([100.0]),
-            np.asarray([100.0]),
-            np.asarray([2.0], dtype=np.float32),
-            np.asarray([True]),
-            np.asarray([0.0], dtype=np.float32),
-        )
-        buffer.finalize(self.root)
-        with np.load(self.root / "expert.npz") as expert:
-            self.assertEqual(expert["ctrl_pts_world"].shape, (1, 8, 3))
-            self.assertEqual(expert["replan_time"].shape, (1,))
-            self.assertTrue(bool(expert["valid"][0]))
-
-    def test_finalize_writes_empty_expert(self):
-        buffer = SampleBuffer(record_color=False, record_depth=True)
-        buffer.append_frame(
-            None, np.zeros((4, 5), dtype=np.uint16), 1.0,
-            state=(0,) * 12, quat=(1, 0, 0, 0))
-        buffer.finalize(self.root)
-        with np.load(self.root / "expert.npz") as expert:
-            self.assertEqual(expert["ctrl_pts_world"].shape, (0, 8, 3))
-            self.assertEqual(expert["valid"].shape, (0,))
+        with np.load(self.root / "trajectory.npz") as data:
+            np.testing.assert_allclose(data["a"][:, 0], 1.0, atol=1e-5)
+            np.testing.assert_allclose(data["j"][:, 0], 0.0, atol=1e-5)
 
     def test_normalizes_quaternion(self):
         buffer = SampleBuffer(record_color=False, record_depth=True)
@@ -118,8 +114,9 @@ class SampleBufferTests(unittest.TestCase):
             None, np.zeros((4, 5), dtype=np.uint16), 1.0,
             state=(0,) * 12, quat=(2.0, 0.0, 0.0, 0.0))
         buffer.finalize(self.root)
-        quat = np.load(self.root / "quat.npy")
-        self.assertAlmostEqual(float(np.linalg.norm(quat[0])), 1.0, places=6)
+        with np.load(self.root / "trajectory.npz") as data:
+            self.assertAlmostEqual(
+                float(np.linalg.norm(data["q"][0])), 1.0, places=6)
 
 
 if __name__ == "__main__":

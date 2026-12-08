@@ -100,6 +100,18 @@ class ConfigShTests(unittest.TestCase):
         self.assertEqual(lines[19], "False")
         self.assertEqual(lines[20], "True")
 
+    def test_config_sh_rejects_depth_override(self):
+        result = run_config(CONFIGS / "base.yaml", {"RECORD_DEPTH": "False"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("RECORD_DEPTH", result.stderr)
+
+    def test_repository_configs_load(self):
+        for name in ("base.yaml", "zerowam.yaml", "test_zerowam.yaml",
+                     "example.yaml"):
+            with self.subTest(name=name):
+                result = run_config(CONFIGS / name)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_config_sh_fatal_error_does_not_continue(self):
         with tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "bad.yaml"

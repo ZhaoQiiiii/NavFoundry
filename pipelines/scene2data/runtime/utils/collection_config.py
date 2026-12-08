@@ -12,7 +12,7 @@ TARGET_TYPES = ("point",)
 
 TOP_KEYS = {
     "profile", "container", "paths", "dataset",
-    "preprocess", "collection", "task", "wam_export",
+    "preprocess", "collection", "task",
 }
 SECTION_KEYS = {
     "container": {"name", "image", "renderer_image", "visualization_mode"},
@@ -21,17 +21,13 @@ SECTION_KEYS = {
     "preprocess": {"denoise"},
     "denoise": {"max_size", "min_opacity", "sor_neighbors", "sor_std_ratio"},
     "collection": {
-        "max_scenes", "max_vel", "lidar_render_enabled",
+        "max_scenes", "max_vel", "v_cmd_mps", "lidar_render_enabled",
         "record_color", "record_depth", "capture_fps",
         "mode", "scene_path", "dataset_path", "batch",
         "rviz", "assume_yes", "attach", "cleanup_output",
         "start_at", "clean_before", "stop_on_error", "dry_run",
     },
     "task": {"groups", "targets"},
-    "wam_export": {
-        "enabled", "phases", "v_cmd_mps", "output_dir",
-        "camera_pitch_deg", "clean_raw_after_export",
-    },
 }
 
 
@@ -174,6 +170,10 @@ def validate_config(config):
         raise ConfigError(
             "collection_config_capture_disabled: "
             "collection.record_color 和 collection.record_depth 不能同时为 false")
+    if not record_depth:
+        raise ConfigError(
+            "collection_config_depth_required: collection.record_depth 必须为 "
+            "true；深度是必需数据，彩色图可选")
     capture_fps = collection.get("capture_fps", 30)
     if isinstance(capture_fps, bool) or not isinstance(capture_fps, int):
         raise ConfigError(
@@ -182,6 +182,7 @@ def validate_config(config):
         raise ConfigError(
             "collection_config_range: collection.capture_fps 仅支持 30")
     collection["capture_fps"] = capture_fps
+    validate_v_cmd(collection)
     mode = collection.get("mode", "scene")
     if mode not in ("scene", "dataset"):
         raise ConfigError(
@@ -233,13 +234,19 @@ def validate_config(config):
             % target_type)
     _integer(task, "targets", "task.targets", 1)
 
-    _validate_wam_export(config)
-    if config["wam_export"]["enabled"] and not collection["record_depth"]:
-        raise ConfigError(
-            "collection_config_wam_depth_required: "
-            "wam_export.enabled 需要 collection.record_depth 为 true；"
-            "彩色图可选")
     _collect_scope(config)
+
+
+def validate_v_cmd(collection):
+    value = collection.get("v_cmd_mps", 3.0)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ConfigError(
+            "collection_config_type: collection.v_cmd_mps 必须是数值")
+    value = float(value)
+    if not math.isfinite(value) or value <= 0.0:
+        raise ConfigError(
+            "collection_config_range: collection.v_cmd_mps 必须大于 0")
+    collection["v_cmd_mps"] = value
 
 
 def _collect_scope(config):
@@ -275,77 +282,6 @@ def _collect_scope(config):
         scene_name = config["dataset"].get("target_scene", "")
 
     return datasets_dir, dataset_name, scene_name
-
-
-def _validate_wam_export(config):
-    """Validate optional WAM export settings and fill defaults in place."""
-    section = config.get("wam_export")
-    if section is None:
-        section = {}
-        config["wam_export"] = section
-    if not isinstance(section, dict):
-        raise ConfigError(
-            "collection_config_type: wam_export 必须是映射")
-    _check_keys(section, "wam_export", "wam_export")
-
-    enabled = section.get("enabled", True)
-    if not isinstance(enabled, bool):
-        raise ConfigError(
-            "collection_config_type: wam_export.enabled 必须是布尔值")
-    section["enabled"] = enabled
-
-    phases = section.get("phases", [1, 2])
-    if not isinstance(phases, (list, tuple)) or not phases:
-        raise ConfigError(
-            "collection_config_type: wam_export.phases 必须是非空列表")
-    normalized = []
-    for phase in phases:
-        if isinstance(phase, bool) or not isinstance(phase, int) \
-                or phase not in (1, 2):
-            raise ConfigError(
-                "collection_config_range: wam_export.phases 仅支持 1、2")
-        if phase in normalized:
-            raise ConfigError(
-                "collection_config_range: wam_export.phases 不能重复")
-        normalized.append(phase)
-    section["phases"] = sorted(normalized)
-
-    v_cmd = section.get("v_cmd_mps")
-    if v_cmd is not None:
-        if isinstance(v_cmd, bool) or not isinstance(v_cmd, (int, float)):
-            raise ConfigError(
-                "collection_config_type: wam_export.v_cmd_mps 必须是数字或 null")
-        if not math.isfinite(float(v_cmd)) or float(v_cmd) <= 0:
-            raise ConfigError(
-                "collection_config_range: wam_export.v_cmd_mps 必须 > 0 或 null")
-        v_cmd = float(v_cmd)
-    section["v_cmd_mps"] = v_cmd
-
-    output = section.get("output_dir", "")
-    if not isinstance(output, str):
-        raise ConfigError(
-            "collection_config_type: wam_export.output_dir 必须是字符串")
-    section["output_dir"] = output
-
-    pitch = section.get("camera_pitch_deg")
-    if pitch is not None:
-        if isinstance(pitch, bool) or not isinstance(pitch, (int, float)):
-            raise ConfigError(
-                "collection_config_type: "
-                "wam_export.camera_pitch_deg 必须是数字或 null")
-        pitch = float(pitch)
-        if not math.isfinite(pitch):
-            raise ConfigError(
-                "collection_config_range: "
-                "wam_export.camera_pitch_deg 必须是有限值")
-    section["camera_pitch_deg"] = pitch
-
-    clean_raw = section.get("clean_raw_after_export", False)
-    if not isinstance(clean_raw, bool):
-        raise ConfigError(
-            "collection_config_type: "
-            "wam_export.clean_raw_after_export 必须是布尔值")
-    section["clean_raw_after_export"] = clean_raw
 
 
 def resolve_paths(config, base_dir):
@@ -387,7 +323,6 @@ def emit_shell(config):
     denoise = config["preprocess"]["denoise"]
     collection = config["collection"]
     task = config["task"]
-    wam_export = config["wam_export"]
     datasets_dir, dataset_name, scene_name = _collect_scope(config)
 
     lines = [
@@ -413,6 +348,7 @@ def emit_shell(config):
         _line("RECORD_DEPTH",
               "True" if collection["record_depth"] else "False"),
         _line("CAPTURE_FPS", collection["capture_fps"]),
+        _line("V_CMD_MPS", collection["v_cmd_mps"]),
         _line("COLLECT_MODE", collection["mode"]),
         _line("COLLECT_BATCH", "True" if collection["batch"] else "False"),
         _line("COLLECT_RVIZ", 1 if collection["rviz"] else 0),
@@ -428,19 +364,6 @@ def emit_shell(config):
         _line("COLLECT_DRY_RUN",
               "True" if collection["dry_run"] else "False"),
         _line("TASK_GROUPS_NUM", task["groups"]),
-        _line("WAM_EXPORT_ENABLED",
-              "True" if wam_export["enabled"] else "False"),
-        _line("WAM_EXPORT_PHASES",
-              ",".join(str(phase) for phase in wam_export["phases"])),
-        _line("WAM_V_CMD_MPS",
-              "" if wam_export["v_cmd_mps"] is None
-              else wam_export["v_cmd_mps"]),
-        _line("WAM_EXPORT_OUTPUT_DIR", wam_export["output_dir"]),
-        _line("WAM_CAMERA_PITCH_DEG",
-              "" if wam_export["camera_pitch_deg"] is None
-              else wam_export["camera_pitch_deg"]),
-        _line("WAM_CLEAN_RAW_AFTER_EXPORT",
-              "True" if wam_export["clean_raw_after_export"] else "False"),
     ]
     if "targets" in task:
         lines.append(_line("TARGETS_NUM", task["targets"]))

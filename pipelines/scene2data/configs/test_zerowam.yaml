@@ -17,13 +17,8 @@ collection:
   max_scenes: 1
   rviz: true
   assume_yes: true              # scene 模式：跳过回车确认
+  v_cmd_mps: 3.0
 
 task:
   groups: 1
   targets: 10
-
-wam_export:
-  enabled: true
-  phases: [1, 2]
-  v_cmd_mps: 3.0
-  output_dir: ""
