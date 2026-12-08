@@ -5,6 +5,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../config.sh"
 
 TARGETS_NUM="${TARGETS_NUM:-0}"  # 连续任务可省略
+SCENE_RETRY_BUDGET="${SCENE_RETRY_BUDGET:-1}"
+case "$SCENE_RETRY_BUDGET" in
+    ''|*[!0-9]*) echo "错误: SCENE_RETRY_BUDGET 必须是非负整数" >&2; exit 1 ;;
+esac
 
 if [ ! -d "$DATASETS_DIR" ]; then
     echo "× 数据集目录不存在: $DATASETS_DIR/$DATASET_NAME"
@@ -30,10 +34,8 @@ YAW_MODE="LOOK_TARGET"
 # 路径配置
 PROJECT_ROOT="$COLLECTION_ROOT"  # 采集数据根目录
 SRC_DIR="$PROJECT_ROOT"  # 源代码目录
-STAGING_DATA_DIR="$DATA_OUTPUT_DIR/staging" # 导航数据暂存目录
-READY_DIR="$DATA_OUTPUT_DIR/ready"  # 已验证待交付场景保存目录
-mkdir -p "$STAGING_DATA_DIR"
-mkdir -p "$READY_DIR"
+DATA_ROOT="$DATA_OUTPUT_DIR"  # 数据根目录：<output>/<dataset>/<scene>/<group>/<target>
+mkdir -p "$DATA_ROOT"
 
 LOGS_DIR="$REPO_ROOT/pipelines/scene2data/logs"  # 日志保存目录
 
@@ -60,45 +62,13 @@ trap ':' SIGINT
 
 # 数据集目录
 DATASET_DIR="$DATASETS_DIR/$DATASET_NAME"
-STAGING_DATASET_DIR="$STAGING_DATA_DIR/$DATASET_NAME"
-PROGRESS_DIR="$STAGING_DATASET_DIR/progress"  # 采集进度记录目录
-mkdir -p "$PROGRESS_DIR"
+DATASET_DATA_DIR="$DATA_ROOT/$DATASET_NAME"
+mkdir -p "$DATASET_DATA_DIR"
 
-# 读取失败场景
-FAILED_SCENES_LOG="$PROGRESS_DIR/failed_$TARGET_TYPE.txt" # 失败场景记录日志
-FINISHED_SCENES_LOG="$PROGRESS_DIR/finished_$TARGET_TYPE.txt" # 采集完成场景记录日志
-
-declare -A failed_scenes_map
-if [ -f "$FAILED_SCENES_LOG" ]; then
-    while IFS='|' read -r scene_name exit_code; do
-        scene_name=$(echo "$scene_name" | xargs)
-        exit_code=$(echo "$exit_code" | xargs)
-        failed_scenes_map["$scene_name"]="$exit_code"
-    done < <(grep -v "^#" "$FAILED_SCENES_LOG" 2>/dev/null | grep -v "^=" | grep -v "^$")
-fi
-
-# 读取采集完毕的场景
-bash "$RUNTIME_ROOT/utils/data_manager.sh" update \
-  --source "$STAGING_DATASET_DIR" --file "$FINISHED_SCENES_LOG" \
-  -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE" --dataset-name "$DATASET_NAME" &>/dev/null
-
-declare -A finished_scenes_map
-if [ -f "$FINISHED_SCENES_LOG" ]; then
-    while IFS= read -r line; do
-        line=$(echo "$line" | xargs)
-        if [[ -z "$line" || "$line" =~ ^# || "$line" =~ ^= ]]; then
-            continue
-        fi
-        finished_scenes_map["$line"]="1"
-    done < "$FINISHED_SCENES_LOG"
-fi
-
-
-# 记录失败场景到进度文件
-record_failed_scene() {
-    bash "$RUNTIME_ROOT/utils/data_manager.sh" failed \
-        --file "$FAILED_SCENES_LOG" --dataset-name "$DATASET_NAME" \
-        --target-type "$TARGET_TYPE" --scene "$1" --exit-code "$2"
+# 每个场景的状态保存在 <scene>/states.json；没有状态文件表示未采集。
+scene_state_status() {
+    python3 "$TOOLS_ROOT/data_collection/scene_state.py" status \
+        --scene-dir "$1" --target-type "$TARGET_TYPE" 2>/dev/null || true
 }
 
 
@@ -117,6 +87,18 @@ echo -e " - 最大处理场景数量：$MAX_SCENES_NUM"
 echo
 
 
+run_resume_scene() {
+    TARGET_INDEX_OFFSET="$RESUME_MAX_INDEX" \
+    RESUME_GROUP_ID="$RESUME_GROUP_ID" \
+    RESUME_EXISTING_TARGETS="$RESUME_EXISTING_TARGETS" \
+    RESUME_TOTAL_TARGETS="$TARGETS_NUM" \
+    RESUME_TARGET_GROUPS_NUM="$TASK_GROUPS_NUM" \
+    TARGET_START_POSE="$RESUME_START_X $RESUME_START_Y $RESUME_START_Z $RESUME_START_YAW" \
+    "$SCRIPT_DIR/scene.sh" \
+        "$SRC_DIR" "$SCENE_DIR" "$DATA_ROOT" "$TARGET_TYPE" "$YAW_MODE" \
+        "$ACTUAL_TASK_GROUPS_NUM" "$RESUME_REMAINING" "$START_ID"
+}
+
 COLLECT_SCENES_COUNT=0
 
 while read -r SCENE_DIR; do
@@ -127,36 +109,52 @@ while read -r SCENE_DIR; do
     fi
 
     SCENE_NAME=$(basename "$SCENE_DIR")
-    SAVE_SCENE_DIR="$STAGING_DATASET_DIR/$SCENE_NAME"
+    SAVE_SCENE_DIR="$DATASET_DATA_DIR/$SCENE_NAME"
 
     if [ -n "$SINGLE_SCENE" ] && [ "$SCENE_NAME" != "$SINGLE_SCENE" ]; then
         continue
     fi
     MATCHED_SCENE=1
 
-    if [ -n "${failed_scenes_map["$SCENE_NAME"]}" ]; then
+    SCENE_STATUS="$(scene_state_status "$SAVE_SCENE_DIR")"
+    if [ "$SCENE_STATUS" = "failed" ]; then
         echo -e "[$(date)] 跳过失败场景：$SCENE_NAME\n"
         LAST_SCENE_EXIT_CODE=10
         continue
     fi
 
-    if [ -n "${finished_scenes_map["$SCENE_NAME"]}" ]; then
+    if [ "$SCENE_STATUS" = "finished" ]; then
         echo -e "[$(date)] 跳过已采集完毕的场景：$SCENE_NAME (类型: $TARGET_TYPE)\n"
         LAST_SCENE_EXIT_CODE=10
         continue
     fi
 
-    # 检查场景的任务组数量
+    # partial 场景按组内已发布样本数续采，而不是只看组目录数量
     START_ID=1
     ACTUAL_TASK_GROUPS_NUM=$TASK_GROUPS_NUM
+    RESUME_MODE=0
+    if [ "$SCENE_STATUS" = "partial" ]; then
+        RESUME_ENV="$(python3 "$TOOLS_ROOT/data_collection/scene_state.py" resume-info \
+            --scene-dir "$SAVE_SCENE_DIR" --target-type "$TARGET_TYPE" \
+            --targets-num "$TARGETS_NUM" 2>/dev/null || true)"
+        if [ -n "$RESUME_ENV" ]; then
+            eval "$RESUME_ENV"
+            RESUME_MODE=1
+            ACTUAL_TASK_GROUPS_NUM=1
+            START_ID="$RESUME_GROUP_ID"
+            echo -e "[$(date)] 续采场景：$SCENE_NAME (组 $RESUME_GROUP_ID, 已有 $RESUME_EXISTING_TARGETS/$TARGETS_NUM, 剩余 $RESUME_REMAINING)"
+        fi
+    fi
 
-    if [ -d "$SAVE_SCENE_DIR" ]; then
+    # 检查场景的任务组数量
+
+    if [ "$RESUME_MODE" -eq 0 ] && [ -d "$SAVE_SCENE_DIR" ]; then
         EXISTING_GROUPS=0
         for d in "$SAVE_SCENE_DIR"/*/; do
             [ -d "$d" ] || continue
             [[ "$(basename "$d")" =~ ^[0-9]+$ ]] && EXISTING_GROUPS=$((EXISTING_GROUPS + 1))
         done
-        
+
         if [ "$EXISTING_GROUPS" -ge "$TASK_GROUPS_NUM" ]; then
             echo -e "[$(date)] 跳过已采集完毕的场景：$SCENE_NAME (当前任务组数量：$EXISTING_GROUPS/$TASK_GROUPS_NUM)\n"
             continue
@@ -164,7 +162,7 @@ while read -r SCENE_DIR; do
         else
             ACTUAL_TASK_GROUPS_NUM=$((TASK_GROUPS_NUM - EXISTING_GROUPS))
             echo -e "[$(date)] 开始采集场景：$SCENE_NAME (当前任务组数量：$EXISTING_GROUPS/$TASK_GROUPS_NUM)"
-            
+
             MAX_EXISTING_NUM=0
             for existing_dir in "$SAVE_SCENE_DIR"/[0-9]*/; do
                 [ -d "$existing_dir" ] || continue
@@ -175,32 +173,47 @@ while read -r SCENE_DIR; do
             done
             START_ID=$((MAX_EXISTING_NUM + 1))
         fi
-    else
+    elif [ "$RESUME_MODE" -eq 0 ]; then
         echo -e "[$(date)] 开始采集场景：$SCENE_NAME (当前任务组数量：0/$TASK_GROUPS_NUM)"
     fi
 
     # 启动 scene.sh
-    "$SCRIPT_DIR/scene.sh" \
-        "$SRC_DIR" \
-        "$SCENE_DIR" \
-        "$STAGING_DATA_DIR" \
-        "$TARGET_TYPE" \
-        "$YAW_MODE" \
-        "$ACTUAL_TASK_GROUPS_NUM" \
-        "$TARGETS_NUM" \
-        "$START_ID"
+    if [ "$RESUME_MODE" -eq 1 ]; then
+        run_resume_scene
+    else
+        "$SCRIPT_DIR/scene.sh" \
+            "$SRC_DIR" \
+            "$SCENE_DIR" \
+            "$DATA_ROOT" \
+            "$TARGET_TYPE" \
+            "$YAW_MODE" \
+            "$ACTUAL_TASK_GROUPS_NUM" \
+            "$TARGETS_NUM" \
+            "$START_ID"
+    fi
     
     # 处理 scene.sh 退出码
     EXIT_CODE=$?
+    SCENE_RETRIES=0
+    while [ "$EXIT_CODE" -eq 1 ] && [ "$SCENE_RETRIES" -lt "$SCENE_RETRY_BUDGET" ]; do
+        SCENE_RETRIES=$((SCENE_RETRIES + 1))
+        RESUME_ENV="$(python3 "$TOOLS_ROOT/data_collection/scene_state.py" resume-info \
+            --scene-dir "$SAVE_SCENE_DIR" --target-type "$TARGET_TYPE" \
+            --targets-num "$TARGETS_NUM" 2>/dev/null || true)"
+        [ -n "$RESUME_ENV" ] || break
+        eval "$RESUME_ENV"
+        ACTUAL_TASK_GROUPS_NUM=1
+        START_ID="$RESUME_GROUP_ID"
+        echo "[$(date)] partial 场景自动重试 $SCENE_RETRIES/$SCENE_RETRY_BUDGET: $SCENE_NAME (组 $RESUME_GROUP_ID, 剩余 $RESUME_REMAINING)"
+        run_resume_scene
+        EXIT_CODE=$?
+    done
     LAST_SCENE_EXIT_CODE=$EXIT_CODE
 
     if [ "$EXIT_CODE" -eq 0 ]; then
         COLLECT_SCENES_COUNT=$((COLLECT_SCENES_COUNT + 1))
         echo -e "[$(date)] 场景 $SCENE_NAME 采集成功，退出码: $EXIT_CODE"
         echo -e "[$(date)] 已成功采集 $COLLECT_SCENES_COUNT 个场景！(采集场景数量最大限制: $MAX_SCENES_NUM)\n"
-        bash "$RUNTIME_ROOT/utils/data_manager.sh" update \
-            --source "$STAGING_DATASET_DIR" --file "$FINISHED_SCENES_LOG" \
-            -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE" --dataset-name "$DATASET_NAME"
 
     elif [ "$EXIT_CODE" -eq 1 ]; then
         COLLECT_SCENES_COUNT=$((COLLECT_SCENES_COUNT + 1))
@@ -209,15 +222,12 @@ while read -r SCENE_DIR; do
 
     elif [ "$EXIT_CODE" -eq 2 ]; then
         echo -e "[$(date)] 错误：所有任务组采集失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        record_failed_scene "$SCENE_NAME" "$EXIT_CODE"
 
     elif [ "$EXIT_CODE" -eq 3 ]; then
         echo -e "[$(date)] 错误：Planner 节点崩溃，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        # record_failed_scene "$SCENE_NAME" "$EXIT_CODE"
 
     elif [ "$EXIT_CODE" -eq 4 ]; then
         echo -e "[$(date)] 错误：目标点生成失败，跳过场景: $SCENE_NAME，退出码: $EXIT_CODE\n"
-        # record_failed_scene "$SCENE_NAME" "$EXIT_CODE"
 
     elif [ "$EXIT_CODE" -eq 99 ]; then
         echo -e "[$(date)] 警告：用户提前终止，停止采集，退出码: $EXIT_CODE\n"

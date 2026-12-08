@@ -27,6 +27,28 @@ class DataOrganizerTests(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in (target / "1").iterdir()),
                              ["1", "2", "3", "4", "5"])
 
+    def test_start_index_continues_after_existing_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source"
+            target = root / "target"
+            for index in range(1, 3):
+                (source / str(index)).mkdir(parents=True)
+                (source / str(index) / "data.csv").write_text("new\n")
+            for index in range(1, 6):
+                (target / "1" / str(index)).mkdir(parents=True)
+            result = subprocess.run([
+                sys.executable, str(ORGANIZER),
+                "--source-dir", str(source),
+                "--target-dir", str(target),
+                "--target-name", "1",
+                "--start-index", "6",
+            ], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                sorted(p.name for p in (target / "1").iterdir()),
+                ["1", "2", "3", "4", "5", "6", "7"])
+
     def test_existing_target_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

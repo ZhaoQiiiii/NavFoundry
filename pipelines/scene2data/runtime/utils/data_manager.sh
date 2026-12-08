@@ -1,16 +1,14 @@
 #!/bin/bash
 # 数据管理工具集 — 统一调度入口
-# 用法: bash data_manager.sh {scan|move|update|organize|index} [参数...]
+# 用法: bash data_manager.sh {scan|organize|record} [参数...]
 
 # 注:
-# - scan/move/index: 由 main.sh 自动调用，需要依赖其 export 的采集参数
+# - scan/record: 由 manager.sh 调用，需要依赖其 export 的采集参数
 # - organize: 由 scene.sh 调用
 
 # 示例:
-# - SAVE_SCENES_DIR="..." READY_SCENES_DIR="..." FINISHED_SCENES_LOG="..."
-# - bash data_manager.sh scan  "$SAVE_SCENES_DIR"
-# - bash data_manager.sh move  "$SAVE_SCENES_DIR" "$READY_SCENES_DIR" "$FINISHED_SCENES_LOG"
-# - bash data_manager.sh index --scene_dir "$READY_SCENES_DIR/0001_839920"
+# - bash data_manager.sh scan   --dir "$DATA_OUTPUT_DIR/$DATASET_NAME"
+# - bash data_manager.sh record --scene_dir "$DATA_OUTPUT_DIR/$DATASET_NAME/0001_839920"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../config.sh"
@@ -21,28 +19,16 @@ case "${1:-}" in
         shift
         python3 "$TOOLS_DIR/scene_tracker.py" scan "$@"
         ;;
-    move)
-        shift
-        python3 "$TOOLS_DIR/scene_tracker.py" move "$@"
-        ;;
-    update)
-        shift
-        python3 "$TOOLS_DIR/scene_tracker.py" update "$@"
-        ;;
-    failed)
-        shift
-        python3 "$TOOLS_DIR/scene_tracker.py" failed "$@"
-        ;;
     organize)
         shift
         python3 "$TOOLS_DIR/data_organizer.py" "$@"
         ;;
-    index)
+    record)
         shift
-        python3 "$TOOLS_DIR/index_generator.py" "$@"
+        python3 "$TOOLS_DIR/records_generator.py" "$@"
         ;;
     *)
-        echo "用法: data_manager.sh {scan|move|update|failed|organize|index} [参数...]" >&2
+        echo "用法: data_manager.sh {scan|organize|record} [参数...]" >&2
         exit 1
         ;;
 esac

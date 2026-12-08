@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Read and write per-scene collection state in <scene>/states.json."""
+
+import argparse
+import json
+import math
+import os
+import sys
+import time
+from pathlib import Path
+
+SCHEMA = "zero-foundry/scene-state-v1"
+STATE_NAME = "states.json"
+
+
+def empty_state(scene_dir):
+    scene_dir = Path(scene_dir)
+    return {
+        "schema": SCHEMA,
+        "dataset": scene_dir.parent.name,
+        "scene": scene_dir.name,
+        "collections": {},
+    }
+
+
+def load_state(scene_dir):
+    path = Path(scene_dir) / STATE_NAME
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return empty_state(scene_dir)
+    if not isinstance(payload, dict):
+        return empty_state(scene_dir)
+    collections = payload.get("collections")
+    if not isinstance(collections, dict):
+        payload["collections"] = {}
+    return payload
+
+
+def collection(state, target_type):
+    collections = state.setdefault("collections", {})
+    entry = collections.get(target_type)
+    if not isinstance(entry, dict):
+        entry = {
+            "status": "running",
+            "exit_code": None,
+            "target_groups_num": 0,
+            "updated_at": None,
+            "failed_targets": [],
+        }
+        collections[target_type] = entry
+    if not isinstance(entry.get("failed_targets"), list):
+        entry["failed_targets"] = []
+    return entry
+
+
+def write_state(scene_dir, state):
+    scene_dir = Path(scene_dir)
+    scene_dir.mkdir(parents=True, exist_ok=True)
+    output = scene_dir / STATE_NAME
+    tmp = scene_dir / (STATE_NAME + ".tmp")
+    with tmp.open("w", encoding="utf-8") as handle:
+        json.dump(state, handle, indent=2, ensure_ascii=False)
+        handle.write("\n")
+    os.replace(tmp, output)
+
+
+def numeric_dirs(path):
+    return sorted(
+        [entry for entry in Path(path).iterdir()
+         if entry.is_dir() and entry.name.isdigit()],
+        key=lambda entry: int(entry.name),
+    )
+
+
+def is_published(target_dir):
+    try:
+        payload = json.loads(
+            (Path(target_dir) / "record.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    from sample_summary import SAMPLE_SCHEMA
+    exit_code = payload.get("exit_code") if isinstance(payload, dict) else None
+    return (
+        isinstance(payload, dict)
+        and payload.get("schema") == SAMPLE_SCHEMA
+        and payload.get("status") == "ok"
+        and not isinstance(exit_code, bool)
+        and exit_code == 0
+    )
+
+
+def resume_info(scene_dir, target_type, targets_num):
+    """返回第一个未完成组的续采信息；已全部完成时返回 None。"""
+    del target_type  # 状态按 target_type 分开；续采只看该场景已发布样本
+    try:
+        import numpy as np
+    except ImportError:
+        return None
+    scene_dir = Path(scene_dir)
+    for group_dir in numeric_dirs(scene_dir):
+        targets = numeric_dirs(group_dir)
+        published = [entry for entry in targets if is_published(entry)]
+        if not published or len(published) >= int(targets_num):
+            continue
+        max_index = max((int(entry.name) for entry in targets), default=0)
+        last = max(published, key=lambda entry: int(entry.name))
+        try:
+            with np.load(last / "trajectory.npz", allow_pickle=False) as data:
+                position = np.asarray(data["p"][-1], dtype=np.float64)
+                quat = np.asarray(data["q"][-1], dtype=np.float64)
+        except (OSError, ValueError, KeyError, IndexError):
+            continue
+        if position.shape != (3,) or quat.shape != (4,):
+            continue
+        w, x, y, z = [float(value) for value in quat]
+        yaw = math.atan2(2.0 * (w * z + x * y),
+                         1.0 - 2.0 * (y * y + z * z))
+        return {
+            "group_id": group_dir.name,
+            "existing": len(published),
+            "remaining": int(targets_num) - len(published),
+            "max_index": max_index,
+            "start_x": float(position[0]),
+            "start_y": float(position[1]),
+            "start_z": float(position[2]),
+            "start_yaw": yaw,
+        }
+    return None
+
+
+def scene_complete(scene_dir, target_type, targets_num, target_groups_num):
+    """整个场景的所有目标组是否都已达到目标样本数。"""
+    del target_type  # 状态按 target_type 分开；完成判定只看该场景已发布样本
+    targets_num = int(targets_num)
+    target_groups_num = int(target_groups_num)
+    if targets_num <= 0 or target_groups_num <= 0:
+        return False
+    scene_dir = Path(scene_dir)
+    try:
+        groups = numeric_dirs(scene_dir)
+    except OSError:
+        return False
+    if len(groups) < target_groups_num:
+        return False
+    for group_dir in groups[:target_groups_num]:
+        published = [
+            entry for entry in numeric_dirs(group_dir) if is_published(entry)
+        ]
+        if len(published) < targets_num:
+            return False
+    return True
+
+
+def existing_targets(scene_dir, target_type, group_id):
+    """返回该组已发布样本的 goal 位置，用于续采时避免重复采点。"""
+    del target_type
+    rows = []
+    group_dir = Path(scene_dir) / str(group_id)
+    if not group_dir.is_dir():
+        return rows
+    for target_dir in numeric_dirs(group_dir):
+        if not is_published(target_dir):
+            continue
+        try:
+            goal = json.loads(
+                (target_dir / "goal.json").read_text(encoding="utf-8"))
+            position = goal["position"]
+            rows.append({
+                "target": {
+                    "x": float(position[0]),
+                    "y": float(position[1]),
+                    "z": float(position[2]),
+                },
+                "radius_m": 1.0,
+                "reason": "existing_sample",
+            })
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            continue
+    return rows
+
+
+def read_status(scene_dir, target_type):
+    entry = load_state(scene_dir).get("collections", {}).get(target_type)
+    if not isinstance(entry, dict):
+        return "missing"
+    return entry.get("status") or "missing"
+
+
+def update_status(scene_dir, target_type, status, exit_code,
+                  target_groups_num=None):
+    state = load_state(scene_dir)
+    entry = collection(state, target_type)
+    entry["status"] = status
+    entry["exit_code"] = int(exit_code)
+    if target_groups_num is not None:
+        entry["target_groups_num"] = int(target_groups_num)
+    entry["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    write_state(scene_dir, state)
+    return state
+
+
+def append_failed_target(scene_dir, target_type, entry):
+    state = load_state(scene_dir)
+    record = collection(state, target_type)
+    record["failed_targets"].append(entry)
+    record["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    write_state(scene_dir, state)
+    return state
+
+
+def export_failed_targets(scene_dir, target_type):
+    entry = load_state(scene_dir).get("collections", {}).get(target_type) or {}
+    targets = entry.get("failed_targets") or []
+    return [item for item in targets if isinstance(item, dict)]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    status_parser = subparsers.add_parser("status")
+    status_parser.add_argument("--scene-dir", type=Path, required=True)
+    status_parser.add_argument("--target-type", required=True)
+
+    update_parser = subparsers.add_parser("update")
+    update_parser.add_argument("--scene-dir", type=Path, required=True)
+    update_parser.add_argument("--target-type", required=True)
+    update_parser.add_argument("--status", required=True)
+    update_parser.add_argument("--exit-code", type=int, required=True)
+    update_parser.add_argument("--target-groups-num", type=int, default=None)
+
+    export_parser = subparsers.add_parser("export-failures")
+    export_parser.add_argument("--scene-dir", type=Path, required=True)
+    export_parser.add_argument("--target-type", required=True)
+
+    resume_parser = subparsers.add_parser("resume-info")
+    resume_parser.add_argument("--scene-dir", type=Path, required=True)
+    resume_parser.add_argument("--target-type", required=True)
+    resume_parser.add_argument("--targets-num", type=int, required=True)
+
+    existing_parser = subparsers.add_parser("existing-targets")
+    existing_parser.add_argument("--scene-dir", type=Path, required=True)
+    existing_parser.add_argument("--target-type", required=True)
+    existing_parser.add_argument("--group-id", required=True)
+
+    complete_parser = subparsers.add_parser("scene-complete")
+    complete_parser.add_argument("--scene-dir", type=Path, required=True)
+    complete_parser.add_argument("--target-type", required=True)
+    complete_parser.add_argument("--targets-num", type=int, required=True)
+    complete_parser.add_argument(
+        "--target-groups-num", type=int, required=True)
+
+    args = parser.parse_args(argv)
+    if args.command == "status":
+        print(read_status(args.scene_dir, args.target_type))
+    elif args.command == "update":
+        update_status(
+            args.scene_dir, args.target_type, args.status,
+            args.exit_code, args.target_groups_num)
+    elif args.command == "export-failures":
+        for entry in export_failed_targets(args.scene_dir, args.target_type):
+            print(json.dumps(entry, ensure_ascii=False, sort_keys=True))
+    elif args.command == "resume-info":
+        info = resume_info(
+            args.scene_dir, args.target_type, args.targets_num)
+        if info is None:
+            return 1
+        print("RESUME_GROUP_ID=%s" % info["group_id"])
+        print("RESUME_EXISTING_TARGETS=%s" % info["existing"])
+        print("RESUME_REMAINING=%s" % info["remaining"])
+        print("RESUME_MAX_INDEX=%s" % info["max_index"])
+        for key in ("start_x", "start_y", "start_z", "start_yaw"):
+            print("%s=%r" % ("RESUME_" + key.upper(), info[key]))
+    elif args.command == "existing-targets":
+        for entry in existing_targets(
+                args.scene_dir, args.target_type, args.group_id):
+            print(json.dumps(entry, ensure_ascii=False, sort_keys=True))
+    elif args.command == "scene-complete":
+        return 0 if scene_complete(
+            args.scene_dir, args.target_type, args.targets_num,
+            args.target_groups_num) else 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

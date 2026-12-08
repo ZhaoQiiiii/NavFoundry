@@ -11,6 +11,10 @@ import numpy as np
 
 SAMPLE_SCHEMA = "zero-foundry/sample-v1"
 TRAJECTORY_FIELDS = {"p": 3, "v": 3, "a": 3, "j": 3, "q": 4}
+
+
+class SampleAccessError(RuntimeError):
+    pass
 META_FIELDS = {
     "camera", "depth_scale_m", "timestamps_unit", "fps",
     "state_frame", "orientation_order",
@@ -283,6 +287,35 @@ def summarize_sample(directory):
         "valid": not errors,
         "errors": errors,
     }
+
+
+def require_published(directory):
+    """Raise SampleAccessError unless directory is a complete published sample."""
+    directory = Path(directory)
+    try:
+        payload = json.loads(
+            (directory / "record.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SampleAccessError(
+            "unpublished sample: %s" % directory) from exc
+    if not isinstance(payload, dict) or payload.get("schema") != SAMPLE_SCHEMA:
+        raise SampleAccessError("unpublished sample: %s" % directory)
+    if payload.get("status") != "ok":
+        raise SampleAccessError("unpublished sample: %s" % directory)
+    exit_code = payload.get("exit_code")
+    if (isinstance(exit_code, bool) or not isinstance(exit_code, int)
+            or exit_code != 0):
+        raise SampleAccessError("unpublished sample: %s" % directory)
+    summary = summarize_sample(directory)
+    if not summary["valid"]:
+        raise SampleAccessError(
+            "unpublished sample: %s: %s"
+            % (directory, "; ".join(summary["errors"])))
+    for key in ("frames", "rgb_frames", "depth_frames"):
+        value = payload.get(key)
+        if (isinstance(value, bool) or not isinstance(value, int)
+                or value != summary[key]):
+            raise SampleAccessError("unpublished sample: %s" % directory)
 
 
 def shell_exports(summary):

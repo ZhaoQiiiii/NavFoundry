@@ -11,7 +11,12 @@ def main():
     parser.add_argument("--source-dir", required=True, help="源数据目录")
     parser.add_argument("--target-dir", required=True, help="目标存储目录")
     parser.add_argument("--target-name", default=None, help="显式指定本次归档的组目录名")
+    parser.add_argument(
+        "--start-index", type=int, default=1,
+        help="目标目录起始编号；续采时从已有目标之后继续")
     args = parser.parse_args()
+    if args.start_index < 1:
+        parser.error("--start-index 必须为正整数")
 
     source_dir = args.source_dir
     target_dir = args.target_dir
@@ -40,7 +45,7 @@ def main():
 
     print(f"[Data Organizer] 找到 {len(folders)} 个文件夹需要归档！")
 
-    for index, source_folder in enumerate(folders, start=1):
+    for index, source_folder in enumerate(folders, start=args.start_index):
         target_folder = os.path.join(target_dir, str(index))
         if os.path.exists(target_folder):
             print(f"[Data Organizer] 错误: 目标已存在 {target_folder}", file=sys.stderr)

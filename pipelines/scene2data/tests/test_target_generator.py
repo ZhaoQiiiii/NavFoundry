@@ -127,10 +127,16 @@ def make_scene(root, name, meshes):
 
 
 def run_cli(scene, tasks_dir, *, groups=1, targets=2, timeout="30", seed=0,
-            process_timeout=60, exclude_file=None):
+            process_timeout=60, exclude_file=None, start_pos=None,
+            start_yaw=None):
     exclude_arg = ""
     if exclude_file is not None:
         exclude_arg = ", '--exclude-file', %r" % str(exclude_file)
+    if start_pos is not None:
+        exclude_arg += ", '--start-pos', %r, %r, %r" % tuple(
+            str(value) for value in start_pos)
+    if start_yaw is not None:
+        exclude_arg += ", '--start-yaw', %r" % str(float(start_yaw))
     code = (
         "import random, sys\n"
         f"sys.path.insert(0, {str(TOOL_DIR)!r})\n"
@@ -227,6 +233,21 @@ class GeneratorCliTests(unittest.TestCase):
         self.assertEqual(
             sorted(path.name for path in output.iterdir()), ["3dgs.collision.glb"]
         )
+
+    def test_cli_uses_explicit_resume_start(self):
+        scene = make_scene(self.root, "open_resume", [room_mesh(size=12.0)])
+        tasks = self.root / "tasks_resume"
+        result = run_cli(
+            scene, tasks, groups=1, targets=2, seed=5,
+            start_pos=(0.0, 0.0, 1.5), start_yaw=0.7)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        groups = parse_tasks(tasks / "all_tasks.txt")
+        self.assertEqual(len(groups), 1)
+        start = groups[0]["start"]
+        self.assertLess(
+            np.linalg.norm(np.asarray(start[:3]) - np.asarray([0.0, 0.0, 1.5])),
+            0.2)
+        self.assertAlmostEqual(start[5], 0.7)
 
     def test_cli_excludes_historical_failure_regions(self):
         scene = make_scene(self.root, "open_exclude", [room_mesh(size=12.0)])
@@ -331,6 +352,33 @@ class GeneratorCliTests(unittest.TestCase):
                 self.assertGreaterEqual(distance, min_dist)
                 self.assertLessEqual(distance, max_dist)
                 self.assertTrue(utils.are_points_connected(first, second, ctx))
+
+    def test_max_target_distance_is_capped(self):
+        scene = make_scene(self.root, "distance_cap", [room_mesh()])
+        ctx = load_grid(scene)
+        min_dist, max_dist = utils.calc_distance_constraints(ctx)
+        self.assertEqual(utils.MAX_TARGET_DISTANCE_M, 4.5)
+        self.assertLessEqual(max_dist, utils.MAX_TARGET_DISTANCE_M)
+        self.assertGreaterEqual(max_dist, min_dist)
+
+    def test_distance_cap_stays_valid_in_small_room(self):
+        scene = make_scene(
+            self.root, "distance_cap_small", [room_shell_mesh(half=2.0)])
+        ctx = load_grid(scene)
+        min_dist, max_dist = utils.calc_distance_constraints(ctx)
+        self.assertLessEqual(max_dist, utils.MAX_TARGET_DISTANCE_M)
+        self.assertGreaterEqual(max_dist, min_dist)
+
+        tasks = self.root / "distance_cap_small_tasks"
+        result = run_cli(scene, tasks, groups=1, targets=1, seed=0)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        groups = parse_tasks(tasks / "all_tasks.txt")
+        self.assertEqual(len(groups), 1)
+        positions = [groups[0]["start"][:3]]
+        positions += [target[:3] for target in groups[0]["targets"]]
+        for first, second in zip(positions, positions[1:]):
+            distance = float(np.linalg.norm(np.array(second) - np.array(first)))
+            self.assertLessEqual(distance, max_dist)
 
     def test_wall_separated_groups_stay_on_one_side(self):
         scene = make_scene(self.root, "wall", wall_room_mesh())

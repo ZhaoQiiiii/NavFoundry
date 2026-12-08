@@ -12,6 +12,7 @@ from scipy import ndimage
 DEFAULT_START_STRIDE = 3  # 起点候选池采样步长 (1=全采样)
 DEFAULT_HEIGHT_RANGE = [1.0, 2.0]  # 飞行高度区间 (m)
 DEFAULT_DISTURB = [0.20, 0.20, 0.0]  # 起点/目标统一扰动容差 (m)
+MAX_TARGET_DISTANCE_M = 4.5  # 目标间距上限，取 planning_horizon=5.0m 的 90%
 
 # 当前 SUPER collect 配置 (collect.yaml.in) 的虚拟边界:
 # inflation_resolution=0.1, inflation_step=3, ground=-1.5, ceil=6.0
@@ -376,6 +377,34 @@ def build_start_pool_from_targets(grid_ctx, deadline=None):
     return pool
 
 
+def nearest_safe_start(position, grid_ctx, max_distance=1.5, deadline=None):
+    """Return the nearest disturb-safe target-pool point to a resume position."""
+    if "safe_mask" not in grid_ctx:
+        prepare_navigation_space(grid_ctx, deadline=deadline)
+    pool = grid_ctx.get("target_pool")
+    if pool is None or len(pool) == 0:
+        return None
+    origin = np.asarray(grid_ctx["origin"], dtype=np.float64)
+    res = float(grid_ctx["resolution"])
+    world = origin + (np.asarray(pool, dtype=np.float64) + 0.5) * res
+    distances = np.linalg.norm(world - np.asarray(position, dtype=np.float64),
+                               axis=1)
+    for index in np.argsort(distances):
+        if distances[index] > max_distance:
+            break
+        _check_deadline(deadline)
+        candidate = [float(value) for value in world[index]]
+        if not is_point_safe(candidate, grid_ctx):
+            continue
+        if not is_disturb_zone_safe(
+                candidate, DEFAULT_DISTURB, grid_ctx, deadline=deadline):
+            continue
+        if not check_ground_below(candidate, grid_ctx):
+            continue
+        return candidate
+    return None
+
+
 def sample_start_position(grid_ctx, deadline=None):
     # 两阶段初始位置生成: 首次构建候选池, 后续顺序取用直至耗尽
 
@@ -547,6 +576,7 @@ def calc_distance_constraints(grid_ctx):
 
     min_dist = float(np.clip(min_dist, 1.0, 3.0))
     max_dist = float(np.clip(max_dist, 5.0, 10.0))
+    max_dist = float(min(max_dist, MAX_TARGET_DISTANCE_M))
     return min_dist, max_dist
 
 

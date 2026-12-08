@@ -23,11 +23,11 @@ from scipy.spatial.transform import Rotation
 TOOLS_DIR = Path(__file__).resolve().parent
 TOOLS_ROOT = TOOLS_DIR.parent
 for path in (TOOLS_DIR, TOOLS_DIR.parent / "splat-transform_tools",
-             TOOLS_ROOT / "data_manager", TOOLS_ROOT / "data_collection"):
+             TOOLS_ROOT / "data_collection"):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 from evaluate_runs import load_odom  # noqa: E402
-from index_generator import IndexGenerationError, require_published  # noqa: E402
+from sample_summary import SampleAccessError, require_published  # noqa: E402
 from inspect_clearance import ReferenceGeometry, exact_surface_distance, triangles_in_aabb  # noqa: E402
 from mesh_to_pcd import SPLAT_TO_WORLD  # noqa: E402
 from record_run import read_events, read_json  # noqa: E402
@@ -402,7 +402,7 @@ def discover_data_dir(run_dir, identity):
 def _is_published_sample(data_dir):
     try:
         require_published(data_dir)
-    except IndexGenerationError:
+    except SampleAccessError:
         return False
     return True
 

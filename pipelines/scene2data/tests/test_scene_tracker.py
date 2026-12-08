@@ -2,12 +2,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "data_manager"))
 
-from scene_tracker import count_task_groups, move_scenes  # noqa: E402
+from scene_tracker import count_task_groups  # noqa: E402
 
 
 class SceneTrackerTests(unittest.TestCase):
@@ -20,21 +19,13 @@ class SceneTrackerTests(unittest.TestCase):
             (scene / "scene_plans").mkdir()
             self.assertEqual(count_task_groups(scene), 2)
 
-    def test_move_moves_whole_scene_directory(self):
+    def test_counts_groups_per_scene(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            source = root / "staging" / "InteriorGS"
-            dest = root / "ready" / "InteriorGS"
-            scene = source / "scene_a"
-            (scene / "1" / "1").mkdir(parents=True)
-            record = root / "finished.txt"
-            args = SimpleNamespace(
-                source=str(source), dest=str(dest), file=str(record),
-                threshold=1, target_type="point", dataset_name="InteriorGS",
-            )
-            move_scenes(args)
-            self.assertTrue((dest / "scene_a" / "1" / "1").is_dir())
-            self.assertFalse((source / "scene_a").exists())
+            role = Path(tmp) / "InteriorGS" / "scene_a"
+            (role / "1").mkdir(parents=True)
+            (role / "2").mkdir()
+            (role / "notes").mkdir()
+            self.assertEqual(count_task_groups(role), 2)
 
 
 if __name__ == "__main__":

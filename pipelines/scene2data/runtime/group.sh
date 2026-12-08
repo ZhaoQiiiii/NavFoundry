@@ -168,8 +168,9 @@ launch_tmux_window() {
                    V_CMD_MPS TARGET_SCENE_NAME TARGET_TYPE \
                    COLLECTION_GROUP_ID COLLECTION_TARGET_INDEX \
                    COLLECTION_RENDERER COLLECTION_SIMULATOR COLLECTION_CONFIG \
-                   GOAL_STALL_TIMEOUT GOAL_PROGRESS_EPS GOAL_STALL_SPEED \
-                   TARGET_FAILURE_FILE TARGET_EXCLUDE_RADIUS; do
+                   GOAL_NO_MOTION_TIMEOUT GOAL_STALL_TIMEOUT \
+                   GOAL_MOVEMENT_EPS GOAL_PROGRESS_EPS GOAL_STALL_SPEED \
+                   TARGET_FAILURE_FILE TARGET_STATE_FILE TARGET_EXCLUDE_RADIUS; do
         if [[ -v "$env_key" ]]; then
             tmux set-environment -t "$SESSION_NAME" "$env_key" "${!env_key}"
         fi
@@ -182,8 +183,9 @@ launch_tmux_window() {
                    V_CMD_MPS TARGET_SCENE_NAME TARGET_TYPE \
                    COLLECTION_GROUP_ID COLLECTION_TARGET_INDEX \
                    COLLECTION_RENDERER COLLECTION_SIMULATOR COLLECTION_CONFIG \
-                   GOAL_STALL_TIMEOUT GOAL_PROGRESS_EPS GOAL_STALL_SPEED \
-                   TARGET_FAILURE_FILE TARGET_EXCLUDE_RADIUS; do
+                   GOAL_NO_MOTION_TIMEOUT GOAL_STALL_TIMEOUT \
+                   GOAL_MOVEMENT_EPS GOAL_PROGRESS_EPS GOAL_STALL_SPEED \
+                   TARGET_FAILURE_FILE TARGET_STATE_FILE TARGET_EXCLUDE_RADIUS; do
         if [[ -v "$env_key" ]]; then
             printf -v exports '%sexport %s=%q; ' "$exports" "$env_key" "${!env_key}"
         fi
@@ -430,6 +432,7 @@ if [ ! -f "$TEMP_DIR/task.txt" ]; then
     exit 1
 fi
 SCENE_DIR=$(head -n 1 "$TEMP_DIR/scene.txt")
+TARGET_INDEX_OFFSET="${TARGET_INDEX_OFFSET:-0}"
 SCENE_NAME=$(basename "$SCENE_DIR")
 export TARGET_SCENE_NAME="$SCENE_NAME"
 export COLLECTION_RENDERER="${COLLECTION_RENDERER:-gsplat}"
@@ -667,14 +670,17 @@ elif [ $TASK_COUNT -gt 1 ]; then
     echo
     echo -e "[$(date)] 第 $cycle 轮"
 
+    # 续采时目标编号从已有目标之后继续。
+    TARGET_INDEX=$((cycle + TARGET_INDEX_OFFSET))
+
     # 启动 Goal Sender；采集/失败记录元数据在窗口创建前导出，保证 tmux 继承。
     export COLLECTION_GROUP_ID="$GROUP_ID"
-    export COLLECTION_TARGET_INDEX="$cycle"
+    export COLLECTION_TARGET_INDEX="$TARGET_INDEX"
     lifecycle_event goal_sender_start "cycle=$cycle"
     echo -e "[$(date)] 启动 $GOAL_SENDER_TITLE (第 $cycle 轮)"
     CYCLE_WIN1="Pub-${cycle}"
 
-    PUB_COMMAND="NAV_TARGET_INDEX=$cycle $RUNTIME_ROOT/utils/run_goal_sender.sh ${TASK_CONFIG[@]} $FACE_CENTER_ARGS"
+    PUB_COMMAND="NAV_TARGET_INDEX=$TARGET_INDEX $RUNTIME_ROOT/utils/run_goal_sender.sh ${TASK_CONFIG[@]} $FACE_CENTER_ARGS"
 
     launch_tmux_window "$CYCLE_WIN1" \
         "echo '=== $GOAL_SENDER_TITLE (轮次 $cycle) 启动 (\$(date)) ===';

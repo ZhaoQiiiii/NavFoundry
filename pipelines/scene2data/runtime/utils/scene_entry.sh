@@ -86,7 +86,7 @@ require_free_space() {
     fi
 }
 
-mkdir -p "$DATA_OUTPUT_DIR/staging" "$DATA_OUTPUT_DIR/ready" || exit 20
+mkdir -p "$DATA_OUTPUT_DIR" || exit 20
 require_free_space "$DATA_OUTPUT_DIR" 5
 
 # 采集容器没有 Docker socket，预处理必须在宿主机、创建容器之前完成
@@ -247,6 +247,13 @@ docker exec "${EXEC_OPTS[@]}" "$CONTAINER_NAME" bash -c "
     export RECORD_COLOR='$RECORD_COLOR'
     export RECORD_DEPTH='$RECORD_DEPTH'
     export V_CMD_MPS='$V_CMD_MPS'
+    export SCENE_RETRY_BUDGET='${SCENE_RETRY_BUDGET:-}'
+    export GOAL_NO_MOTION_TIMEOUT='${GOAL_NO_MOTION_TIMEOUT:-}'
+    export GOAL_STALL_TIMEOUT='${GOAL_STALL_TIMEOUT:-}'
+    export GOAL_MOVEMENT_EPS='${GOAL_MOVEMENT_EPS:-}'
+    export GOAL_PROGRESS_EPS='${GOAL_PROGRESS_EPS:-}'
+    export GOAL_STALL_SPEED='${GOAL_STALL_SPEED:-}'
+    export TARGET_EXCLUDE_RADIUS='${TARGET_EXCLUDE_RADIUS:-}'
     export NAV_EVAL_DIR='${NAV_EVAL_DIR:-}'
     export GROUP_TIMEOUT='${GROUP_TIMEOUT:-}'
     export RENDERER_SERVICE_URL='$RENDERER_SERVICE_URL'

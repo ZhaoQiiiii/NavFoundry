@@ -2,12 +2,12 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: manager.sh [scan|move|all] (默认 all)" >&2
+    echo "Usage: manager.sh [scan|record|all] (默认 all)" >&2
     exit 1
 }
 
 case "${1:-all}" in
-    scan|move|all)
+    scan|record|all)
         CMD="${1:-all}"
         ;;
     -h|--help)
@@ -40,10 +40,8 @@ if ! docker ps -q -f "name=^/${CONTAINER_NAME}$" | grep -q .; then
     bash "$RUNTIME_ROOT/utils/container.sh" create
 fi
 
-# 容器内路径
-STAGING="$DATA_OUTPUT_DIR/staging/$DATASET_NAME"
-READY="$DATA_OUTPUT_DIR/ready/$DATASET_NAME"
-FINISHED="$STAGING/progress/finished_$TARGET_TYPE.txt"
+# 容器内路径：数据直接位于 <output>/<dataset>/<scene>/<group>/<target>
+DATA="$DATA_OUTPUT_DIR/$DATASET_NAME"
 DM="/workspace/ZeroFoundry/pipelines/scene2data/runtime/utils/data_manager.sh"
 
 # 组装容器内命令
@@ -56,21 +54,27 @@ DOCKER_CMD=(
     "export TASK_GROUPS_NUM=$TASK_GROUPS_NUM;"
 )
 
+# 只为组数达标的场景生成 records.json，与旧的交付语义一致
+RECORD_SCENES=(
+    "for scene_dir in $DATA/*; do"
+    "  [ -d \"\$scene_dir\" ] || continue;"
+    "  count=0;"
+    "  for group in \"\$scene_dir\"/[0-9]*/; do [ -d \"\$group\" ] && count=\$((count + 1)); done;"
+    "  [ \"\$count\" -ge $TASK_GROUPS_NUM ] || continue;"
+    "  bash $DM record --scene_dir \"\$scene_dir\";"
+    "done"
+)
+
 case "$CMD" in
     scan)
-        DOCKER_CMD+=("bash $DM scan --dir $STAGING -t $TASK_GROUPS_NUM --target-type $TARGET_TYPE;")
+        DOCKER_CMD+=("bash $DM scan --dir $DATA -t $TASK_GROUPS_NUM --target-type $TARGET_TYPE;")
         ;;
-    move)
-        DOCKER_CMD+=("bash $DM move --source $STAGING --dest $READY --file $FINISHED -t $TASK_GROUPS_NUM --target-type $TARGET_TYPE --dataset-name $DATASET_NAME;")
+    record)
+        DOCKER_CMD+=("${RECORD_SCENES[@]}")
         ;;
     all)
-        DOCKER_CMD+=("bash $DM move --source $STAGING --dest $READY --file $FINISHED -t $TASK_GROUPS_NUM --target-type $TARGET_TYPE --dataset-name $DATASET_NAME;")
-        DOCKER_CMD+=(
-            "for scene_dir in $READY/*; do"
-            "  [ -d \"\$scene_dir\" ] || continue;"
-            "  bash $DM index --scene_dir \"\$scene_dir\";"
-            "done;"
-        )
+        DOCKER_CMD+=("bash $DM scan --dir $DATA -t $TASK_GROUPS_NUM --target-type $TARGET_TYPE;")
+        DOCKER_CMD+=("${RECORD_SCENES[@]}")
         ;;
 esac
 

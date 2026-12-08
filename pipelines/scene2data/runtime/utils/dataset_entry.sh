@@ -60,7 +60,7 @@ if ! [[ "$LIMIT" =~ ^[0-9]+$ ]]; then
     exit 2
 fi
 
-mkdir -p "$DATA_OUTPUT_DIR/staging" "$DATA_OUTPUT_DIR/ready"
+mkdir -p "$DATA_OUTPUT_DIR/$DATASET_NAME"
 
 # 总调度是无人值守入口：不启 RViz，也不依赖 X11/xhost
 export VISUALIZATION_MODE=off
@@ -135,24 +135,21 @@ fi
 
 mapfile -t SCENES < <(printf '%s\n' "${SCENES[@]}" | LC_ALL=C sort)
 
-STAGING_DATASET_DIR="$DATA_OUTPUT_DIR/staging/$DATASET_NAME"
-PROGRESS_DIR="$STAGING_DATASET_DIR/progress"
-FINISHED_LOG="$PROGRESS_DIR/finished_$TARGET_TYPE.txt"
-FAILED_LOG="$PROGRESS_DIR/failed_$TARGET_TYPE.txt"
+DATASET_DATA_DIR="$DATA_OUTPUT_DIR/$DATASET_NAME"
+
+scene_status() {
+    python3 "$TOOLS_ROOT/data_collection/scene_state.py" status \
+        --scene-dir "$DATASET_DATA_DIR/$1" --target-type "$TARGET_TYPE" \
+        2>/dev/null || true
+}
 
 scene_finished() {
-    [ -f "$FINISHED_LOG" ] && grep -Fxq -- "$1" "$FINISHED_LOG"
+    [ "$(scene_status "$1")" = "finished" ]
 }
 
 scene_failed() {
-    [ -f "$FAILED_LOG" ] && grep -Eq -- "^[[:space:]]*$1[[:space:]]*\|" "$FAILED_LOG"
+    [ "$(scene_status "$1")" = "failed" ]
 }
-
-# 与 dataset.sh 一致：先根据 staging 数据刷新完成记录
-bash "$RUNTIME_ROOT/utils/data_manager.sh" update \
-    --source "$STAGING_DATASET_DIR" --file "$FINISHED_LOG" \
-    -t "$TASK_GROUPS_NUM" --target-type "$TARGET_TYPE" --dataset-name "$DATASET_NAME" \
-    &>/dev/null || true
 
 STARTED=0
 START_FOUND=0

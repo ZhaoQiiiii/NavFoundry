@@ -19,10 +19,13 @@ TARGET_RETRY_ATTEMPTS = 1000  # 每层回溯的随机目标尝试次数；有效
 
 
 class PointTarget:
-    def __init__(self, targets_num, grid_ctx, start_id=0, exclusions=None):
+    def __init__(self, targets_num, grid_ctx, start_id=0, exclusions=None,
+                 start_pos=None, start_yaw=0.0):
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx
         self.exclusions = exclusions or []
+        self.start_pos = start_pos
+        self.start_yaw = float(start_yaw)
 
     def generate_targets_path(self, deadline=None):
         utils._check_deadline(deadline)
@@ -31,7 +34,21 @@ class PointTarget:
         # 1. 生成初始位置
         #
 
-        start_pos = utils.sample_start_position(self.grid_ctx, deadline=deadline)
+        start_pos = self.start_pos
+        if start_pos is None:
+            start_pos = utils.sample_start_position(
+                self.grid_ctx, deadline=deadline)
+        else:
+            resume_pos = [float(value) for value in start_pos]
+            start_pos = utils.nearest_safe_start(
+                resume_pos, self.grid_ctx, deadline=deadline)
+            if start_pos is None:
+                print("[Point Target] 续采起点附近无安全点，改用起点池")
+                start_pos = utils.sample_start_position(
+                    self.grid_ctx, deadline=deadline)
+            elif np.linalg.norm(
+                    np.asarray(start_pos) - np.asarray(resume_pos)) > 1e-6:
+                print("[Point Target] 续采起点已吸附到最近安全点")
         if start_pos is None:
             return []
 
@@ -95,7 +112,10 @@ class PointTarget:
         # 3. 构造路径节点
         #
 
-        start_node = {"id": 0, "pos": start_pos, "item": None}
+        start_node = {
+            "id": 0, "pos": start_pos, "item": None,
+            "yaw": self.start_yaw,
+        }
         targets_path = [start_node]
 
         prev_pos = start_pos
@@ -211,6 +231,12 @@ def main():
         default="",
         help="历史目标失败区域 JSONL；命中半径内的候选点会被跳过",
     )
+    parser.add_argument(
+        "--start-pos", nargs=3, type=float, default=None,
+        help="续采起点 x y z；省略时从起点池采样")
+    parser.add_argument(
+        "--start-yaw", type=float, default=0.0,
+        help="续采起点 yaw（弧度）")
     args = parser.parse_args()
 
     groups_num = args.groups_num
@@ -288,7 +314,8 @@ def main():
     if exclusions:
         print(f"[Point Target] 排除 {len(exclusions)} 个历史失败区域")
     generator = PointTarget(
-        targets_num, grid_ctx, start_id=start_id, exclusions=exclusions)
+        targets_num, grid_ctx, start_id=start_id, exclusions=exclusions,
+        start_pos=args.start_pos, start_yaw=args.start_yaw)
 
     #
     # 2. 主循环
@@ -315,6 +342,10 @@ def main():
 
             if not targets_path or len(targets_path) < 2:
                 failed_count += 1
+                if generator.start_pos is not None:
+                    generator.start_pos = None
+                    print("\n[Point Target] 续采起点生成失败，改用起点池")
+                    continue
                 pool = grid_ctx.get("start_pool", [])
                 consumed = len(grid_ctx.get("used_start_positions", set())) + len(
                     grid_ctx.get("tried_this_group", set())
