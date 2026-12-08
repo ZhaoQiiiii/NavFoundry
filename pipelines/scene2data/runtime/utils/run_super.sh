@@ -63,6 +63,13 @@ if ! python3 "$SUPER_WS/src/super_planner/config/gen_collect_config.py" \
     echo "错误: 生成运行配置失败"
     exit 1
 fi
+if [ "${SUPER_DIAGNOSTIC_LOG:-0}" = "1" ]; then
+    sed -i -E 's/^([[:space:]]*print_optimizer_log:[[:space:]]*)false/\1true/' "$CONFIG_FILE"
+fi
+if [ -n "${SUPER_PLANNING_HORIZON:-}" ]; then
+    sed -i -E "s/^([[:space:]]*planning_horizon:[[:space:]]*)[0-9.]+/\1${SUPER_PLANNING_HORIZON}/" "$CONFIG_FILE"
+    sed -i -E "s/^([[:space:]]*sensing_horizon:[[:space:]]*)[0-9.]+/\1${SUPER_PLANNING_HORIZON}/" "$CONFIG_FILE"
+fi
 sed -i -E "s/^sensing_rate:[[:space:]]*[0-9.]+/sensing_rate: ${CAPTURE_FPS:-30}/" "$CONFIG_FILE"
 
 # ---- 环境 ----

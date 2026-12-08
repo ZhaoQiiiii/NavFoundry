@@ -132,7 +132,7 @@ cleanup_attempt() {
 trap cleanup_attempt EXIT
 
 cat > "$ATTEMPT_DIR/attempt.env" <<EOF
-ATTEMPT_DIR=$(printf '%q' "$ATTEMPT_DIR")
+ATTEMPT_DIR=/workspace/attempt
 BATCH_ID=$(printf '%q' "$BATCH_ID")
 ATTEMPT_ID=$(printf '%q' "$ATTEMPT_ID")
 SCENE_KEY=$(printf '%q' "$SCENE_KEY")
@@ -148,6 +148,10 @@ V_CMD_MPS=$(printf '%q' "$V_CMD_MPS")
 CAPTURE_FPS=$CAPTURE_FPS
 START_ID=$START_ID
 COLLECT_ONLY=$COLLECT_ONLY
+SUPER_DIAGNOSTIC_LOG=$(printf '%q' "${SUPER_DIAGNOSTIC_LOG:-0}")
+SUPER_DIAGNOSTIC_SKIP_SIMPLIFY_SFC=$(printf '%q' "${SUPER_DIAGNOSTIC_SKIP_SIMPLIFY_SFC:-0}")
+SUPER_DIAGNOSTIC_RESTORE_SFC_ON_OUTSIDE=$(printf '%q' "${SUPER_DIAGNOSTIC_RESTORE_SFC_ON_OUTSIDE:-0}")
+SUPER_PLANNING_HORIZON=$(printf '%q' "${SUPER_PLANNING_HORIZON:-}")
 GROUP_IDS=$(printf '%q' "$GROUP_IDS")
 PLAN_WAIT_TIMEOUT=600
 VISUALIZATION_MODE=off
@@ -239,7 +243,6 @@ done
 
 exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$CONTAINER" 2>/dev/null || echo 1)"
 docker logs "$CONTAINER" > "$ATTEMPT_DIR/container.log" 2>&1 || true
-stop_renderer_supervisor
 docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
 
 json_bool() { if [ "$1" -eq 1 ]; then echo true; else echo false; fi; }
