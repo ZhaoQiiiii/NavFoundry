@@ -18,6 +18,9 @@ collection:
   rviz: true
   assume_yes: true              # scene 模式：跳过回车确认
   v_cmd_mps: 3.0
+  depth_width: 160              # FlowPilot 网络输入宽度
+  depth_height: 96              # FlowPilot 网络输入高度
+  gsplat_params: gsplat_params_flowpilot.yaml  # 160x96, 90° H-FOV
 
 task:
   groups: 1
