@@ -10,9 +10,15 @@ SCENE_DIR="$3"
 SCENE_PLANS_DIR="$4"
 START_ID="$5"
 
+EXCLUDE_ARGS=()
+if [ -n "${TARGET_FAILURE_FILE:-}" ] && [ -s "$TARGET_FAILURE_FILE" ]; then
+    EXCLUDE_ARGS=(--exclude-file "$TARGET_FAILURE_FILE")
+fi
+
 python3 "$TOOLS_DIR/main.py" \
     --groups-num "$TASK_GROUPS_NUM" \
     --targets-num "$TARGETS_NUM" \
     --scene-path "$SCENE_DIR" \
     --tasks-path "$SCENE_PLANS_DIR" \
-    --start-id "$START_ID"
+    --start-id "$START_ID" \
+    "${EXCLUDE_ARGS[@]}"

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 
 import copy
+import json
 import random
 import time
+from pathlib import Path
 
 import numpy as np
 from scipy import ndimage
@@ -486,6 +488,50 @@ def check_ground_below(pos, grid_ctx, max_gap=3.0):
 #
 # Misc
 #
+
+
+def load_exclude_points(path):
+    """读取 Goal Sender 记录的目标失败区域；坏行直接跳过。"""
+    if not path:
+        return []
+    source = Path(path)
+    if not source.is_file():
+        return []
+    points = []
+    for line in source.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            payload = json.loads(line)
+        except ValueError:
+            continue
+        target = payload.get("target") or {}
+        try:
+            point = (
+                float(target["x"]),
+                float(target["y"]),
+                float(target["z"]),
+            )
+            radius = float(payload.get("radius_m", 2.0))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if radius <= 0:
+            continue
+        points.append({"pos": point, "radius_m": radius})
+    return points
+
+
+def is_point_excluded(pos, exclusions):
+    if not exclusions:
+        return False
+    x, y, z = (float(value) for value in pos[:3])
+    for item in exclusions:
+        ex, ey, ez = item["pos"]
+        radius = item["radius_m"]
+        if (x - ex) ** 2 + (y - ey) ** 2 + (z - ez) ** 2 <= radius ** 2:
+            return True
+    return False
 
 
 def calc_distance_constraints(grid_ctx):

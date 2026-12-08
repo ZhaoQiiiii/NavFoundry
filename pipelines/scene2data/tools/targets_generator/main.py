@@ -19,9 +19,10 @@ TARGET_RETRY_ATTEMPTS = 1000  # 每层回溯的随机目标尝试次数；有效
 
 
 class PointTarget:
-    def __init__(self, targets_num, grid_ctx, start_id=0):
+    def __init__(self, targets_num, grid_ctx, start_id=0, exclusions=None):
         self.targets_num = targets_num
         self.grid_ctx = grid_ctx
+        self.exclusions = exclusions or []
 
     def generate_targets_path(self, deadline=None):
         utils._check_deadline(deadline)
@@ -49,6 +50,10 @@ class PointTarget:
                 cur_pos = self.generate_random_point()
                 if cur_pos is None:
                     return None
+
+                # Check 0: 已确认不可达的目标区域
+                if utils.is_point_excluded(cur_pos, self.exclusions):
+                    continue
 
                 # Check 1: 位置安全检查
                 if not utils.is_point_safe(cur_pos, self.grid_ctx):
@@ -201,6 +206,11 @@ def main():
     parser.add_argument("--tasks-path", required=True, help="任务输出目录")
     parser.add_argument("--start-id", type=int, required=True, help="起始任务组编号")
     parser.add_argument("--timeout", type=float, default=120, help="生成超时阈值(秒)")
+    parser.add_argument(
+        "--exclude-file",
+        default="",
+        help="历史目标失败区域 JSONL；命中半径内的候选点会被跳过",
+    )
     args = parser.parse_args()
 
     groups_num = args.groups_num
@@ -274,7 +284,11 @@ def main():
         f"连通预计算 {prepared_at - loaded_at:.2f}s"
     )
 
-    generator = PointTarget(targets_num, grid_ctx, start_id=start_id)
+    exclusions = utils.load_exclude_points(args.exclude_file)
+    if exclusions:
+        print(f"[Point Target] 排除 {len(exclusions)} 个历史失败区域")
+    generator = PointTarget(
+        targets_num, grid_ctx, start_id=start_id, exclusions=exclusions)
 
     #
     # 2. 主循环
@@ -290,6 +304,7 @@ def main():
         total=groups_num,
         desc="[Point Target]",
         bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}{postfix}]",
+        disable=not sys.stderr.isatty(),
     )
 
     try:

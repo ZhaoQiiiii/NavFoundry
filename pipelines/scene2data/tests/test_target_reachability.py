@@ -1,6 +1,8 @@
 """目标点安全掩码、扰动区域与 6 邻域可达性查询。"""
 
 import importlib.util
+import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -173,6 +175,39 @@ class ReachabilityTests(unittest.TestCase):
         self.assertFalse(utils.is_point_safe(hole_center, ctx))
         self.assertFalse(utils.is_disturb_zone_safe(hole_center, [0.2, 0.2, 0.0], ctx))
         self.assertFalse(utils.are_points_connected(supported, hole_center, ctx))
+
+
+class ExcludePointTests(unittest.TestCase):
+    def test_exclusion_file_skips_bad_lines_and_matches_radius(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "failures.jsonl"
+            path.write_text(
+                "\n".join([
+                    json.dumps({
+                        "target": {"x": 3.0, "y": -0.2, "z": 1.7},
+                        "radius_m": 1.5,
+                    }),
+                    "not-json",
+                    json.dumps({"target": {"x": "bad"}}),
+                    json.dumps({
+                        "target": {"x": -1.0, "y": 2.0, "z": 1.5},
+                        "radius_m": 0.75,
+                    }),
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            exclusions = utils.load_exclude_points(path)
+            self.assertEqual(len(exclusions), 2)
+            self.assertTrue(utils.is_point_excluded(
+                [3.4, -0.1, 1.7], exclusions))
+            self.assertFalse(utils.is_point_excluded(
+                [5.0, -0.1, 1.7], exclusions))
+            self.assertTrue(utils.is_point_excluded(
+                [-1.2, 2.1, 1.5], exclusions))
+
+    def test_missing_file_is_empty(self):
+        self.assertEqual(
+            utils.load_exclude_points("/tmp/does-not-exist-zw.jsonl"), [])
 
 
 class DisturbanceZoneTests(unittest.TestCase):

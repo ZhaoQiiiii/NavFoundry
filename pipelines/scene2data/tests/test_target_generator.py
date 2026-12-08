@@ -1,5 +1,7 @@
 """GLB-only 目标点生成器：CLI 契约、安全筛选、连通性与终止行为。"""
 
+import json
+import math
 import os
 import random
 import re
@@ -18,7 +20,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 TOOL_DIR = REPO_ROOT / "pipelines/scene2data/tools/targets_generator"
 VENV_PYTHON = Path(
     os.environ.get(
-        "ZW_TARGET_TEST_PYTHON",
+        "TARGET_TEST_PYTHON",
         str(REPO_ROOT / "pipelines/scene2data/.venv/bin/python"),
     )
 )
@@ -125,16 +127,20 @@ def make_scene(root, name, meshes):
 
 
 def run_cli(scene, tasks_dir, *, groups=1, targets=2, timeout="30", seed=0,
-            process_timeout=60):
+            process_timeout=60, exclude_file=None):
+    exclude_arg = ""
+    if exclude_file is not None:
+        exclude_arg = ", '--exclude-file', %r" % str(exclude_file)
     code = (
         "import random, sys\n"
         f"sys.path.insert(0, {str(TOOL_DIR)!r})\n"
         f"random.seed({seed})\n"
         "import main\n"
         "sys.argv = ['main.py', '--groups-num', %r, '--targets-num', %r, "
-        "'--scene-path', %r, '--tasks-path', %r, '--start-id', '1', '--timeout', %r]\n"
+        "'--scene-path', %r, '--tasks-path', %r, '--start-id', '1', '--timeout', %r%s]\n"
         "sys.exit(main.main())\n"
-    ) % (str(groups), str(targets), str(scene), str(tasks_dir), str(timeout))
+    ) % (str(groups), str(targets), str(scene), str(tasks_dir), str(timeout),
+         exclude_arg)
     return subprocess.run(
         [str(VENV_PYTHON), "-c", code],
         capture_output=True,
@@ -221,6 +227,29 @@ class GeneratorCliTests(unittest.TestCase):
         self.assertEqual(
             sorted(path.name for path in output.iterdir()), ["3dgs.collision.glb"]
         )
+
+    def test_cli_excludes_historical_failure_regions(self):
+        scene = make_scene(self.root, "open_exclude", [room_mesh(size=12.0)])
+        tasks = self.root / "tasks_exclude"
+        failures = self.root / "failures.jsonl"
+        failures.write_text(
+            json.dumps({
+                "target": {"x": 0.0, "y": 0.0, "z": 1.5},
+                "radius_m": 2.5,
+            }) + "\n",
+            encoding="utf-8",
+        )
+        result = run_cli(
+            scene, tasks, groups=1, targets=5, seed=3,
+            exclude_file=failures)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        groups = parse_tasks(tasks / "all_tasks.txt")
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(len(groups[0]["targets"]), 5)
+        for target in groups[0]["targets"]:
+            distance = math.hypot(target[0], target[1])
+            self.assertGreaterEqual(distance, 2.5 - 1e-6,
+                                    f"target inside failure region: {target}")
 
     def test_cli_ignores_corrupt_occ_and_pcd(self):
         clean = make_scene(self.root, "clean", [room_mesh()])
