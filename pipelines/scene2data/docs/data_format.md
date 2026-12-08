@@ -99,7 +99,7 @@
   "target_index": 1,
   "target_type": "point",
   "v_cmd_mps": 3.0,
-  "config": {"path": "pipelines/scene2data/configs/test_zerowam.yaml", "sha256": "..."},
+  "config": {"path": "pipelines/scene2data/configs/zerowam_test.yaml", "sha256": "..."},
   "renderer": "gsplat",
   "simulator": "perfect_drone",
   "created_at_ns": 1796705357929841032,
