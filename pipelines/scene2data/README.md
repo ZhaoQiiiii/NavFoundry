@@ -43,6 +43,8 @@ bash pipelines/scene2data/scripts/build.sh --rebuild
 
 `collect.sh` 只接受 `--config`；其余参数全部来自 YAML。读取 YAML 后分发到 `runtime/utils/scene_entry.sh` 或 `runtime/utils/dataset_entry.sh`。
 
+dataset 模式只枚举包含 `.ply` 输入的场景，不再要求预先存在 `output/3dgs.ply`；每个场景在创建采集容器前由 `scene_entry.sh` 逐场景预处理，采集成功后按 `clean_tmp` 决定是否删除该场景的 `output/`。
+
 ### 变量分层
 
 - `read_config.py` 把 YAML 值导出为 `CFG_*`，例如 `CFG_RECORD_COLOR`；
@@ -124,7 +126,7 @@ data/InteriorGS/0001_839920/
 
 未启用开阔区域硬过滤：诊断中成功目标 5 的 clearance 为 `0.525m`，低于失败目标 9 的 `0.594m`，固定阈值会误杀已知成功目标。
 
-本方案的验收：全量 unittest `632` 项通过；自动重试只用 stub 验证，不启动 Docker/ROS。真实验收需至少在一个包含 partial 场景的采集运行中记录：首次失败到重试开始的延迟、每个成功样本的总耗时、`goal_no_motion` 与 `goal_stalled` 的比例，以及重试后成功的目标（误放弃）。
+本方案的验收：全量 unittest `633` 项通过；自动重试只用 stub 验证，不启动 Docker/ROS。真实验收需至少在一个包含 partial 场景的采集运行中记录：首次失败到重试开始的延迟、每个成功样本的总耗时、`goal_no_motion` 与 `goal_stalled` 的比例，以及重试后成功的目标（误放弃）。
 
 ## 渲染器服务模式
 

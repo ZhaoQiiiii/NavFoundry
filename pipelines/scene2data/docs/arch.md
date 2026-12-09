@@ -19,6 +19,7 @@ collect.sh                    # collection.mode: scene | dataset
 dataset 模式: collect.sh -> dataset_entry.sh -> scene_entry.sh（逐场景）
 ```
 
+- dataset 模式只枚举包含 `.ply` 输入的场景；每个场景创建容器前先由 `scene_entry.sh` 执行预处理，采集成功后按 `clean_tmp` 删除该场景的 `output/`。
 - 渲染服务每组 create/close，session ready 后才开始采集。
 - `collection.rviz: true` 启动 host-network RViz；采集容器保持无头。
 - 离散任务每轮先由 `run_rotate.sh` 原地旋转；旋转成功后才启动 Goal Sender 和 Data Saver，旋转失败单独记为 `rotation_failed`。
