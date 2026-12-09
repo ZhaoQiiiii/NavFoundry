@@ -2,9 +2,13 @@
 
 extends: base.yaml
 
+paths:
+  data_output_dir: /inno/datasets/ZeroWAM
+
 collection:
   mode: dataset                  # 批量采集 InteriorGS
-  dataset_path: /media/wzq/dr132/Datasets/InteriorGS
+  scene_path: ""                 # dataset 模式不使用单场景路径
+  dataset_path: /inno/datasets/InteriorGS
   max_scenes: 100                # 最多处理 100 个场景
   start_at: "0001_839920"        # 从 0001 开始
   clean_tmp: true                # 场景采集成功后删除预处理 output/
