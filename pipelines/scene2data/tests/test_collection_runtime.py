@@ -92,6 +92,68 @@ class CollectionRuntimeTests(unittest.TestCase):
         self.assertNotIn("COLLECT_CLEANUP_OUTPUT", text)
         self.assertNotIn('rm -rf "$DATASET_DIR/$scene/output"', text)
 
+    def test_dataset_entry_enumerates_unprocessed_scenes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            collection = root / "pipelines/scene2data"
+            runtime = collection / "runtime"
+            utils = runtime / "utils"
+            configs = collection / "configs"
+            for path in (utils, runtime, configs):
+                path.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(DATASET_ENTRY, utils / "dataset_entry.sh")
+            shutil.copyfile(
+                REPO_ROOT / "pipelines/scene2data/config.sh",
+                collection / "config.sh")
+            for name in ("config_loader.py", "collection_config.py",
+                         "read_config.py", "record_status.sh"):
+                shutil.copyfile(UTILS / name, utils / name)
+            state_tools = collection / "tools" / "data_collection"
+            state_tools.mkdir(parents=True, exist_ok=True)
+            for name in ("scene_state.py", "sample_summary.py"):
+                shutil.copyfile(
+                    REPO_ROOT / "pipelines/scene2data/tools/data_collection"
+                    / name,
+                    state_tools / name)
+
+            datasets = root / "datasets"
+            compressed = datasets / "InteriorGS" / "scene_compressed"
+            ready = datasets / "InteriorGS" / "scene_ready"
+            not_a_scene = datasets / "InteriorGS" / "not_a_scene"
+            compressed.mkdir(parents=True)
+            (compressed / "3dgs_compressed.ply").write_bytes(b"ply\n")
+            (ready / "output").mkdir(parents=True)
+            (ready / "3dgs_compressed.ply").write_bytes(b"ply\n")
+            (ready / "output" / "3dgs.ply").write_bytes(b"ply\n")
+            not_a_scene.mkdir()
+            (not_a_scene / "labels.json").write_text("{}", encoding="utf-8")
+
+            config = configs / "base.yaml"
+            config.write_text(textwrap.dedent(f"""
+                profile: zero-foundry-collection
+                container: {{name: zero-foundry, visualization_mode: "off", image: zero-foundry:scene2data, renderer_image: robokit:latest}}
+                paths: {{datasets_dir: "{datasets}", data_output_dir: "{root / 'output'}"}}
+                dataset: {{name: InteriorGS, target_scene: "", target_type: point}}
+                preprocess:
+                  denoise: {{max_size: 3.0, min_opacity: 0.1, sor_neighbors: 20, sor_std_ratio: 2.0}}
+                collection: {{max_scenes: 10, lidar_render_enabled: true}}
+                task: {{groups: 1, targets: 1}}
+            """), encoding="utf-8")
+            env = os.environ.copy()
+            env.update({
+                "COLLECTION_CONFIG": str(config),
+                "MAX_SCENES_NUM": "10",
+            })
+            result = subprocess.run(
+                ["bash", str(utils / "dataset_entry.sh"), "--dry-run"],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0,
+                             result.stdout + result.stderr)
+            self.assertIn("[dry-run] scene_compressed", result.stdout)
+            self.assertIn("[dry-run] scene_ready", result.stdout)
+            self.assertNotIn("not_a_scene", result.stdout)
+
     def test_collect_help_uses_clean_tmp(self):
         text = (SCRIPTS / "collect.sh").read_text(encoding="utf-8")
         self.assertIn("collection.clean_tmp", text)

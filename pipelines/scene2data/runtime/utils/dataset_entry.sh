@@ -112,18 +112,19 @@ if [ ! -d "$DATASET_DIR" ]; then
     exit 1
 fi
 
-# 只把含 output/3dgs.ply 的普通目录当场景；隐藏目录（如 .cache）不进入列表
+# 枚举含 .ply 输入的普通场景目录；预处理由 scene_entry 在创建容器前逐场景执行。
+# 不再要求 output/3dgs.ply，未预处理的场景也必须进入采集流程。
 SCENES=()
 for scene_dir in "$DATASET_DIR"/*/; do
     [ -d "$scene_dir" ] || continue
     scene=$(basename "$scene_dir")
     [[ "$scene" == .* ]] && continue
-    [ -f "$scene_dir/output/3dgs.ply" ] || continue
+    compgen -G "${scene_dir}*.ply" >/dev/null || continue
     SCENES+=("$scene")
 done
 
 if [ ${#SCENES[@]} -eq 0 ]; then
-    echo "没有找到包含 output/3dgs.ply 的场景: $DATASET_DIR"
+    echo "没有找到包含 .ply 输入的场景: $DATASET_DIR"
     exit 0
 fi
 
