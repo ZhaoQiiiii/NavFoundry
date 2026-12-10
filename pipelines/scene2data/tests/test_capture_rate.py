@@ -32,6 +32,10 @@ class CaptureRateTests(unittest.TestCase):
         self.assertIn("CAPTURE_FPS", text)
         self.assertNotIn("self.capture_fps = 15", text)
 
+    def test_data_saver_passes_capture_fps_to_sample_buffer(self):
+        text = DATA_SAVER.read_text(encoding="utf-8")
+        self.assertIn("fps=self.capture_fps", text)
+
     def test_data_saver_uses_depth_size_env(self):
         text = DATA_SAVER.read_text(encoding="utf-8")
         self.assertIn("DEPTH_WIDTH", text)

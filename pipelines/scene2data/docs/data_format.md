@@ -21,7 +21,7 @@
 |---|---|---|---|
 | `depth.npy` | `(N,H,W)` | `uint16` | 毫米，原始分辨率；必需 |
 | `trajectory.npz` | — | — | 字段固定为 `p/v/a/j/q`，见下 |
-| `timestamps.npy` | `(N,)` | `float64` | 秒，取**深度帧 header 时间** |
+| `timestamps.npy` | `(N,)` | `float64` | 秒，固定帧率网格 `t_first + k / fps` |
 | `goal.json` | — | — | `frame`、`position(3)`、`orientation(4, wxyz)` |
 | `meta.json` | — | — | `camera`、`depth_scale_m`、`timestamps_unit`、`fps`、`state_frame`、`orientation_order` |
 | `record.json` | — | — | `schema`、`status`、采集流程字段、完整性计数 |
@@ -37,15 +37,17 @@
 | `j` | `(N,3)` | `float32` | 加加速度，world 系，米/秒³ |
 | `q` | `(N,4)` | `float32` | 姿态，wxyz，已归一化 |
 
-- `p`、`v`、`q` 来自配对 odom。
-- `a`、`j` 在 finalize 时由 `v` 沿深度时间轴做有限差分补齐；短片段无法估计时保持零值。它们是派生估计，不是直接测量值。
+- `p`、`v`、`q` 来自配对 odom；finalize 重采样后在均匀网格上重新取值。
+- `a`、`j` 在 finalize 时由 `v` 沿均匀时间轴做有限差分补齐；短片段无法估计时保持零值。它们是派生估计，不是直接测量值。
 - 文件通过临时文件 + `os.replace` 原子发布。
 
 ### 时间语义
 
 - 第 `i` 行 `depth.npy`、`trajectory.npz` 各字段与 `timestamps.npy[i]` 一一对应。
-- `timestamps.npy` 来自深度帧 header，不回退到 RGB/odom 时间；严格递增，finalize 时校验。
-- 轨迹状态是同一同步窗口内配对的 odom 样本，允许与深度时间相差最多 `0.02 s`（`ApproximateTimeSynchronizer` slop）。
+- `timestamps.npy` 是固定帧率网格：`N = floor((t_last - t_first) * fps + 1e-6) + 1`，`timestamps[k] = t_first + k / fps`；`fps` 来自 `collection.capture_fps`（当前只支持 30），严格递增，finalize 时校验。
+- `depth.npy` 第 `k` 行取离网格时刻最近的真实源帧；像素不做跨帧插值，源帧不够 30Hz 时允许重复，跳帧时允许丢弃。
+- `p/v` 在网格时刻线性插值，`q` 做符号对齐后 SLERP；源数据仍由 `ApproximateTimeSynchronizer` 以 `0.02 s` slop 配对深度与 odom。
+- 源帧数少于 2、最大间隔超过 `0.5 s` 或时长不足一个周期时，finalize 跳过重采样并保留原始时间轴；正常样本不会触发。
 - 深度时间无效的帧直接拒绝，不保存。
 
 ### goal.json
@@ -83,7 +85,7 @@
 }
 ```
 
-- 顶层字段恰为这六个；`fps` 由 `timestamps.npy` 实测，单帧为 `null`。
+- 顶层字段恰为这六个；`fps` 由写盘后的 `timestamps.npy` 实测，重采样后为 30，单帧为 `null`。
 - `camera` 来自深度相机 CameraInfo；`orientation_order` 同时约束 `trajectory.npz` 的 `q` 和 `goal.json` 的 `orientation`。
 - 不记录场景、组、目标、配置、渲染器等信息；样本格式版本 `schema` 在 `record.json`。
 

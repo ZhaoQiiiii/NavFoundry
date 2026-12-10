@@ -124,7 +124,8 @@ class DataSaver:
         self.output_dir = output_dir
         self.odom_topic = "/super/sim/lidar_slam/odom"
 
-        self.sample = SampleBuffer(self.record_color, self.record_depth)
+        self.sample = SampleBuffer(
+            self.record_color, self.record_depth, fps=self.capture_fps)
         self.sample_finalized = False
         self.sample_failed = False
         self._finalize_lock = threading.Lock()

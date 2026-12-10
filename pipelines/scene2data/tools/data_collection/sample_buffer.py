@@ -7,6 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
+from resample import resample_sample
+
 FRAME_BYTES = 12 * 4 + 4 * 4 + 8
 
 
@@ -22,11 +24,13 @@ class SampleBufferFull(RuntimeError):
 
 
 class SampleBuffer:
-    def __init__(self, record_color, record_depth, max_bytes=4 << 30):
+    def __init__(self, record_color, record_depth, max_bytes=4 << 30,
+                 fps=None):
         if not record_color and not record_depth:
             raise ValueError("at least one capture modality must be enabled")
         self.record_color = bool(record_color)
         self.record_depth = bool(record_depth)
+        self.fps = None if fps is None else float(fps)
         self._max_bytes = int(max_bytes)
         self._lock = threading.RLock()
         self._rgb = []
@@ -96,19 +100,35 @@ class SampleBuffer:
             timestamps = np.asarray(self._timestamps, dtype=np.float64)
             if not bool(np.all(np.diff(timestamps) > 0)):
                 raise ValueError("timestamps must be strictly increasing")
+            quat = np.asarray(self._quat, dtype=np.float32)
+            frame_indices = np.arange(frames)
+            if self.fps is not None:
+                resampled = resample_sample(
+                    timestamps, state[:, 0:3], state[:, 3:6], quat, self.fps)
+                if resampled is None:
+                    print("[resample] 跳过固定帧率重采样：源间隔过大或时长不足")
+                else:
+                    timestamps = resampled.timestamps
+                    frame_indices = resampled.frame_indices
+                    state = np.zeros((len(timestamps), 12), dtype=np.float32)
+                    state[:, 0:3] = resampled.positions
+                    state[:, 3:6] = resampled.velocities
+                    quat = resampled.quaternions.astype(np.float32)
             self._fill_derivatives(state, timestamps)
+            frames = len(timestamps)
 
             if self.record_color:
+                selected = [self._rgb[index] for index in frame_indices]
                 self._write_frames(
                     output_dir / "rgb.npy", np.uint8,
-                    (frames, self._height, self._width, 3), self._rgb)
+                    (frames, self._height, self._width, 3), selected)
             if self.record_depth:
+                selected = [self._depth[index] for index in frame_indices]
                 self._write_frames(
                     output_dir / "depth.npy", np.uint16,
-                    (frames, self._height, self._width), self._depth)
+                    (frames, self._height, self._width), selected)
             self._write_array(output_dir / "timestamps.npy", timestamps)
 
-            quat = np.asarray(self._quat, dtype=np.float32)
             trajectory_tmp = output_dir / "trajectory.tmp.npz"
             np.savez(
                 trajectory_tmp,

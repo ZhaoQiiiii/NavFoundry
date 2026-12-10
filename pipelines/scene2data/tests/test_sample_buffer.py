@@ -118,6 +118,64 @@ class SampleBufferTests(unittest.TestCase):
             self.assertAlmostEqual(
                 float(np.linalg.norm(data["q"][0])), 1.0, places=6)
 
+    def append_motion(self, buffer, timestamps, depths):
+        for index, (timestamp, depth) in enumerate(zip(timestamps, depths)):
+            buffer.append_frame(
+                None, np.full((1, 1), depth, dtype=np.uint16), timestamp,
+                state=(float(index), 0.0, 0.0, 1.0, 0.0, 0.0,
+                       0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+                quat=(1.0, 0.0, 0.0, 0.0))
+
+    def test_finalize_resamples_when_fps_given(self):
+        buffer = SampleBuffer(record_color=False, record_depth=True, fps=30)
+        timestamps = (100.0, 100.001, 100.031, 100.151)
+        self.append_motion(buffer, timestamps, (1, 2, 3, 4))
+        counts = buffer.finalize(self.root)
+        saved = np.load(self.root / "timestamps.npy")
+        self.assertEqual(counts.frames, 5)
+        np.testing.assert_allclose(np.diff(saved), 1 / 30, atol=1e-9)
+        self.assertAlmostEqual(1.0 / np.median(np.diff(saved)), 30.0, places=6)
+        np.testing.assert_array_equal(
+            np.load(self.root / "depth.npy")[:, 0, 0], [1, 3, 3, 4, 4])
+        with np.load(self.root / "trajectory.npz") as data:
+            np.testing.assert_allclose(
+                data["p"][:, 0],
+                np.interp(saved, timestamps, [0, 1, 2, 3]), atol=1e-6)
+            self.assertEqual(data["p"].dtype, np.float32)
+            self.assertTrue(bool(np.all(np.isfinite(data["a"]))))
+
+    def test_finalize_without_fps_keeps_source_timestamps(self):
+        buffer = SampleBuffer(record_color=False, record_depth=True)
+        timestamps = (100.0, 100.001, 100.031, 100.151)
+        self.append_motion(buffer, timestamps, (1, 2, 3, 4))
+        counts = buffer.finalize(self.root)
+        self.assertEqual(counts.frames, 4)
+        np.testing.assert_array_equal(
+            np.load(self.root / "timestamps.npy"), timestamps)
+
+    def test_finalize_keeps_source_when_gap_exceeds_limit(self):
+        buffer = SampleBuffer(record_color=False, record_depth=True, fps=30)
+        timestamps = (0.0, 1.0)
+        self.append_motion(buffer, timestamps, (1, 2))
+        counts = buffer.finalize(self.root)
+        self.assertEqual(counts.frames, 2)
+        np.testing.assert_array_equal(
+            np.load(self.root / "timestamps.npy"), timestamps)
+
+    def test_rgb_resampling_uses_depth_indices(self):
+        buffer = SampleBuffer(record_color=True, record_depth=True, fps=30)
+        timestamps = (0.0, 0.001, 0.031, 0.151)
+        for index, timestamp in enumerate(timestamps):
+            buffer.append_frame(
+                np.full((1, 1, 3), index, dtype=np.uint8),
+                np.full((1, 1), index, dtype=np.uint16),
+                timestamp,
+                state=(0.0,) * 12, quat=(1.0, 0.0, 0.0, 0.0))
+        buffer.finalize(self.root)
+        rgb = np.load(self.root / "rgb.npy")[:, 0, 0, 0]
+        depth = np.load(self.root / "depth.npy")[:, 0, 0]
+        np.testing.assert_array_equal(rgb, depth)
+
 
 if __name__ == "__main__":
     unittest.main()

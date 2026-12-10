@@ -154,7 +154,7 @@ class DataSaverWrapperHarness(unittest.TestCase):
                      "read_config.py"):
             shutil.copyfile(UTILS / name, runtime_utils / name)
         for name in ("sample_buffer.py", "sample_summary.py",
-                     "stamp_gate.py", "capture_config.py"):
+                     "stamp_gate.py", "capture_config.py", "resample.py"):
             shutil.copyfile(DATA_COLLECTION / name, tools / name)
 
         self.config_path = configs / "base.yaml"
