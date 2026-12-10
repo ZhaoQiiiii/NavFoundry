@@ -72,10 +72,31 @@ ply_is_plain() {
 
 resolve_scene_input_ply() {
     local scene_dir="$1"
-    local inputs=() base root
+    local persistent="$scene_dir/$PLY_NAME"
+    local inputs=() filtered=() item base root
+
+    root="$(realpath "$scene_dir")"
+    if [ -s "$persistent" ]; then
+        INPUT_PLY="$persistent"
+        case "$(realpath "$INPUT_PLY")" in
+            "$root"/*) ;;
+            *)
+                echo "错误: 输入 PLY 必须位于场景目录 $root 内: $INPUT_PLY" >&2
+                return 1
+                ;;
+        esac
+        INPUT_KIND="retained"
+        return 0
+    fi
+
     shopt -s nullglob
     inputs=("$scene_dir"/*.ply)
     shopt -u nullglob
+    for item in "${inputs[@]}"; do
+        [ "$item" = "$persistent" ] && continue
+        filtered+=("$item")
+    done
+    inputs=("${filtered[@]}")
 
     if [ "${#inputs[@]}" -eq 0 ]; then
         echo "错误: 场景目录没有 .ply 文件: $scene_dir" >&2
@@ -88,7 +109,6 @@ resolve_scene_input_ply() {
     fi
 
     INPUT_PLY="${inputs[0]}"
-    root="$(realpath "$scene_dir")"
     case "$(realpath "$INPUT_PLY")" in
         "$root"/*) ;;
         *)
@@ -106,6 +126,22 @@ resolve_scene_input_ply() {
         return 1
     fi
     return 0
+}
+
+link_output_ply() {
+    ln -sfn "../$PLY_NAME" "$PLY_FILE"
+}
+
+persist_output_symlink() {
+    local target
+    target="$(readlink -f "$PLY_FILE" 2>/dev/null || true)"
+    [ -n "$target" ] && [ -s "$target" ] || return 1
+    case "$(realpath "$target")" in
+        "$(realpath "$SCENE_DIR")"/*) ;;
+        *) return 1 ;;
+    esac
+    ln -sfn "$(basename "$target")" "$PERSISTENT_PLY" || return 1
+    link_output_ply
 }
 
 if ! command -v docker &>/dev/null; then
@@ -152,41 +188,81 @@ for SCENE_DIR in "${SCENE_DIRS[@]}"; do
     mkdir -p "$OUTPUT_DIR"
 
     # ---- 阶段 1: 输入 PLY ----
+    PERSISTENT_PLY="$SCENE_DIR/$PLY_NAME"
     PLY_FILE="$OUTPUT_DIR/$PLY_NAME"
     echo -n "[$SCENE_NAME] 输入 ... "
     echo "===== $SCENE_NAME [输入] =====" >> "$LOG_DIR/preprocess.log"
     if [ -s "$PLY_FILE" ]; then
-        echo "跳过 (已存在)" | tee -a "$LOG_DIR/preprocess.log"
-    elif resolve_scene_input_ply "$SCENE_DIR"; then
-        if [ "$INPUT_KIND" = "compressed" ]; then
-            # 断链/空文件不会被 -s 判为已存在；先删除，避免容器写穿旧软链
-            rm -f "$PLY_FILE"
-            if docker run --rm \
-                --gpus all \
-                -e NVIDIA_DRIVER_CAPABILITIES=compute,graphics,utility \
-                --user "$(id -u):$(id -g)" \
-                -v "$(realpath "$SCENE_DIR"):/workspace" \
-                splat-transform \
-                "/workspace/$(basename "$INPUT_PLY")" \
-                "/workspace/output/$PLY_NAME" >> "$LOG_DIR/preprocess.log" 2>&1; then
-                echo "完成 (解压 $(basename "$INPUT_PLY"))"
+        if [ ! -L "$PLY_FILE" ] && [ ! -s "$PERSISTENT_PLY" ]; then
+            if mv "$PLY_FILE" "$PERSISTENT_PLY" && link_output_ply; then
+                echo "完成 (迁移 $PLY_NAME → 场景根目录)" \
+                    | tee -a "$LOG_DIR/preprocess.log"
             else
-                echo "失败"
-                rm -f "$PLY_FILE"
+                echo "失败 (无法迁移 $PLY_NAME)"
+                SCENE_FAILED=1
+            fi
+        elif [ -L "$PLY_FILE" ] && [ ! -s "$PERSISTENT_PLY" ]; then
+            if persist_output_symlink; then
+                echo "完成 (迁移软链 → 场景根 $PLY_NAME)" \
+                    | tee -a "$LOG_DIR/preprocess.log"
+            else
+                echo "失败 (无法迁移软链)"
                 SCENE_FAILED=1
             fi
         else
-            if ln -sfn "$(realpath --relative-to="$OUTPUT_DIR" "$INPUT_PLY")" "$PLY_FILE"; then
-                echo "完成 (软链 $(basename "$INPUT_PLY") → $PLY_NAME)" \
-                    | tee -a "$LOG_DIR/preprocess.log"
-            else
-                echo "失败"
-                SCENE_FAILED=1
-            fi
+            echo "跳过 (已存在)" | tee -a "$LOG_DIR/preprocess.log"
         fi
     else
-        echo "失败 (输入 PLY 不明确)" | tee -a "$LOG_DIR/preprocess.log"
-        SCENE_FAILED=1
+        if [ -L "$PLY_FILE" ]; then
+            rm -f "$PLY_FILE"
+        fi
+        if resolve_scene_input_ply "$SCENE_DIR"; then
+            case "$INPUT_KIND" in
+                retained)
+                    if link_output_ply; then
+                        echo "完成 (使用场景根 $PLY_NAME)" \
+                            | tee -a "$LOG_DIR/preprocess.log"
+                    else
+                        echo "失败"
+                        SCENE_FAILED=1
+                    fi
+                    ;;
+                compressed)
+                    rm -f "$PERSISTENT_PLY"
+                    if docker run --rm \
+                        --gpus all \
+                        -e NVIDIA_DRIVER_CAPABILITIES=compute,graphics,utility \
+                        --user "$(id -u):$(id -g)" \
+                        -v "$(realpath "$SCENE_DIR"):/workspace" \
+                        splat-transform \
+                        "/workspace/$(basename "$INPUT_PLY")" \
+                        "/workspace/$PLY_NAME" >> "$LOG_DIR/preprocess.log" 2>&1 \
+                        && link_output_ply; then
+                        echo "完成 (解压 $(basename "$INPUT_PLY") → 场景根 $PLY_NAME)"
+                    else
+                        echo "失败"
+                        rm -f "$PERSISTENT_PLY" "$PLY_FILE"
+                        SCENE_FAILED=1
+                    fi
+                    ;;
+                plain)
+                    if [ "$INPUT_PLY" != "$PERSISTENT_PLY" ] \
+                        && ! ln -sfn "$(basename "$INPUT_PLY")" "$PERSISTENT_PLY"; then
+                        echo "失败 (无法保留 $PLY_NAME)"
+                        SCENE_FAILED=1
+                    elif link_output_ply; then
+                        echo "完成 (软链 $(basename "$INPUT_PLY") → 场景根 $PLY_NAME)" \
+                            | tee -a "$LOG_DIR/preprocess.log"
+                    else
+                        echo "失败"
+                        SCENE_FAILED=1
+                    fi
+                    ;;
+            esac
+        else
+            echo "失败 (输入 PLY 不明确)" | tee -a "$LOG_DIR/preprocess.log"
+            SCENE_FAILED=1
+        fi
     fi
     [ -s "$PLY_FILE" ] || SCENE_FAILED=1
 

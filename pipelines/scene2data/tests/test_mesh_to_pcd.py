@@ -433,9 +433,12 @@ class PreprocessTests(unittest.TestCase):
         result = self._run_preprocess(datasets, "scene_plain")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+        retained = scene / "3dgs.ply"
+        self.assertTrue(retained.is_symlink())
+        self.assertEqual(os.readlink(retained), "apple.ply")
         link = output / "3dgs.ply"
         self.assertTrue(link.is_symlink())
-        self.assertEqual(os.readlink(link), "../apple.ply")
+        self.assertEqual(os.readlink(link), "../3dgs.ply")
         self.assertEqual(source.read_bytes(), PLAIN_PLY)
 
     def _write_stub_docker(self):
@@ -456,8 +459,8 @@ class PreprocessTests(unittest.TestCase):
             '    fi\n'
             '    prev="$arg"\n'
             '  done\n'
-            '  mkdir -p "$out/output"\n'
-            "  printf 'ply\\n' > \"$out/output/3dgs.ply\"\n"
+            '  mkdir -p "$out"\n'
+            "  printf 'ply\\n' > \"$out/3dgs.ply\"\n"
             "  exit 0\n"
             "fi\n"
             "exit 0\n"
@@ -476,11 +479,43 @@ class PreprocessTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-        ply = output / "3dgs.ply"
-        self.assertTrue(ply.is_file())
-        self.assertFalse(ply.is_symlink())
-        self.assertEqual(ply.read_bytes(), b"ply\n")
-        self.assertIn("/workspace/apple.ply", call_log.read_text())
+        retained = scene / "3dgs.ply"
+        self.assertTrue(retained.is_file())
+        self.assertFalse(retained.is_symlink())
+        self.assertEqual(retained.read_bytes(), b"ply\n")
+        link = output / "3dgs.ply"
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(os.readlink(link), "../3dgs.ply")
+        log = call_log.read_text()
+        self.assertIn("/workspace/apple.ply", log)
+        self.assertIn("/workspace/3dgs.ply", log)
+        self.assertNotIn("/workspace/output/3dgs.ply", log)
+
+    def test_preprocess_prefers_retained_ply_over_compressed(self):
+        datasets, scene, output = self._input_only_dataset("scene_retained")
+        (scene / "3dgs_compressed.ply").write_bytes(COMPRESSED_PLY)
+        (scene / "3dgs.ply").write_bytes(PLAIN_PLY)
+
+        stub_bin, call_log = self._write_stub_docker()
+        result = self._run_preprocess(
+            datasets, "scene_retained",
+            {"PATH": f"{stub_bin}:{os.environ['PATH']}"},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((scene / "3dgs.ply").read_bytes(), PLAIN_PLY)
+        self.assertFalse(call_log.exists())
+        self.assertEqual(os.readlink(output / "3dgs.ply"), "../3dgs.ply")
+
+    def test_preprocess_rejects_retained_ply_outside_scene_dir(self):
+        datasets, scene, output = self._input_only_dataset("scene_retained_outside")
+        outside = self.root / "outside-retained.ply"
+        outside.write_bytes(PLAIN_PLY)
+        (scene / "3dgs.ply").symlink_to(outside)
+
+        result = self._run_preprocess(datasets, "scene_retained_outside")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("场景目录", result.stdout + result.stderr)
+        self.assertFalse((output / "3dgs.ply").exists())
 
     def test_preprocess_replaces_broken_output_symlink_for_compressed_input(self):
         datasets, scene, output = self._input_only_dataset("scene_compressed_broken")
@@ -495,11 +530,18 @@ class PreprocessTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-        ply = output / "3dgs.ply"
-        self.assertFalse(ply.is_symlink())
-        self.assertEqual(ply.read_bytes(), b"ply\n")
+        retained = scene / "3dgs.ply"
+        self.assertTrue(retained.is_file())
+        self.assertFalse(retained.is_symlink())
+        self.assertEqual(retained.read_bytes(), b"ply\n")
+        link = output / "3dgs.ply"
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(os.readlink(link), "../3dgs.ply")
         self.assertFalse((scene / "old.ply").exists())
-        self.assertEqual(sorted(p.name for p in scene.glob("*.ply")), ["apple.ply"])
+        self.assertEqual(
+            sorted(p.name for p in scene.glob("*.ply")),
+            ["3dgs.ply", "apple.ply"],
+        )
         self.assertIn("/workspace/apple.ply", call_log.read_text())
 
     def test_preprocess_rejects_multiple_scene_ply_files(self):
@@ -530,7 +572,8 @@ class PreprocessTests(unittest.TestCase):
 
         result = self._run_preprocess(datasets, "scene_broken_link")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(os.readlink(output / "3dgs.ply"), "../apple.ply")
+        self.assertEqual(os.readlink(scene / "3dgs.ply"), "apple.ply")
+        self.assertEqual(os.readlink(output / "3dgs.ply"), "../3dgs.ply")
 
 
 if __name__ == "__main__":

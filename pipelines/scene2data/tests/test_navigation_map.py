@@ -31,9 +31,11 @@ def load_scene_plan_module():
 
 
 def write_required_scene(scene_dir, *, old_pcd=False, mesh_pcd=False, glb=True):
+    scene_dir.mkdir(parents=True, exist_ok=True)
+    (scene_dir / "3dgs.ply").write_bytes(b"ply\n")
     output = scene_dir / "output"
     output.mkdir(parents=True, exist_ok=True)
-    (output / "3dgs.ply").write_bytes(b"ply\n")
+    (output / "3dgs.ply").symlink_to("../3dgs.ply")
     if glb:
         (output / "3dgs.collision.glb").write_bytes(b"glb")
     if old_pcd:
@@ -330,6 +332,7 @@ class SceneCleanupTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         result = self.run_collect(root, script)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((scene / "3dgs.ply").is_file())
         self.assertFalse((scene / "output").exists())
 
     def test_without_clean_tmp_keeps_output(self):
@@ -337,7 +340,10 @@ class SceneCleanupTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         result = self.run_collect(root, script)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertTrue((scene / "output" / "3dgs.ply").exists())
+        self.assertTrue((scene / "3dgs.ply").is_file())
+        link = scene / "output" / "3dgs.ply"
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(os.readlink(link), "../3dgs.ply")
 
     def test_clean_tmp_keeps_output_when_collection_fails(self):
         tmp, root, script, scene = self.make_sandbox(
@@ -345,7 +351,35 @@ class SceneCleanupTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         result = self.run_collect(root, script)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertTrue((scene / "3dgs.ply").is_file())
         self.assertTrue((scene / "output" / "3dgs.ply").exists())
+
+    def test_clean_tmp_migrates_legacy_output_ply(self):
+        tmp, root, script, scene = self.make_sandbox(
+            container_exit=0, clean_tmp=True)
+        self.addCleanup(tmp.cleanup)
+        (scene / "3dgs.ply").unlink()
+        output_ply = scene / "output" / "3dgs.ply"
+        output_ply.unlink()
+        output_ply.write_bytes(b"ply\n")
+
+        result = self.run_collect(root, script)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((scene / "3dgs.ply").is_file())
+        self.assertFalse((scene / "output").exists())
+
+    def test_scene_entry_ready_accepts_scene_root_ply(self):
+        tmp, root, script, scene = self.make_sandbox(container_exit=1)
+        self.addCleanup(tmp.cleanup)
+
+        result = self.run_collect(root, script)
+
+        preprocess_log = root / "preprocess.log"
+        self.assertFalse(
+            preprocess_log.exists() and preprocess_log.read_text().strip(),
+            result.stdout + result.stderr,
+        )
 
 
 if __name__ == "__main__":

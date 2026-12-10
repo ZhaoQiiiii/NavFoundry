@@ -7,7 +7,7 @@
 
 预处理流水线的实现层:解压 → 去噪 → 体素化 → 建图 → mesh 表面采样。跨"宿主机"与"splat-transform 容器 + GPU"两处执行。
 
-预处理输入只接受场景根目录下的一个 3DGS `.ply`。按文件头区分:普通 PLY 软链为 `output/3dgs.ply`;压缩 PLY(`element chunk` + `packed_position`)解压为同一路径。多个 `.ply` 直接报错。
+解压后的 `3dgs.ply` 永久保留在场景根目录，`output/3dgs.ply` 只是预处理/采集期间的临时软链（`../3dgs.ply`），`clean_tmp` 删除 `output/` 时不会丢失真实文件。场景根已有 `3dgs.ply` 时优先复用它；只有不存在时才从压缩 PLY(`element chunk` + `packed_position`)解压或软链普通 PLY。`3dgs_compressed.ply` 与 `3dgs.ply` 同时存在不算“多个输入”，其余多个 `.ply` 仍直接报错。
 
 ## 文件组成
 

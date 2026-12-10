@@ -38,8 +38,9 @@ data/collection_batches/<batch_id>/
 1. 首次尝试：容器生成候选计划（`plan_candidate/`），写 `plan_ready`。
 2. 调度器校验后用 `scheduler.py freeze-plan` 冻结到 `plans/<scene_key>/` 与尝试的
    `plan_frozen/`，再写 `go` 放行采集。新计划记录正式输入
-   `output/3dgs.ply`、`output/mesh_surface.pcd`、`output/3dgs.collision.glb` 的大小与
-   SHA-256；GLB 是目标点生成的必需输入。旧冻结计划保持原 schema 校验，不自动迁移。
+   `output/3dgs.ply`（场景根 `3dgs.ply` 的采集期兼容软链）、`output/mesh_surface.pcd`、
+   `output/3dgs.collision.glb` 的大小与 SHA-256；GLB 是目标点生成的必需输入。
+   旧冻结计划保持原 schema 校验，不自动迁移。
 3. 容器按冻结计划逐组采集，写 `group_results/group_<id>.json`。
 4. 调度器校验 `record.json(status=ok)` 与样本 summary（`depth.npy`/`trajectory.npz`/`timestamps.npy` 行数、`goal.json`、`meta.json`、启用的 `rgb.npy`），计算 SHA-256，
    把组产物复制到 `artifacts/` 并原子写组 Manifest。校验失败的组不提交。离散任务每组预期
