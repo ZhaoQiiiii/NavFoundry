@@ -14,6 +14,7 @@
 - [`collect.sh`](../../pipelines/scene2data/scripts/collect.sh)：按 YAML `collection.mode` 采集单场景或整个数据集
 - [`build.sh`](../../pipelines/scene2data/scripts/build.sh)：在采集容器内编译 SUPER 工作区（首次采集前必须执行一次）
 - [`setup.sh`](../../pipelines/scene2data/scripts/setup.sh)：构建镜像并准备宿主机 `.venv`
+- [`view.sh`](../../pipelines/scene2data/scripts/view.sh)：本地或远端查看数据集预览 `index.html`
 
 ```bash
 bash pipelines/scene2data/scripts/collect.sh --help
@@ -37,13 +38,15 @@ bash pipelines/scene2data/scripts/build.sh --rebuild
 | `batch` | dataset 模式预留开关；当前只做校验和导出，不接线 |
 | `rviz` / `assume_yes` / `attach` | scene 模式运行行为 |
 | `max_scenes` / `start_at` / `stop_on_error` / `dry_run` | dataset 模式运行行为 |
-| `clean_tmp` | 每个场景采集成功后删除该场景预处理 `output/` |
+| `clean_tmp` | 每个场景采集成功后删除该场景预处理 `output/`；解压后的场景根 `3dgs.ply` 保留 |
 | `depth_width` / `depth_height` | `depth.npy` 输出分辨率；默认 `640×480`，FlowPilot 配置设为 `160×96` |
 | `gsplat_params` | 渲染相机参数文件；默认 `gsplat_params.yaml`，FlowPilot 使用 `gsplat_params_flowpilot.yaml` |
 
 `collect.sh` 只接受 `--config`；其余参数全部来自 YAML。读取 YAML 后分发到 `runtime/utils/scene_entry.sh` 或 `runtime/utils/dataset_entry.sh`。
 
-dataset 模式只枚举包含 `.ply` 输入的场景，不再要求预先存在 `output/3dgs.ply`；每个场景在创建采集容器前由 `scene_entry.sh` 逐场景预处理，采集成功后按 `clean_tmp` 决定是否删除该场景的 `output/`。
+dataset 模式只枚举包含 `.ply` 输入的场景，不再要求预先存在 `output/3dgs.ply`；每个场景在创建采集容器前由 `scene_entry.sh` 逐场景预处理，采集成功后按 `clean_tmp` 决定是否删除该场景的 `output/`。解压后的 `3dgs.ply` 作为权威文件保留在场景根目录；`output/3dgs.ply` 只是采集期间的兼容软链，会随 `output/` 一起删除。
+
+`collection.start_at` 支持三种取值：空字符串从排序后的第一个场景开始；具体场景名从该场景（含）开始；`auto` 从第一个从未尝试过（没有状态记录）的场景开始。`auto` 不关心场景命名格式，适用于任意名称的数据集。
 
 ### 变量分层
 
@@ -67,7 +70,7 @@ dataset 模式只枚举包含 `.ply` 输入的场景，不再要求预先存在 
 | 路径 | 用途 |
 | --- | --- |
 | `configs/` | 采集 YAML 配置（`base.yaml` 与覆盖示例） |
-| `scripts/` | 宿主入口（`collect.sh` / `build.sh` / `setup.sh`） |
+| `scripts/` | 宿主入口（`collect.sh` / `build.sh` / `setup.sh` / `view.sh`） |
 | `runtime/` | 采集运行时（`collect_*`）、工具脚本（`utils/`）与渲染服务（`renderer_service/`） |
 | `tools/` | 批量调度、导航评估与点云加工工具 |
 | `tests/` | `unittest` 测试 |
@@ -104,11 +107,65 @@ data/InteriorGS/0001_839920/
 
 `partial` 场景重跑会自动续采：按组内已发布样本数计算剩余目标，起点取最后一个样本的末状态（必要时吸附到最近安全点），目标编号从已有最大编号 +1 继续，并排除已发布目标附近区域。
 
-深度是必需数据，`record_color` 控制是否另写 `rgb.npy`。`depth.npy` 默认 `640×480`；FlowPilot 配置通过 `collection.gsplat_params: gsplat_params_flowpilot.yaml` 使用 `160×96`、90° 水平 FOV 的相机，并通过 `collection.depth_width/depth_height` 保持输出尺寸一致。DataSaver 会在尺寸不一致时同步缩放 `meta.json` 的 `K/P`。`depth.npy`、`trajectory.npz` 各字段与 `timestamps.npy` 行数必须一致；时间戳取深度帧 header，轨迹状态与深度时间允许最多 `0.02 s` 同步误差。`trajectory.npz` 的 `a/j` 由 `v` 沿深度时间轴做有限差分补齐，是派生估计值；`goal.json` 只记录最终到达的目标，不保存目标调整历史。
+深度是必需数据，`record_color` 控制是否另写 `rgb.npy`。`depth.npy` 默认 `640×480`；FlowPilot 配置通过 `collection.gsplat_params: gsplat_params_flowpilot.yaml` 使用 `160×96`、90° 水平 FOV 的相机，并通过 `collection.depth_width/depth_height` 保持输出尺寸一致。DataSaver 会在尺寸不一致时同步缩放 `meta.json` 的 `K/P`。`depth.npy`、`trajectory.npz` 各字段与 `timestamps.npy` 行数必须一致；finalize 会把序列重采样到固定 30Hz 网格：`timestamps` 为 `t_first + k / 30`，深度取最近真实帧（不插值像素），`p/v` 线性插值、`q` 用 SLERP，`a/j` 在均匀网格上由 `v` 做有限差分。源最大间隔超过 `0.5s` 时跳过重采样并告警。`goal.json` 只记录最终到达的目标，不保存目标调整历史。
 
 渲染器 `publish_rate`、odom/state、DataSaver 统一为 30 Hz；一个目标点在内存累积（payload 上限 4 GiB），结束后一次性原子写盘。`record.json` 在所有数据文件之后由 `run_data_saver.sh` 原子写入，`status=ok` 是样本已发布的唯一标记；`DataSaver` 只有在目标到达、尾帧收尾完成且 finalize 成功时才以 0 退出。崩溃残留目录不会被 retention、batch、records.json 汇总或导航读取。
 
+已有样本可以在采集结束后用离线工具转换（默认 dry-run，只报告行数变化；`--apply` 才写盘）：
+
+```bash
+python3 tools/data_collection/resample_samples.py --apply /path/to/sample_dir
+```
+
+只处理 `record.json.status == "ok"` 的样本；写入期间先把 `record.json` 改名为 `record.json.converting`，全部文件与 `meta.json` 校验通过后才写回，失败时样本保持未发布。
+
 窗口切分、`state_goal`、动作拟合等预处理由 ZeroWAM 负责，本模块不再导出 WAM/Phase 2 训练包。
+
+## 数据预览 HTML
+
+`tools/data_manager/preview_builder.py` 生成一个数据集级单文件查看器：
+
+```bash
+python pipelines/scene2data/tools/data_manager/preview_builder.py \
+  --dataset-dir /inno/datasets/ZeroWAM/InteriorGS \
+  --source-dir /inno/datasets/InteriorGS \
+  --output /inno/datasets/ZeroWAM/InteriorGS/index.html
+```
+
+运行时只有一个 `index.html`；深度、轨迹、JSON 和可选的 `3dgs.ply` 都按相对路径懒加载，不嵌入 HTML。`rgb.npy` 是可选的：存在时播放彩色序列，不存在时彩色面板保持黑色并显示 `未采集彩色图`。`3dgs.ply` 也是可选的 3D 点云层，缺失或加载失败不影响深度和轨迹。
+
+界面为三栏：最左是场景列表，中间是 3DGS 场景与轨迹，最右是彩色图序列（上）和深度图序列（下）。页面默认选中第一个场景并自动加载该场景的 `3dgs.ply`；选择样本后深度序列自动以 30 Hz 播放，轨迹上的当前位置随帧同步移动。
+
+必须通过静态 HTTP 服务访问；浏览器会拦截 `file://` 下的 `fetch()`。推荐用 `view.sh` 启动服务并自动打开浏览器：
+
+```bash
+# 远端：SSH 主机由 view.sh 内的 REMOTE_HOST="2a100" 决定
+bash pipelines/scene2data/scripts/view.sh --remote \
+  --config pipelines/scene2data/configs/zerowam.yaml
+
+# 本地：只启动本地 preview_server.py，不涉及 SSH
+bash pipelines/scene2data/scripts/view.sh --local \
+  --config pipelines/scene2data/configs/base.yaml
+
+# 只打印解析后的 URL
+bash pipelines/scene2data/scripts/view.sh --remote \
+  --config pipelines/scene2data/configs/zerowam.yaml --dry-run
+```
+
+模式开关只有 `--remote` 和 `--local`；`--host` 不再接受。远端主机是 `view.sh` 内的 `REMOTE_HOST="2a100"` 常量，需要换机器时只改这一行。`--local` 是未来本地采集、本地查看的接口，当前远端采集流程不使用。
+
+`view.sh` 首选端口 `8765`（被占用时自动顺延），使用 `preview_server.py`（支持 `OPTIONS`/CORS 预检和 `Cache-Control: no-store`），避免 VS Code 内置浏览器等 webview 中 `fetch()` 预检返回 501。`--no-open` 不自动打开浏览器；本地模式直接服务 `dataset-dir` 与 `source-dir` 的公共父目录，远端模式通过 SSH 启动远端静态服务并建立本地端口转发。
+
+也可以手动启动，但必须使用支持 CORS 预检的服务；`python3 -m http.server` 会对 `OPTIONS` 返回 501：
+
+```bash
+cd /inno/datasets
+python3 pipelines/scene2data/tools/data_manager/preview_server.py \
+  --directory . --port 8765
+# 打开 http://localhost:8765/ZeroWAM/InteriorGS/index.html
+```
+
+`3dgs.ply` 从源数据集场景根目录读取；HTTP 根目录必须同时覆盖数据集和源数据集，否则该层会显示不可用。`index.html` 是构建时固定的快照，采集新增场景后重新运行 builder。
 
 ## 失败恢复与部分样本
 
@@ -126,7 +183,7 @@ data/InteriorGS/0001_839920/
 
 未启用开阔区域硬过滤：诊断中成功目标 5 的 clearance 为 `0.525m`，低于失败目标 9 的 `0.594m`，固定阈值会误杀已知成功目标。
 
-本方案的验收：全量 unittest `633` 项通过；自动重试只用 stub 验证，不启动 Docker/ROS。真实验收需至少在一个包含 partial 场景的采集运行中记录：首次失败到重试开始的延迟、每个成功样本的总耗时、`goal_no_motion` 与 `goal_stalled` 的比例，以及重试后成功的目标（误放弃）。
+本方案的验收：全量 unittest `691` 项通过；自动重试只用 stub 验证，不启动 Docker/ROS。真实验收需至少在一个包含 partial 场景的采集运行中记录：首次失败到重试开始的延迟、每个成功样本的总耗时、`goal_no_motion` 与 `goal_stalled` 的比例，以及重试后成功的目标（误放弃）。
 
 ## 渲染器服务模式
 

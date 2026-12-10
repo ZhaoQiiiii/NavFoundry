@@ -19,7 +19,8 @@ collect.sh                    # collection.mode: scene | dataset
 dataset 模式: collect.sh -> dataset_entry.sh -> scene_entry.sh（逐场景）
 ```
 
-- dataset 模式只枚举包含 `.ply` 输入的场景；每个场景创建容器前先由 `scene_entry.sh` 执行预处理，采集成功后按 `clean_tmp` 删除该场景的 `output/`。
+- dataset 模式只枚举包含 `.ply` 输入的场景；每个场景创建容器前先由 `scene_entry.sh` 执行预处理，采集成功后按 `clean_tmp` 删除该场景的 `output/`。解压后的 `3dgs.ply` 保留在场景根目录；`output/3dgs.ply` 只是采集期间的兼容软链。
+- `collection.start_at: auto` 从第一个没有状态记录的场景开始，与场景命名格式无关；`finished` / `failed` / `partial` / `interrupted` 都视为已尝试。
 - 渲染服务每组 create/close，session ready 后才开始采集。
 - `collection.rviz: true` 启动 host-network RViz；采集容器保持无头。
 - 离散任务每轮先由 `run_rotate.sh` 原地旋转；旋转成功后才启动 Goal Sender 和 Data Saver，旋转失败单独记为 `rotation_failed`。
@@ -27,6 +28,7 @@ dataset 模式: collect.sh -> dataset_entry.sh -> scene_entry.sh（逐场景）
 - 目标失败区域写入场景目录的 `states.json`，下一次目标生成自动排除。
 - 采集层通过目标距离上限、连续目标直线净空、两级 watchdog 和 partial/failed 自动重试兜底；续采完成前校验整个场景，避免只补完一个组就标记 `finished`；SUPER 的 SFC/优化器行为不变，根因修复属于后续独立任务。
 - `depth.npy` 默认输出 `640×480`；FlowPilot 配置通过 `collection.gsplat_params: gsplat_params_flowpilot.yaml` 使用 `160×96`、90° 水平 FOV 的相机，并通过 `depth_width/depth_height` 保持输出尺寸一致。DataSaver 会在尺寸不一致时同步缩放 `meta.json` 的 `K/P`。
+- finalize 在写盘前把序列重采样到固定 `capture_fps`（30Hz）网格：深度取最近真实帧，`p/v` 线性插值，`q` 用 SLERP，`a/j` 在均匀网格上由 `v` 重新差分；源最大间隔超过 `0.5s` 时保留原时间轴并告警。
 - 采集端只落最小样本（`depth/trajectory/timestamps/goal/meta/record`）；窗口切分、`state_goal` 与动作拟合由 ZeroWAM 预处理负责，采集端不导出 WAM 训练包。
 
 ## 文件结构
