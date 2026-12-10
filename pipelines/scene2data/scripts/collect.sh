@@ -22,7 +22,7 @@ usage() {
   collection.attach          scene 模式是否弹终端接管 tmux
   collection.clean_tmp       每个场景采集成功后是否删除该场景预处理 output/
   collection.max_scenes      dataset 模式最多处理场景数
-  collection.start_at        dataset 模式起始场景
+  collection.start_at        dataset 模式起始场景（auto = 第一个从未尝试过的场景）
   collection.stop_on_error   dataset 模式是否硬失败后停止
   collection.dry_run         dataset 模式是否只打印场景
 

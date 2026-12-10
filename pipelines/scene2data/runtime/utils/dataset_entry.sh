@@ -14,7 +14,7 @@ usage() {
   默认值来自 YAML collection.*；下列参数仅用于内部调试覆盖。
 
   --limit N        最多处理 N 个场景；默认 collection.max_scenes
-  --start-at NAME  从指定场景开始（包含该场景）
+  --start-at NAME  从指定场景开始（包含该场景）；auto 表示第一个未尝试过的场景
   --stop-on-error  任一场景硬失败后停止循环
   --dry-run        只打印将要处理的场景，不预处理、不创建容器
 EOF
@@ -145,6 +145,22 @@ scene_finished() {
 scene_failed() {
     [ "$(scene_status "$1")" = "failed" ]
 }
+
+# start_at=auto：从第一个从未尝试过的场景开始（没有状态记录）。
+if [ "$START_AT" = "auto" ]; then
+    START_AT=""
+    for scene in "${SCENES[@]}"; do
+        if [ "$(scene_status "$scene")" = "missing" ]; then
+            START_AT="$scene"
+            break
+        fi
+    done
+    if [ -z "$START_AT" ]; then
+        echo "没有未尝试过的场景: $DATASET_DIR"
+        exit 0
+    fi
+    echo "[auto] 从 $START_AT 开始"
+fi
 
 STARTED=0
 START_FOUND=0
