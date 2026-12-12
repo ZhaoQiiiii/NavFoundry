@@ -8,195 +8,382 @@
   :root {
     color-scheme: dark;
     --bg: #0b0e14;
-    --panel: #131822;
-    --panel-2: #1a2130;
+    --panel: #121925;
     --line: #273244;
+    --line-strong: #3b4b63;
     --text: #e6edf7;
     --muted: #8b9bb4;
     --accent: #58a6ff;
+    --accent-soft: #1b2a3f;
+    --accent-line: #2f5d8f;
     --green: #3fb950;
     --amber: #d29922;
     --red: #f85149;
     --gray: #6e7681;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --rail-width: clamp(300px, 28vw, 420px);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", sans-serif; }
   body { display: flex; flex-direction: column; }
-  header { display: flex; align-items: baseline; gap: 16px; padding: 14px 18px;
-    border-bottom: 1px solid var(--line); background: #0e131c; }
+  button, input, summary { font: inherit; }
+  button:focus-visible, input:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0;
+    margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+    border: 0; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
+    padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line);
+    background: #0e131c; }
+  .brand { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   header h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .2px; }
-  header .meta { color: var(--muted); font-size: 12px; }
+  header .meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .stats { margin-left: auto; display: flex; flex-wrap: wrap; align-items: stretch;
+    gap: var(--space-1) var(--space-3); }
+  .stat { display: flex; flex-direction: column; justify-content: center;
+    padding: 2px var(--space-2); border-left: 1px solid var(--line); min-width: 68px; }
+  .stat:first-child { border-left: 0; }
+  .stat-value { font-weight: 600; font-size: 15px; line-height: 1.25;
+    font-variant-numeric: tabular-nums; }
+  .stat-label { color: var(--muted); font-size: 11px; }
+  .stat-time .stat-value { font-weight: 400; font-size: 11px; max-width: 200px;
+    overflow-wrap: anywhere; }
   main { flex: 1; min-height: 0; display: grid;
-    grid-template-columns: 300px minmax(0, 1fr); }
-  aside { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-  .aside-head { padding: 12px 14px; border-bottom: 1px solid var(--line); }
-  .aside-head input { width: 100%; padding: 8px 10px; border-radius: 8px;
-    border: 1px solid var(--line); background: #0d121b; color: var(--text); outline: none; }
-  #scene-list { overflow: auto; padding: 8px; }
-  .scene-item { width: 100%; text-align: left; display: flex; align-items: center; gap: 9px;
-    padding: 8px 10px; margin-bottom: 4px; border: 1px solid transparent; border-radius: 8px;
-    background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+    grid-template-columns: 260px minmax(0, 1fr); }
+  .scene-nav { border-right: 1px solid var(--line); display: flex; flex-direction: column;
+    min-width: 0; min-height: 0; background: #0c1119; }
+  .aside-head { padding: var(--space-3); border-bottom: 1px solid var(--line);
+    min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .aside-head input { width: 100%; min-width: 0; padding: var(--space-2) 10px;
+    border-radius: 8px; border: 1px solid var(--line); background: #0d121b;
+    color: var(--text); }
+  .filter-row { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  .filter-row button { flex: 1 1 auto; padding: 5px var(--space-2); border-radius: 999px;
+    border: 1px solid var(--line); background: #121824; color: var(--muted);
+    cursor: pointer; font-size: 12px; white-space: nowrap; }
+  .filter-row button:hover { border-color: var(--line-strong); color: var(--text); }
+  .filter-row button[aria-pressed="true"] { background: var(--accent-soft);
+    border-color: var(--accent-line); color: var(--text); }
+  .filter-note { min-height: 16px; color: var(--amber); font-size: 11px;
+    overflow-wrap: anywhere; }
+  #scene-list { overflow: auto; padding: var(--space-2); min-height: 0; }
+  .scene-item { width: 100%; text-align: left; display: flex; align-items: center;
+    gap: var(--space-2); padding: var(--space-2); margin-bottom: var(--space-1);
+    border: 1px solid transparent; border-radius: 8px; background: transparent;
+    color: var(--text); cursor: pointer; }
   .scene-item:hover { background: var(--panel); border-color: var(--line); }
-  .scene-item.active { background: #1b2a3f; border-color: #2f5d8f; }
-  .scene-item .name { flex: 1; font-variant-numeric: tabular-nums; }
-  .scene-item .count { color: var(--muted); font-size: 11px; }
+  .scene-item.active { background: var(--accent-soft); border-color: var(--accent-line); }
+  .scene-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .scene-item .status-text { flex: none; color: var(--muted); font-size: 11px;
+    max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scene-item .count { flex: none; color: var(--muted); font-size: 11px;
+    min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; }
   .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--gray); }
   .dot.finished { background: var(--green); }
   .dot.partial { background: var(--amber); }
   .dot.failed { background: var(--red); }
   .dot.interrupted { background: var(--gray); }
   .dot.empty { background: #3a4558; }
+  .dot.unknown { background: transparent; border: 1px solid var(--gray); }
   .workspace { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-  .viewer-grid { flex: 1; min-height: 0; display: grid;
-    grid-template-columns: minmax(0, 1fr) 400px; gap: 14px; padding: 14px 16px 18px; }
-  .scene-head { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex;
-    flex-wrap: wrap; align-items: center; gap: 10px 16px; background: #0e131c; }
-  .scene-head h2 { font-size: 15px; margin: 0; font-weight: 600; }
-  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px;
-    border: 1px solid var(--line); color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
-  .badge.finished { color: var(--green); border-color: #1f5c2a; background: #0f2414; }
+  .scene-head { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-4);
+    background: #0e131c; }
+  .scene-title { display: flex; flex-wrap: wrap; align-items: center;
+    gap: var(--space-2); min-width: 0; }
+  .scene-head h2 { font-size: 15px; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .scene-summary { color: var(--muted); font-size: 12px; }
+  .badge { font-size: 11px; padding: 2px var(--space-2); border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted); text-transform: uppercase;
+    letter-spacing: .4px; white-space: nowrap; max-width: 100%; }
+  #scene-status, #sample-status { min-width: 0; white-space: normal;
+    overflow-wrap: anywhere; text-align: left; }
+  .badge.finished, .badge.ok { color: var(--green); border-color: #1f5c2a; background: #0f2414; }
   .badge.partial { color: var(--amber); border-color: #5c4510; background: #241d0c; }
   .badge.failed { color: var(--red); border-color: #6b2020; background: #280f0f; }
   .badge.interrupted { color: var(--gray); border-color: #3a4558; background: #161b24; }
-  .badge.empty { color: #6e7681; border-color: #3a4558; background: #161b24; }
-  .scene-summary { color: var(--muted); font-size: 12px; }
-  #scene-failures { color: var(--amber); }
-  .sample-bar { padding: 10px 18px; border-bottom: 1px solid var(--line); display: flex;
-    gap: 8px; overflow: auto; background: #0c1119; }
-  .sample-item { flex: none; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line);
-    background: #121824; color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; }
-  .sample-item:hover { border-color: #3b4b63; color: var(--text); }
-  .sample-item.active { border-color: #2f5d8f; background: #1b2a3f; color: var(--text); }
+  .badge.empty { color: var(--gray); border-color: #3a4558; background: #161b24; }
+  .badge.missing, .badge.invalid, .badge.unknown { color: var(--muted);
+    border-color: var(--line-strong); background: #161b24; }
+  .failure-details { flex-basis: 100%; max-width: 100%; border: 1px solid var(--line);
+    border-radius: 8px; background: #101620; }
+  .failure-details summary { cursor: pointer; padding: var(--space-2) var(--space-3);
+    color: var(--amber); font-size: 12px; overflow-wrap: anywhere; }
+  .failure-body { max-height: 140px; overflow: auto; padding: 0 var(--space-3) var(--space-2);
+    font-size: 12px; overflow-wrap: anywhere; }
+  .failure-list { margin: 0; padding-left: var(--space-4); }
+  .failure-list li { margin: var(--space-1) 0; white-space: pre-wrap; }
+  .sample-section { border-bottom: 1px solid var(--line); background: #0c1119;
+    padding: var(--space-2) var(--space-4); display: flex; flex-direction: column;
+    gap: var(--space-2); }
+  .sample-toolbar { display: flex; flex-wrap: wrap; align-items: center;
+    gap: var(--space-2); }
+  .sample-toolbar .filter-row { flex: 0 1 auto; }
+  .sample-toolbar .filter-note { flex: 1 1 120px; }
+  .sample-bar { display: flex; gap: var(--space-2); overflow-x: auto; min-height: 34px;
+    padding-bottom: var(--space-1); }
+  .sample-item { flex: none; padding: 5px 10px; border-radius: 999px;
+    border: 1px solid var(--line); background: #121824; color: var(--muted);
+    cursor: pointer; font-size: 12px; white-space: nowrap; }
+  .sample-item:hover { border-color: var(--line-strong); color: var(--text); }
+  .sample-item.active { border-color: var(--accent-line); background: var(--accent-soft);
+    color: var(--text); }
   .sample-item.ok { color: var(--green); }
   .sample-item.failed { color: var(--red); }
-  .viewer-grid > .panel { min-height: 0; }
+  .sample-item.missing, .sample-item.invalid { color: var(--amber); }
+  .sample-item.unknown { color: var(--muted); }
+  .sample-detail { display: flex; flex-wrap: wrap; align-items: center;
+    gap: var(--space-1) var(--space-4); font-size: 12px; }
+  .sample-detail-head { display: flex; flex-wrap: wrap; align-items: center;
+    gap: var(--space-2); }
+  .sample-facts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4);
+    margin: 0; }
+  .sample-facts div { display: flex; gap: var(--space-1); }
+  .sample-facts dt { color: var(--muted); }
+  .sample-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .viewer-grid { flex: 1; min-height: 0; display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--rail-width);
+    gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+  #trajectory-panel { min-height: 280px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
     min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
-  .panel h3 { margin: 0; padding: 10px 12px; font-size: 12px; font-weight: 600;
-    color: var(--muted); border-bottom: 1px solid var(--line); letter-spacing: .3px;
-    text-transform: uppercase; }
-  .panel-head { display: flex; align-items: center; gap: 8px; padding: 7px 12px;
-    border-bottom: 1px solid var(--line); }
-  .panel-head h3 { padding: 0; border: 0; flex: 1; }
+  .panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+    padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); }
+  .panel-head h3 { margin: 0; flex: 1 1 auto; font-size: 12px; font-weight: 600;
+    color: var(--muted); letter-spacing: .3px; text-transform: uppercase; }
+  .panel-head .hint { flex: 0 1 auto; overflow-wrap: anywhere; }
   .panel-head button { flex: none; background: #1c2636; color: var(--text);
     border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px;
-    cursor: pointer; font: inherit; font-size: 12px; }
-  .panel-head button:hover { border-color: #3b4b63; }
+    cursor: pointer; font-size: 12px; }
+  .panel-head button:hover { border-color: var(--line-strong); }
   .panel-head button:disabled { opacity: .45; cursor: default; }
-  .panel .body { padding: 12px; min-height: 0; }
+  .panel .body { padding: var(--space-3); min-height: 0; }
   #trajectory-panel .body { position: relative; flex: 1; padding: 0; min-height: 0; }
   #trajectory-canvas { display: block; width: 100%; height: 100%; }
   #trajectory-placeholder { position: absolute; inset: 0; display: flex; align-items: center;
-    justify-content: center; padding: 20px; text-align: center; background: rgba(5, 7, 10, .72);
-    color: var(--muted); font-size: 14px; }
-  .sequence-rail { min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+    justify-content: center; padding: var(--space-4); text-align: center;
+    background: rgba(5, 7, 10, .72); color: var(--muted); font-size: 14px; }
+  .view-help { position: absolute; left: var(--space-2); right: var(--space-2);
+    bottom: var(--space-2); display: flex; flex-wrap: wrap; align-items: center;
+    gap: var(--space-1) var(--space-2); pointer-events: none; }
+  .legend { display: flex; flex-wrap: wrap; align-items: center;
+    gap: var(--space-1) var(--space-2); padding: var(--space-1) var(--space-2);
+    border-radius: 8px; background: rgba(5, 7, 10, .72); color: var(--muted);
+    font-size: 11px; }
+  .legend-item { display: inline-flex; align-items: center; gap: var(--space-1); }
+  .swatch { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .swatch.start { background: var(--green); }
+  .swatch.end { background: var(--accent); }
+  .swatch.goal { background: var(--red); }
+  .swatch.pose { background: #ffd166; }
+  .legend-time { width: 46px; height: 6px; border-radius: 3px;
+    background: linear-gradient(90deg, hsl(209, 85%, 58%), hsl(0, 85%, 58%)); }
+  .sequence-rail { min-height: 0; display: flex; flex-direction: column;
+    gap: var(--space-3); }
   .sequence-rail .panel { flex: 1; min-height: 0; }
-  .sequence-rail .panel .body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-  .sequence-rail .canvas-wrap { flex: 1; min-height: 140px; }
-  .canvas-wrap { position: relative; background: #05070a; border-radius: 8px; overflow: hidden;
-    display: flex; align-items: center; justify-content: center; }
+  .sequence-rail .panel .body { flex: 1; display: flex; flex-direction: column;
+    gap: var(--space-2); min-height: 0; }
+  .canvas-wrap { position: relative; flex: 1; min-height: 120px; background: #05070a;
+    border-radius: 8px; overflow: hidden; display: flex; align-items: center;
+    justify-content: center; }
   canvas { display: block; max-width: 100%; }
   #depth-canvas, #color-canvas { width: 100%; height: 100%; object-fit: contain;
     image-rendering: pixelated; background: #000; }
-  #color-placeholder { position: absolute; inset: 0; display: flex; align-items: center;
-    justify-content: center; background: #000; color: #7d8aa0; font-size: 14px;
-    letter-spacing: .5px; }
-  #color-placeholder.hidden { display: none; }
-  .controls { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-  .controls button { background: #1c2636; color: var(--text); border: 1px solid var(--line);
-    border-radius: 7px; padding: 6px 12px; cursor: pointer; font: inherit; }
-  .controls button:hover { border-color: #3b4b63; }
-  .controls button:disabled { opacity: .45; cursor: default; }
-  .controls input[type=range] { flex: 1; accent-color: var(--accent); }
+  #color-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: var(--space-1);
+    padding: var(--space-3); text-align: center; background: #000; color: #7d8aa0;
+    font-size: 13px; }
+  #color-placeholder .hint { color: #7d8aa0; }
+  .depth-legend { display: flex; flex-direction: column; gap: var(--space-1);
+    color: var(--muted); font-size: 11px; }
+  .depth-gradient { width: 100%; height: 8px; border-radius: 4px;
+    background: linear-gradient(90deg, #000, #142878, #00b4dc, #50d250, #f0d228, #e6321e); }
+  .depth-legend-labels { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .depth-legend-labels span:nth-child(1) { text-align: left; }
+  .depth-legend-labels span:nth-child(2) { text-align: center; }
+  .depth-legend-labels span:nth-child(3) { text-align: right; }
+  .depth-note { font-size: 11px; }
+  .playback-bar { display: flex; flex-wrap: wrap; align-items: center;
+    gap: var(--space-2); padding: var(--space-2) var(--space-4);
+    border-top: 1px solid var(--line); background: #0e131c; }
+  .playback-bar button { background: #1c2636; color: var(--text); border: 1px solid var(--line);
+    border-radius: 7px; padding: 6px var(--space-3); cursor: pointer; }
+  .playback-bar button:hover { border-color: var(--line-strong); }
+  .playback-bar button:disabled { opacity: .45; cursor: default; }
+  .playback-bar input[type=range] { flex: 1 1 160px; min-width: 120px;
+    accent-color: var(--accent); }
   .counter { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums;
-    min-width: 74px; text-align: right; }
-  .placeholder { color: var(--muted); padding: 18px; text-align: center; }
-  .error { color: var(--red); }
+    min-width: 112px; text-align: right; }
+  .placeholder { color: var(--muted); padding: var(--space-3); text-align: center; }
   .hint { color: var(--muted); font-size: 12px; }
+  .error { color: var(--red); }
   @media (max-width: 1100px) {
+    html, body { height: auto; }
+    body { min-height: 100vh; }
     main { grid-template-columns: 260px minmax(0, 1fr); }
-    .viewer-grid { grid-template-columns: 1fr; grid-template-rows: minmax(360px, 1fr) auto;
-      overflow: auto; }
+    #scene-list { max-height: 70vh; }
+    .viewer-grid { grid-template-columns: 1fr;
+      grid-template-rows: minmax(280px, auto) auto; }
     .sequence-rail { flex-direction: row; }
-    .sequence-rail .panel { min-width: 0; }
+    .sequence-rail .panel { min-width: 0; min-height: 240px; }
   }
   @media (max-width: 720px) {
-    main { grid-template-columns: 1fr; }
-    aside { max-height: 220px; border-right: 0;
-      border-bottom: 1px solid var(--line); }
-    .workspace { min-height: 70vh; }
-    .viewer-grid { grid-template-columns: 1fr; grid-template-rows: auto auto;
-      overflow: visible; }
+    main { grid-template-columns: minmax(0, 1fr); }
+    .scene-nav { border-right: 0; border-bottom: 1px solid var(--line); }
+    #scene-list { max-height: 160px; }
+    .workspace { min-height: 0; }
+    .viewer-grid { grid-template-columns: 1fr;
+      grid-template-rows: minmax(280px, auto) auto; padding: var(--space-2); }
     .sequence-rail { flex-direction: column; }
+    .sequence-rail .panel { min-height: 220px; }
+    .stats { margin-left: 0; }
+    .stat { border-left: 0; padding-right: var(--space-3); }
+    .playback-bar .counter { text-align: left; }
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>__TITLE__</h1>
-  <span class="meta" id="dataset-meta"></span>
+  <div class="brand">
+    <h1>__TITLE__</h1>
+    <span class="meta" id="dataset-meta"></span>
+  </div>
+  <div class="stats" id="dataset-stats" aria-label="数据集统计">
+    <div class="stat"><span class="stat-value" id="stat-scenes">—</span><span class="stat-label">场景</span></div>
+    <div class="stat"><span class="stat-value" id="stat-published">—</span><span class="stat-label">已发布样本</span></div>
+    <div class="stat"><span class="stat-value" id="stat-attention">—</span><span class="stat-label">待关注场景</span></div>
+    <div class="stat stat-time"><span class="stat-value" id="stat-generated">—</span><span class="stat-label">快照生成时间</span></div>
+  </div>
 </header>
 <main>
-  <aside>
+  <aside class="scene-nav">
     <div class="aside-head">
-      <input id="scene-filter" type="search" placeholder="过滤场景编号或状态" autocomplete="off">
+      <label class="visually-hidden" for="scene-filter">搜索场景</label>
+      <input id="scene-filter" type="search" placeholder="搜索场景名称或状态" autocomplete="off">
+      <div id="scene-filters" class="filter-row" role="group" aria-label="场景状态筛选">
+        <button type="button" data-scene-filter="all" aria-pressed="true">全部</button>
+        <button type="button" data-scene-filter="finished" aria-pressed="false">完成</button>
+        <button type="button" data-scene-filter="attention" aria-pressed="false">待关注</button>
+        <button type="button" data-scene-filter="empty" aria-pressed="false">空场景</button>
+      </div>
+      <div id="scene-filter-note" class="filter-note" role="status"></div>
     </div>
     <div id="scene-list" role="list"></div>
   </aside>
   <section class="workspace">
     <div class="scene-head">
-      <h2 id="scene-title">选择场景</h2>
-      <span id="scene-status" class="badge">—</span>
-      <span id="scene-summary" class="scene-summary"></span>
-      <span id="sample-message" class="scene-summary"></span>
-      <span id="scene-failures" class="scene-summary"></span>
+      <div class="scene-title">
+        <h2 id="scene-title">选择场景</h2>
+        <span id="scene-status" class="badge unknown">—</span>
+        <span id="scene-summary" class="scene-summary"></span>
+      </div>
+      <details id="scene-failures" class="failure-details" hidden>
+        <summary id="scene-failures-summary"></summary>
+        <div class="failure-body"><ul id="scene-failures-list" class="failure-list"></ul></div>
+      </details>
     </div>
-    <div id="sample-list" class="sample-bar"></div>
+    <div class="sample-section">
+      <div class="sample-toolbar">
+        <div id="sample-filters" class="filter-row" role="group" aria-label="样本筛选">
+          <button type="button" data-sample-filter="all" aria-pressed="true">全部</button>
+          <button type="button" data-sample-filter="published" aria-pressed="false">已发布</button>
+          <button type="button" data-sample-filter="unpublished" aria-pressed="false">未发布</button>
+        </div>
+        <div id="sample-filter-note" class="filter-note" role="status"></div>
+      </div>
+      <div id="sample-list" class="sample-bar" role="list"></div>
+      <div id="sample-detail" class="sample-detail">
+        <div class="sample-detail-head">
+          <strong id="sample-title">未选择样本</strong>
+          <span id="sample-status" class="badge unknown" hidden>—</span>
+          <span id="sample-message" class="hint" role="status"></span>
+        </div>
+        <dl class="sample-facts">
+          <div><dt>帧数</dt><dd id="sample-frames">—</dd></div>
+          <div><dt>RGB 帧数</dt><dd id="sample-rgb-frames">—</dd></div>
+          <div><dt>深度帧数</dt><dd id="sample-depth-frames">—</dd></div>
+          <div><dt>发布状态</dt><dd id="sample-published">—</dd></div>
+          <div><dt>退出码</dt><dd id="sample-exit-code">—</dd></div>
+        </dl>
+      </div>
+    </div>
     <div class="viewer-grid">
       <section id="trajectory-panel" class="panel">
         <div class="panel-head">
           <h3>3D 场景与轨迹</h3>
           <span id="3dgs-status" class="hint">场景加载中…</span>
+          <button id="reset-view" type="button" disabled
+            title="按当前可见轨迹与点云重新取景">重置视角</button>
           <button id="load-3dgs" type="button" disabled>加载 3DGS 场景</button>
         </div>
         <div class="body">
           <canvas id="trajectory-canvas"></canvas>
           <div id="trajectory-placeholder" class="placeholder">选择场景后加载 3D 场景</div>
+          <div class="view-help">
+            <div class="legend" aria-label="3D 图例">
+              <span class="legend-item"><i class="swatch start"></i>起点</span>
+              <span class="legend-item"><i class="swatch end"></i>终点</span>
+              <span class="legend-item"><i class="swatch goal"></i>目标</span>
+              <span class="legend-item"><i class="swatch pose"></i>当前位置</span>
+              <span class="legend-item"><i class="legend-time"></i>轨迹时间方向</span>
+            </div>
+            <span class="hint">拖动旋转 · 滚轮缩放</span>
+          </div>
         </div>
       </section>
 
       <aside class="sequence-rail">
         <section id="color-panel" class="panel">
-          <h3>彩色图序列</h3>
+          <div class="panel-head">
+            <h3>彩色图序列</h3>
+            <span id="color-status" class="hint">未选择样本</span>
+          </div>
           <div class="body">
             <div class="canvas-wrap">
               <canvas id="color-canvas" width="160" height="96" hidden></canvas>
-              <div id="color-placeholder">未采集彩色图</div>
-            </div>
-            <div class="controls">
-              <button id="color-play" type="button" disabled>播放</button>
-              <input id="color-slider" type="range" min="0" max="0" value="0" disabled>
-              <span id="color-counter" class="counter">—</span>
+              <div id="color-placeholder">
+                <span id="color-placeholder-title">未选择样本</span>
+                <span id="color-placeholder-detail" class="hint"></span>
+              </div>
             </div>
           </div>
         </section>
 
         <section id="depth-panel" class="panel">
-          <h3>深度图序列</h3>
+          <div class="panel-head">
+            <h3>深度图序列</h3>
+            <span id="depth-status" class="hint">未选择样本</span>
+          </div>
           <div class="body">
             <div class="canvas-wrap">
               <canvas id="depth-canvas" width="160" height="96"></canvas>
             </div>
-            <div class="controls">
-              <button id="depth-play" type="button" disabled>播放</button>
-              <input id="depth-slider" type="range" min="0" max="0" value="0" disabled>
-              <span id="depth-counter" class="counter">—</span>
+            <div id="depth-legend" class="depth-legend" aria-label="深度色带">
+              <div id="depth-legend-gradient" class="depth-gradient"></div>
+              <div class="depth-legend-labels">
+                <span>0</span>
+                <span>4 m</span>
+                <span>≥8 m</span>
+              </div>
             </div>
+            <div id="depth-note" class="hint depth-note">0 为无效值；≥8 m 使用上限颜色</div>
           </div>
         </section>
       </aside>
+    </div>
+    <div class="playback-bar" role="group" aria-label="序列播放控制">
+      <button id="playback-toggle" type="button" disabled>播放</button>
+      <button id="frame-previous" type="button" disabled>上一帧</button>
+      <button id="frame-next" type="button" disabled>下一帧</button>
+      <input id="frame-slider" type="range" min="0" max="0" value="0" disabled
+        aria-label="帧时间轴">
+      <span id="frame-counter" class="counter">—</span>
     </div>
   </section>
 </main>
@@ -211,6 +398,8 @@ let sampleState = null;
 let loadToken = 0;
 let playTimer = null;
 let sampleLoadedHandler = null;
+let sampleClearedHandler = null;
+let sampleLoadFailedHandler = null;
 let frameHandler = null;
 let sceneSelectedHandler = null;
 const DEPTH_MAX_MM = 8000;
@@ -219,28 +408,120 @@ const PLAYBACK_HZ = 30;
 const DEPTH_LUT = buildDepthLut();
 
 const byId = (id) => document.getElementById(id);
-const STATUS_LABEL = {
-  finished: "finished", partial: "partial", failed: "failed",
-  interrupted: "interrupted", empty: "empty"
-};
+const ATTENTION_STATUSES = new Set(["partial", "failed", "interrupted"]);
+const SCENE_STATUSES = new Set(
+  ["finished", "partial", "failed", "interrupted", "empty"]);
+const SAMPLE_STATUSES = new Set(["ok", "failed", "missing", "invalid"]);
+let sceneFilterMode = "all";
+let sampleFilterMode = "all";
 
 function statusClass(status) {
-  return STATUS_LABEL[status] || "empty";
+  return SCENE_STATUSES.has(status) ? status : "unknown";
+}
+
+function sampleStatusClass(status) {
+  return SAMPLE_STATUSES.has(status) ? status : "unknown";
 }
 
 function sceneLabel(scene) {
   const samples = scene.samples || [];
-  const ok = samples.filter((sample) => sample.published).length;
+  const ok = samples.filter((sample) => sample.published === true).length;
   return samples.length ? `${ok}/${samples.length}` : "0";
+}
+
+function sceneMatchesFilter(scene, query, mode) {
+  const normalized = (query || "").trim().toLowerCase();
+  if (normalized) {
+    const haystack = `${scene.name} ${scene.status || ""}`.toLowerCase();
+    if (!haystack.includes(normalized)) return false;
+  }
+  if (mode === "finished") return scene.status === "finished";
+  if (mode === "attention") return ATTENTION_STATUSES.has(scene.status);
+  if (mode === "empty") return scene.status === "empty";
+  return true;
+}
+
+function sampleMatchesFilter(sample, mode) {
+  if (mode === "published") return sample.published === true;
+  if (mode === "unpublished") return sample.published !== true;
+  return true;
+}
+
+function updateDatasetStats() {
+  const scenes = manifest.scenes || [];
+  const published = scenes.reduce(
+    (sum, scene) => sum + (scene.samples || [])
+      .filter((sample) => sample.published === true).length, 0);
+  const attention = scenes.filter(
+    (scene) => ATTENTION_STATUSES.has(scene.status)).length;
+  byId("stat-scenes").textContent = String(scenes.length);
+  byId("stat-published").textContent = String(published);
+  byId("stat-attention").textContent = String(attention);
+  byId("stat-generated").textContent = manifest.generated_at || "—";
+  byId("stat-generated").title = manifest.generated_at || "";
+}
+
+function renderSceneFilters() {
+  const scenes = manifest.scenes || [];
+  const counts = {
+    all: scenes.length,
+    finished: scenes.filter((scene) => scene.status === "finished").length,
+    attention: scenes.filter(
+      (scene) => ATTENTION_STATUSES.has(scene.status)).length,
+    empty: scenes.filter((scene) => scene.status === "empty").length,
+  };
+  const labels = { all: "全部", finished: "完成", attention: "待关注", empty: "空场景" };
+  for (const button of byId("scene-filters").querySelectorAll("button")) {
+    const mode = button.dataset.sceneFilter;
+    if (!(mode in counts)) continue;
+    button.textContent = `${labels[mode]} ${counts[mode]}`;
+    button.setAttribute("aria-pressed", String(mode === sceneFilterMode));
+  }
+}
+
+function renderSampleFilters() {
+  const samples = (currentScene && currentScene.samples) || [];
+  const published = samples.filter((sample) => sample.published === true).length;
+  const counts = {
+    all: samples.length,
+    published,
+    unpublished: samples.length - published,
+  };
+  const labels = { all: "全部", published: "已发布", unpublished: "未发布" };
+  for (const button of byId("sample-filters").querySelectorAll("button")) {
+    const mode = button.dataset.sampleFilter;
+    if (!(mode in counts)) continue;
+    button.textContent = `${labels[mode]} ${counts[mode]}`;
+    button.setAttribute("aria-pressed", String(mode === sampleFilterMode));
+  }
+}
+
+function updateSceneFilterNote() {
+  const note = byId("scene-filter-note");
+  if (currentScene && !sceneMatchesFilter(
+    currentScene, byId("scene-filter").value, sceneFilterMode)) {
+    note.textContent = "当前查看项不在筛选结果中";
+  } else {
+    note.textContent = "";
+  }
+}
+
+function updateSampleFilterNote() {
+  const note = byId("sample-filter-note");
+  if (currentSample && !sampleMatchesFilter(currentSample, sampleFilterMode)) {
+    note.textContent = "当前查看项不在筛选结果中";
+  } else {
+    note.textContent = "";
+  }
 }
 
 function renderSceneList() {
   const list = byId("scene-list");
-  const filter = byId("scene-filter").value.trim().toLowerCase();
+  const query = byId("scene-filter").value;
   list.textContent = "";
-  for (const scene of manifest.scenes) {
-    const haystack = `${scene.name} ${scene.status}`.toLowerCase();
-    if (filter && !haystack.includes(filter)) continue;
+  const visible = (manifest.scenes || []).filter(
+    (scene) => sceneMatchesFilter(scene, query, sceneFilterMode));
+  for (const scene of visible) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "scene-item";
@@ -250,24 +531,34 @@ function renderSceneList() {
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = scene.name;
+    name.title = scene.name;
+    const status = document.createElement("span");
+    status.className = "status-text";
+    status.textContent = scene.status || "unknown";
     const count = document.createElement("span");
     count.className = "count";
     count.textContent = sceneLabel(scene);
-    button.append(dot, name, count);
+    button.append(dot, name, status, count);
     button.addEventListener("click", () => selectScene(scene));
     list.append(button);
   }
-  if (!list.children.length) {
+  if (!visible.length) {
     const empty = document.createElement("div");
     empty.className = "placeholder";
-    empty.textContent = "没有匹配的场景";
+    empty.textContent = (manifest.scenes || []).length
+      ? "没有匹配的场景" : "数据集没有场景";
     list.append(empty);
   }
   if (currentScene) {
     list.querySelectorAll(".scene-item").forEach((button) => {
-      button.classList.toggle("active", button.dataset.scene === currentScene.name);
+      const active = button.dataset.scene === currentScene.name;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
     });
   }
+  renderSceneFilters();
+  updateSceneFilterNote();
 }
 
 function buildDepthLut() {
@@ -295,6 +586,29 @@ function buildDepthLut() {
     ]);
   }
   return lut;
+}
+
+function depthLegendGradient() {
+  const stops = [];
+  for (let index = 0; index <= 255; index += 51) {
+    const color = DEPTH_LUT[index];
+    const position = (index / 255 * 100).toFixed(1);
+    stops.push(`rgb(${color[0]}, ${color[1]}, ${color[2]}) ${position}%`);
+  }
+  return `linear-gradient(90deg, ${stops.join(", ")})`;
+}
+
+function setColorPlaceholder(title, detail = "") {
+  byId("color-placeholder-title").textContent = title;
+  const detailElement = byId("color-placeholder-detail");
+  detailElement.textContent = detail;
+  detailElement.hidden = !detail;
+  byId("color-placeholder").hidden = false;
+  byId("color-canvas").hidden = true;
+}
+
+function setColorStatus(text) {
+  byId("color-status").textContent = text;
 }
 
 function parseNpy(buffer) {
@@ -417,7 +731,7 @@ async function fetchJson(url) {
 function setSampleMessage(text, isError = false) {
   const element = byId("sample-message");
   element.textContent = text;
-  element.className = isError ? "scene-summary error" : "scene-summary";
+  element.className = isError ? "hint error" : "hint";
 }
 
 function sampleBase(sample) {
@@ -431,10 +745,13 @@ function updateFrameControls() {
   const start = Number(sampleState.timestamps.data[0]);
   const elapsed = Number(sampleState.timestamps.data[frame]) - start;
   const text = `${frame + 1}/${count} · ${elapsed.toFixed(2)}s`;
-  byId("depth-slider").value = String(frame);
-  byId("color-slider").value = String(frame);
-  byId("depth-counter").textContent = text;
-  byId("color-counter").textContent = sampleState.rgb ? text : "—";
+  byId("frame-slider").value = String(frame);
+  byId("frame-slider").max = String(count - 1);
+  byId("frame-counter").textContent = text;
+  byId("frame-previous").disabled = frame <= 0;
+  byId("frame-next").disabled = frame >= count - 1;
+  byId("playback-toggle").disabled = count < 2;
+  byId("frame-slider").disabled = count < 2;
 }
 
 function renderDepthFrame(frame) {
@@ -499,8 +816,7 @@ function stopPlayback() {
     clearInterval(playTimer);
     playTimer = null;
   }
-  byId("depth-play").textContent = "播放";
-  byId("color-play").textContent = "播放";
+  byId("playback-toggle").textContent = "播放";
 }
 
 function startPlayback() {
@@ -508,8 +824,7 @@ function startPlayback() {
   const count = sampleState.depth.shape[0];
   if (count < 2) return;
   if (sampleState.frame >= count - 1) setFrame(0);
-  byId("depth-play").textContent = "暂停";
-  byId("color-play").textContent = sampleState.rgb ? "暂停" : "播放";
+  byId("playback-toggle").textContent = "暂停";
   playTimer = setInterval(() => {
     if (!sampleState) {
       stopPlayback();
@@ -531,17 +846,39 @@ function togglePlayback() {
   }
 }
 
+function stepFrame(delta) {
+  if (!sampleState) return;
+  stopPlayback();
+  setFrame(sampleState.frame + delta);
+}
+
 async function loadSample(sample) {
   clearSamplePanels();
   currentSample = sample;
+  renderSampleDetail(sample);
   const token = ++loadToken;
   const base = sampleBase(sample);
   setSampleMessage("加载中…");
+  byId("depth-status").textContent = "深度图加载中…";
+  if (sample.has_rgb) {
+    setColorStatus("彩色图加载中…");
+    setColorPlaceholder("加载中…", "");
+  } else {
+    setColorStatus("未采集 RGB");
+    setColorPlaceholder("未采集彩色图", "");
+  }
+  let rgbError = null;
   try {
     const record = await fetchJson(`${base}/record.json`);
     if (token !== loadToken) return;
     if (record.status !== "ok") {
       setSampleMessage(`样本状态 ${record.status}，不加载数据`, true);
+      byId("depth-status").textContent = "未加载";
+      setColorStatus("未加载");
+      setColorPlaceholder("未加载", `样本状态 ${record.status}`);
+      if (sampleLoadFailedHandler) {
+        sampleLoadFailedHandler(`样本状态 ${record.status}`);
+      }
       return;
     }
     const [trajectoryBuffer, timestampsBuffer, goal, meta, depthBuffer] =
@@ -564,7 +901,8 @@ async function loadSample(sample) {
         }
         rgb = parsed;
       } catch (error) {
-        console.warn("彩色序列不可用，按未采集处理", error);
+        rgbError = error && error.message ? error.message : String(error);
+        console.warn("彩色图不可用", error);
         rgb = null;
       }
     }
@@ -585,40 +923,86 @@ async function loadSample(sample) {
     if (rgb && (rgb.shape[0] !== depth.shape[0]
                 || rgb.shape[1] !== depth.shape[1]
                 || rgb.shape[2] !== depth.shape[2])) {
-      console.warn("rgb.npy 与 depth.npy 尺寸不一致，按未采集处理");
+      rgbError = "rgb.npy 与 depth.npy 尺寸不一致"
+        + ` (rgb ${rgb.shape.join("x")} vs depth ${depth.shape.join("x")})`;
+      console.warn(rgbError);
       rgb = null;
     }
     sampleState = {
-      sample, base, record, trajectory, timestamps, depth, rgb, goal, meta,
-      frame: 0
+      sample, base, record, trajectory, timestamps, depth, rgb, rgbError,
+      goal, meta, frame: 0
     };
-    byId("depth-play").disabled = false;
-    byId("depth-slider").disabled = false;
-    byId("depth-slider").max = String(depth.shape[0] - 1);
+    byId("frame-slider").max = String(depth.shape[0] - 1);
     if (rgb) {
       byId("color-canvas").hidden = false;
       byId("color-placeholder").hidden = true;
-      byId("color-play").disabled = false;
-      byId("color-slider").disabled = false;
-      byId("color-slider").max = String(depth.shape[0] - 1);
+      setColorStatus(`已加载 ${depth.shape[0]} 帧`);
+    } else if (rgbError) {
+      setColorPlaceholder("彩色图不可用", rgbError);
+      setColorStatus(`彩色图不可用: ${rgbError}`);
     } else {
-      byId("color-canvas").hidden = true;
-      byId("color-placeholder").hidden = false;
-      byId("color-placeholder").textContent = "未采集彩色图";
-      byId("color-play").disabled = true;
-      byId("color-slider").disabled = true;
-      byId("color-slider").max = "0";
+      setColorPlaceholder("未采集彩色图", "");
+      setColorStatus("未采集 RGB");
     }
+    byId("depth-status").textContent = `已加载 ${depth.shape[0]} 帧`;
     setFrame(0);
     setSampleMessage(`已加载 ${depth.shape[0]} 帧`);
     renderTrajectoryPlaceholder(
-      `轨迹已加载（${trajectory.get("p")?.shape?.[0] || 0} 点），3D 渲染待启用`);
+      `轨迹已加载（${trajectory.get("p")?.shape?.[0] || 0} 点）`);
     if (sampleLoadedHandler) sampleLoadedHandler(sampleState);
     startPlayback();
   } catch (error) {
     if (token !== loadToken) return;
     console.error(error);
     setSampleMessage(`加载失败: ${error.message}`, true);
+    byId("depth-status").textContent = "加载失败";
+    if (rgbError) {
+      setColorPlaceholder("彩色图不可用", rgbError);
+      setColorStatus(`彩色图不可用: ${rgbError}`);
+    } else {
+      setColorPlaceholder("未加载", "样本数据加载失败");
+      setColorStatus("未加载");
+    }
+    if (sampleLoadFailedHandler) sampleLoadFailedHandler("样本加载失败");
+  }
+}
+
+function renderSceneFailures(exits, failures) {
+  const details = byId("scene-failures");
+  const summary = byId("scene-failures-summary");
+  const list = byId("scene-failures-list");
+  list.textContent = "";
+  const exitText = exits.map(({ kind, code }) => `${kind} exit ${code}`).join(" / ");
+  const hasProblem = failures.length > 0
+    || exits.some(({ code }) => code !== 0);
+  if (!hasProblem) {
+    details.hidden = true;
+    details.open = false;
+    summary.textContent = "";
+    return;
+  }
+  details.hidden = false;
+  summary.textContent = `失败目标 ${failures.length} 项`
+    + (exitText ? ` · ${exitText}` : "");
+  if (exitText) {
+    const item = document.createElement("li");
+    item.textContent = `退出码: ${exitText}`;
+    list.append(item);
+  }
+  for (const failure of failures) {
+    const item = document.createElement("li");
+    const target = failure && failure.target;
+    if (target && typeof target === "object") {
+      const targetText = document.createElement("span");
+      targetText.className = "hint";
+      targetText.textContent =
+        `target (${target.x ?? "?"}, ${target.y ?? "?"}, ${target.z ?? "?"}) `;
+      item.append(targetText);
+    }
+    const reason = document.createElement("span");
+    reason.textContent = String((failure && failure.reason) ?? "unknown");
+    item.append(reason);
+    list.append(item);
   }
 }
 
@@ -630,26 +1014,19 @@ function selectScene(scene) {
   badge.textContent = scene.status || "unknown";
   badge.className = `badge ${statusClass(scene.status)}`;
   const samples = scene.samples || [];
-  const ok = samples.filter((sample) => sample.published).length;
+  const ok = samples.filter((sample) => sample.published === true).length;
   const exits = [];
   const failures = [];
   for (const [kind, item] of Object.entries(scene.collections || {})) {
     if (item && Object.prototype.hasOwnProperty.call(item, "exit_code")) {
-      exits.push(`${kind} exit ${item.exit_code}`);
+      exits.push({ kind, code: item.exit_code });
     }
     for (const failure of (item && item.failed_targets) || []) {
-      failures.push(failure.reason || "unknown");
+      failures.push(failure || {});
     }
   }
-  byId("scene-summary").textContent =
-    `${samples.length} 个样本，${ok} 个已发布`
-    + (exits.length ? `，${exits.join(" / ")}` : "");
-  const failuresElement = byId("scene-failures");
-  failuresElement.textContent = failures.length
-    ? `失败目标 ${failures.length}: ${failures.slice(0, 5).join(", ")}`
-      + (failures.length > 5 ? " …" : "")
-    : "";
-  failuresElement.title = failures.join("\n");
+  byId("scene-summary").textContent = `${samples.length} 个样本，${ok} 个已发布`;
+  renderSceneFailures(exits, failures);
   renderSceneList();
   renderSampleList();
   renderTrajectoryPlaceholder("选择样本后加载轨迹");
@@ -661,33 +1038,83 @@ function selectScene(scene) {
 function renderSampleList() {
   const list = byId("sample-list");
   list.textContent = "";
+  const samples = (currentScene && currentScene.samples) || [];
   if (!currentScene) {
-    list.innerHTML = '<span class="placeholder">先选择场景</span>';
+    const placeholder = document.createElement("span");
+    placeholder.className = "placeholder";
+    placeholder.textContent = "先选择场景";
+    list.append(placeholder);
+  } else {
+    const visible = samples.filter(
+      (sample) => sampleMatchesFilter(sample, sampleFilterMode));
+    for (const sample of visible) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `sample-item ${sampleStatusClass(sample.status)}`;
+      button.dataset.path = sample.path;
+      button.title = `depth=${sample.depth_frames} rgb=${sample.rgb_frames}`
+        + ` exit=${sample.exit_code ?? "—"}`
+        + ` · ${sample.published ? "已发布" : "未发布"}`;
+      button.textContent = `G${sample.group_id}/T${sample.target_index}`
+        + ` · ${sample.status} · ${sample.frames}f`
+        + ` · ${sample.published ? "已发布" : "未发布"}`
+        + (sample.has_rgb ? " · RGB" : "");
+      if (currentSample && sample.path === currentSample.path) {
+        button.classList.add("active");
+      }
+      button.addEventListener("click", () => selectSample(sample));
+      list.append(button);
+    }
+    if (!samples.length) {
+      const placeholder = document.createElement("span");
+      placeholder.className = "placeholder";
+      placeholder.textContent = "该场景没有样本";
+      list.append(placeholder);
+    } else if (!visible.length) {
+      const placeholder = document.createElement("span");
+      placeholder.className = "placeholder";
+      placeholder.textContent = "没有匹配的样本";
+      list.append(placeholder);
+    }
+  }
+  renderSampleFilters();
+  updateSampleFilterNote();
+}
+
+function renderSampleDetail(sample) {
+  const badge = byId("sample-status");
+  if (!sample) {
+    byId("sample-title").textContent = "未选择样本";
+    byId("sample-title").removeAttribute("title");
+    badge.hidden = true;
+    badge.textContent = "—";
+    badge.className = "badge unknown";
+    for (const id of ["sample-frames", "sample-rgb-frames", "sample-depth-frames",
+      "sample-published", "sample-exit-code"]) {
+      byId(id).textContent = "—";
+    }
     return;
   }
-  for (const sample of currentScene.samples || []) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `sample-item ${statusClass(sample.status)}`;
-    button.dataset.path = sample.path;
-    button.title = `depth=${sample.depth_frames} rgb=${sample.rgb_frames}`
-      + ` exit=${sample.exit_code ?? "—"}`;
-    button.textContent = `G${sample.group_id}/T${sample.target_index}`
-      + ` · ${sample.status} · ${sample.frames}f`
-      + (sample.has_rgb ? " · RGB" : "");
-    button.addEventListener("click", () => selectSample(sample));
-    list.append(button);
-  }
-  if (!list.children.length) {
-    list.innerHTML = '<span class="placeholder">该场景没有样本</span>';
-  }
+  byId("sample-title").textContent =
+    `G${sample.group_id}/T${sample.target_index}`;
+  byId("sample-title").title = sample.path;
+  badge.hidden = false;
+  badge.textContent = sample.status || "unknown";
+  badge.className = `badge ${sampleStatusClass(sample.status)}`;
+  byId("sample-frames").textContent = sample.frames ?? "—";
+  byId("sample-rgb-frames").textContent = sample.rgb_frames ?? "—";
+  byId("sample-depth-frames").textContent = sample.depth_frames ?? "—";
+  byId("sample-published").textContent =
+    sample.published === true ? "已发布" : "未发布";
+  byId("sample-exit-code").textContent =
+    sample.exit_code === null || sample.exit_code === undefined
+      ? "—" : String(sample.exit_code);
 }
 
 function selectSample(sample) {
   currentSample = sample;
-  document.querySelectorAll(".sample-item").forEach((button) => {
-    button.classList.toggle("active", button.dataset.path === sample.path);
-  });
+  renderSampleDetail(sample);
+  renderSampleList();
   loadSample(sample);
 }
 
@@ -699,23 +1126,26 @@ function clearSamplePanels() {
   colorCanvas.hidden = true;
   colorCanvas.width = 160;
   colorCanvas.height = 96;
-  const placeholder = byId("color-placeholder");
-  placeholder.hidden = false;
-  placeholder.textContent = "未采集彩色图";
-  byId("color-play").disabled = true;
-  byId("color-slider").disabled = true;
-  byId("color-slider").max = 0;
-  byId("color-slider").value = 0;
-  byId("color-counter").textContent = "—";
+  byId("color-placeholder").hidden = false;
+  byId("color-placeholder-title").textContent = "未选择样本";
+  byId("color-placeholder-detail").textContent = "";
+  byId("color-status").textContent = "未选择样本";
 
   const depthCanvas = byId("depth-canvas");
   depthCanvas.width = 160;
   depthCanvas.height = 96;
-  byId("depth-play").disabled = true;
-  byId("depth-slider").disabled = true;
-  byId("depth-slider").max = 0;
-  byId("depth-slider").value = 0;
-  byId("depth-counter").textContent = "—";
+  byId("depth-status").textContent = "未选择样本";
+
+  byId("playback-toggle").disabled = true;
+  byId("playback-toggle").textContent = "播放";
+  for (const id of ["frame-previous", "frame-next", "frame-slider"]) {
+    byId(id).disabled = true;
+  }
+  byId("frame-slider").max = 0;
+  byId("frame-slider").value = 0;
+  byId("frame-counter").textContent = "—";
+  renderSampleDetail(null);
+  if (sampleClearedHandler) sampleClearedHandler();
   setSampleMessage("");
 }
 
@@ -743,6 +1173,12 @@ window.previewApp = {
     sampleLoadedHandler = handler;
     if (sampleState) handler(sampleState);
   },
+  onSampleCleared: (handler) => {
+    sampleClearedHandler = handler;
+  },
+  onSampleLoadFailed: (handler) => {
+    sampleLoadFailedHandler = handler;
+  },
   onFrame: (handler) => {
     frameHandler = handler;
     if (sampleState) handler(sampleState.frame, sampleState);
@@ -753,17 +1189,30 @@ window.previewApp = {
   }
 };
 
-byId("depth-play").addEventListener("click", togglePlayback);
-byId("color-play").addEventListener("click", togglePlayback);
-byId("depth-slider").addEventListener("input", (event) => {
-  setFrame(Number(event.target.value));
-});
-byId("color-slider").addEventListener("input", (event) => {
+byId("playback-toggle").addEventListener("click", togglePlayback);
+byId("frame-previous").addEventListener("click", () => stepFrame(-1));
+byId("frame-next").addEventListener("click", () => stepFrame(1));
+byId("frame-slider").addEventListener("input", (event) => {
+  if (!sampleState) return;
+  stopPlayback();
   setFrame(Number(event.target.value));
 });
 byId("scene-filter").addEventListener("input", renderSceneList);
-byId("dataset-meta").textContent =
-  `${manifest.dataset} · ${manifest.scenes.length} 个场景 · 生成于 ${manifest.generated_at}`;
+for (const button of byId("scene-filters").querySelectorAll("button")) {
+  button.addEventListener("click", () => {
+    sceneFilterMode = button.dataset.sceneFilter;
+    renderSceneList();
+  });
+}
+for (const button of byId("sample-filters").querySelectorAll("button")) {
+  button.addEventListener("click", () => {
+    sampleFilterMode = button.dataset.sampleFilter;
+    renderSampleList();
+  });
+}
+byId("dataset-meta").textContent = `${manifest.dataset} · 数据快照`;
+byId("depth-legend-gradient").style.background = depthLegendGradient();
+updateDatasetStats();
 renderSceneList();
 renderSampleList();
 renderTrajectoryPlaceholder("选择场景后加载 3D 场景");
@@ -791,6 +1240,7 @@ const canvas = document.getElementById("trajectory-canvas");
 const placeholder = document.getElementById("trajectory-placeholder");
 const loadButton = document.getElementById("load-3dgs");
 const loadStatus = document.getElementById("3dgs-status");
+const resetButton = document.getElementById("reset-view");
 
 if (!app) {
   placeholder.textContent = "3D 视图不可用";
@@ -809,7 +1259,9 @@ if (!app) {
   let trajectoryGroup = null;
   let trajectoryMaterial = null;
   let currentPose = null;
+  let trajectoryBounds = null;
   let gsPoints = null;
+  let gsBounds = null;
   let gsLoading = false;
   let gsToken = 0;
   let activeWorker = null;
@@ -845,6 +1297,8 @@ if (!app) {
     }
     trajectoryMaterial = null;
     currentPose = null;
+    trajectoryBounds = null;
+    updateResetView();
   }
 
   function remove3dgs() {
@@ -853,7 +1307,39 @@ if (!app) {
       disposeObject(gsPoints);
       gsPoints = null;
     }
+    gsBounds = null;
     loadButton.textContent = "加载 3DGS 场景";
+    updateResetView();
+  }
+
+  function updateResetView() {
+    resetButton.disabled = !trajectoryBounds && !gsBounds;
+  }
+
+  function visibleBounds() {
+    if (trajectoryBounds && gsBounds) {
+      return {
+        lower: new THREE.Vector3(
+          Math.min(trajectoryBounds.lower.x, gsBounds.lower.x),
+          Math.min(trajectoryBounds.lower.y, gsBounds.lower.y),
+          Math.min(trajectoryBounds.lower.z, gsBounds.lower.z)),
+        upper: new THREE.Vector3(
+          Math.max(trajectoryBounds.upper.x, gsBounds.upper.x),
+          Math.max(trajectoryBounds.upper.y, gsBounds.upper.y),
+          Math.max(trajectoryBounds.upper.z, gsBounds.upper.z)),
+      };
+    }
+    return trajectoryBounds || gsBounds;
+  }
+
+  function resetCameraView() {
+    const bounds = visibleBounds();
+    if (!bounds) return;
+    const damping = controls.enableDamping;
+    controls.enableDamping = false;
+    controls.update();
+    fitCamera(bounds.lower, bounds.upper, 1.1);
+    controls.enableDamping = damping;
   }
 
   function cancel3dgsLoad() {
@@ -995,6 +1481,11 @@ if (!app) {
     trajectoryGroup.add(grid);
 
     scene.add(trajectoryGroup);
+    trajectoryBounds = {
+      lower: lower.clone(),
+      upper: upper.clone(),
+    };
+    updateResetView();
     fitCamera(lower, upper, gsPoints ? 2.5 : 1);
     placeholder.hidden = true;
     updateCurrentPose(state.frame, state);
@@ -1153,6 +1644,11 @@ self.onmessage = async (event) => {
       });
       gsPoints = new THREE.Points(geometry, material);
       scene.add(gsPoints);
+      gsBounds = {
+        lower: bounds.lower.clone(),
+        upper: bounds.upper.clone(),
+      };
+      updateResetView();
       loadButton.textContent = "移除 3DGS 场景";
       set3dgsStatus("已加载 " + result.count + " 个点（抽稀）");
       if (!trajectoryGroup && Number.isFinite(bounds.span)) {
@@ -1199,6 +1695,18 @@ self.onmessage = async (event) => {
     }
   });
 
+  app.onSampleCleared(() => {
+    clearTrajectoryGroup();
+    placeholder.hidden = false;
+    placeholder.textContent = "样本加载中…";
+  });
+
+  app.onSampleLoadFailed((reason) => {
+    clearTrajectoryGroup();
+    placeholder.hidden = false;
+    placeholder.textContent = reason ? `样本未加载（${reason}）` : "样本未加载";
+  });
+
   app.onFrame((frame, state) => updateCurrentPose(frame, state));
 
   app.onSceneSelected((current) => {
@@ -1209,6 +1717,7 @@ self.onmessage = async (event) => {
   });
 
   loadButton.addEventListener("click", toggle3dgs);
+  resetButton.addEventListener("click", resetCameraView);
 
   function animate() {
     requestAnimationFrame(animate);

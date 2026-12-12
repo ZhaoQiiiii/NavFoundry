@@ -229,7 +229,8 @@ class PreviewHtmlTests(unittest.TestCase):
         for element_id in (
             "scene-list", "scene-title", "scene-status", "sample-list",
             "color-panel", "color-placeholder", "color-canvas",
-            "depth-panel", "depth-canvas", "depth-slider", "depth-play",
+            "depth-panel", "depth-canvas", "depth-legend",
+            "depth-legend-gradient", "depth-note",
             "trajectory-panel", "trajectory-canvas",
             "load-3dgs",
         ):
@@ -237,13 +238,38 @@ class PreviewHtmlTests(unittest.TestCase):
         self.assertIn("未采集彩色图", text)
         self.assertNotIn("structure.json", text)
 
+    def test_template_has_stats_detail_failure_and_shared_playback_containers(self):
+        text = TEMPLATE.read_text(encoding="utf-8")
+        for element_id in (
+            "stat-scenes", "stat-published", "stat-attention", "stat-generated",
+            "scene-filters", "sample-filters",
+            "sample-detail", "sample-frames", "sample-rgb-frames",
+            "sample-depth-frames", "sample-published", "sample-exit-code",
+            "scene-failures", "scene-failures-list",
+            "playback-toggle", "frame-previous", "frame-next",
+            "frame-slider", "frame-counter",
+        ):
+            self.assertIn('id="%s"' % element_id, text)
+
+    def test_template_exposes_filter_rules_and_stats(self):
+        text = TEMPLATE.read_text(encoding="utf-8")
+        for token in (
+            "function sceneMatchesFilter", "function sampleMatchesFilter",
+            "function sampleStatusClass", "ATTENTION_STATUSES",
+            "updateDatasetStats", "当前查看项不在筛选结果中",
+            "aria-pressed", "data-scene-filter", "data-sample-filter",
+        ):
+            self.assertIn(token, text)
+
     def test_template_shows_failures_and_optional_data_fallbacks(self):
         text = TEMPLATE.read_text(encoding="utf-8")
         for token in (
             "scene-failures", "failed_targets", "sample.exit_code",
             "sample.depth_frames", "sample.rgb_frames", "DEPTH_DTYPE",
             "[hidden]", 'new URL(current["3dgs"], window.location.href)',
-            "rgb = null",
+            "rgb = null", "彩色图不可用", "rgbError", "function stepFrame",
+            "depthLegendGradient", "0 为无效值", "depth-legend-labels",
+            "onSampleCleared", "onSampleLoadFailed",
         ):
             self.assertIn(token, text)
 
@@ -255,11 +281,18 @@ class PreviewHtmlTests(unittest.TestCase):
         self.assertIn('["3dgs"]', text)
         self.assertIn("parsePly", text)
         self.assertIn("depthTest: false", text)
+        for token in (
+            "reset-view", "resetCameraView", "visibleBounds", "trajectoryBounds",
+            "轨迹时间方向", "拖动旋转", "滚轮缩放",
+        ):
+            self.assertIn(token, text)
 
     def test_template_uses_three_columns_with_sequences_on_the_right(self):
         text = TEMPLATE.read_text(encoding="utf-8")
 
-        self.assertIn("grid-template-columns: 300px minmax(0, 1fr)", text)
+        self.assertIn("grid-template-columns: 260px minmax(0, 1fr)", text)
+        self.assertIn("clamp(300px, 28vw, 420px)", text)
+        self.assertIn("min-height: 280px", text)
         self.assertIn(".viewer-grid", text)
         workspace = text.index('<section class="workspace">')
         scene_head = text.index('<div class="scene-head">')
@@ -289,7 +322,7 @@ class PreviewHtmlTests(unittest.TestCase):
         self.assertIn("startPlayback();", text)
         self.assertIn("timestamps.data[0]", text)
         self.assertIn("gsPoints ? 2.5 : 1", text)
-        self.assertIn('sampleState.rgb ? "暂停" : "播放"', text)
+        self.assertIn('id="playback-toggle"', text)
 
     def test_template_has_npy_npz_and_sample_loading(self):
         text = TEMPLATE.read_text(encoding="utf-8")
