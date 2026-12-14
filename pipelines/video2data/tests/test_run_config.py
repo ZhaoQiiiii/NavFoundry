@@ -217,11 +217,36 @@ def test_export_config_and_paths():
         "export": {"export_color": False, "history_seconds": 0.5},
     }
     assert export_config(config) == {
-        "output_profile": "zero-foundry",
+        "output_profile": "zero-foundry", "data_format": "phase1-v1",
         "export_color": False, "history_seconds": 0.5}
     assert run_paths(config)["input_dir"] == Path("/data/in")
     assert run_paths(config)["work_root"] == Path("/data/work")
     assert run_paths(config)["output_root"] == Path("/data/out")
+
+
+def test_sequence_config_accepts_inherited_phase1_contract(tmp_path):
+    from video2data.configs.run_config import CONTRACT
+
+    root = Path(__file__).resolve().parents[3] / "pipelines/video2data/configs"
+    overlay = write_config(
+        tmp_path / "sequence.yaml", "export: {data_format: sequence-v1}\n")
+    config, _sources = load_run_config_with_sources(
+        root / "base.yaml", [overlay])
+    assert config["export"]["data_format"] == "sequence-v1"
+    assert config["contract"] == CONTRACT
+    assert export_config(config)["data_format"] == "sequence-v1"
+
+
+def test_unknown_data_format_is_rejected():
+    config = valid_config()
+    config["export"] = {"data_format": "sequence-v2"}
+    with pytest.raises(ValueError, match="data_format"):
+        validate_run_config(config)
+
+    from video2data.configs.run_config import ConfigError
+    with pytest.raises(ConfigError, match="data_format"):
+        export_config(dict(valid_config(),
+                           export={"data_format": "sequence-v2"}))
 
 
 def test_resolved_config_snapshot_has_hashes(tmp_path):

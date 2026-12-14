@@ -54,6 +54,7 @@ models:
     managed_service: false
 
 export:
+  data_format: phase1-v1
   export_color: false
   history_seconds: 0.5
   history_min_points: 4

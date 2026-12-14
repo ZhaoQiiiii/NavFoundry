@@ -226,7 +226,8 @@ def _sampling_report(snapshot, training_manifest):
             "inputs": [], "clips": rows, "evidence": []}
 
 
-def _summary(snapshot, training_manifest, evidence):
+def input_views(snapshot):
+    """Per-input status, quality and review questions shared by both formats."""
     inputs, quality, questions = [], [], []
     for row in snapshot.get("inputs") or []:
         sample_id = row.get("sample_id")
@@ -250,11 +251,25 @@ def _summary(snapshot, training_manifest, evidence):
                             _redact(metrics.get("quality_refinement"))),
                         "reason": None if metrics else "quality_metrics_not_reported"})
         questions.extend(f"{sample_id}: {reason}" for reason in reasons)
+    return inputs, quality, questions
+
+
+def input_counts(inputs):
+    statuses = Counter(row["status"] for row in inputs)
+    return {"total": len(inputs), "succeeded": statuses["succeeded"],
+            "needs_review": statuses["needs_review"],
+            "rejected": statuses["rejected"],
+            "failed": statuses["failed"],
+            "blocked": statuses["blocked"],
+            "unknown": statuses["unknown"]}
+
+
+def _summary(snapshot, training_manifest, evidence):
+    inputs, quality, questions = input_views(snapshot)
     for name in STAGE_ORDER:
         stage = (snapshot.get("stages") or {}).get(name)
         if isinstance(stage, dict) and stage.get("execution") in {"failed", "blocked"}:
             questions.append(f"{name}: {stage.get('reason') or stage['execution']}")
-    statuses = Counter(row["status"] for row in inputs)
     counts = training_manifest.get("counts") or {}
     clips = training_manifest.get("clips") or []
     sampling = snapshot.get("sampling") or {}
@@ -282,15 +297,11 @@ def _summary(snapshot, training_manifest, evidence):
             "dataset_id": training_manifest.get("dataset_id"),
             "run_id": snapshot.get("run_id"),
             "inputs": inputs,
-            "input_counts": {"total": len(inputs), "succeeded": statuses["succeeded"],
-                             "needs_review": statuses["needs_review"],
-                             "rejected": statuses["rejected"],
-                             "failed": statuses["failed"],
-                             "blocked": statuses["blocked"],
-                             "unknown": statuses["unknown"],
-                             "alias_inputs": sum(len(row.get("aliases") or [])
-                                                 for row in training_manifest.get(
-                                                     "sources") or [])},
+            "input_counts": dict(
+                input_counts(inputs),
+                alias_inputs=sum(len(row.get("aliases") or [])
+                                 for row in training_manifest.get(
+                                     "sources") or [])),
             "window_counts": {"clips": counts.get("clips", len(clips)),
                               "samples": counts.get("samples", 0),
                               "empty_clips": [clip["clip_id"] for clip in clips
@@ -329,6 +340,157 @@ def write_managed_reports(staging_root, run_snapshot, training_manifest, policy)
         atomic_json(reports_root / "stages" / (name + ".json"), payload)
         derived[name] = path
     summary = _summary(run_snapshot, training_manifest, evidence)
+    atomic_json(reports_root / "summary.json", summary)
+    return {"summary": summary, "summary_path": "reports/summary.json",
+            "reports": {**stages, **derived}, "evidence": evidence,
+            "counts": {"inputs": len(summary["inputs"]),
+                       "evidence": len(evidence)}}
+
+
+def sequence_geometry_report(sequence_index, snapshot):
+    """Geometry/scale/intrinsics status for sequences; never window counts."""
+    rows, intrinsics_rejections = [], []
+    for row in sequence_index.get("sequences") or []:
+        native = bool(row.get("native_intrinsics"))
+        rows.append({
+            "sequence_id": row.get("sequence_id"),
+            "video_id": row.get("video_id"),
+            "source_frame_range": row.get("source_frame_range"),
+            "coordinate_domain": row.get("coordinate_domain"),
+            "frames": row.get("frames"),
+            "scale_status": row.get("scale_status"),
+            "geometry_status": row.get("geometry_status"),
+            "intrinsics_source": row.get("intrinsics_source"),
+            "native_intrinsics": native,
+        })
+        if native:
+            intrinsics_rejections.append({
+                "sequence_id": row.get("sequence_id"),
+                "reason": "unverified_native_intrinsics"})
+    geometry_rejections = _sanitize(
+        _redact(snapshot.get("geometry_rejections") or []))
+    segment_rejections = _sanitize(
+        _redact(snapshot.get("segment_rejections") or []))
+    rejected_sequences = _sanitize(
+        _redact(snapshot.get("sequence_rejections") or []))
+    scale_rejections = [
+        row for row in rejected_sequences
+        if isinstance(row, dict)
+        and row.get("reason") in {"unverified_scale", "unknown_scale"}]
+    return {"schema_version": REPORTS_SCHEMA_VERSION, "stage": "geometry",
+            "execution": "succeeded" if rows else "not_applicable",
+            "reason": None if rows else "no_sequence_clips",
+            "thresholds": None,
+            "metrics": {
+                "sequences": len(rows),
+                "frames": sum(row.get("frames") or 0 for row in rows),
+                "rejected_ranges": len(geometry_rejections)
+                                   + len(segment_rejections)
+                                   + len(scale_rejections),
+                "unverified_native_intrinsics": len(intrinsics_rejections)},
+            "inputs": [], "sequences": rows,
+            "rejections": geometry_rejections,
+            "segment_rejections": segment_rejections,
+            "scale_rejections": scale_rejections,
+            "intrinsics_rejections": intrinsics_rejections,
+            "evidence": []}
+
+
+def sequence_sampling_report(sequence_index):
+    """Sampling is deferred to ZeroWAM; no zero-window success is invented."""
+    rows = [{
+        "sequence_id": row.get("sequence_id"),
+        "video_id": row.get("video_id"),
+        "source_frame_range": row.get("source_frame_range"),
+        "frames": row.get("frames"),
+        "windows": None,
+    } for row in sequence_index.get("sequences") or []]
+    return {"schema_version": REPORTS_SCHEMA_VERSION, "stage": "sampling",
+            "execution": "not_executed", "reason": "deferred_to_zerowam",
+            "thresholds": None,
+            "metrics": {"sequences": len(rows),
+                        "frames": sum(row.get("frames") or 0 for row in rows),
+                        "windows": None},
+            "inputs": [], "sequences": rows, "evidence": []}
+
+
+def sequence_summary(snapshot, sequence_index, evidence, dataset_id):
+    inputs, quality, questions = input_views(snapshot)
+    for name in STAGE_ORDER:
+        stage = (snapshot.get("stages") or {}).get(name)
+        if isinstance(stage, dict) \
+                and stage.get("execution") in {"failed", "blocked"}:
+            questions.append(
+                f"{name}: {stage.get('reason') or stage['execution']}")
+    rejected_sequences = snapshot.get("sequence_rejections") or []
+    for rejection in rejected_sequences:
+        if isinstance(rejection, dict):
+            label = (rejection.get("sequence_id")
+                     or rejection.get("video_id") or "sequence")
+            questions.append(
+                f"{label}: {rejection.get('reason') or 'rejected'}")
+    counts = sequence_index.get("counts") or {}
+    rows = sequence_index.get("sequences") or []
+    data_bytes = sum(int(row.get("size") or 0)
+                     for row in sequence_index.get("files") or [])
+    data_bytes += sum(int(row.get("size") or 0) for row in evidence)
+    elapsed = snapshot.get("elapsed_seconds")
+    if not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool):
+        elapsed = None
+    return {"schema_version": REPORTS_SCHEMA_VERSION,
+            "dataset_id": dataset_id,
+            "run_id": snapshot.get("run_id"),
+            "inputs": inputs,
+            "input_counts": dict(
+                input_counts(inputs),
+                alias_inputs=sum(len(row.get("aliases") or [])
+                                 for row in sequence_index.get(
+                                     "sources") or [])),
+            "sequence_counts": {
+                "inputs": counts.get("inputs", 0),
+                "videos": counts.get("videos", 0),
+                "sequences": counts.get("sequences", len(rows)),
+                "frames": counts.get(
+                    "frames", sum(row.get("frames") or 0 for row in rows))},
+            "window_counts": None,
+            "segment_rejections": _sanitize(
+                _redact(snapshot.get("segment_rejections") or [])),
+            "geometry_rejections": _sanitize(
+                _redact(snapshot.get("geometry_rejections") or [])),
+            "sequence_rejections": _sanitize(_redact(rejected_sequences)),
+            "rejection_reasons": dict(sorted(Counter(
+                reason for row in inputs for reason in row["reasons"]).items())),
+            "data_bytes": data_bytes,
+            "quality": quality,
+            "elapsed_seconds": elapsed,
+            "elapsed_seconds_reason": None if elapsed is not None else "not_reported",
+            "review_questions": questions,
+            "evidence_count": len(evidence)}
+
+
+def write_sequence_reports(staging_root, run_snapshot, sequence_index, policy):
+    """Write reports for sequence-v1 without constructing training windows."""
+    staging_root = Path(staging_root)
+    reports_root = staging_root / REPORTS_DIRECTORY
+    reports_root.mkdir(parents=True, exist_ok=True)
+    evidence = _copy_evidence(staging_root, run_snapshot)
+    stages = {}
+    for name in STAGE_ORDER:
+        payload = _stage_report(name, run_snapshot, {}, evidence)
+        path = f"reports/stages/{name}.json"
+        atomic_json(reports_root / "stages" / (name + ".json"), payload)
+        stages[name] = path
+    derived = {}
+    for name, payload in (
+            ("geometry", sequence_geometry_report(sequence_index, run_snapshot)),
+            ("sampling", sequence_sampling_report(sequence_index))):
+        path = f"reports/stages/{name}.json"
+        atomic_json(reports_root / "stages" / (name + ".json"), payload)
+        derived[name] = path
+    dataset_id = (sequence_index.get("dataset_id")
+                  or (policy or {}).get("dataset_id"))
+    summary = sequence_summary(run_snapshot, sequence_index, evidence,
+                               dataset_id)
     atomic_json(reports_root / "summary.json", summary)
     return {"summary": summary, "summary_path": "reports/summary.json",
             "reports": {**stages, **derived}, "evidence": evidence,

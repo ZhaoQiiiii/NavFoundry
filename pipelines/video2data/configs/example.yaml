@@ -44,3 +44,7 @@ workflows:
   video_to_review:
     runtime_overrides:
       gpu_enabled: true
+
+# 显式选择 sequence-v1 导出；base.yaml 的缺省 phase1-v1 保持不变。
+export:
+  data_format: sequence-v1

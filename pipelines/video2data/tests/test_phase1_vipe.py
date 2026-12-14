@@ -19,6 +19,7 @@ from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
 )
 from video2data.tasks.conversion.dataset_export.phase1_contract import (
     artifact_mode,
+    load_prediction,
     validate_artifact_mode_for_profile,
     vipe_command,
 )
@@ -107,6 +108,37 @@ def test_missing_or_misaligned_depth_fails():
     with pytest.raises(ValueError, match="depth_frame_count_mismatch"):
         assemble_prediction(np.ones((2, 4, 5)), np.ones((3, 4, 5), dtype=bool),
                             np.tile(np.eye(4), (2, 1, 1)), None, timeline)
+
+
+def test_prediction_manifest_carries_optional_image_geometry(tmp_path):
+    pts = np.arange(6, dtype=float) * 0.1
+    timeline = build_timeline(0, 2, pts)
+    receipt = {
+        "transform": "full_image_resize",
+        "source_size": [48, 64],
+        "depth_size": [4, 5],
+        "intrinsics_space": "depth_pixels",
+        "verified": True,
+        "evidence": "adapter resize receipt",
+    }
+
+    output = tmp_path / "prediction"
+    write_prediction(output, iter([
+        (0, np.full((4, 5), 2.0, dtype=np.float32)),
+        (1, np.full((4, 5), 3.0, dtype=np.float32))]),
+        timeline["timestamps"], timeline["source_frame_indices"],
+        np.tile(np.eye(4), (2, 1, 1)), None,
+        image_geometry=receipt)
+    assert read_json(output / "prediction.json")["image_geometry"] == receipt
+    assert load_prediction(output / "prediction.json")["image_geometry"] == receipt
+
+    plain = tmp_path / "plain"
+    write_prediction(plain, iter([
+        (0, np.full((4, 5), 2.0, dtype=np.float32)),
+        (1, np.full((4, 5), 3.0, dtype=np.float32))]),
+        timeline["timestamps"], timeline["source_frame_indices"],
+        np.tile(np.eye(4), (2, 1, 1)), None)
+    assert load_prediction(plain / "prediction.json")["image_geometry"] is None
 
 
 def test_prediction_writer_writes_neutral_files_and_manifest(tmp_path):

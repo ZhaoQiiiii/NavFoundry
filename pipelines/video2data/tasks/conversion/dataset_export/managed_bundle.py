@@ -17,6 +17,9 @@ from video2data.tasks.conversion.dataset_export.managed_bundle_contract import (
 from video2data.tasks.conversion.dataset_export.phase1_dataset import (
     write_phase1_training,
 )
+from video2data.tasks.conversion.dataset_export.sequence_bundle import (
+    export_sequence_dataset,
+)
 from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
     write_managed_reports,
 )
@@ -74,6 +77,7 @@ def _manifest(staging_root, run_snapshot, training_result, reports_result):
 def _result(target, manifest, counts, status):
     return {"ok": True, "dataset_id": manifest["dataset_id"],
             "dataset_dir": str(target), "profile": MANAGED_SCHEMA_VERSION,
+            "data_format": "phase1-v1",
             "status": status, "training_eligible": False,
             "artifact_complete": manifest["artifact_complete"],
             "processing_complete": manifest["processing_complete"],
@@ -82,7 +86,15 @@ def _result(target, manifest, counts, status):
 
 
 def export_managed_dataset(run_snapshot, output_root, policy, review_resources):
-    """Publish one frozen batch package, reusing an identical verified version."""
+    """Dispatch by data_format; phase1-v1 remains the byte-compatible default."""
+    policy = dict(policy or {})
+    data_format = policy.get("data_format", "phase1-v1")
+    if data_format == "sequence-v1":
+        return export_sequence_dataset(run_snapshot, output_root, policy,
+                                       review_resources)
+    if data_format != "phase1-v1":
+        raise ValueError("unknown_data_format")
+    policy.pop("data_format", None)
     output_root = Path(output_root).resolve()
     output_root.mkdir(parents=True, exist_ok=True)
     identity = build_dataset_identity(run_snapshot.get("batch") or {}, policy or {})

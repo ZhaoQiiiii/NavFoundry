@@ -26,6 +26,9 @@ from video2data.tasks.conversion.dataset_export.phase1_contract import (
     load_prediction,
     validate_artifact_mode_for_profile,
 )
+from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
+    SEQUENCE_EXPORT_RULES_VERSION,
+)
 from video2data.tasks.conversion.dataset_export.wam_dataset import build_wam_dataset
 from video2data.tasks.evaluation.dataset_statistics.managed_reports import STAGE_ORDER
 from video2data.tasks.processing.filter.media_quality_filter.scene_refinement import (
@@ -133,8 +136,17 @@ def validate_managed_preflight(runtime_config):
 
 
 def managed_exit_code(result):
-    """0 complete with candidates, 1 processing/zero-window, 2 contract failure."""
+    """0 complete with output, 1 processing/empty, 2 contract failure."""
     if not isinstance(result, dict) or result.get("ok") is not True:
+        return 2
+    data_format = result.get("data_format", "phase1-v1")
+    if data_format == "sequence-v1":
+        if result.get("processing_complete") is not True:
+            return 1
+        if result.get("sequence_available") is not True:
+            return 1
+        return 0
+    if data_format != "phase1-v1":
         return 2
     if result.get("processing_complete") is not True:
         return 1
@@ -395,6 +407,10 @@ def _elapsed_seconds(run):
 def managed_run_snapshot(workflow, verification, policy):
     """Build a snapshot from this run's verified receipts; never import old results."""
     run = Path(workflow.run)
+    data_format = (policy or {}).get("data_format", "phase1-v1")
+    rules_version = (SEQUENCE_EXPORT_RULES_VERSION
+                     if data_format == "sequence-v1"
+                     else MANAGED_EXPORT_RULES_VERSION)
     rows = _rows_from_run(run)
     state = _run_state(run)
     failed_stage = state.get("failed_stage")
@@ -516,6 +532,7 @@ def managed_run_snapshot(workflow, verification, policy):
                 "scale_status": prediction["scale_status"],
                 "geometry_status": geometry.get("status"),
                 "geometry_reason": geometry.get("reason"),
+                "image_geometry": prediction.get("image_geometry"),
                 "execution": "succeeded"})
             predictions[window_id] = prediction
         shot_by_window = {shot["analysis_window_id"]: shot for shot in shot_records}
@@ -535,6 +552,7 @@ def managed_run_snapshot(workflow, verification, policy):
             clip["valid"] = prediction["valid"][start:end]
             clip["geometry_status"] = shot.get("geometry_status")
             clip["geometry_reason"] = shot.get("geometry_reason")
+            clip["image_geometry"] = shot.get("image_geometry")
             clips.append(clip)
     verification_ok = False
     if isinstance(verification, dict):
@@ -560,7 +578,7 @@ def managed_run_snapshot(workflow, verification, policy):
         "batch": {"batch_id": workflow.id,
                   "inputs_sha256": digest(workflow.config.get("inputs") or []),
                   "code_sha256": workflow.code_hash,
-                  "export_rules_version": MANAGED_EXPORT_RULES_VERSION,
+                  "export_rules_version": rules_version,
                   "models": models,
                   "failure_state": "none" if processing_complete else "partial"},
         "sources": sources,

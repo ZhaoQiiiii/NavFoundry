@@ -27,6 +27,8 @@ CONTRACT = {"depth_shape": [96, 160], "depth_normalization_meters": 20,
             "state_goal_dim": 25,
             "frame_offsets_seconds": [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6],
             "training_eligible": False}
+DEFAULT_DATA_FORMAT = "phase1-v1"
+DATA_FORMATS = ("phase1-v1", "sequence-v1")
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "run_config.schema.json"
 IDENTITY_FIELDS = ("profile",)
 PATH_FIELDS = {
@@ -254,6 +256,11 @@ def validate_run_config(config):
     if "contract" in config and config["contract"] != CONTRACT:
         raise ConfigError("fixed_contract_not_configurable")
     check_identity(config)
+    export = config.get("export")
+    if isinstance(export, dict):
+        value = export.get("data_format", DEFAULT_DATA_FORMAT)
+        if value not in DATA_FORMATS:
+            raise ConfigError("unknown_data_format: %r" % (value,))
     validator = jsonschema.Draft202012Validator(read_json(SCHEMA_PATH))
     error = next(validator.iter_errors(config), None)
     if error is not None:
@@ -298,7 +305,12 @@ def runtime_template(config):
 
 
 def export_config(config):
-    return {"output_profile": config["profile"], **config.get("export", {})}
+    policy = config.get("export") or {}
+    data_format = policy.get("data_format", DEFAULT_DATA_FORMAT)
+    if data_format not in DATA_FORMATS:
+        raise ConfigError("unknown_data_format: %r" % (data_format,))
+    return {"output_profile": config["profile"],
+            "data_format": data_format, **policy}
 
 
 def run_paths(config):

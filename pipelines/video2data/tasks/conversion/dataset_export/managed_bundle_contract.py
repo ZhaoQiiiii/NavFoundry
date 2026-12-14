@@ -100,7 +100,8 @@ def build_clip_identity(source, interval, policy):
     if not isinstance(domain, str) or not domain:
         raise ValueError("invalid_coordinate_domain")
     derivation_policy = {key: value for key, value in (policy or {}).items()
-                         if key not in {"export_color", "output_profile"}}
+                         if key not in {"export_color", "output_profile",
+                                        "data_format"}}
     clip_id = "clip_" + digest([sha, start, end, window_id, domain, derivation_policy])[:24]
     return {
         "video_id": sha,

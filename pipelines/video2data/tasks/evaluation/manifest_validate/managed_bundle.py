@@ -11,8 +11,18 @@ import numpy as np
 
 from video2data.common.storage.local import check_files, read_json, safe_child, sha256
 from video2data.tasks.conversion.dataset_export.managed_bundle_contract import (
+    MANAGED_SCHEMA_VERSION,
     validate_managed_manifest,
     validate_training_manifest,
+)
+from video2data.tasks.conversion.dataset_export.phase1_contract import (
+    LEGACY_MANAGED_PROFILE,
+)
+from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
+    SEQUENCE_BUNDLE_SCHEMA_VERSION,
+)
+from video2data.tasks.evaluation.manifest_validate.sequence_bundle import (
+    verify_sequence_dataset,
 )
 
 
@@ -195,12 +205,26 @@ def _verify_completeness(bundle_dir, manifest, training, errors):
 
 
 def verify_managed_dataset(bundle_dir):
-    """Return integrity, processing status and counts for a complete package."""
+    """Route by root schema; old bundles keep their original return fields."""
     bundle_dir = Path(bundle_dir)
     errors = []
     counts = {}
     try:
         manifest = read_json(bundle_dir / "manifest.json")
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        return {"passed": False, "artifact_integrity_passed": False,
+                "processing_complete": False,
+                "training_candidate_available": False,
+                "errors": [str(error)], "counts": {}}
+    schema = manifest.get("schema_version") if isinstance(manifest, dict) else None
+    if schema == SEQUENCE_BUNDLE_SCHEMA_VERSION:
+        return verify_sequence_dataset(bundle_dir)
+    if schema not in {MANAGED_SCHEMA_VERSION, LEGACY_MANAGED_PROFILE}:
+        return {"passed": False, "artifact_integrity_passed": False,
+                "processing_complete": False,
+                "training_candidate_available": False,
+                "errors": ["unknown_manifest_schema"], "counts": {}}
+    try:
         validate_managed_manifest(manifest)
     except (OSError, ValueError, json.JSONDecodeError) as error:
         return {"passed": False, "artifact_integrity_passed": False,

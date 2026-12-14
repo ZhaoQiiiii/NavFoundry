@@ -110,6 +110,7 @@ def load_prediction(manifest_path):
                   "intrinsics": (geometry["intrinsics"] if "intrinsics" in geometry.files
                                  else None),
                   "scale_status": manifest.get("scale_status", "unverified"),
-                  "metric_ground_truth": False}
+                  "metric_ground_truth": False,
+                  "image_geometry": manifest.get("image_geometry")}
     validate_phase1_prediction(record)
     return record

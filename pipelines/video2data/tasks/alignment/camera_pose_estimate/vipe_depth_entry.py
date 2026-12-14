@@ -21,7 +21,7 @@ def drop_adapter_shadow():
     sys.path[:] = [entry for entry in sys.path
                    if Path(entry or ".").resolve() != ADAPTER_DIRECTORY]
 
-from video2data.common.storage.local import atomic_json, sha256
+from video2data.common.storage.local import atomic_json, read_json, sha256
 from video2data.tasks.conversion.dataset_export.phase1_contract import (
     PREDICTION_ARRAYS,
     PREDICTION_SCHEMA_VERSION,
@@ -93,7 +93,8 @@ def read_native_depth(artifacts, stem):
 
 
 def write_prediction(directory, depth_frames, timestamps, source_frame_indices,
-                     camera_to_world, intrinsics=None, backend="vipe", model=None):
+                     camera_to_world, intrinsics=None, backend="vipe", model=None,
+                     image_geometry=None):
     """Write neutral prediction files with bounded memory and hashes in prediction.json."""
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=False)
@@ -160,6 +161,8 @@ def write_prediction(directory, depth_frames, timestamps, source_frame_indices,
         "files": [{"path": name, "size": (directory / name).stat().st_size,
                    "sha256": sha256(directory / name)} for name in PREDICTION_ARRAYS],
     }
+    if image_geometry is not None:
+        manifest["image_geometry"] = image_geometry
     atomic_json(directory / "prediction.json", manifest)
     return manifest
 
@@ -171,14 +174,18 @@ def main(argv=None):
     parser.add_argument("--timeline", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--backend", default="vipe")
+    parser.add_argument("--image-geometry", type=Path)
     args = parser.parse_args(argv)
     with np.load(args.timeline, allow_pickle=False) as data:
         timeline = {key: data[key] for key in data.files}
     camera_to_world, intrinsics = read_native_geometry(args.artifacts, args.stem)
+    receipt = (read_json(args.image_geometry)
+               if args.image_geometry else None)
     manifest = write_prediction(
         args.output, read_native_depth(args.artifacts, args.stem),
         timeline["timestamps"], timeline["source_frame_indices"],
-        camera_to_world, intrinsics, backend=args.backend)
+        camera_to_world, intrinsics, backend=args.backend,
+        image_geometry=receipt)
     print(manifest["frames"])
     return 0
 

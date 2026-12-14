@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zerofoundry.invalid/schemas/sequence_bundle.schema.json",
+  "title": "sequence_v1_dataset_manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "dataset_id",
+    "profile",
+    "training_eligible",
+    "artifact_complete",
+    "processing_complete",
+    "sequence_available",
+    "batch",
+    "data",
+    "reports",
+    "review",
+    "counts",
+    "files"
+  ],
+  "properties": {
+    "schema_version": {"const": "zero-foundry/sequence-dataset-v1"},
+    "dataset_id": {"type": "string", "pattern": "^dataset_[a-f0-9]{24}$"},
+    "profile": {"const": "zero-foundry"},
+    "training_eligible": {"const": false},
+    "artifact_complete": {"type": "boolean"},
+    "processing_complete": {"type": "boolean"},
+    "sequence_available": {"type": "boolean"},
+    "batch": {"type": "object", "minProperties": 1},
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "manifest", "manifest_sha256"],
+      "properties": {
+        "kind": {"const": "sequence"},
+        "manifest": {"const": "sequences/dataset.json"},
+        "manifest_sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "reports": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "stages"],
+      "properties": {
+        "summary": {"type": "string", "minLength": 1},
+        "stages": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "uniqueItems": true
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "assets", "decisions"],
+      "properties": {
+        "index": {"type": "string", "minLength": 1},
+        "assets": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "uniqueItems": true
+        },
+        "decisions": {"const": "review/decisions.jsonl"}
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inputs", "videos", "sequences", "frames"],
+      "properties": {
+        "inputs": {"type": "integer", "minimum": 0},
+        "videos": {"type": "integer", "minimum": 0},
+        "sequences": {"type": "integer", "minimum": 0},
+        "frames": {"type": "integer", "minimum": 0}
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "size", "sha256"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1},
+          "size": {"type": "integer", "minimum": 0},
+          "sha256": {"$ref": "#/$defs/sha256"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}

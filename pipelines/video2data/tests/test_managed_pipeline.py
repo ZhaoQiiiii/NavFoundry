@@ -107,6 +107,13 @@ def test_managed_exit_codes():
                               "counts": {"samples": 0}}) == 1
     assert managed_exit_code({"ok": True, "processing_complete": True,
                               "counts": {"samples": 1}}) == 0
+    sequence = {"ok": True, "data_format": "sequence-v1",
+                "processing_complete": True, "sequence_available": True}
+    assert managed_exit_code(sequence) == 0
+    assert managed_exit_code(dict(sequence, processing_complete=False)) == 1
+    assert managed_exit_code(dict(sequence, sequence_available=False)) == 1
+    assert managed_exit_code({"ok": False, "data_format": "sequence-v1"}) == 2
+    assert managed_exit_code({"ok": True, "data_format": "unknown"}) == 2
 
 
 def test_old_profile_and_cli_are_unchanged(tmp_path, monkeypatch, capsys):
@@ -166,6 +173,67 @@ def test_new_profile_does_not_run_old_wam_vla_derivation(tmp_path, monkeypatch, 
     assert len(managed_calls) == 1
     assert managed_calls[0][1]["export_color"] is False
     assert json.loads(capsys.readouterr().out.strip())["dataset_dir"] == str(output)
+
+
+def test_managed_cli_passes_sequence_data_format(tmp_path, monkeypatch, capsys):
+    from video2data.scripts.pipeline import run_video_dataset as cli
+
+    runtime = tmp_path / "runtime.json"
+    export_config = tmp_path / "export.json"
+    runtime.write_text("{}")
+    export_config.write_text('{"data_format": "sequence-v1"}')
+    output = tmp_path / "output"
+    captured = {}
+
+    monkeypatch.setattr(cli, "build_managed_runtime_config",
+                        lambda template, args: {"parameters": {},
+                                                "trajectory": {"backend": "vipe"},
+                                                "vipe": {"artifact_mode": "depth_pose"},
+                                                "gpu_enabled": True})
+
+    def managed(config, policy, output_root, resources, run_id=None):
+        captured["policy"] = policy
+        return {"ok": True, "data_format": "sequence-v1",
+                "processing_complete": True, "sequence_available": True,
+                "counts": {"inputs": 1, "videos": 1,
+                           "sequences": 1, "frames": 3}}
+
+    monkeypatch.setattr(cli, "prepare_managed_dataset", managed)
+    code = cli.main(["--runtime-config", str(runtime),
+                     "--output-profile", "zero-foundry",
+                     "--export-config", str(export_config),
+                     "--work-root", str(tmp_path / "processing"),
+                     "--video", "/input/a.mp4", "--output-root", str(output)])
+    assert code == 0
+    assert captured["policy"]["data_format"] == "sequence-v1"
+    printed = json.loads(capsys.readouterr().out.strip())
+    assert printed["data_format"] == "sequence-v1"
+    assert printed["sequence_available"] is True
+
+
+def test_export_cli_prints_sequence_data_format(tmp_path, monkeypatch, capsys):
+    from video2data.scripts.pipeline import export_managed_dataset as cli
+
+    config = tmp_path / "export.json"
+    config.write_text('{"data_format": "sequence-v1"}')
+    captured = {}
+
+    def fake_export(processing_root, run_id, output_root, policy):
+        captured["policy"] = policy
+        return {"ok": True, "data_format": "sequence-v1",
+                "processing_complete": True, "sequence_available": False,
+                "counts": {"inputs": 1, "videos": 1,
+                           "sequences": 0, "frames": 0}}
+
+    monkeypatch.setattr(cli, "export_run", fake_export)
+    code = cli.main(["export", "--processing-root", str(tmp_path),
+                     "--run-id", RUN_ID, "--output-root", str(tmp_path / "out"),
+                     "--config", str(config)])
+    assert code == 1
+    assert captured["policy"]["data_format"] == "sequence-v1"
+    printed = json.loads(capsys.readouterr().out.strip())
+    assert printed["data_format"] == "sequence-v1"
+    assert printed["sequence_available"] is False
 
 
 def test_managed_cli_rejects_conflicting_inputs(tmp_path, monkeypatch, capsys):
@@ -307,6 +375,36 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
     assert clip["depth"].shape == (count, 4, 5)
     assert clip["scale_status"] == "predicted_metric"
     assert clip["geometry_status"] in {"needs_review", "checked"}
+
+    formatted = managed_run_snapshot(
+        workflow, verification,
+        {"export_color": False, "history_seconds": 0.5,
+         "pts_tolerance_seconds": 0.04, "max_gap_factor": 1.5,
+         "data_format": "phase1-v1"})
+    assert [row["clip_id"] for row in formatted["clips"]] == [
+        row["clip_id"] for row in snapshot["clips"]]
+    assert [row["relative_path"] for row in formatted["clips"]] == [
+        row["relative_path"] for row in snapshot["clips"]]
+
+    receipt = {
+        "transform": "full_image_resize",
+        "source_size": [48, 64],
+        "depth_size": [4, 5],
+        "intrinsics_space": "depth_pixels",
+        "verified": True,
+        "evidence": "snapshot receipt",
+    }
+    manifest = read_json(prediction_manifest)
+    manifest["image_geometry"] = receipt
+    atomic_json(prediction_manifest, manifest)
+    row["vipe"]["shots"][0]["prediction_manifest_sha256"] = sha256(
+        prediction_manifest)
+    atomic_json(run / "results.json", [row])
+    sequence_snapshot = managed_run_snapshot(
+        workflow, verification,
+        {"export_color": False, "data_format": "sequence-v1"})
+    assert sequence_snapshot["batch"]["export_rules_version"] == "sequence-export-v1"
+    assert sequence_snapshot["clips"][0]["image_geometry"] == receipt
 
     atomic_json(run / "identity.json", {"code_sha256": "e" * 64})
     atomic_json(run / "config.json", config)

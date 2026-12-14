@@ -90,6 +90,17 @@ def training_manifest(**overrides):
     return payload
 
 
+def test_format_selector_does_not_change_clip_identity():
+    policy = {"export_color": False}
+    formatted = dict(policy, data_format="phase1-v1")
+    first = build_clip_identity({"sha256": SHA_A, "path": "/input/a.mp4"},
+                                interval(), policy)
+    second = build_clip_identity({"sha256": SHA_A, "path": "/input/a.mp4"},
+                                 interval(), formatted)
+    assert first["clip_id"] == second["clip_id"]
+    assert first["relative_path"] == second["relative_path"]
+
+
 def test_two_videos_and_multiple_shots_have_distinct_ids():
     policy = {"export_color": False}
     source_a = {"sha256": SHA_A, "path": "/input/a.mp4"}
