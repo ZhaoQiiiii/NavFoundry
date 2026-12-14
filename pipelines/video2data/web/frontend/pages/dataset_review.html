@@ -15,8 +15,9 @@
     <section class="panel controls">
       <label>源视频<select id="video-select"></select></label>
       <label>Clip<select id="clip-select"></select></label>
-      <label>Sample<select id="sample-select"></select></label>
+      <label id="sample-field">Sample<select id="sample-select"></select></label>
       <label>帧行号<input id="frame-index" type="number" min="0" value="0"></label>
+      <p id="sequence-note" class="muted" hidden>训练窗口由 ZeroWAM 生成；本页不生成或选择 sample。</p>
       <div class="buttons">
         <button id="load-depth">深度预览</button>
         <button id="load-color">RGB 预览</button>
@@ -42,8 +43,10 @@
         <figure><figcaption>深度</figcaption><img id="depth-image" alt="depth preview"></figure>
         <figure><figcaption>RGB</figcaption><img id="color-image" alt="RGB preview"></figure>
       </div>
-      <h2>State–Goal</h2>
-      <pre id="sample-json">{}</pre>
+      <div id="state-goal-panel">
+        <h2>State–Goal</h2>
+        <pre id="sample-json">{}</pre>
+      </div>
     </section>
     <section class="panel">
       <h2>阶段报告</h2>

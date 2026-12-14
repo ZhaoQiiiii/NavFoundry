@@ -1,8 +1,9 @@
 """Loopback-only review server for a managed dataset package.
 
 Static page and arrays stay package-relative. Depth/color frames are rendered on
-demand from training arrays; evidence media is served with Range support; POSTs
-append decisions only under the same-origin requirement.
+demand from package arrays (phase1 training or sequence-v1); evidence media is
+served with Range support; POSTs append decisions only under the same-origin
+requirement.
 """
 import json
 import mimetypes
@@ -13,6 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import cv2
 import numpy as np
+from scipy.spatial.transform import Rotation
 
 from video2data.common.storage.local import read_json, safe_child
 from video2data.managed_publication import append_managed_review, load_managed_dataset
@@ -24,24 +26,36 @@ from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
 ALL_STAGES = STAGE_ORDER + DERIVED_STAGES
 
 
+def review_clip(dataset, clip_id):
+    return next((row for row in dataset["data"]["clips"]
+                 if row["clip_id"] == clip_id), None)
+
+
 def frame_png(bundle_dir, clip_id, index, kind):
-    """Render one training frame as PNG; nothing is written into the package."""
+    """Render one package frame as PNG; nothing is written into the package."""
     dataset = load_managed_dataset(bundle_dir)
-    clip = next((row for row in dataset["clips"] if row["clip_id"] == clip_id), None)
+    data = dataset["data"]
+    clip = review_clip(dataset, clip_id)
     if clip is None:
         raise ValueError("unknown_clip")
     if not 0 <= index < clip["frames"]:
         raise ValueError("frame_out_of_range")
+    root = Path(bundle_dir) / data["root"]
     if kind == "depth":
-        depth = np.load(safe_child(Path(bundle_dir) / "training",
-                                   clip["files"]["depth"]), mmap_mode="r")
-        values = np.nan_to_num(np.asarray(depth[index]), nan=0.0)
-        image = np.clip(values * 255.0, 0, 255).astype(np.uint8)
+        depth = np.load(safe_child(root, clip["files"]["depth"]),
+                        mmap_mode="r")
+        values = np.asarray(depth[index], dtype=np.float64)
+        if data["kind"] == "sequence":
+            values = np.clip(np.nan_to_num(values / 20.0, nan=0.0), 0.0, 1.0)
+            values = values * 255.0
+        else:
+            values = np.clip(np.nan_to_num(values, nan=0.0) * 255.0, 0, 255)
+        image = values.astype(np.uint8)
     elif kind == "color":
-        if not clip["files"].get("color"):
+        name = "rgb" if data["kind"] == "sequence" else "color"
+        if not clip["files"].get(name):
             raise ValueError("color_not_available")
-        color = np.load(safe_child(Path(bundle_dir) / "training",
-                                   clip["files"]["color"]), mmap_mode="r")
+        color = np.load(safe_child(root, clip["files"][name]), mmap_mode="r")
         image = np.asarray(color[index])[..., ::-1]
     else:
         raise ValueError("invalid_frame_kind")
@@ -53,16 +67,38 @@ def frame_png(bundle_dir, clip_id, index, kind):
 
 def trajectory_payload(bundle_dir, clip_id):
     dataset = load_managed_dataset(bundle_dir)
-    clip = next((row for row in dataset["clips"] if row["clip_id"] == clip_id), None)
+    data = dataset["data"]
+    clip = review_clip(dataset, clip_id)
     if clip is None:
         raise ValueError("unknown_clip")
-    with np.load(safe_child(Path(bundle_dir) / "training",
-                            clip["files"]["trajectory"]),
+    root = Path(bundle_dir) / data["root"]
+    with np.load(safe_child(root, clip["files"]["trajectory"]),
                  allow_pickle=False) as trajectory:
-        payload = {"clip_id": clip_id,
-                   "camera_to_world": trajectory["camera_to_world"].tolist(),
-                   "timestamps": trajectory["timestamps"].tolist(),
-                   "source_frame_indices": trajectory["source_frame_indices"].tolist()}
+        if data["kind"] == "sequence":
+            meta = read_json(safe_child(root, clip["files"]["meta"]))
+            timestamps = np.load(
+                safe_child(root, clip["files"]["timestamps"]))
+            positions = np.asarray(trajectory["p"])
+            quaternions = np.asarray(trajectory["q"])
+            camera_to_world = np.tile(np.eye(4), (len(positions), 1, 1))
+            camera_to_world[:, :3, :3] = Rotation.from_quat(
+                quaternions[:, [1, 2, 3, 0]]).as_matrix()
+            camera_to_world[:, :3, 3] = positions
+            payload = {"clip_id": clip_id,
+                       "camera_to_world": camera_to_world.tolist(),
+                       "timestamps": timestamps.tolist(),
+                       "source_frame_indices":
+                           trajectory["source_frame_indices"].tolist(),
+                       "pose_subject": meta.get("pose_subject"),
+                       "state_frame": meta.get("state_frame"),
+                       "coordinate_domain": meta.get("coordinate_domain")}
+        else:
+            payload = {"clip_id": clip_id,
+                       "camera_to_world":
+                           trajectory["camera_to_world"].tolist(),
+                       "timestamps": trajectory["timestamps"].tolist(),
+                       "source_frame_indices":
+                           trajectory["source_frame_indices"].tolist()}
         if "intrinsics" in trajectory.files:
             payload["intrinsics"] = trajectory["intrinsics"].tolist()
     return payload
@@ -70,7 +106,9 @@ def trajectory_payload(bundle_dir, clip_id):
 
 def sample_payload(bundle_dir, clip_id, sample_id):
     dataset = load_managed_dataset(bundle_dir)
-    clip = next((row for row in dataset["clips"] if row["clip_id"] == clip_id), None)
+    if dataset["data"]["kind"] != "training":
+        raise ValueError("sample_derivation_not_available")
+    clip = review_clip(dataset, clip_id)
     if clip is None:
         raise ValueError("unknown_clip")
     with np.load(safe_child(Path(bundle_dir) / "training", clip["files"]["samples"]),
@@ -184,17 +222,32 @@ def handler(bundle_dir):
                     return self.send_file(self.package_file(url.path.removeprefix("/")))
                 if url.path == "/api/dataset":
                     dataset = load_managed_dataset(bundle_dir)
-                    training = dataset["training"]
+                    data = dict(dataset["data"])
+                    if data["kind"] == "training":
+                        training = dataset["training"]
+                        loaded = clips_with_samples(bundle_dir,
+                                                    training["clips"])
+                        data["clips"] = [
+                            dict(row, sample_derivation_available=True)
+                            for row in loaded]
+                        return self.reply(200, {
+                            "manifest": dataset["manifest"],
+                            "training": {"dataset_id": training["dataset_id"],
+                                         "sources": training["sources"],
+                                         "clips": loaded,
+                                         "counts": training["counts"]},
+                            "data": data,
+                            "summary": dataset["summary"],
+                            "decisions": dataset["decisions"]})
                     return self.reply(200, {
-                        "manifest": dataset["manifest"],
-                        "training": {"dataset_id": training["dataset_id"],
-                                     "sources": training["sources"],
-                                     "clips": clips_with_samples(bundle_dir,
-                                                                 training["clips"]),
-                                     "counts": training["counts"]},
+                        "manifest": dataset["manifest"], "data": data,
                         "summary": dataset["summary"],
                         "decisions": dataset["decisions"]})
                 if url.path == "/api/sample":
+                    dataset = load_managed_dataset(bundle_dir)
+                    if dataset["data"]["kind"] != "training":
+                        return self.reply(
+                            409, {"error": "sample_derivation_not_available"})
                     return self.reply(200, sample_payload(
                         bundle_dir, query["clip_id"][0], query["sample_id"][0]))
                 if url.path == "/api/reports":
