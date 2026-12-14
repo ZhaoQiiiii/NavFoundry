@@ -72,8 +72,8 @@ torch = { index = "pytorch-cu128" }
 torchvision = { index = "pytorch-cu128" }
 
 [tool.setuptools.packages.find]
-include = ["video2data*"]
-exclude = ["video2data.tests*", "video2data.handbook*"]
+include = ["video2data*", "sequence_data*"]
+exclude = ["video2data.tests*", "video2data.handbook*", "sequence_data.tests*"]
 
 [tool.pytest.ini_options]
 testpaths = ["video2data/tests"]
