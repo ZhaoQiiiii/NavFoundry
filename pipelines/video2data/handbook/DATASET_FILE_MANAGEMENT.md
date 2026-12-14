@@ -213,3 +213,30 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ex
 - 复核服务首次读取时校验根清单和训练清单的文件哈希；之后按文件大小/mtime/inode 缓存，文件变化会重新校验并拒绝。运行期追加意见不触发重哈希。
 - 没有 GPU/模型时只能用 fixture 验证合同和文件流，不能当作真实全链路通过。
 - 不自动删除旧 run、cache 或 review 目录，也不解决整个工作目录的存储去重。
+
+## 8. sequence-v1 可选导出
+
+`export.data_format: sequence-v1`（`pipelines/video2data/configs/example.yaml` 有
+生效示例）把批次导出为 `dataset_<id>/{manifest.json,sequences,reports,review}`：
+
+- `sequences/dataset.json` 是序列索引；每条序列在
+  `sequences/video_<sha>/clip_<id>/` 下存放 `depth.npy`（float32 米）、
+  `trajectory.npz`（float64 p/q、source_frame_indices、可选 intrinsics）、
+  `timestamps.npy`（源 PTS）、`meta.json`、`record.json` 和可选 `rgb.npy`。
+- 不生成 `samples.npz`、`state_goal`、`goal.json`；根清单没有 `training` 键，
+  也不写 `training_candidate_available`。
+- 根状态为 `artifact_complete`、`processing_complete`、`sequence_available`、
+  `training_eligible=false`；零有效序列仍生成完整诊断包，`sequence_available=false`。
+- 导出身份只含源 SHA-256、源帧半开范围、analysis window、坐标域与
+  `sequence-export-v1` 规则；窗口参数不进入序列身份，color 只改变 dataset 身份。
+- 旧预测没有 `image_geometry` receipt 时仍导出 depth/p/q，但原 K 只作为
+  `native_intrinsics` 且 `unverified`；请求 RGB 会以
+  `image_geometry_unverified` 失败，不猜测 crop/warp。
+- 复核页面读取 `/api/dataset` 的统一 `data` 视图；sequence 模式隐藏 sample 选择
+  与 State–Goal，`/api/sample` 返回 `409 sample_derivation_not_available`，意见仍可
+  绑定 clip 或报告范围。
+- 公共读取、纯导出/verify/review 命令、退出码和后续 ZeroWAM 边界见
+  [统一序列数据格式](../../../docs/data_sequence_format.md) 与
+  [ZeroWAM 序列接入交接](../../../docs/zerowam_sequence_handoff.md)。
+
+`phase1-v1` 仍是缺省值；历史包不迁移、不原地改写，旧归一化深度不能反推完整值。

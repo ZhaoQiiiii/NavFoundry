@@ -249,3 +249,12 @@ ViPE 缩放、多卡与显存检查配置：
 `pipelines/video2data/configs/example.yaml`（extends）；完整合同、配置说明与退出码见
 [`pipelines/video2data/handbook/DATASET_FILE_MANAGEMENT.md`](handbook/DATASET_FILE_MANAGEMENT.md)。
 旧候选包路径和旧复核页保持不变。
+
+### sequence-v1（ZeroWAM 过渡导出）
+
+`export.data_format: sequence-v1` 显式选择新格式，缺省 `phase1-v1` 保持不变。
+新包为 `dataset_<id>/{manifest.json,sequences,reports,review}`：不生成
+`samples.npz`、`state_goal` 或 `goal.json`，深度保留原始米制值（不截断 20 米），
+时间保留源 PTS，位姿为 float64 p/q。公共 reader、纯导出/verify/review 命令、
+根状态与退出码见 [统一序列数据格式](../../docs/data_sequence_format.md) 和
+[ZeroWAM 序列接入交接](../../docs/zerowam_sequence_handoff.md)。

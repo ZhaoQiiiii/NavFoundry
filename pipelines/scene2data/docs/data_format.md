@@ -140,3 +140,9 @@
 | `runtime/utils/sample_retention.sh` / `runtime/scene.sh` | `record.json.status=ok` |
 
 `prepare_crossing_case` 把 wxyz 转为 xyzw 输出。场景级 `records.json` 由 `records_generator.py` 汇总各样本的 `record.json` 生成（`derived: true`），场景结束时自动刷新、也可随时重建，不作为发布依据；发布仍以样本目录内的 `record.json(status=ok)` 为准。
+
+## 4. 公共读取
+
+本模块的落盘格式保持不变。训练侧或跨来源工具可以使用只读公共 reader
+`pipelines/sequence_data/` 读取本格式；统一字段、深度解码与跨来源差异见
+[统一序列数据格式](../../../docs/data_sequence_format.md)。
