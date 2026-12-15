@@ -1,7 +1,7 @@
 """
 DataSaver module - writes per-item JSON for two distinct purposes.
 
-Each item maps to a :func:`common.data_io.layout.video_key` (the upstream
+Each item maps to a :func:`common.io.layout.video_key` (the upstream
 ``video_id`` md5 when present, else the ``video_path`` stem) and produces up to
 two files:
 
@@ -15,10 +15,10 @@ two files:
 
 Both writers merge into any existing file (so independent tasks accumulate
 concurrently) and use atomic temp-file + ``os.replace`` writes.  Paths are
-resolved through :mod:`common.data_io.layout` so reads and writes stay aligned.
+resolved through :mod:`common.io.layout` so reads and writes stay aligned.
 
 Usage:
-    from video2data.common.data_io import DataSaver
+    from video2data.common.io import DataSaver
 
     saver = DataSaver(Path("output_dir/"), info_section="acquisition_info")
 
@@ -35,7 +35,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from video2data.common.logger import get_logger
+from video2data.common.utils.logger import get_logger
 from video2data.common.io import layout
 
 

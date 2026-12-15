@@ -116,7 +116,11 @@ def test_removed_legacy_modules_are_not_importable():
             "video2data.core.stages.export.wam_dataset",
             "video2data.tasks.segmentation.wam_windows",
             "video2data.tasks.evaluation.manifest_validate.candidate_bundle"):
-        assert importlib.util.find_spec(name) is None
+        try:
+            spec = importlib.util.find_spec(name)
+        except ModuleNotFoundError:
+            spec = None
+        assert spec is None
 
 
 def test_legacy_cli_flags_are_rejected():

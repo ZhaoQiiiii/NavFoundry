@@ -23,7 +23,7 @@ REGISTRY = OperatorRegistry([
     Operator("prompt_video_evidence", "processing", T+"processing.filter.prompt_video_evidence:freeze", limitation="existing video and frame hashes; label-free frozen evidence, not regeneration"),
     Operator("prompt_video_parse", "annotation", T+"annotation.vlm_caption.prompt_video_screening:parse", "model_service", limitation="strict prompt/frame references; independent model responses are not human truth"),
     Operator("prompt_video_summary", "evaluation", T+"evaluation.dataset_statistics.prompt_video_screening:summarize", limitation="reject/review/retain-candidate separate from incomplete execution; human confirmation required"),
-    Operator("segments", "segmentation", T+"segmentation.fixed_clip:segmentation", limitation="analysis windows, not action boundaries"),
+    Operator("segments", "segmentation", "video2data.core.stages.export.segmentation:segmentation", limitation="analysis windows, not action boundaries"),
     Operator("publish", "conversion", "video2data.core.stages.export:publish", limitation="review only"),
     Operator("sequence_export", "conversion", "video2data.core.stages.export.sequence_bundle:export_sequence_dataset"),
     Operator("verify", "evaluation", "video2data.core.verify.video:verify"),

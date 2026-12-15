@@ -4,7 +4,7 @@ data pipeline logging module - provides structured logging capabilities
 adapts a custom DONE level (between INFO and WARNING), with colored console output and file rotation.
 
 Usage:
-    from video2data.common.logger import get_logger
+    from video2data.common.utils.logger import get_logger
 
     logger = get_logger("my_task")
     logger.info("Starting processing")

@@ -19,12 +19,12 @@ FORBIDDEN = (
     "tasks/processing/filter/media_quality_filter/",
     "video2data.tasks.processing.prepare_analysis",
     "tasks/processing/prepare_analysis/",
-    "video2data.tasks.segmentation.sequence_clips",
-    "tasks/segmentation/sequence_clips.py",
-    "video2data.tasks.segmentation.clip_policy",
-    "tasks/segmentation/clip_policy.py",
-    "video2data.tasks.segmentation.source_splits",
-    "tasks/segmentation/source_splits.py",
+    "video2data.common.data_io",
+    "common/data_io/",
+    "video2data.common.logger",
+    "common/logger.py",
+    "video2data.tasks.segmentation",
+    "tasks/segmentation/",
     "video2data.tasks.evaluation.dataset_statistics.managed_reports",
     "tasks/evaluation/dataset_statistics/managed_reports.py",
     "video2data.tasks.evaluation.dataset_statistics.source_reports",
@@ -58,3 +58,26 @@ def test_no_stale_module_paths_in_code_and_entrypoints():
 def test_review_server_entrypoint_importable():
     import importlib
     importlib.import_module("video2data.review_server")
+
+
+def test_removed_compat_shims_are_not_importable():
+    import importlib.util
+
+    for name in (
+        "video2data.common.data_io",
+        "video2data.common.data_io.layout",
+        "video2data.common.logger",
+    ):
+        try:
+            spec = importlib.util.find_spec(name)
+        except ModuleNotFoundError:
+            spec = None
+        assert spec is None
+
+
+def test_segments_operator_lives_with_stage_implementations():
+    from video2data.tasks.registry import REGISTRY
+
+    assert REGISTRY.get("segments").target == (
+        "video2data.core.stages.export.segmentation:segmentation"
+    )

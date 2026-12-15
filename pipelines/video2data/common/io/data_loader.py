@@ -22,7 +22,7 @@ The loader never deletes data. It:
    ``fetch()`` / ``fetch_all()``; their on-disk JSON is left untouched.
 
 Usage:
-    from video2data.common.data_io import DataLoader
+    from video2data.common.io import DataLoader
 
     loader = DataLoader(
         "data/items.json",
@@ -40,7 +40,7 @@ import logging
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from video2data.common.logger import get_logger
+from video2data.common.utils.logger import get_logger
 from video2data.common.io import layout
 
 logger = get_logger("video2data.common.data_loader")

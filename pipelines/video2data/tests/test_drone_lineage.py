@@ -13,7 +13,7 @@ import pytest
 from rosbags.rosbag1 import Writer
 from rosbags.typesys import Stores, get_typestore
 
-from video2data.common.data_io.layout import video_key
+from video2data.common.io.layout import video_key
 from video2data.common.storage.local import sha256, read_json, atomic_json, local_path, inventory
 from video2data.common.lineage.client import Outbox, make_event
 from video2data.config import Config

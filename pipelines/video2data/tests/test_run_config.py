@@ -215,7 +215,7 @@ def test_operators_resolve_to_responsibility_implementations():
         operator = REGISTRY.get(name)
         module, attr = operator.target.split(":")
         function = getattr(import_module(module), attr)
-        prefix = "video2data.core." if name in {"register", "quality", "analysis", "vipe", "publish", "verify"} else "video2data.tasks."
+        prefix = "video2data.core." if name in {"register", "quality", "analysis", "vipe", "segments", "publish", "verify"} else "video2data.tasks."
         assert function.__module__.startswith(prefix)
 
 
