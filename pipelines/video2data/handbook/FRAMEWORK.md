@@ -129,7 +129,7 @@ plan 展示的是“准备执行”，不是运行记录。inspect 只核对文�
 
 `--require-complete` 用于视频 run / resume / verify：文件、真实模型调用和实时血缘验收全部满足才返回 0。没有这个选项时，命令正常结束不等于完整验收。CPU-only 阶段仍可运行，但不会因此满足完整模型验收。实际批次结果见 [验收记录](VALIDATION.md)。
 
-生成入口使用 generated_video_to_review 配置，支持 prepare / text / generate / curate / run / resume / verify。ROS 入口使用 mine_rosbag_to_review，JSON/YAML 沿用现有 Config。多来源小样本套件仍可用 video2data.unified_cli，不把旧导入记录当成本轮模型结果。
+生成入口使用 generated_video_to_review 配置，支持 prepare / text / generate / curate / run / resume / verify。ROS 入口使用 mine_rosbag_to_review，JSON/YAML 沿用现有 Config。
 
 ## 5. 共享模型服务
 
