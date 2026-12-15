@@ -1,14 +1,14 @@
 # ZeroWAM 序列接入交接
 
 状态：ZeroFoundry 本仓库的验收终点是公共 reader
-`sequence_data.load_sequence` / `read_depth_m`。ZeroWAM 的窗口、State–Goal、
+`shared.sequence_data.load_sequence` / `read_depth_m`。ZeroWAM 的窗口、State–Goal、
 坐标策略与动作标签**尚未在本仓库实现**；本文只固定交接语义与待决问题，不宣称
 训练管线已经接通。
 
 ## 1. 可用的输入视图
 
 ```python
-from sequence_data import load_sequence, read_depth_m
+from shared.sequence_data import load_sequence, read_depth_m
 
 sequence = load_sequence("/path/to/sequence")
 sequence["schema"]          # zero-foundry/sample-v1 | zero-foundry/sequence-v1
@@ -40,8 +40,8 @@ rows = read_depth_m(sequence, [0, 1, 2])  # float32 [B,H,W] 米，无效像素 N
 | 内参 | 相机合同固定 K，reader 广播 | 只有 receipt 证实后才作为投影 K；否则 native/unverified |
 
 `camera_proxy` 不会被提升为 body state；`predicted_metric` 不会被升级为 ground
-truth。25 维数组只有在上述语义确定后才可能与旧 phase1 的 25 维同形，**同形不
-代表语义相同**。
+truth。旧 phase1 训练包的 25 维数组已随旧导出格式一起停止提供；即使未来出现同形
+数组，**同形也不代表语义相同**。
 
 ## 3. ZeroWAM 需要自行决定并实现的事项
 
@@ -68,9 +68,17 @@ truth。25 维数组只有在上述语义确定后才可能与旧 phase1 的 25 
 
 ## 5. 本次仓库验收状态
 
+- 导出端已收敛为来源级 sequence-v1：旧 phase1-v1 配置、writer/loader/verifier/
+  schema 和 sample UI 已删除，请求旧格式会以 `unsupported_data_format` 或
+  `unsupported_dataset_format` 明确拒绝；内部预测缓存
+  `zerofoundry-phase1-prediction-v1` 保留，已有成功预测可纯导出而不重跑模型。
+- 最终包为 `dataset_<id>/{index.html,manifest.json,dataset.json,assets,reports,video_<sha>}`；
+  每个来源有 `source.json`、来源级 reports/review 和自己的
+  `sequence_<id>/` 连续序列。旧 sequence-dataset-v1 仍可读/verify/review，
+  历史包不原地搬迁；历史意见不自动复制。
 - CPU fixture 覆盖：两来源同一 reader、米制深度一致、30 米不截断、原始 PTS
   保留、p/q 重建 c2w、缺帧/时间跳变/域切分不拼接、移动目录可读、哈希/行数/
-  未知 schema/未完成 record 拒绝、新包复核与意见追加。
+  未知 schema/未完成 record 拒绝、新包复核与意见追加、来源 scope 隔离。
 - 真实数据只读验收：本仓库工作区未找到带原预测产物的成功 ViPE run，因此
   “真实 run 纯导出 → verify → 移动 → reader/复核”未执行；未自动采集、未重新
   推理、未安装模型。已发布 scene 样本可由公共 reader 读取（167 帧、480×640）。

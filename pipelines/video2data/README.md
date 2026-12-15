@@ -5,10 +5,11 @@ Ray 只负责 CPU 分块调度；检查算子和 Marquez 解耦。不是训练�
 
 第一次使用请先看[逐步使用教程](TUTORIAL.zh-CN.md)：从当前 Marquez 页面开始，逐帧查来源，再到手动运行、断点恢复和排错。
 
-视频数据集的 managed 批次交付（`training/`、`reports/`、`review/`）见
+视频数据集的 sequence 交付（来源级目录、报告与复核）见
 [`pipelines/video2data/handbook/DATASET_FILE_MANAGEMENT.md`](handbook/DATASET_FILE_MANAGEMENT.md)；
-实现位于 `tasks/conversion/dataset_export/{managed_bundle,phase1_dataset,phase1_contract}.py`、
-`tasks/segmentation/phase1_windows.py`、`tasks/evaluation/dataset_statistics/managed_reports.py`、
+实现位于 `tasks/alignment/camera_pose_estimate/prediction_contract.py`、
+`tasks/segmentation/sequence_clips.py`、`tasks/conversion/dataset_export/sequence_*.py`、
+`tasks/evaluation/dataset_statistics/{managed_reports,source_reports}.py`、
 `managed_publication.py` 和 `pipelines/video2data/web/backend/dataset_review.py`。
 
 ## 本次交付记录（2026-10-13）
@@ -204,17 +205,32 @@ venv/bin/python -m video2data.deploy.environment \
 参考：[Marquez 0.50.0](https://github.com/MarquezProject/marquez/tree/0.50.0)、[OpenLineage 对象模型](https://openlineage.io/docs/spec/object-model/)、[Ray](https://docs.ray.io/en/latest/)。
 杜军令完整源码未取得，本项目复现技术链路，不声称复现其 normal_light 渲染效果。
 
-## Managed 视频数据集导出
+## Managed 视频数据集导出（sequence-only）
 
-`zero-foundry`（旧标识 `zerofoundry-managed-dataset-v1` 仍可读取）把一次批次输出为 `dataset_<id>/{manifest.json,training,reports,review}`：
+`zero-foundry`（旧标识 `zerofoundry-managed-dataset-v1` 仍可作为 profile 读取）
+把一次批次输出为 `dataset_<id>/{index.html,manifest.json,dataset.json,assets,reports,video_<sha>}`。
+包根是全视频冻结总览；每个来源有 `source.json`、`reports/`、`review/` 和自己的
+`sequence_<id>/` 连续序列。
 
-- `training/` 由 `phase1_dataset.py` 写出，包含 `depth.npy`、`samples.npz`、`trajectory.npz` 和可选 `color.npy`；读取只依赖这个目录。
-- `phase1_windows.py` 按分析窗口、缺帧、时间断点和模型失败拆连续 clip，并从过去 0.5 秒轨迹拟合 25 维 State–Goal。
-- `managed_reports.py` 写全部阶段报告和 `summary.json`，证据按源身份/范围去重。
-- `managed_publication.py` 只追加 `review/decisions.jsonl`，不修改冻结文件。
-- `managed_bundle.py` 在 staging 组装并校验后整体改名；`manifest_validate/managed_bundle.py` 独立校验两级库存与数组合同。
+- `sequence_data.py` 写出包根的 `video_<sha>/sequence_<id>/`：`depth.npy`
+  （float32 米）、`trajectory.npz`（float64 p/q）、`timestamps.npy`（源 PTS）、
+  `meta.json`、`record.json`，可选 `rgb.npy`。不生成 `samples.npz`、
+  `state_goal`、`goal.json`、`training/` 或 `sequences/` 中间层。
+- `sequence_clips.py` 按分析窗口、缺帧、时间断点和模型失败拆连续序列；
+  不生成训练窗口。训练预处理属于 ZeroWAM。
+- `source_reports.py` 写每来源 summary/stages/evidence 与 `source.json`；根报告只
+  保留全输入 summary 和跨视频 duplicates，`sampling=not_executed/deferred_to_zerowam`。
+- `dataset_overview.py` 生成冻结的根总览；每个来源复核页引用共享 assets。
+- `managed_publication.py` 只追加所属来源的 `review/decisions.jsonl`，不修改冻结文件。
+- `sequence_bundle.py` 在 staging 组装并独立校验后整体改名；
+  `manifest_validate/sequence_bundle.py` 按布局视图校验 v1/v2 包。
 
-命令（推荐统一 YAML；`--config` 可指向 `extends:` 链，`--config-overlay` 可重复，按出现顺序 merge）：
+旧的 phase1 训练配置、writer、loader、verifier、schema 与 sample UI 已停止支持：
+`data_format: phase1-v1` 在启动工作流前被拒绝，旧根清单由 verify 明确返回
+`unsupported_dataset_format`。内部预测缓存 `zerofoundry-phase1-prediction-v1`
+保留，可直接纯导出；不从截断的旧归一化深度反推完整值。旧的
+sequence-dataset-v1 包仍可读取、校验和复核；历史包不原地搬迁，历史意见不自动
+复制到新版本。
 
 ```bash
 PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/run_video_dataset.py \
@@ -234,13 +250,13 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ru
   --runtime-config /absolute/runtime.local.json \
   --input-dir /absolute/input --work-root /absolute/processing \
   --output-profile zero-foundry \
-  --export-config /absolute/managed_dataset.json \
+  --export-config /absolute/sequence_policy.json \
   --output-root /absolute/output
 ```
 
 ViPE 缩放、多卡与显存检查配置：
 
-- `vipe.inference_long_edge`：managed 批次未设置时默认 512，显式 `0` 关闭缩放，640 可作为质量优先的备选；它只缩放 ViPE 临时推理输入，最终深度仍下采样为 `[T,96,160]`。
+- `vipe.inference_long_edge`：managed 批次未设置时默认 512，显式 `0` 关闭缩放，640 可作为质量优先的备选；它只缩放 ViPE 临时推理输入，不改变导出的原始 depth 网格。
 - `vipe.gpus`：必须显式列出要使用的物理 GPU（如 `[0, 1]`），不支持 `"auto"`；旧 `vipe.gpu: N` 继续可用，但不能与 `gpus` 同时设置；两者都未设置时默认 `[0]`。
 - `vipe.min_free_memory_mb`：每个 worker 需要的最小空闲显存（MiB），默认 4096，显式 `0` 关闭检查；2a100 站点（2×A100-PCIE-40GB）示例 20480。启动任何 ViPE 窗口前会先通过 `nvidia-smi` 检查每个指定 GPU，要求 `free_mb >= min_free_memory_mb * workers_per_gpu`；GPU 不可见、不存在、显存不足或检测失败时分别以 `gpu_not_visible`、`gpu_not_found`、`insufficient_gpu_memory`、`gpu_detection_failed` 快速失败，不跳过 GPU，也不降低 worker 数。
 - `vipe.workers_per_gpu`：默认 1、最大 2；多卡只并行分析窗口，不合并不同窗口的坐标系。
@@ -250,11 +266,11 @@ ViPE 缩放、多卡与显存检查配置：
 [`pipelines/video2data/handbook/DATASET_FILE_MANAGEMENT.md`](handbook/DATASET_FILE_MANAGEMENT.md)。
 旧候选包路径和旧复核页保持不变。
 
-### sequence-v1（ZeroWAM 过渡导出）
+### sequence-v1（唯一导出）
 
-`export.data_format: sequence-v1` 显式选择新格式，缺省 `phase1-v1` 保持不变。
-新包为 `dataset_<id>/{manifest.json,sequences,reports,review}`：不生成
-`samples.npz`、`state_goal` 或 `goal.json`，深度保留原始米制值（不截断 20 米），
-时间保留源 PTS，位姿为 float64 p/q。公共 reader、纯导出/verify/review 命令、
-根状态与退出码见 [统一序列数据格式](../../docs/data_sequence_format.md) 和
+`export.data_format` 可省略；省略或写 `sequence-v1` 都只导出序列。新包为
+`dataset_<id>/{index.html,manifest.json,dataset.json,assets,reports,video_<sha>}`：
+不生成 `samples.npz`、`state_goal` 或 `goal.json`，深度保留原始米制值（不截断
+20 米），时间保留源 PTS，位姿为 float64 p/q。公共 reader、纯导出/verify/review
+命令、根状态与退出码见 [统一序列数据格式](../../docs/data_sequence_format.md) 和
 [ZeroWAM 序列接入交接](../../docs/zerowam_sequence_handoff.md)。

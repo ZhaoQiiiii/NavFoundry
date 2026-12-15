@@ -4,18 +4,20 @@
 
 ## 1. 样本目录
 
-每个目标点一个目录（连续任务每组一个样本）：
+每个目标点一个目录（连续任务每组一个样本）。正式布局是场景下的并列 flat 目录：
 
 ```text
-<scene>/<group>/<target>/
+<scene>/group_<组号>_target_<目标>/
 ├── depth.npy        # (N,H,W) uint16，毫米
 ├── trajectory.npz   # p/v/a/j [N,3] float32；q [N,4] float32（wxyz）
 ├── timestamps.npy   # (N,) float64，秒
 ├── goal.json        # 最终生效且实际到达的目标
 ├── meta.json        # 数据语义
-├── record.json      # 采集流程信息与发布状态
+├── record.json      # 采集流程信息与发布状态（含 sequence_id）
 └── rgb.npy          # 可选；record_color=true 时存在
 ```
+
+组号/目标号最少三位补零、无三位上限；组号支持非负整数，目标号为正整数。连续任务 `target_index=null`，目录名为 `group_<组号>_continuous`。旧 grouped 布局 `<scene>/<group>/<target>/` 继续可读/续采，新归档只写 flat；batch attempt 内部仍使用 grouped。
 
 | 文件 | 形状 | 类型 | 说明 |
 |---|---|---|---|
@@ -99,6 +101,7 @@
   "scene": "0001_839920",
   "group_id": "1",
   "target_index": 1,
+  "sequence_id": "group_001_target_001",
   "target_type": "point",
   "v_cmd_mps": 3.0,
   "config": {"path": "pipelines/scene2data/configs/zerowam_test.yaml", "sha256": "..."},
@@ -117,6 +120,7 @@
 - `status=ok` 是样本完成的唯一发布标记；只有目标到达、尾帧收尾完成、DataSaver 成功退出且完整契约（行数、goal、meta、相机）校验通过时才写 `ok`。
 - 由 `run_data_saver.sh` 在所有数据文件之后写 `record.json.tmp` → `os.replace` → `record.json`；DataSaver 不写 record。
 - 离散任务 `target_index` 为正整数；连续任务为 `null`。
+- `sequence_id` 为可选字段；正式 flat 样本写入 `group_<组号>_target_<目标>` 或 `group_<组号>_continuous`，必须与目录名一致。旧 grouped 记录可缺该字段，读者按路径恢复。
 - 失败样本可以没有 `record.json`，或写 `status=failed`；不得出现 `status=ok`。
 - 所有消费者解析 JSON 字段判定状态，不依赖空格、字段顺序或固定文本；读取时不解析临时 `.tmp` 文件。
 
@@ -133,16 +137,18 @@
 
 | 工具 | 读取 |
 |---|---|
+| `tools/data_collection/sample_layout.py` | 正式 flat 与 legacy grouped 的名称/身份/发布发现 |
 | `tools/data_collection/sample_summary.py` | 六个数据文件；发布前即可校验，不要求已有 `record.json` |
-| `tools/batch_collection/manifest.py` | `record.json(status=ok)` + summary 计数/标志 |
-| `tools/data_manager/records_generator.py` | `record.json`；生成场景级 `records.json` 派生汇总 |
+| `tools/batch_collection/manifest.py` | `record.json(status=ok)` + summary 计数/标志（batch 内部 grouped） |
+| `tools/data_manager/records_generator.py` | `record.json`；生成 `scene-records-v2` 派生汇总（`sequence_id`/`path`） |
+| `tools/data_manager/migrate_scene_layout.py` | dry-run/apply 复制迁移；不修改源目录 |
 | `tools/navigation_eval/prepare_crossing_case.py` | `trajectory.npz`、`timestamps.npy`、`depth.npy`、`record.json` |
-| `runtime/utils/sample_retention.sh` / `runtime/scene.sh` | `record.json.status=ok` |
+| `runtime/utils/sample_retention.sh` / `runtime/scene.sh` | `record.json.status=ok`；计数走 `scene_state.py count-published` |
 
 `prepare_crossing_case` 把 wxyz 转为 xyzw 输出。场景级 `records.json` 由 `records_generator.py` 汇总各样本的 `record.json` 生成（`derived: true`），场景结束时自动刷新、也可随时重建，不作为发布依据；发布仍以样本目录内的 `record.json(status=ok)` 为准。
 
 ## 4. 公共读取
 
 本模块的落盘格式保持不变。训练侧或跨来源工具可以使用只读公共 reader
-`pipelines/sequence_data/` 读取本格式；统一字段、深度解码与跨来源差异见
+`pipelines/shared/sequence_data/` 读取本格式；统一字段、深度解码与跨来源差异见
 [统一序列数据格式](../../../docs/data_sequence_format.md)。
