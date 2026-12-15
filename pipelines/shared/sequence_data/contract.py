@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 SAMPLE_SCHEMA = "zero-foundry/sample-v1"
-SEQUENCE_SCHEMA = "zero-foundry/sequence-v1"
+SEQUENCE_SCHEMA = "zero-foundry/sequence"
 SEQUENCE_PRODUCER = "video2data"
 QUATERNION_ATOL = 1e-4
 
@@ -701,7 +701,7 @@ def inspect_sequence(root, record, errors):
     frames = int(timestamps.shape[0]) if (
         timestamps is not None and timestamps.ndim == 1) else None
     if frames is not None and frames < 2:
-        errors.append("sequence-v1 requires at least two frames")
+        errors.append("sequence requires at least two frames")
     check_sequence_trajectory(trajectory, frames, errors)
     height = width = None
     if depth is not None:

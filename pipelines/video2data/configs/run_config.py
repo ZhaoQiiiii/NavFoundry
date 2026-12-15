@@ -23,8 +23,8 @@ from video2data.common.storage.local import atomic_json, read_json, sha256
 CONFIG_PROFILE = "zero-foundry"
 LEGACY_CONFIG_PROFILE = "zerofoundry-managed-dataset-v1"
 CONFIG_PROFILES = frozenset({CONFIG_PROFILE, LEGACY_CONFIG_PROFILE})
-DEFAULT_DATA_FORMAT = "sequence-v1"
-DATA_FORMATS = ("sequence-v1",)
+DEFAULT_DATA_FORMAT = "sequence"
+DATA_FORMATS = ("sequence",)
 TRAINING_EXPORT_OPTIONS = ("history_seconds", "history_min_points",
                            "pts_tolerance_seconds", "frame_offsets_seconds")
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "run_config.schema.json"
@@ -175,7 +175,7 @@ def resolve_layer_paths(config, base_dir):
 
 
 def validate_sequence_export_policy(policy):
-    """Return a copy of the only supported export policy (sequence-v1)."""
+    """Return a copy of the only supported export policy (sequence)."""
     if policy is None:
         policy = {}
     if not isinstance(policy, dict):
@@ -186,7 +186,7 @@ def validate_sequence_export_policy(policy):
     data_format = policy.get("data_format", DEFAULT_DATA_FORMAT)
     if data_format not in DATA_FORMATS:
         raise ConfigError(
-            "unsupported_data_format: %r; only sequence-v1 is supported"
+            "unsupported_data_format: %r; only sequence is supported"
             % (data_format,))
     validated = dict(policy)
     validated["data_format"] = DEFAULT_DATA_FORMAT

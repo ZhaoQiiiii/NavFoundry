@@ -21,6 +21,7 @@ from video2data.tasks.evaluation.manifest_validate.sequence_bundle import (
 from video2data.workflows.web_video_to_dataset.dataset_bundle import (
     managed_exit_code,
     managed_run_snapshot,
+    sequence_verification_complete,
 )
 
 
@@ -35,6 +36,35 @@ def review_resources():
             }}
 
 
+def _sequence_verification(run):
+    path = run / "reports/sequence_verification.json"
+    if not path.is_file():
+        return None
+    verification = read_json(path)
+    if not isinstance(verification, dict):
+        raise ValueError("run_not_verified")
+    if verification.get("passed") is not True \
+            or "semantic_verification" not in verification \
+            or not sequence_verification_complete(verification):
+        raise ValueError("run_not_verified")
+    return verification
+
+
+def _legacy_verification(run):
+    path = run / "reports/verification.json"
+    if not path.is_file():
+        return None
+    verification = read_json(path)
+    if not isinstance(verification, dict):
+        raise ValueError("run_not_verified")
+    if verification.get("cpu_processing_passed") is not True \
+            or verification.get("blocked_stages") \
+            or (verification.get("model_verification") or {}).get(
+                "passed") is not True:
+        raise ValueError("run_not_verified")
+    return verification
+
+
 def export_run(processing_root, run_id, output_root, config):
     config = validate_sequence_export_policy(config)
     if not re.fullmatch(r"[0-9a-fA-F-]{36}", str(run_id)):
@@ -44,17 +74,16 @@ def export_run(processing_root, run_id, output_root, config):
     runtime_config = read_json(run / "config.json")
     state_path = run / "state.json"
     state = read_json(state_path) if state_path.is_file() else {}
-    if state.get("execution") == "interrupted" or state.get("failed_stage"):
+    if state.get("execution") in {"interrupted", "interrupted_for_test"} \
+            or state.get("failed_stage"):
         raise ValueError("run_not_successful")
-    verification_path = run / "reports/verification.json"
-    if not verification_path.is_file():
+    if state.get("execution") not in {None, "processed", "succeeded"}:
+        raise ValueError("run_not_successful")
+    verification = _sequence_verification(run)
+    if verification is None:
+        verification = _legacy_verification(run)
+    if verification is None:
         raise ValueError("run_verification_missing")
-    verification = read_json(verification_path)
-    if (verification.get("cpu_processing_passed") is not True
-            or verification.get("blocked_stages")):
-        raise ValueError("run_not_verified")
-    if not (run / "publication.json").is_file():
-        raise ValueError("run_publication_missing")
     identity = read_json(run / "identity.json")
     workflow = SimpleNamespace(run=run, config=runtime_config, id=str(run_id),
                                code_hash=identity["code_sha256"])

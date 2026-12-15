@@ -11,7 +11,7 @@ import pytest
 from shared.sequence_data import load_sequence, read_depth_m, validate_sequence
 
 SAMPLE_SCHEMA = "zero-foundry/sample-v1"
-SEQUENCE_SCHEMA = "zero-foundry/sequence-v1"
+SEQUENCE_SCHEMA = "zero-foundry/sequence"
 
 
 def scene_meta(height=2, width=5, fps=10.0):
@@ -420,6 +420,19 @@ def test_record_symlink_escape_is_rejected(tmp_path):
     assert report["passed"] is False
     assert any("escapes" in error for error in report["errors"])
     with pytest.raises(ValueError, match="escapes"):
+        load_sequence(root)
+
+
+def test_old_sequence_v1_record_is_rejected(tmp_path):
+    root = write_video_sequence(tmp_path / "video")
+    record = json.loads((root / "record.json").read_text())
+    record["schema"] = "zero-foundry/sequence-v1"
+    (root / "record.json").write_text(json.dumps(record), encoding="utf-8")
+
+    report = validate_sequence(root)
+    assert report["passed"] is False
+    assert any("schema" in error for error in report["errors"])
+    with pytest.raises(ValueError, match="schema"):
         load_sequence(root)
 
 

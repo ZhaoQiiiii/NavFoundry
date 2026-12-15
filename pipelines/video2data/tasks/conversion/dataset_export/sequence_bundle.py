@@ -1,4 +1,4 @@
-"""Atomic source-scoped sequence dataset export (sequence-dataset-v2).
+"""Atomic source-scoped sequence dataset export (zero-foundry/sequence-dataset).
 
 Sequences, per-source reports/evidence/pages and the root overview are staged
 at package root, bound by the root manifest and the sequence index, validated
@@ -13,6 +13,7 @@ from pathlib import Path
 
 from video2data.common.storage.local import (
     atomic_json,
+    digest,
     inventory,
     read_json,
     sha256,
@@ -24,9 +25,9 @@ from video2data.tasks.conversion.dataset_export.dataset_overview import (
     render_video_review,
 )
 from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
-    SEQUENCE_BUNDLE_SCHEMA_VERSION_V2,
-    SEQUENCE_V2_DIRECTORY_PATTERN,
-    SEQUENCE_V2_INDEX_PATH,
+    SEQUENCE_BUNDLE_SCHEMA_VERSION,
+    SEQUENCE_DIRECTORY_PATTERN,
+    SEQUENCE_INDEX_PATH,
     SEQUENCE_DATA_FORMAT,
     build_sequence_dataset_identity,
     validate_sequence_bundle_manifest,
@@ -42,7 +43,7 @@ from video2data.tasks.evaluation.manifest_validate.sequence_bundle import (
     verify_sequence_dataset,
 )
 
-EXCLUDED_INVENTORY = {"manifest.json", SEQUENCE_V2_INDEX_PATH}
+EXCLUDED_INVENTORY = {"manifest.json", SEQUENCE_INDEX_PATH}
 
 
 def validate_review_resources(review_resources):
@@ -111,23 +112,23 @@ def sequence_manifest(staging_root, run_snapshot, index, index_sha256):
             continue
         if path.endswith("/decisions.jsonl") or path.endswith(".lock"):
             continue
-        if SEQUENCE_V2_DIRECTORY_PATTERN.match(path):
+        if SEQUENCE_DIRECTORY_PATTERN.match(path):
             continue
         files.append(row)
     asset_paths = sorted(row["path"] for row in files
                          if row["path"].startswith("assets/"))
     counts = dict(index["counts"])
     return {
-        "schema_version": SEQUENCE_BUNDLE_SCHEMA_VERSION_V2,
+        "schema_version": SEQUENCE_BUNDLE_SCHEMA_VERSION,
         "dataset_id": index["dataset_id"],
         "profile": "zero-foundry",
         "training_eligible": False,
         "artifact_complete": True,
         "processing_complete": bool(
-            run_snapshot.get("processing_complete", True)),
+            run_snapshot.get("processing_complete", False)),
         "sequence_available": bool(counts["sequences"] > 0),
         "batch": run_snapshot.get("batch") or {},
-        "data": {"kind": "sequence", "manifest": SEQUENCE_V2_INDEX_PATH,
+        "data": {"kind": "sequence", "manifest": SEQUENCE_INDEX_PATH,
                  "manifest_sha256": index_sha256},
         "reports": {"summary": "reports/summary.json",
                     "duplicates": "reports/duplicates.json"},
@@ -138,8 +139,11 @@ def sequence_manifest(staging_root, run_snapshot, index, index_sha256):
 
 
 def sequence_result(target, manifest, counts, status):
+    manifest_path = Path(target) / "manifest.json"
     return {"ok": True, "dataset_id": manifest["dataset_id"],
             "dataset_dir": str(target),
+            "manifest_uri": manifest_path.as_uri(),
+            "manifest_sha256": sha256(manifest_path),
             "data_format": SEQUENCE_DATA_FORMAT,
             "status": status,
             "training_eligible": False,
@@ -149,15 +153,45 @@ def sequence_result(target, manifest, counts, status):
             "counts": counts, "errors": []}
 
 
+def snapshot_content_sha256(snapshot):
+    """Stable digest of the exported sequence content, excluding run timing."""
+    def clip_row(clip):
+        return [clip.get("sequence_id"), clip.get("video_id"),
+                clip.get("source_frame_range"),
+                clip.get("analysis_window_id"),
+                clip.get("coordinate_domain"), clip.get("scale_status"),
+                clip.get("record_color"),
+                clip.get("intrinsics") is not None,
+                clip.get("start_reason"), clip.get("end_reason")]
+
+    return digest({
+        "sources": [[source.get("sample_id"), source.get("sha256"),
+                     sorted(source.get("aliases") or [])]
+                    for source in snapshot.get("sources") or []],
+        "inputs": [[entry.get("sample_id"),
+                    (entry.get("source") or {}).get("sha256"),
+                    entry.get("status"), entry.get("reasons"),
+                    entry.get("stages")]
+                   for entry in (snapshot.get("reports") or {}).get(
+                       "inputs") or []],
+        "clips": [clip_row(clip) for clip in sorted(
+            snapshot.get("clips") or [],
+            key=lambda row: row.get("sequence_id") or "")],
+        "processing_complete": bool(snapshot.get("processing_complete")),
+        "sequence_available": bool(snapshot.get("sequence_available")),
+    })
+
+
 def export_sequence_dataset(run_snapshot, output_root, policy,
                             review_resources):
-    """Publish one frozen v2 sequence package, reusing an identical verified one."""
+    """Publish one frozen sequence package, reusing an identical verified one."""
     policy = validate_sequence_export_policy(policy)
     review_resources = validate_review_resources(review_resources)
     output_root = Path(output_root).resolve()
     output_root.mkdir(parents=True, exist_ok=True)
-    identity = build_sequence_dataset_identity(
-        run_snapshot.get("batch") or {}, policy or {})
+    batch = dict(run_snapshot.get("batch") or {})
+    batch.setdefault("content_sha256", snapshot_content_sha256(run_snapshot))
+    identity = build_sequence_dataset_identity(batch, policy or {})
     dataset_id = identity["dataset_id"]
     target = output_root / dataset_id
     if target.exists():
@@ -165,7 +199,7 @@ def export_sequence_dataset(run_snapshot, output_root, policy,
         manifest = read_json(target / "manifest.json")
         if (not verification["passed"]
                 or manifest.get("schema_version")
-                != SEQUENCE_BUNDLE_SCHEMA_VERSION_V2
+                != SEQUENCE_BUNDLE_SCHEMA_VERSION
                 or manifest.get("dataset_id") != dataset_id):
             raise ValueError("sequence_bundle_corrupt: "
                              + "; ".join(verification["errors"][:3]))
@@ -193,7 +227,7 @@ def export_sequence_dataset(run_snapshot, output_root, policy,
         copy_review_assets(staging, review_resources["assets"])
         write_review_pages(staging, index, review_resources)
 
-        index_path = staging / SEQUENCE_V2_INDEX_PATH
+        index_path = staging / SEQUENCE_INDEX_PATH
         atomic_json(index_path, index)
         index_sha256 = sha256(index_path)
 

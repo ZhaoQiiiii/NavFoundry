@@ -18,7 +18,7 @@ from pathlib import Path
 
 from video2data.common.storage.local import atomic_bytes, atomic_json, canonical, check_files, digest, inventory, read_json, sha256
 
-from video2data.video_curation import VERSION
+from video2data.common.version import VERSION
 
 from video2data.tasks.processing.filter.media_quality_filter.scene_refinement import (
     effective_quality,

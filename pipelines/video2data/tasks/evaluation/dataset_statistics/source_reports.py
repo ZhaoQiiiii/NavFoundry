@@ -11,11 +11,13 @@ from video2data.common.storage.local import atomic_json
 from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
     source_directory,
 )
-from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+from video2data.tasks.evaluation.dataset_statistics.report_common import (
     REPORTS_SCHEMA_VERSION,
+    copy_evidence,
+    stage_report,
+)
+from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
     STAGE_ORDER,
-    _copy_evidence,
-    _stage_report,
     sequence_geometry_report,
     sequence_sampling_report,
     sequence_summary,
@@ -247,7 +249,7 @@ def write_source_reports(staging_root, reports_snapshot, sequence_index,
         source_root = staging_root / directory
         source_reports = source_root / "reports"
         (source_reports / "stages").mkdir(parents=True, exist_ok=True)
-        local_evidence = _copy_evidence(
+        local_evidence = copy_evidence(
             staging_root, {"evidence": view["evidence"]},
             prefix=directory + "/reports/evidence")
         evidence_rows.extend(local_evidence)
@@ -310,7 +312,7 @@ def write_source_reports(staging_root, reports_snapshot, sequence_index,
                           **rejections}
         stage_paths = []
         for name in STAGE_ORDER:
-            payload = _stage_report(name, stage_snapshot, local_evidence)
+            payload = stage_report(name, stage_snapshot, local_evidence)
             if name == "duplicates":
                 payload["root"] = "reports/duplicates.json"
             relative = "%s/reports/stages/%s.json" % (directory, name)

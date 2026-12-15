@@ -45,6 +45,6 @@ workflows:
     runtime_overrides:
       gpu_enabled: true
 
-# 导出格式固定为 sequence-v1；base.yaml 同样只导出 sequence-v1。
+# 导出格式固定为 sequence；base.yaml 同样只导出 sequence。
 export:
-  data_format: sequence-v1
+  data_format: sequence

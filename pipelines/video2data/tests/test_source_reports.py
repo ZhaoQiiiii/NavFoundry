@@ -20,6 +20,32 @@ SHORT_A = "c" * 24
 SHORT_B = "d" * 24
 
 
+def test_report_helpers_are_importable_from_report_common():
+    from video2data.tasks.evaluation.dataset_statistics import managed_reports
+    from video2data.tasks.evaluation.dataset_statistics.report_common import (
+        REPORTS_SCHEMA_VERSION,
+        SAFE_NAME,
+        SECRET_KEYS,
+        copy_evidence,
+        input_stage,
+        redact,
+        safe_name,
+        sanitize,
+        stage_report,
+        video_id,
+    )
+
+    for helper in (sanitize, redact, safe_name, video_id, input_stage,
+                   copy_evidence, stage_report):
+        assert callable(helper)
+    assert REPORTS_SCHEMA_VERSION == "zerofoundry-managed-reports-v1"
+    assert "api_key" in SECRET_KEYS
+    assert SAFE_NAME.fullmatch("safe-name")
+    assert managed_reports._sanitize is sanitize
+    assert managed_reports._copy_evidence is copy_evidence
+    assert managed_reports._stage_report is stage_report
+
+
 def source_row(video_id, aliases):
     return {"video_id": video_id, "sha256": video_id, "aliases": aliases,
             "input_ids": ["video_" + video_id[:1]], "split": "train"}
@@ -61,7 +87,7 @@ def sequence_index():
     files = [{"path": path, "size": 1, "sha256": "1" * 64}
              for row in rows for path in row["files"].values()]
     return {
-        "schema_version": "zero-foundry/sequence-index-v2",
+        "schema_version": "zero-foundry/sequence-index",
         "dataset_id": "dataset_" + "0" * 24,
         "export_rules_version": "sequence-export-v1",
         "sources": [source_row(SHA_A, ["a1.mp4", "a2.mp4"]),

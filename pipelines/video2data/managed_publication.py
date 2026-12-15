@@ -1,10 +1,8 @@
 """Package-level review state: move-safe reads and append-only human decisions.
 
 Frozen files are verified against the root manifest; decisions live only in the
-package's review decisions file, protected by a blocking runtime lock and an
-idempotent request id. v2 packages scope reads and decisions per source video;
-v1 keeps its original root review behaviour. Runtime code never imports the web
-layer.
+package's per-source review decisions file, protected by a blocking runtime
+lock and an idempotent request id. Runtime code never imports the web layer.
 """
 
 import fcntl
@@ -16,22 +14,28 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from video2data.common.storage.local import check_files, read_json, safe_child, sha256
+from video2data.common.storage.local import (
+    check_files, digest, read_json, safe_child, sha256,
+)
 from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
-    DECISIONS_PATH,
     SEQUENCE_BUNDLE_SCHEMA_VERSION,
-    SEQUENCE_BUNDLE_SCHEMA_VERSION_V2,
     UNSUPPORTED_BUNDLE_SCHEMAS,
     resolve_sequence_layout,
-    source_directory,
     validate_sequence_bundle_manifest,
     validate_sequence_index,
 )
 
-REVIEW_LOCK_PATH = "review/.review.lock"
 DECISIONS = {"keep", "reject", "pending"}
 SAFE_RANGE = re.compile(r"^[A-Za-z0-9_.-]+$")
+INDEX_CACHE = {}
 BUNDLE_CACHE = {}
+
+
+def _stat_signature(path):
+    stat = Path(path).stat()
+    return {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns,
+            "ctime_ns": stat.st_ctime_ns, "device": stat.st_dev,
+            "inode": stat.st_ino}
 
 
 def _utc_now():
@@ -55,7 +59,7 @@ def _blocking_lock(path):
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
-def _read_decisions(bundle_dir, relative=DECISIONS_PATH):
+def _read_decisions(bundle_dir, relative):
     path = safe_child(bundle_dir, relative)
     if not path.is_file():
         return []
@@ -84,16 +88,6 @@ def sequence_inventory_signature(bundle_dir, manifest, index, layout):
         signature.append((row["path"], row.get("size"), stat.st_size,
                           stat.st_mtime_ns, stat.st_ino))
     return tuple(signature)
-
-
-def read_manifest_reports(bundle_dir, manifest):
-    reports = {}
-    for relative in ([manifest["reports"]["summary"]]
-                     + list(manifest["reports"].get("stages") or [])):
-        payload = read_json(safe_child(bundle_dir, relative))
-        name = payload.get("stage") or Path(relative).stem
-        reports[name] = payload
-    return reports
 
 
 def read_source_reports(bundle_dir, source):
@@ -126,29 +120,64 @@ def sequence_review_clip(row):
 
 
 def load_index(bundle_dir, manifest, layout):
+    bundle_dir = Path(bundle_dir)
+    bundle_key = str(bundle_dir.resolve())
     index_path = safe_child(bundle_dir, layout["index_path"])
-    index_sha256 = sha256(index_path)
-    if index_sha256 != manifest["data"]["manifest_sha256"]:
-        raise ValueError("sequence_index_changed")
-    index = read_json(index_path)
-    validate_sequence_index(index)
-    if index["dataset_id"] != manifest["dataset_id"]:
-        raise ValueError("dataset_id_mismatch")
+    expected_sha256 = manifest["data"]["manifest_sha256"]
+    manifest_digest = digest(manifest)
     try:
-        signature = sequence_inventory_signature(
+        signature = _stat_signature(index_path)
+    except OSError as error:
+        raise ValueError(
+            "bundle_inventory_missing: " + str(error)) from None
+    cached = INDEX_CACHE.get(bundle_key)
+    if (cached is not None
+            and cached["manifest_digest"] == manifest_digest
+            and cached["index_path"] == str(index_path)
+            and cached["signature"] == signature
+            and cached["expected_sha256"] == expected_sha256):
+        index = cached["index"]
+        index_sha256 = cached["sha256"]
+    else:
+        try:
+            index_sha256 = sha256(index_path)
+        except OSError as error:
+            raise ValueError(
+                "bundle_inventory_missing: " + str(error)) from None
+        if index_sha256 != expected_sha256:
+            raise ValueError("sequence_index_changed")
+        index = read_json(index_path)
+        validate_sequence_index(index)
+        if index["dataset_id"] != manifest["dataset_id"]:
+            raise ValueError("dataset_id_mismatch")
+        INDEX_CACHE[bundle_key] = {
+            "manifest_digest": manifest_digest,
+            "index_path": str(index_path),
+            "signature": signature,
+            "expected_sha256": expected_sha256,
+            "sha256": index_sha256,
+            "index": index,
+        }
+    try:
+        inventory = sequence_inventory_signature(
             bundle_dir, manifest, index, layout)
-        cached = BUNDLE_CACHE.get(str(bundle_dir.resolve()))
-        if (cached is None or cached["signature"] != signature
-                or cached.get("schema") != manifest["schema_version"]
-                or cached.get("index_sha256") != index_sha256):
+        cached_bundle = BUNDLE_CACHE.get(bundle_key)
+        if (cached_bundle is None
+                or cached_bundle["signature"] != inventory
+                or cached_bundle.get("schema") != manifest["schema_version"]
+                or cached_bundle.get("index_sha256") != index_sha256
+                or cached_bundle.get("manifest_digest") != manifest_digest):
             check_files(bundle_dir, manifest["files"])
             check_files(bundle_dir / layout["data_root"], index["files"])
-            BUNDLE_CACHE[str(bundle_dir.resolve())] = {
-                "signature": signature,
+            BUNDLE_CACHE[bundle_key] = {
+                "signature": inventory,
                 "schema": manifest["schema_version"],
-                "index_sha256": index_sha256}
+                "index_sha256": index_sha256,
+                "manifest_digest": manifest_digest,
+            }
     except OSError as error:
-        raise ValueError("bundle_inventory_missing: " + str(error)) from None
+        raise ValueError(
+            "bundle_inventory_missing: " + str(error)) from None
     return index, index_sha256
 
 
@@ -183,31 +212,17 @@ def source_row(index, video_id):
 
 
 def load_managed_dataset(bundle_dir, video_id=None):
-    """Read a v1 or v2 package; v2 scopes to one source when video_id is set."""
+    """Read a sequence package; scope to one source when video_id is set."""
     bundle_dir = Path(bundle_dir)
     manifest = read_json(bundle_dir / "manifest.json")
     schema = manifest.get("schema_version") if isinstance(manifest, dict) else None
-    if schema not in (SEQUENCE_BUNDLE_SCHEMA_VERSION,
-                      SEQUENCE_BUNDLE_SCHEMA_VERSION_V2):
+    if schema != SEQUENCE_BUNDLE_SCHEMA_VERSION:
         if schema in UNSUPPORTED_BUNDLE_SCHEMAS:
             raise ValueError("unsupported_dataset_format: " + str(schema))
         raise ValueError("unknown_manifest_schema: " + str(schema))
     validate_sequence_bundle_manifest(manifest)
     layout = resolve_sequence_layout(manifest)
     index, _index_sha = load_index(bundle_dir, manifest, layout)
-
-    if layout["version"] == 1:
-        if video_id is not None:
-            raise ValueError("not_source_scoped")
-        reports = read_manifest_reports(bundle_dir, manifest)
-        clips = [sequence_review_clip(row) for row in index["sequences"]]
-        data = {"kind": "sequence", "root": layout["data_root"],
-                "index": index, "sources": index["sources"],
-                "clips": clips, "counts": dict(index["counts"])}
-        return {"bundle_dir": str(bundle_dir), "manifest": manifest,
-                "summary": reports.get("summary"), "reports": reports,
-                "clips": clips, "sources": index["sources"],
-                "decisions": _read_decisions(bundle_dir), "data": data}
 
     if video_id is None:
         summary = read_json(
@@ -241,10 +256,8 @@ def load_managed_dataset(bundle_dir, video_id=None):
 
 
 def evidence_directory(dataset, video_id, range_id):
-    if (dataset.get("data") or {}).get("root") == ".":
-        return ("video_%s/reports/evidence/video_%s/%s"
-                % (video_id, video_id, range_id))
-    return "reports/evidence/video_%s/%s" % (video_id, range_id)
+    return ("video_%s/reports/evidence/video_%s/%s"
+            % (video_id, video_id, range_id))
 
 
 def validate_sequence_target(bundle_dir, dataset, record):
@@ -284,12 +297,9 @@ def _validate_target(bundle_dir, dataset, record):
 
 
 def decision_paths(dataset):
-    data = dataset.get("data") or {}
-    if data.get("kind") == "sequence" and data.get("root") == ".":
-        source = data["sources"][0]
-        review = source["review_path"].rsplit("/", 1)[0]
-        return review + "/decisions.jsonl", review + "/.review.lock"
-    return DECISIONS_PATH, REVIEW_LOCK_PATH
+    source = dataset["data"]["sources"][0]
+    review = source["review_path"].rsplit("/", 1)[0]
+    return review + "/decisions.jsonl", review + "/.review.lock"
 
 
 def append_managed_review(bundle_dir, record, video_id=None):

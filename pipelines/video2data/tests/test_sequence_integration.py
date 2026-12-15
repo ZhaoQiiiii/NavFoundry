@@ -127,7 +127,7 @@ def test_scene_and_video_load_with_identical_core_interface(tmp_path):
     video_sequence = load_sequence(video_root)
 
     assert scene_sequence["schema"] == "zero-foundry/sample-v1"
-    assert video_sequence["schema"] == "zero-foundry/sequence-v1"
+    assert video_sequence["schema"] == "zero-foundry/sequence"
     for sequence in (scene_sequence, video_sequence):
         assert sequence["trajectory"]["p"].shape == (3, 3)
         assert sequence["trajectory"]["q"].shape == (3, 4)
@@ -338,7 +338,7 @@ def test_snapshot_boundaries_reach_reader(tmp_path):
                     "model_verification": {"passed": True}}
     snapshot = managed_run_snapshot(
         workflow, verification,
-        {"export_color": False, "data_format": "sequence-v1",
+        {"export_color": False, "data_format": "sequence",
          "max_gap_factor": 1.5})
 
     assert snapshot["processing_complete"] is True

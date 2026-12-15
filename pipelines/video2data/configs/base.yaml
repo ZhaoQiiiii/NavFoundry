@@ -54,7 +54,7 @@ models:
     managed_service: false
 
 export:
-  data_format: sequence-v1
+  data_format: sequence
   export_color: false
   color_pts_tolerance_seconds: 0.04
   max_gap_factor: 1.5

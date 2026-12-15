@@ -223,38 +223,32 @@ def test_decisions_written_only_to_selected_video(tmp_path):
     assert decisions_b[0]["video_id"] == SHA_B
 
 
-def test_v1_fixture_get_post_get_and_move(tmp_path):
-    fixture = Path(__file__).with_name("fixtures") / "sequence_v1"
-    bundle = tmp_path / "moved" / "package"
-    bundle.parent.mkdir()
-    shutil.copytree(fixture, bundle)
+def test_decisions_are_fresh_with_cached_index(tmp_path):
+    bundle, index = build_package(tmp_path)
+    clip_a = next(row for row in index["sequences"]
+                  if row["video_id"] == SHA_A)
     server, base = start_server(bundle)
     try:
-        status, _, body = fetch(f"{base}/api/dataset")
+        status, _, _ = fetch(
+            f"{base}/api/videos/video_{SHA_A}/dataset")
         assert status == 200
-        dataset = json.loads(body)
-        clip_id = dataset["data"]["clips"][0]["clip_id"]
-        record = {"request_id": "v1_req",
-                  "dataset_id": dataset["manifest"]["dataset_id"],
-                  "target_kind": "clip", "clip_id": clip_id,
-                  "decision": "keep", "reviewer": "tester", "comment": ""}
-        status, saved = post(base, "/api/decisions", record)
+        record = decision_record(index, clip_a["sequence_id"], "fresh_req")
+        status, saved = post(
+            base, f"/api/videos/video_{SHA_A}/decisions", record)
         assert status == 201
-        assert saved["video_id"] is None
-        status, _, body = fetch(f"{base}/api/decisions")
-        assert status == 200
+        status, _, body = fetch(
+            f"{base}/api/videos/video_{SHA_A}/decisions")
         assert [row["request_id"] for row in
-                json.loads(body)["decisions"]] == ["v1_req"]
-        status, _ = post(base, "/api/decisions", record)
-        assert status == 201
-        status, _, body = fetch(f"{base}/api/decisions")
-        assert len(json.loads(body)["decisions"]) == 1
+                json.loads(body)["decisions"]] == ["fresh_req"]
+        status, _, body = fetch(
+            f"{base}/api/videos/video_{SHA_B}/decisions")
+        assert json.loads(body)["decisions"] == []
     finally:
         server.shutdown()
         server.server_close()
 
 
-def test_v2_scoped_get_post_get_after_move(tmp_path):
+def test_scoped_get_post_get_after_move(tmp_path):
     bundle, index = build_package(tmp_path)
     moved = tmp_path / "relocated" / "package"
     moved.parent.mkdir()

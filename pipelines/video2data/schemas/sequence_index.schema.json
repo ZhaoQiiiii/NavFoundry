@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://zerofoundry.invalid/schemas/sequence_index.schema.json",
-  "title": "sequence_v1_index",
+  "title": "sequence_index",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,7 +14,7 @@
     "files"
   ],
   "properties": {
-    "schema_version": {"const": "zero-foundry/sequence-index-v1"},
+    "schema_version": {"const": "zero-foundry/sequence-index"},
     "dataset_id": {"type": "string", "pattern": "^dataset_[a-f0-9]{24}$"},
     "export_rules_version": {"const": "sequence-export-v1"},
     "policy": {"type": "object"},
@@ -23,7 +23,17 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["video_id", "sha256", "aliases", "split"],
+        "required": [
+          "video_id",
+          "sha256",
+          "aliases",
+          "split",
+          "source_path",
+          "review_path",
+          "reports",
+          "status",
+          "counts"
+        ],
         "properties": {
           "video_id": {"$ref": "#/$defs/sha256"},
           "sha256": {"$ref": "#/$defs/sha256"},
@@ -36,7 +46,49 @@
             "type": "array",
             "items": {"type": "string", "minLength": 1}
           },
-          "split": {"enum": ["train", "validation", "test"]}
+          "origin_name": {"type": "string", "minLength": 1},
+          "reasons": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1}
+          },
+          "split": {"enum": ["train", "validation", "test"]},
+          "source_path": {
+            "type": "string",
+            "pattern": "^video_[0-9a-f]{64}/source\\.json$"
+          },
+          "review_path": {
+            "type": "string",
+            "pattern": "^video_[0-9a-f]{64}/review/index\\.html$"
+          },
+          "reports": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["summary", "stages"],
+            "properties": {
+              "summary": {
+                "type": "string",
+                "pattern": "^video_[0-9a-f]{64}/reports/summary\\.json$"
+              },
+              "stages": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {"type": "string", "minLength": 1}
+              }
+            }
+          },
+          "status": {
+            "enum": ["succeeded", "needs_review", "rejected", "failed",
+                     "blocked", "unknown"]
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sequences", "frames"],
+            "properties": {
+              "sequences": {"type": "integer", "minimum": 0},
+              "frames": {"type": "integer", "minimum": 0}
+            }
+          }
         }
       }
     },
@@ -73,7 +125,7 @@
           "video_id": {"$ref": "#/$defs/sha256"},
           "relative_path": {
             "type": "string",
-            "pattern": "^video_[a-f0-9]{64}/clip_[a-f0-9]{24}$"
+            "pattern": "^video_[a-f0-9]{64}/sequence_[a-f0-9]{24}$"
           },
           "source_frame_range": {
             "type": "array",

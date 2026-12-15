@@ -19,7 +19,7 @@ SHA_B = "b" * 64
 
 def overview_index():
     return {
-        "schema_version": "zero-foundry/sequence-index-v2",
+        "schema_version": "zero-foundry/sequence-index",
         "dataset_id": "dataset_" + "0" * 24,
         "counts": {"inputs": 3, "videos": 2, "sequences": 2, "frames": 7},
         "sources": [

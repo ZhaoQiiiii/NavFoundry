@@ -159,7 +159,7 @@ def test_sequence_bundle_has_no_training_candidate_claim(tmp_path):
     _, result = export(tmp_path, snapshot([sequence_clip()]))
     manifest = read_json(Path(result["dataset_dir"]) / "manifest.json")
     assert result["training_eligible"] is False
-    assert result["data_format"] == "sequence-v1"
+    assert result["data_format"] == "sequence"
     assert result["sequence_available"] is True
     assert manifest["training_eligible"] is False
     assert "training" not in manifest
@@ -308,7 +308,7 @@ def test_unknown_manifest_schema_is_rejected(tmp_path):
 def test_omitted_format_exports_sequence(tmp_path):
     _, result = export(tmp_path, snapshot([sequence_clip()]),
                        policy={"export_color": False})
-    assert result["data_format"] == "sequence-v1"
+    assert result["data_format"] == "sequence"
     bundle = Path(result["dataset_dir"])
     assert (bundle / "dataset.json").is_file()
     assert not (bundle / "training").exists()
@@ -374,7 +374,7 @@ def test_sequence_bundle_requires_deferred_reports(tmp_path):
     assert any("sampling" in error for error in verification["errors"])
 
 
-def test_v2_inventory_has_one_owner_per_file(tmp_path):
+def test_inventory_has_one_owner_per_file(tmp_path):
     _, result = export(tmp_path, snapshot([sequence_clip()]))
     bundle = Path(result["dataset_dir"])
     manifest = read_json(bundle / "manifest.json")
@@ -398,23 +398,23 @@ def test_v2_inventory_has_one_owner_per_file(tmp_path):
 
 
 def test_new_layout_never_reuses_old_package_directory(tmp_path):
+    from video2data.tasks.conversion.dataset_export.sequence_bundle import (
+        snapshot_content_sha256,
+    )
     from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
         build_sequence_dataset_identity,
     )
 
     payload = snapshot([sequence_clip()])
     _, result = export(tmp_path, payload)
-    identity = build_sequence_dataset_identity(payload["batch"], POLICY)
+    batch = dict(payload["batch"],
+                 content_sha256=snapshot_content_sha256(payload))
+    identity = build_sequence_dataset_identity(batch, POLICY)
     legacy = dict(identity["identity"])
     legacy.pop("source_layout_version")
     legacy_id = "dataset_" + digest(legacy)[:24]
     assert Path(result["dataset_dir"]).name == identity["dataset_id"]
     assert Path(result["dataset_dir"]).name != legacy_id
-
-
-def test_old_v1_sequence_fixture_still_verifies():
-    fixture = Path(__file__).with_name("fixtures") / "sequence_v1"
-    assert verify_sequence_dataset(fixture)["passed"] is True
 
 
 def test_unknown_source_decision_file_is_not_mutable_exception(tmp_path):
@@ -449,17 +449,124 @@ def test_bad_duplicates_group_shape_is_rejected(tmp_path):
                for error in verification["errors"])
 
 
+def test_missing_processing_complete_defaults_false(tmp_path):
+    payload = snapshot([sequence_clip()])
+    payload.pop("processing_complete")
+    _, result = export(tmp_path, payload)
+    manifest = read_json(Path(result["dataset_dir"]) / "manifest.json")
+    assert manifest["processing_complete"] is False
+    assert result["processing_complete"] is False
+
+
+def test_malformed_report_objects_are_rejected_without_crashing(tmp_path):
+    _, result = export(tmp_path, snapshot([sequence_clip()]))
+    bundle = Path(result["dataset_dir"])
+    index = read_json(bundle / "dataset.json")
+    source = index["sources"][0]
+    sequence = index["sequences"][0]
+    targets = {
+        "reports/summary.json": "summary_invalid",
+        "reports/duplicates.json": "duplicates_report_invalid",
+        source["source_path"]: "source_json_invalid",
+        source["reports"]["summary"]: "source_summary_invalid",
+        source["reports"]["stages"][0]: "stage_report_invalid",
+        sequence["relative_path"] + "/record.json": "record_invalid",
+    }
+    for relative, expected in targets.items():
+        original = (bundle / relative).read_bytes()
+        (bundle / relative).write_text("[]\n", encoding="utf-8")
+        verification = verify_sequence_dataset(bundle)
+        assert verification["passed"] is False
+        assert any(expected in error for error in verification["errors"]), (
+            relative, verification["errors"])
+        (bundle / relative).write_bytes(original)
+        assert verify_sequence_dataset(bundle)["passed"] is True
+
+
+def test_null_duplicates_report_is_rejected_without_crashing(tmp_path):
+    _, result = export(tmp_path, snapshot([sequence_clip()]))
+    bundle = Path(result["dataset_dir"])
+    (bundle / "reports/duplicates.json").write_text("null\n", encoding="utf-8")
+    verification = verify_sequence_dataset(bundle)
+    assert verification["passed"] is False
+    assert any("duplicates_report_invalid" in error
+               for error in verification["errors"])
+
+
+def test_nested_report_shapes_are_rejected_without_crashing(tmp_path):
+    _, result = export(tmp_path, snapshot([sequence_clip()]))
+    bundle = Path(result["dataset_dir"])
+    index = read_json(bundle / "dataset.json")
+    source = index["sources"][0]
+    atomic_json(bundle / source["reports"]["summary"],
+                {"sequence_counts": ["bad"]})
+    atomic_json(bundle / source["reports"]["stages"][0],
+                {"execution": "succeeded", "evidence": "bad"})
+    verification = verify_sequence_dataset(bundle)
+    assert verification["passed"] is False
+    assert any("source_summary_counts_invalid" in error
+               for error in verification["errors"])
+    assert any("stage_report_evidence_invalid" in error
+               for error in verification["errors"])
+
+
+def test_non_object_index_is_rejected_without_crashing(tmp_path):
+    _, result = export(tmp_path, snapshot([sequence_clip()]))
+    bundle = Path(result["dataset_dir"])
+    manifest = read_json(bundle / "manifest.json")
+    atomic_json(bundle / "dataset.json", {})
+    manifest["data"]["manifest_sha256"] = sha256(bundle / "dataset.json")
+    atomic_json(bundle / "manifest.json", manifest)
+    verification = verify_sequence_dataset(bundle)
+    assert verification["passed"] is False
+    assert verification["counts"] == {}
+    assert any("sequence_index" in error and "invalid" in error
+               for error in verification["errors"])
+
+
+def test_changed_snapshot_does_not_reuse_stale_package(tmp_path):
+    output, first = export(tmp_path, snapshot([sequence_clip()]))
+    assert first["status"] == "created"
+    changed = snapshot([sequence_clip(source_indices=(4, 5))])
+    _, second = export(tmp_path, changed, output=output)
+    assert second["dataset_id"] != first["dataset_id"]
+    assert second["status"] == "created"
+
+
+def test_source_hash_cache_is_shared_by_rgb_writes(tmp_path, monkeypatch):
+    import numpy as np
+
+    from video2data.tasks.conversion.dataset_export import sequence_data
+
+    source_file = tmp_path / "source.mp4"
+    source_file.write_bytes(b"source-bytes")
+    source = {"path": str(source_file), "sha256": sha256(source_file)}
+    calls = []
+    real_sha256 = sequence_data.sha256
+    monkeypatch.setattr(sequence_data, "sha256",
+                        lambda path: calls.append(path) or real_sha256(path))
+    monkeypatch.setattr(
+        sequence_data, "decode_color_rows",
+        lambda *args, **kwargs: np.zeros((1, 2, 2, 3), dtype=np.uint8))
+    cache = {}
+    sequence_data.write_rgb_atomic(
+        tmp_path / "first.npy", source, [0], [0.0], 2, 2, 0.04, cache)
+    sequence_data.write_rgb_atomic(
+        tmp_path / "second.npy", source, [0], [0.0], 2, 2, 0.04, cache)
+    assert len(calls) == 1
+
+
 def test_sequence_exit_codes(tmp_path):
     _, complete = export(
         tmp_path / "complete", snapshot([sequence_clip()]),
-        policy=dict(POLICY, data_format="sequence-v1"))
-    assert complete["data_format"] == "sequence-v1"
+        policy=dict(POLICY, data_format="sequence"))
+    assert complete["data_format"] == "sequence"
     assert managed_exit_code(complete) == 0
 
     _, partial = export(
         tmp_path / "partial",
         snapshot([sequence_clip()], processing_complete=False),
-        policy=dict(POLICY, data_format="sequence-v1"))
+        policy=dict(POLICY, data_format="sequence"))
     assert managed_exit_code(partial) == 1
     assert verify_sequence_dataset(
         Path(partial["dataset_dir"]))["passed"] is True
@@ -467,7 +574,214 @@ def test_sequence_exit_codes(tmp_path):
     _, empty = export(
         tmp_path / "empty",
         snapshot([sequence_clip(scale_status="unverified")]),
-        policy=dict(POLICY, data_format="sequence-v1"))
+        policy=dict(POLICY, data_format="sequence"))
     assert managed_exit_code(empty) == 1
 
     assert managed_exit_code({"ok": False}) == 2
+
+
+def test_export_verify_review_and_reader_share_contract(tmp_path):
+    from video2data.managed_publication import load_managed_dataset
+
+    _, result = export(tmp_path, snapshot([sequence_clip()]))
+    bundle = Path(result["dataset_dir"])
+    assert verify_sequence_dataset(bundle)["passed"] is True
+
+    overview = load_managed_dataset(bundle)
+    assert overview["data"]["kind"] == "overview"
+    scoped = load_managed_dataset(bundle, SHA_A)
+    assert scoped["data"]["kind"] == "sequence"
+    assert scoped["clips"][0]["sequence_id"].startswith("sequence_")
+
+    sequence = load_sequence(first_sequence(bundle))
+    assert sequence["schema"] == "zero-foundry/sequence"
+    assert read_depth_m(sequence, [0]).shape == (1, 4, 5)
+
+
+@pytest.mark.parametrize("schema", [
+    "zero-foundry/sequence-dataset-v1",
+    "zero-foundry/sequence-dataset-v2",
+])
+def test_old_sequence_package_format_is_explicitly_unsupported(
+        tmp_path, schema):
+    from video2data.managed_publication import load_managed_dataset
+
+    bundle = tmp_path / "old"
+    bundle.mkdir()
+    (bundle / "manifest.json").write_text(
+        json.dumps({"schema_version": schema}), encoding="utf-8")
+    result = verify_sequence_dataset(bundle)
+    assert result["passed"] is False
+    assert any("unsupported_dataset_format" in error
+               for error in result["errors"])
+    with pytest.raises(ValueError, match="unsupported_dataset_format"):
+        load_managed_dataset(bundle)
+
+
+def test_verified_source_sha_caches_unchanged_source(tmp_path, monkeypatch):
+    from video2data.tasks.conversion.dataset_export import sequence_data
+
+    source_file = tmp_path / "source.mp4"
+    source_file.write_bytes(b"source-bytes")
+    source = {"path": str(source_file), "sha256": sha256(source_file)}
+    calls = []
+    real_sha256 = sequence_data.sha256
+    monkeypatch.setattr(sequence_data, "sha256",
+                        lambda path: calls.append(path) or real_sha256(path))
+    cache = {}
+    first = sequence_data.verified_source_sha(source, cache)
+    second = sequence_data.verified_source_sha(source, cache)
+    assert first == second == source["sha256"]
+    assert len(calls) == 1
+
+
+def test_source_hash_cache_invalidates_on_change(tmp_path, monkeypatch):
+    from video2data.tasks.conversion.dataset_export import sequence_data
+
+    source_file = tmp_path / "source.mp4"
+    source_file.write_bytes(b"first")
+    source = {"path": str(source_file), "sha256": sha256(source_file)}
+    calls = []
+    real_sha256 = sequence_data.sha256
+    monkeypatch.setattr(sequence_data, "sha256",
+                        lambda path: calls.append(path) or real_sha256(path))
+    cache = {}
+    sequence_data.verified_source_sha(source, cache)
+
+    source_file.write_bytes(b"second")
+    with pytest.raises(ValueError, match="color_source_hash_mismatch"):
+        sequence_data.verified_source_sha(source, cache)
+
+    source["sha256"] = sha256(source_file)
+    assert sequence_data.verified_source_sha(source, cache) \
+        == source["sha256"]
+    assert len(calls) == 3
+
+
+def test_source_change_during_read_is_rejected(tmp_path, monkeypatch):
+    import numpy as np
+
+    from video2data.tasks.conversion.dataset_export import sequence_data
+
+    source_file = tmp_path / "source.mp4"
+    source_file.write_bytes(b"first")
+    source = {"path": str(source_file), "sha256": sha256(source_file)}
+
+    def tampering_decode(video_path, *args, **kwargs):
+        Path(video_path).write_bytes(b"changed-during-read")
+        return np.zeros((1, 2, 2, 3), dtype=np.uint8)
+
+    monkeypatch.setattr(sequence_data, "decode_color_rows",
+                        tampering_decode)
+    with pytest.raises(ValueError, match="color_source_hash_mismatch"):
+        sequence_data.write_rgb_atomic(
+            tmp_path / "rgb.npy", source, [0], [0.0], 2, 2, 0.04)
+
+
+def _bundle_for_index_cache(tmp_path):
+    from video2data.managed_publication import (
+        BUNDLE_CACHE, INDEX_CACHE,
+    )
+    from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
+        resolve_sequence_layout,
+    )
+
+    _, result = export(tmp_path, snapshot([sequence_clip()]))
+    bundle = Path(result["dataset_dir"])
+    manifest = read_json(bundle / "manifest.json")
+    layout = resolve_sequence_layout(manifest)
+    INDEX_CACHE.clear()
+    BUNDLE_CACHE.clear()
+    return bundle, manifest, layout
+
+
+def test_load_index_reuses_unchanged_parse(tmp_path, monkeypatch):
+    from video2data import managed_publication
+
+    bundle, manifest, layout = _bundle_for_index_cache(tmp_path)
+    calls = {"sha256": 0, "read_json": 0, "validate": 0}
+    real_sha256 = managed_publication.sha256
+    real_read_json = managed_publication.read_json
+    real_validate = managed_publication.validate_sequence_index
+
+    monkeypatch.setattr(
+        managed_publication, "sha256",
+        lambda path: calls.__setitem__(
+            "sha256", calls["sha256"] + 1) or real_sha256(path))
+    monkeypatch.setattr(
+        managed_publication, "read_json",
+        lambda path: calls.__setitem__(
+            "read_json", calls["read_json"] + 1) or real_read_json(path))
+    monkeypatch.setattr(
+        managed_publication, "validate_sequence_index",
+        lambda payload: calls.__setitem__(
+            "validate", calls["validate"] + 1) or real_validate(payload))
+
+    first, _ = managed_publication.load_index(bundle, manifest, layout)
+    after_first = dict(calls)
+    second, _ = managed_publication.load_index(bundle, manifest, layout)
+    assert first == second
+    assert calls == after_first
+    assert calls == {"sha256": 1, "read_json": 1, "validate": 1}
+
+
+def test_cached_index_does_not_skip_inventory_check(tmp_path):
+    import numpy as np
+
+    from video2data import managed_publication
+
+    bundle, manifest, layout = _bundle_for_index_cache(tmp_path)
+    managed_publication.load_index(bundle, manifest, layout)
+    index = read_json(bundle / "dataset.json")
+    depth_path = bundle / index["sequences"][0]["files"]["depth"]
+    depth = np.load(depth_path)
+    depth[0, 0, 0] = 9.0
+    np.save(depth_path, depth)
+
+    with pytest.raises(ValueError, match="file_integrity_failed"):
+        managed_publication.load_index(bundle, manifest, layout)
+
+    other = tmp_path / "other"
+    _, result = export(other, snapshot([sequence_clip()]))
+    other_bundle = Path(result["dataset_dir"])
+    other_manifest = read_json(other_bundle / "manifest.json")
+    other_layout = managed_publication.resolve_sequence_layout(
+        other_manifest)
+    managed_publication.INDEX_CACHE.clear()
+    managed_publication.BUNDLE_CACHE.clear()
+    managed_publication.load_index(other_bundle, other_manifest, other_layout)
+    other_index = read_json(other_bundle / "dataset.json")
+    record_path = (other_bundle / other_index["sequences"][0]["files"][
+        "record"])
+    record_path.unlink()
+    with pytest.raises(ValueError, match="bundle_inventory_missing"):
+        managed_publication.load_index(
+            other_bundle, other_manifest, other_layout)
+
+
+def test_index_cache_invalidates_on_manifest_change(tmp_path, monkeypatch):
+    from video2data import managed_publication
+
+    bundle, manifest, layout = _bundle_for_index_cache(tmp_path)
+    calls = {"sha256": 0, "read_json": 0, "validate": 0}
+    real_sha256 = managed_publication.sha256
+    real_read_json = managed_publication.read_json
+    real_validate = managed_publication.validate_sequence_index
+    monkeypatch.setattr(
+        managed_publication, "sha256",
+        lambda path: calls.__setitem__(
+            "sha256", calls["sha256"] + 1) or real_sha256(path))
+    monkeypatch.setattr(
+        managed_publication, "read_json",
+        lambda path: calls.__setitem__(
+            "read_json", calls["read_json"] + 1) or real_read_json(path))
+    monkeypatch.setattr(
+        managed_publication, "validate_sequence_index",
+        lambda payload: calls.__setitem__(
+            "validate", calls["validate"] + 1) or real_validate(payload))
+
+    managed_publication.load_index(bundle, manifest, layout)
+    assert calls == {"sha256": 1, "read_json": 1, "validate": 1}
+    changed = dict(manifest, batch={"batch_id": "changed"})
+    managed_publication.load_index(bundle, changed, layout)
+    assert calls == {"sha256": 2, "read_json": 2, "validate": 2}

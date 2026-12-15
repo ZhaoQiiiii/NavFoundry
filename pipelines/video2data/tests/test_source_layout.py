@@ -1,14 +1,11 @@
-"""Source-level v2 paths, layout resolution and package contracts."""
-
-import json
-from pathlib import Path
+"""Source-scoped sequence paths, layout resolution and package contracts."""
 
 import pytest
 
-from video2data.common.storage.local import digest, read_json
+from video2data.common.storage.local import digest
 from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
-    SEQUENCE_BUNDLE_SCHEMA_VERSION_V2,
-    SEQUENCE_INDEX_SCHEMA_VERSION_V2,
+    SEQUENCE_BUNDLE_SCHEMA_VERSION,
+    SEQUENCE_INDEX_SCHEMA_VERSION,
     build_sequence_dataset_identity,
     build_sequence_identity,
     resolve_sequence_layout,
@@ -17,14 +14,10 @@ from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import 
     validate_sequence_bundle_manifest,
     validate_sequence_index,
 )
-from video2data.tasks.evaluation.manifest_validate.sequence_bundle import (
-    verify_sequence_dataset,
-)
 
 SHA_A = "a" * 64
 SHA_B = "b" * 64
 SHORT = "c" * 24
-FIXTURE = Path(__file__).with_name("fixtures") / "sequence_v1"
 
 
 def source_row(video_id=SHA_A, counts=None, **overrides):
@@ -86,7 +79,7 @@ def sequence_index(rows=None, sources=None):
                 seen.add(path)
                 files.append({"path": path, "size": 1, "sha256": "1" * 64})
     return {
-        "schema_version": SEQUENCE_INDEX_SCHEMA_VERSION_V2,
+        "schema_version": SEQUENCE_INDEX_SCHEMA_VERSION,
         "dataset_id": "dataset_" + "0" * 24,
         "export_rules_version": "sequence-export-v1",
         "sources": sources,
@@ -116,7 +109,7 @@ def bundle_manifest(index=None, files=None):
         ("video_%s/review/assets/dataset_review.js" % SHA_A, "b" * 64),
     ]
     return {
-        "schema_version": SEQUENCE_BUNDLE_SCHEMA_VERSION_V2,
+        "schema_version": SEQUENCE_BUNDLE_SCHEMA_VERSION,
         "dataset_id": index["dataset_id"],
         "profile": "zero-foundry",
         "training_eligible": False,
@@ -171,21 +164,12 @@ def test_layout_version_changes_dataset_identity():
     legacy = dict(identity["identity"])
     legacy.pop("source_layout_version")
     assert identity["dataset_id"] != "dataset_" + digest(legacy)[:24]
-
-    v1_manifest = read_json(FIXTURE / "manifest.json")
-    assert resolve_sequence_layout(v1_manifest) == {
-        "version": 1, "index_path": "sequences/dataset.json",
-        "data_root": "sequences", "source_scoped": False}
     assert resolve_sequence_layout(bundle_manifest()) == {
-        "version": 2, "index_path": "dataset.json",
+        "index_path": "dataset.json",
         "data_root": ".", "source_scoped": True}
 
 
-def test_frozen_v1_fixture_still_verifies():
-    assert verify_sequence_dataset(FIXTURE)["passed"] is True
-
-
-def test_v2_index_and_manifest_validate():
+def test_index_and_manifest_validate():
     index = sequence_index()
     validate_sequence_index(index)
     validate_sequence_bundle_manifest(bundle_manifest(index))

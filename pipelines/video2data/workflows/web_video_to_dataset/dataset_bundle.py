@@ -16,9 +16,6 @@ from video2data.deploy.models.gpu_devices import DEFAULT_MIN_FREE_MEMORY_MB, val
 from video2data.tasks.alignment.camera_pose_estimate.geometry_quality import (
     check_geometry,
 )
-from video2data.tasks.conversion.dataset_export.candidate_bundle import (
-    export_candidate_bundle,
-)
 from video2data.tasks.alignment.camera_pose_estimate.prediction_contract import (
     MANAGED_PROFILE,
     load_prediction,
@@ -30,7 +27,6 @@ from video2data.tasks.conversion.dataset_export.sequence_bundle import (
 from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
     SEQUENCE_EXPORT_RULES_VERSION,
 )
-from video2data.tasks.conversion.dataset_export.wam_dataset import build_wam_dataset
 from video2data.tasks.evaluation.dataset_statistics.managed_reports import STAGE_ORDER
 from video2data.tasks.processing.filter.media_quality_filter.scene_refinement import (
     effective_quality,
@@ -38,63 +34,6 @@ from video2data.tasks.processing.filter.media_quality_filter.scene_refinement im
 from video2data.tasks.segmentation.clip_policy import review_range_rejection
 from video2data.tasks.segmentation.sequence_clips import split_sequence_clips
 from video2data.workflows.web_video_to_dataset.workflow import Workflow
-
-
-def required_stages_complete(verification):
-    if not isinstance(verification, dict):
-        return False
-    if verification.get("cpu_processing_passed") is not True:
-        return False
-    if verification.get("blocked_stages"):
-        return False
-    if not (verification.get("model_verification") or {}).get("passed"):
-        return False
-    return True
-
-
-def prepare_video_dataset_bundle(runtime_config, derivation_config, output_root):
-    """运行必要阶段并导出本次运行产生的候选包；失败时不打包旧结果。"""
-    processing_root = Path(runtime_config["root"]).resolve()
-    candidate_root = Path(output_root).resolve()
-    if (candidate_root == processing_root
-            or candidate_root.is_relative_to(processing_root)
-            or processing_root.is_relative_to(candidate_root)):
-        raise ValueError("candidate_output_overlaps_processing_root")
-    workflow = Workflow(runtime_config)
-    try:
-        verification = workflow.execute()
-    except Exception as error:
-        raise ValueError("workflow_execution_failed: " + type(error).__name__) from None
-    if not required_stages_complete(verification):
-        raise ValueError("workflow_required_stages_incomplete")
-    publication_path = workflow.run / "publication.json"
-    if not publication_path.is_file():
-        raise ValueError("workflow_publication_missing")
-    publication = read_json(publication_path)
-    review_dir = Path(publication["published_path"])
-    if not review_dir.is_dir():
-        raise ValueError("workflow_publication_missing")
-    build = build_wam_dataset(review_dir, dict(derivation_config, action="build"),
-                              processing_root)
-    if build.get("ok") is not True:
-        raise ValueError("derivation_build_failed")
-    derivation_id, derived_dir = build["derivation_id"], build["derived_dir"]
-    model = (derivation_config.get("annotation") or {}).get("model")
-    if isinstance(model, dict):
-        annotate = build_wam_dataset(
-            review_dir, dict(derivation_config, action="annotate",
-                             derivation_id=derivation_id), processing_root)
-        if annotate.get("ok") is not True:
-            raise ValueError("derivation_annotation_failed")
-        derivation_id, derived_dir = annotate["derivation_id"], annotate["derived_dir"]
-    exported = export_candidate_bundle(review_dir, Path(derived_dir), output_root)
-    return {"ok": True, "run_id": workflow.id,
-            "dataset_version": publication["dataset_version"],
-            "derivation_id": derivation_id,
-            "candidate_bundle_dir": exported["bundle_dir"],
-            "bundle_id": exported["bundle_id"],
-            "training_release_created": False,
-            "counts": exported["counts"], "missing": exported["missing"]}
 
 
 def apply_managed_vipe_defaults(runtime_config):
@@ -143,6 +82,27 @@ def managed_exit_code(result):
     if result.get("sequence_available") is not True:
         return 1
     return 0
+
+
+def sequence_verification_complete(verification):
+    """True only when a verification receipt supports a complete export."""
+    if not isinstance(verification, dict):
+        return False
+    if verification.get("cpu_processing_passed") is not True:
+        return False
+    if verification.get("blocked_stages") \
+            or verification.get("failed_stages"):
+        return False
+    if (verification.get("model_verification") or {}).get("passed") is not True:
+        return False
+    semantic = verification.get("semantic_verification")
+    if semantic is not None and semantic.get("passed") is not True:
+        return False
+    if verification.get("errors"):
+        return False
+    if "passed" in verification and verification.get("passed") is not True:
+        return False
+    return True
 
 
 def _rows_from_run(run):
@@ -544,12 +504,7 @@ def managed_run_snapshot(workflow, verification, policy):
             clip["geometry_reason"] = shot.get("geometry_reason")
             clip["image_geometry"] = shot.get("image_geometry")
             clips.append(clip)
-    verification_ok = False
-    if isinstance(verification, dict):
-        verification_ok = bool(
-            verification.get("cpu_processing_passed") is True
-            and not verification.get("blocked_stages")
-            and (verification.get("model_verification") or {}).get("passed") is True)
+    verification_ok = sequence_verification_complete(verification)
     statuses = [row["status"] for row in inputs]
     processing_complete = bool(
         verification_ok and not geometry_rejections
@@ -613,7 +568,7 @@ def prepare_managed_dataset(runtime_config, export_config, output_root,
             or output_root.is_relative_to(processing_root)
             or processing_root.is_relative_to(output_root)):
         raise ValueError("managed_output_overlaps_processing_root")
-    workflow = Workflow(runtime_config, run_id)
+    workflow = Workflow(runtime_config, run_id, publish_legacy=False)
     failure = None
     try:
         verification = workflow.execute()
@@ -625,4 +580,8 @@ def prepare_managed_dataset(runtime_config, export_config, output_root,
                                      review_resources)
     if failure:
         result["processing_error"] = failure
+    elif result.get("ok") is True:
+        final_state = workflow.finalize_sequence(result)
+        result["run_id"] = workflow.id
+        result["execution"] = final_state["execution"]
     return result

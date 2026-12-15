@@ -57,7 +57,7 @@ def sequence_index(rows=None):
                 seen.add(path)
                 files.append({"path": path, "size": 10, "sha256": "1" * 64})
     return {
-        "schema_version": "zero-foundry/sequence-index-v2",
+        "schema_version": "zero-foundry/sequence-index",
         "dataset_id": "dataset_" + "0" * 24,
         "export_rules_version": "sequence-export-v1",
         "sources": [{"video_id": SHA_A, "sha256": SHA_A,

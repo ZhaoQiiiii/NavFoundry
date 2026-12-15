@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .contract import SAMPLE_SCHEMA, inspect_sequence_directory
+from .contract import SAMPLE_SCHEMA, SEQUENCE_SCHEMA, inspect_sequence_directory
 
 
 def validate_sequence(directory):
@@ -34,7 +34,7 @@ def read_depth_m(sequence, rows):
     if not isinstance(sequence, dict):
         raise ValueError("sequence must be the dict returned by load_sequence")
     schema = sequence.get("schema")
-    if schema not in (SAMPLE_SCHEMA, "zero-foundry/sequence-v1"):
+    if schema not in (SAMPLE_SCHEMA, SEQUENCE_SCHEMA):
         raise ValueError("sequence has an unknown schema")
     depth_path = sequence.get("depth_path")
     if depth_path is None:

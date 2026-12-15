@@ -25,6 +25,7 @@ REGISTRY = OperatorRegistry([
     Operator("prompt_video_summary", "evaluation", T+"evaluation.dataset_statistics.prompt_video_screening:summarize", limitation="reject/review/retain-candidate separate from incomplete execution; human confirmation required"),
     Operator("segments", "segmentation", T+"segmentation.fixed_clip:segmentation", limitation="analysis windows, not action boundaries"),
     Operator("publish", "conversion", T+"conversion.dataset_export:publish", limitation="review only"),
+    Operator("sequence_export", "conversion", T+"conversion.dataset_export.sequence_bundle:export_sequence_dataset"),
     Operator("verify", "evaluation", T+"evaluation.manifest_validate.video:verify"),
     Operator("rosbag_ingest", "acquisition", T+"acquisition.real.rosbag_ingest:acquire"),
     Operator("rosbag_prepare", "processing", T+"processing.standardize.sensor_standardize.rosbag:prepare"),

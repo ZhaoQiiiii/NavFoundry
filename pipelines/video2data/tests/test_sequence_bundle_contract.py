@@ -4,6 +4,7 @@ import pytest
 
 from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
     SEQUENCE_BUNDLE_SCHEMA_VERSION,
+    SEQUENCE_DATA_FORMAT,
     SEQUENCE_INDEX_SCHEMA_VERSION,
     SEQUENCE_RECORD_SCHEMA_VERSION,
     build_sequence_dataset_identity,
@@ -19,11 +20,30 @@ SHA_B = "b" * 64
 SHORT = "c" * 24
 
 
+def source_row(video_id=SHA_A):
+    return {
+        "video_id": video_id,
+        "sha256": video_id,
+        "aliases": ["a.mp4"],
+        "input_ids": ["sample_1"],
+        "split": "train",
+        "source_path": "video_%s/source.json" % video_id,
+        "review_path": "video_%s/review/index.html" % video_id,
+        "reports": {
+            "summary": "video_%s/reports/summary.json" % video_id,
+            "stages": ["video_%s/reports/stages/vipe.json" % video_id],
+        },
+        "status": "succeeded",
+        "counts": {"sequences": 1, "frames": 3},
+    }
+
+
 def sequence_row(sequence_id=None, video_id=SHA_A, relative_path=None,
                  frames=3, record_color=False, intrinsics_source="unavailable",
                  native_intrinsics=False):
     sequence_id = sequence_id or "sequence_" + SHORT
-    relative_path = relative_path or f"video_{video_id}/clip_{SHORT}"
+    relative_path = relative_path or "video_%s/sequence_%s" % (
+        video_id, SHORT)
     files = {
         "depth": relative_path + "/depth.npy",
         "trajectory": relative_path + "/trajectory.npz",
@@ -57,9 +77,7 @@ def sequence_row(sequence_id=None, video_id=SHA_A, relative_path=None,
 
 def sequence_index(rows=None, sources=None, counts=None):
     rows = [sequence_row()] if rows is None else rows
-    sources = sources or [{
-        "video_id": SHA_A, "sha256": SHA_A, "aliases": ["a.mp4"],
-        "input_ids": ["sample_1"], "split": "train"}]
+    sources = [source_row()] if sources is None else sources
     seen = set()
     files = []
     for row in rows:
@@ -96,18 +114,17 @@ def bundle_manifest(index=None, **overrides):
         "processing_complete": True,
         "sequence_available": index["counts"]["sequences"] > 0,
         "batch": {"batch_id": "batch_1"},
-        "data": {"kind": "sequence", "manifest": "sequences/dataset.json",
+        "data": {"kind": "sequence", "manifest": "dataset.json",
                  "manifest_sha256": "2" * 64},
         "reports": {"summary": "reports/summary.json",
-                    "stages": ["reports/stages/register.json"]},
-        "review": {"index": "review/index.html", "assets": [],
-                   "decisions": "review/decisions.jsonl"},
+                    "duplicates": "reports/duplicates.json"},
+        "review": {"index": "index.html", "assets": []},
         "counts": dict(index["counts"]),
         "files": [
             {"path": "reports/summary.json", "size": 1, "sha256": "3" * 64},
-            {"path": "reports/stages/register.json", "size": 1,
+            {"path": "reports/duplicates.json", "size": 1,
              "sha256": "4" * 64},
-            {"path": "review/index.html", "size": 1, "sha256": "5" * 64},
+            {"path": "index.html", "size": 1, "sha256": "5" * 64},
         ],
     }
     manifest.update(overrides)
@@ -115,16 +132,16 @@ def bundle_manifest(index=None, **overrides):
 
 
 def test_fixed_schema_values_and_two_level_inventory():
-    assert SEQUENCE_RECORD_SCHEMA_VERSION == "zero-foundry/sequence-v1"
-    assert SEQUENCE_INDEX_SCHEMA_VERSION == "zero-foundry/sequence-index-v1"
-    assert SEQUENCE_BUNDLE_SCHEMA_VERSION == "zero-foundry/sequence-dataset-v1"
+    assert SEQUENCE_RECORD_SCHEMA_VERSION == "zero-foundry/sequence"
+    assert SEQUENCE_INDEX_SCHEMA_VERSION == "zero-foundry/sequence-index"
+    assert SEQUENCE_BUNDLE_SCHEMA_VERSION == "zero-foundry/sequence-dataset"
 
     index = sequence_index()
     validate_sequence_index(index)
     manifest = bundle_manifest(index)
     validate_sequence_bundle_manifest(manifest)
     assert manifest["data"]["kind"] == "sequence"
-    assert manifest["data"]["manifest"] == "sequences/dataset.json"
+    assert manifest["data"]["manifest"] == "dataset.json"
     assert set(manifest["counts"]) == {"inputs", "videos",
                                        "sequences", "frames"}
     assert "training" not in manifest
@@ -146,10 +163,7 @@ def test_index_rejects_absolute_escaping_paths_and_duplicate_ids():
     with pytest.raises(ValueError, match="duplicate"):
         validate_sequence_index(duplicated)
 
-    sources = [{"video_id": SHA_A, "sha256": SHA_A, "aliases": ["a.mp4"],
-                "split": "train"},
-               {"video_id": SHA_A, "sha256": SHA_A, "aliases": ["b.mp4"],
-                "split": "validation"}]
+    sources = [source_row(SHA_A), source_row(SHA_A)]
     with pytest.raises(ValueError, match="duplicate"):
         validate_sequence_index(sequence_index([sequence_row()], sources))
 
@@ -186,7 +200,7 @@ def test_bundle_manifest_owns_only_reports_and_review():
 
     duplicated = bundle_manifest()
     duplicated["files"].append(
-        {"path": "sequences/dataset.json", "size": 1, "sha256": "6" * 64})
+        {"path": "dataset.json", "size": 1, "sha256": "6" * 64})
     with pytest.raises(ValueError):
         validate_sequence_bundle_manifest(duplicated)
 
@@ -229,7 +243,7 @@ def test_sequence_identity_ignores_training_window_policy():
     identity_a = build_sequence_dataset_identity(batch, policy_a)
     identity_b = build_sequence_dataset_identity(batch, policy_b)
     assert identity_a["dataset_id"] == identity_b["dataset_id"]
-    assert identity_a["identity"]["data_format"] == "sequence-v1"
+    assert identity_a["identity"]["data_format"] == "sequence"
     assert identity_a["identity"]["export_rules_version"] == "sequence-export-v1"
 
     sequence = build_sequence_identity(SHA_A, [4, 6], "window_1", "domain_1")
@@ -253,6 +267,22 @@ def test_sequence_identity_ignores_training_window_policy():
         SHA_A, [4, 6], "window_1", "domain_2")
     assert other_range["sequence_id"] != sequence["sequence_id"]
     assert other_domain["sequence_id"] != sequence["sequence_id"]
+
+
+def test_dataset_identity_ignores_output_profile():
+    batch = {"batch_id": "batch_1"}
+    policy = {"export_color": False, "split_seed": 0}
+    base = build_sequence_dataset_identity(batch, policy)
+    profiled = build_sequence_dataset_identity(
+        batch, dict(policy, output_profile="candidate-bundle"))
+    assert profiled["dataset_id"] == base["dataset_id"]
+
+    color = build_sequence_dataset_identity(
+        batch, dict(policy, export_color=True))
+    seed = build_sequence_dataset_identity(
+        batch, dict(policy, split_seed=1))
+    assert color["dataset_id"] != base["dataset_id"]
+    assert seed["dataset_id"] != base["dataset_id"]
 
 
 def test_split_gap_policy_changes_sequence_dataset_identity():
@@ -304,3 +334,24 @@ def test_relative_parts_reject_remote_absolute_and_parent_paths():
     assert sequence_relative_parts(
         "video_x/sequence_y/depth.npy", "sequence_index") == (
             "video_x", "sequence_y", "depth.npy")
+
+
+def test_sequence_schema_names_have_no_version_suffix():
+    from shared.sequence_data.contract import SEQUENCE_SCHEMA
+
+    assert SEQUENCE_SCHEMA == "zero-foundry/sequence"
+    assert SEQUENCE_RECORD_SCHEMA_VERSION == "zero-foundry/sequence"
+    assert SEQUENCE_INDEX_SCHEMA_VERSION == "zero-foundry/sequence-index"
+    assert SEQUENCE_BUNDLE_SCHEMA_VERSION == "zero-foundry/sequence-dataset"
+    assert SEQUENCE_DATA_FORMAT == "sequence"
+
+
+def test_unversioned_format_has_distinct_dataset_identity():
+    from video2data.common.storage.local import digest
+
+    identity = build_sequence_dataset_identity({"batch_id": "batch_1"}, {})
+    legacy = dict(identity["identity"])
+    legacy["schema_version"] = "zero-foundry/sequence-dataset-v2"
+    legacy["data_format"] = "sequence-v1"
+    legacy_id = "dataset_" + digest(legacy)[:24]
+    assert identity["dataset_id"] != legacy_id

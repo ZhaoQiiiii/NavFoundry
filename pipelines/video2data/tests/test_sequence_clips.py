@@ -92,6 +92,14 @@ def test_time_gap_and_failure_ranges_preserve_boundaries():
     assert all(np.isfinite(clip["camera_to_world"]).all() for clip in clips)
 
 
+def test_split_shot_preserves_shot_start():
+    window = dict(window_record("window_1", 4, 7), shot_start=2)
+    clips = split_sequence_clips(
+        sample([window]), {"shots": [shot("window_1", 4, 7)]}, {})
+    assert len(clips) == 1
+    assert clips[0]["shot_start"] == 2
+
+
 def test_analysis_domains_never_merge():
     first = shot("window_1", 0, 5, "domain_1", start_time=0.0)
     second = shot("window_2", 5, 10, "domain_2", start_time=100.0)

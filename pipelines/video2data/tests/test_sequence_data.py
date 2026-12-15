@@ -176,7 +176,7 @@ def test_old_prediction_without_geometry_remains_exportable(tmp_path):
     with np.load(folder / "trajectory.npz", allow_pickle=False) as trajectory:
         assert set(trajectory.files) == {"p", "q", "source_frame_indices"}
     record = json.loads((folder / "record.json").read_text())
-    assert record["schema"] == "zero-foundry/sequence-v1"
+    assert record["schema"] == "zero-foundry/sequence"
     assert record["status"] == "ok"
     assert record["producer"] == "video2data"
     assert record["record_color"] is False

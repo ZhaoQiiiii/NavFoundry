@@ -1,10 +1,10 @@
-"""Independent verification for sequence v1/v2 dataset packages.
+"""Independent verification for source-scoped sequence dataset packages.
 
-The layout view from the root manifest decides where the index and sequence
-data live. v1 keeps its ``sequences/`` layout; v2 uses package-root source and
-sequence directories with per-source reports/review. Numeric contracts come
-from the public ``shared.sequence_data`` reader; this module never imports the writer,
-models or the workflow.
+The root manifest decides where the index and sequence data live. The package
+keeps one layout: package-root source and sequence directories with per-source
+reports/review. Numeric contracts come from the public
+``shared.sequence_data`` reader; this module never imports the writer, models
+or the workflow.
 """
 
 import json
@@ -30,20 +30,23 @@ def load_sequence_validator():
     return validate_sequence
 
 
-def verify_sequence_reports(bundle_dir, manifest, index, layout, errors):
-    if layout["version"] == 1:
-        verify_sequence_reports_v1(bundle_dir, manifest, index, errors)
-    else:
-        verify_sequence_reports_v2(bundle_dir, manifest, index, errors)
-
-
-def verify_sequence_reports_v1(bundle_dir, manifest, index, errors):
+def read_json_object(bundle_dir, relative, label, errors):
+    """Read a bundle JSON member as an object, recording a typed failure."""
     try:
-        summary = read_json(
-            safe_child(bundle_dir, manifest["reports"]["summary"]))
+        payload = read_json(safe_child(bundle_dir, relative))
     except (OSError, ValueError, json.JSONDecodeError) as error:
-        errors.append("summary_unreadable: " + str(error))
-        summary = None
+        errors.append(label + "_unreadable: " + str(error))
+        return None
+    if not isinstance(payload, dict):
+        errors.append(label + "_invalid: " + relative)
+        return None
+    return payload
+
+
+def verify_sequence_reports(bundle_dir, manifest, index, errors):
+    listed = {row["path"] for row in manifest["files"]}
+    summary = read_json_object(
+        bundle_dir, manifest["reports"]["summary"], "summary", errors)
     if summary is not None:
         if summary.get("dataset_id") != manifest["dataset_id"]:
             errors.append("summary_dataset_id_mismatch")
@@ -51,68 +54,10 @@ def verify_sequence_reports_v1(bundle_dir, manifest, index, errors):
             errors.append("summary_sequence_counts_mismatch")
         if summary.get("window_counts") is not None:
             errors.append("summary_window_counts_not_null")
-    listed = {row["path"] for row in manifest["files"]}
-    for relative in manifest["reports"]["stages"]:
-        try:
-            payload = read_json(safe_child(bundle_dir, relative))
-        except (OSError, ValueError, json.JSONDecodeError) as error:
-            errors.append("stage_report_unreadable: " + str(error))
-            continue
-        if "execution" not in payload:
-            errors.append("stage_report_missing_execution: " + relative)
-        for evidence in payload.get("evidence") or []:
-            path = evidence.get("path", "")
-            if not isinstance(path, str) or not path.startswith(
-                    "reports/evidence/"):
-                errors.append("evidence_path_invalid: " + relative)
-                continue
-            if path not in listed:
-                errors.append("evidence_not_in_inventory: " + path)
-                continue
-            try:
-                safe_child(bundle_dir, path)
-            except ValueError:
-                errors.append("evidence_path_unsafe: " + path)
-    sampling_path = "reports/stages/sampling.json"
-    listed_stages = set(manifest["reports"]["stages"])
-    required = {
-        "geometry": "reports/stages/geometry.json",
-        "sampling": sampling_path,
-    }
-    for name, path in required.items():
-        if path not in listed_stages:
-            errors.append("required_stage_report_missing: " + name)
-    if sampling_path in listed_stages:
-        try:
-            sampling = read_json(safe_child(bundle_dir, sampling_path))
-        except (OSError, ValueError, json.JSONDecodeError) as error:
-            errors.append("sampling_report_unreadable: " + str(error))
-        else:
-            if sampling.get("execution") != "not_executed" \
-                    or sampling.get("reason") != "deferred_to_training":
-                errors.append("sampling_not_deferred")
-
-
-def verify_sequence_reports_v2(bundle_dir, manifest, index, errors):
-    listed = {row["path"] for row in manifest["files"]}
-    try:
-        summary = read_json(
-            safe_child(bundle_dir, manifest["reports"]["summary"]))
-    except (OSError, ValueError, json.JSONDecodeError) as error:
-        errors.append("summary_unreadable: " + str(error))
-    else:
-        if summary.get("dataset_id") != manifest["dataset_id"]:
-            errors.append("summary_dataset_id_mismatch")
-        if summary.get("sequence_counts") != index["counts"]:
-            errors.append("summary_sequence_counts_mismatch")
-        if summary.get("window_counts") is not None:
-            errors.append("summary_window_counts_not_null")
-    try:
-        duplicates = read_json(
-            safe_child(bundle_dir, manifest["reports"]["duplicates"]))
-    except (OSError, ValueError, json.JSONDecodeError) as error:
-        errors.append("duplicates_report_unreadable: " + str(error))
-    else:
+    duplicates = read_json_object(
+        bundle_dir, manifest["reports"]["duplicates"],
+        "duplicates_report", errors)
+    if duplicates is not None:
         groups = duplicates.get("groups")
         if not isinstance(groups, list):
             errors.append("duplicates_report_invalid")
@@ -134,24 +79,21 @@ def verify_sequence_reports_v2(bundle_dir, manifest, index, errors):
                      *source["reports"]["stages"]):
             if path not in listed:
                 errors.append("source_reference_not_in_inventory: " + path)
-        try:
-            source_payload = read_json(
-                safe_child(bundle_dir, source["source_path"]))
-        except (OSError, ValueError, json.JSONDecodeError) as error:
-            errors.append("source_json_unreadable: " + str(error))
-        else:
+        source_payload = read_json_object(
+            bundle_dir, source["source_path"], "source_json", errors)
+        if source_payload is not None:
             if source_payload.get("video_id") != video_id:
                 errors.append("source_id_mismatch: " + video_id)
             if source_payload.get("status") != source["status"]:
                 errors.append("source_status_mismatch: " + video_id)
-        try:
-            source_summary = read_json(
-                safe_child(bundle_dir, source["reports"]["summary"]))
-        except (OSError, ValueError, json.JSONDecodeError) as error:
-            errors.append("source_summary_unreadable: " + str(error))
-        else:
+        source_summary = read_json_object(
+            bundle_dir, source["reports"]["summary"],
+            "source_summary", errors)
+        if source_summary is not None:
             counts = source_summary.get("sequence_counts") or {}
-            if (counts.get("sequences") != source["counts"]["sequences"]
+            if not isinstance(counts, dict):
+                errors.append("source_summary_counts_invalid: " + video_id)
+            elif (counts.get("sequences") != source["counts"]["sequences"]
                     or counts.get("frames") != source["counts"]["frames"]):
                 errors.append("source_summary_counts_mismatch: " + video_id)
 
@@ -162,24 +104,29 @@ def verify_sequence_reports_v2(bundle_dir, manifest, index, errors):
                 errors.append("required_stage_report_missing: " + name)
         sampling_path = "%s/reports/stages/sampling.json" % directory
         if sampling_path in stages:
-            try:
-                sampling = read_json(safe_child(bundle_dir, sampling_path))
-            except (OSError, ValueError, json.JSONDecodeError) as error:
-                errors.append("sampling_report_unreadable: " + str(error))
-            else:
+            sampling = read_json_object(
+                bundle_dir, sampling_path, "sampling_report", errors)
+            if sampling is not None:
                 if sampling.get("execution") != "not_executed" \
                         or sampling.get("reason") != "deferred_to_training":
                     errors.append("sampling_not_deferred")
         evidence_prefix = directory + "/reports/evidence/"
         for relative in source["reports"]["stages"]:
-            try:
-                payload = read_json(safe_child(bundle_dir, relative))
-            except (OSError, ValueError, json.JSONDecodeError) as error:
-                errors.append("stage_report_unreadable: " + str(error))
+            payload = read_json_object(
+                bundle_dir, relative, "stage_report", errors)
+            if payload is None:
                 continue
             if "execution" not in payload:
                 errors.append("stage_report_missing_execution: " + relative)
-            for evidence in payload.get("evidence") or []:
+            evidence_rows = payload.get("evidence") or []
+            if not isinstance(evidence_rows, list):
+                errors.append("stage_report_evidence_invalid: " + relative)
+                continue
+            for evidence in evidence_rows:
+                if not isinstance(evidence, dict):
+                    errors.append(
+                        "stage_report_evidence_invalid: " + relative)
+                    continue
                 path = evidence.get("path", "")
                 if not isinstance(path, str) \
                         or not path.startswith(evidence_prefix):
@@ -210,6 +157,9 @@ def verify_sequence_records(bundle_dir, index, layout, errors):
             for error in report["errors"][:8]:
                 errors.append("%s: %s" % (sequence_id, error))
             record = read_json(directory / "record.json")
+            if not isinstance(record, dict):
+                errors.append(sequence_id + ": record_invalid")
+                continue
             if record.get("sequence_id") != sequence_id:
                 errors.append(sequence_id + ": record_sequence_id_mismatch")
             if record.get("source_sha256") != row["video_id"]:
@@ -240,14 +190,10 @@ def verify_completeness(bundle_dir, manifest, index, layout, errors):
         for row in index["files"]:
             allowed.add(row["path"] if data_root == "."
                         else data_root + "/" + row["path"])
-        if layout["version"] == 1:
-            allowed.update({"review/decisions.jsonl",
-                            "review/.review.lock"})
-        else:
-            for source in index["sources"]:
-                review = source["review_path"].rsplit("/", 1)[0]
-                allowed.add(review + "/decisions.jsonl")
-                allowed.add(review + "/.review.lock")
+        for source in index["sources"]:
+            review = source["review_path"].rsplit("/", 1)[0]
+            allowed.add(review + "/decisions.jsonl")
+            allowed.add(review + "/.review.lock")
     for path in bundle_dir.rglob("*"):
         if path.is_symlink():
             errors.append("symlink_not_allowed: "
@@ -261,13 +207,9 @@ def verify_completeness(bundle_dir, manifest, index, layout, errors):
 
 
 def verify_decisions(bundle_dir, index, layout, errors):
-    if layout["version"] == 1:
-        paths = ["review/decisions.jsonl"]
-    elif index is not None:
-        paths = [source["review_path"].rsplit("/", 1)[0]
-                 + "/decisions.jsonl" for source in index["sources"]]
-    else:
-        paths = []
+    paths = ([source["review_path"].rsplit("/", 1)[0]
+              + "/decisions.jsonl" for source in index["sources"]]
+             if index is not None else [])
     for relative in paths:
         decisions = bundle_dir / relative
         if decisions.is_symlink():
@@ -296,8 +238,7 @@ def verify_sequence_dataset(bundle_dir):
                 "errors": [str(error)], "counts": {}}
 
     schema = manifest.get("schema_version") if isinstance(manifest, dict) else None
-    if schema != SEQUENCE_BUNDLE_SCHEMA_VERSION \
-            and schema != "zero-foundry/sequence-dataset-v2":
+    if schema != SEQUENCE_BUNDLE_SCHEMA_VERSION:
         if schema in UNSUPPORTED_BUNDLE_SCHEMAS:
             reason = "unsupported_dataset_format: " + str(schema)
         else:
@@ -324,18 +265,24 @@ def verify_sequence_dataset(bundle_dir):
         index_path = safe_child(bundle_dir, layout["index_path"])
         if sha256(index_path) != manifest["data"]["manifest_sha256"]:
             errors.append("index_digest_mismatch")
-        index = read_json(index_path)
-        validate_sequence_index(index)
-        if index.get("dataset_id") != manifest["dataset_id"]:
-            errors.append("dataset_id_mismatch")
-        if index.get("counts") != manifest.get("counts"):
-            errors.append("root_counts_mismatch")
-        check_files(bundle_dir / layout["data_root"], index["files"])
+        candidate = read_json(index_path)
+        validate_sequence_index(candidate)
+        index = candidate
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
         errors.append("sequence_index: " + str(error))
 
     if index is not None:
-        verify_sequence_reports(bundle_dir, manifest, index, layout, errors)
+        try:
+            if index.get("dataset_id") != manifest["dataset_id"]:
+                errors.append("dataset_id_mismatch")
+            if index.get("counts") != manifest.get("counts"):
+                errors.append("root_counts_mismatch")
+            check_files(bundle_dir / layout["data_root"], index["files"])
+        except (OSError, ValueError, KeyError) as error:
+            errors.append("sequence_index: " + str(error))
+
+    if index is not None:
+        verify_sequence_reports(bundle_dir, manifest, index, errors)
         verify_sequence_records(bundle_dir, index, layout, errors)
         counts = dict(index["counts"])
     verify_completeness(bundle_dir, manifest, index, layout, errors)

@@ -22,12 +22,12 @@ from video2data.common.storage.local import (
 )
 from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
     SEQUENCE_EXPORT_RULES_VERSION,
-    SEQUENCE_INDEX_SCHEMA_VERSION_V2,
+    SEQUENCE_INDEX_SCHEMA_VERSION,
     SEQUENCE_RECORD_SCHEMA_VERSION,
     build_sequence_identity,
     build_source_rows,
 )
-from video2data.tasks.segmentation.wam_windows import assign_source_splits
+from video2data.tasks.segmentation.source_splits import assign_source_splits
 
 DEPTH_CHUNK_FRAMES = 32
 ROTATION_ATOL = 1e-3
@@ -161,6 +161,36 @@ def write_trajectory_atomic(path, payload):
     os.replace(temp, path)
 
 
+def _source_signature(path):
+    stat = Path(path).stat()
+    return {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns,
+            "ctime_ns": stat.st_ctime_ns, "device": stat.st_dev,
+            "inode": stat.st_ino}
+
+
+def verified_source_sha(source, cache):
+    """Return the verified source SHA, reusing an unchanged stat signature."""
+    video_path = Path(str(source.get("path")
+                          or (source.get("aliases") or [""])[0]))
+    if not video_path.is_file():
+        raise ValueError("color_source_unavailable")
+    resolved = str(video_path.resolve())
+    expected = source.get("sha256")
+    before = _source_signature(video_path)
+    cached = cache.get(resolved)
+    if cached is not None \
+            and cached.get("expected_sha256") == expected \
+            and cached.get("signature") == before:
+        return cached["sha256"]
+    digest = sha256(video_path)
+    after = _source_signature(video_path)
+    if before != after or digest != expected:
+        raise ValueError("color_source_hash_mismatch")
+    cache[resolved] = {"path": resolved, "expected_sha256": expected,
+                       "signature": after, "sha256": digest}
+    return digest
+
+
 def decode_color_rows(video_path, indices, timestamps, height, width,
                       tolerance):
     """Decode the clip's source rows and resize each frame to the depth grid."""
@@ -187,15 +217,19 @@ def decode_color_rows(video_path, indices, timestamps, height, width,
 
 
 def write_rgb_atomic(path, source, indices, timestamps, height, width,
-                     tolerance):
+                     tolerance, verified_sources=None):
     video_path = Path(str(source.get("path")
                           or (source.get("aliases") or [""])[0]))
     if not video_path.is_file():
         raise ValueError("color_source_unavailable")
-    if sha256(video_path) != source.get("sha256"):
-        raise ValueError("color_source_hash_mismatch")
+    if verified_sources is None:
+        verified_sources = {}
+    verified_source_sha(source, verified_sources)
     color = decode_color_rows(video_path, indices, timestamps,
                               height, width, tolerance)
+    entry = verified_sources[str(video_path.resolve())]
+    if _source_signature(video_path) != entry["signature"]:
+        raise ValueError("color_source_hash_mismatch")
     temp = path.with_name(path.stem + ".tmp.npy")
     np.save(temp, color)
     os.replace(temp, path)
@@ -266,7 +300,7 @@ def write_sequence_record(folder, identity, clip, frames, record_color):
 
 
 def write_sequence_data(staging_root, sources, clips, policy):
-    """Write sequence-v1 data and return the unwritten index and counts."""
+    """Write sequence data and return the unwritten index and counts."""
     staging_root = Path(staging_root)
     sequences_root = staging_root
     sequences_root.mkdir(parents=True, exist_ok=True)
@@ -285,6 +319,7 @@ def write_sequence_data(staging_root, sources, clips, policy):
     by_video = {row["video_id"]: row for row in source_rows}
 
     written, rejected, seen = [], [], set()
+    verified_sources = {}
     for clip in sorted(clips, key=lambda item: (
             item.get("video_id", ""), item["source_frame_range"][0])):
         identity = build_sequence_identity(
@@ -357,7 +392,7 @@ def write_sequence_data(staging_root, sources, clips, policy):
         if export_color:
             write_rgb_atomic(
                 folder / "rgb.npy", source, indices, times, height, width,
-                tolerance)
+                tolerance, verified_sources)
             record_color = True
         write_sequence_record(folder, identity, clip, len(times), record_color)
 
@@ -400,7 +435,7 @@ def write_sequence_data(staging_root, sources, clips, policy):
         "frames": sum(row["frames"] for row in written),
     }
     index = {
-        "schema_version": SEQUENCE_INDEX_SCHEMA_VERSION_V2,
+        "schema_version": SEQUENCE_INDEX_SCHEMA_VERSION,
         "export_rules_version": SEQUENCE_EXPORT_RULES_VERSION,
         "sources": [dict(row) for row in source_rows],
         "sequences": written,

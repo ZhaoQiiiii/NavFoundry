@@ -173,9 +173,9 @@ def test_vipe_gpus_require_explicit_list_and_memory_floor():
 
 def test_omitted_format_exports_sequence():
     assert export_config(valid_config()) == {
-        "output_profile": "zero-foundry", "data_format": "sequence-v1"}
+        "output_profile": "zero-foundry", "data_format": "sequence"}
     assert validate_sequence_export_policy({"export_color": False}) == {
-        "export_color": False, "data_format": "sequence-v1"}
+        "export_color": False, "data_format": "sequence"}
 
 
 def test_removed_training_options_rejected_in_yaml_overlay_and_json(tmp_path):
@@ -200,6 +200,8 @@ def test_removed_training_options_rejected_in_yaml_overlay_and_json(tmp_path):
             validate_sequence_export_policy({option: 1})
     with pytest.raises(ConfigError, match="unsupported_data_format"):
         validate_sequence_export_policy({"data_format": "phase1-v1"})
+    with pytest.raises(ConfigError, match="unsupported_data_format"):
+        validate_sequence_export_policy({"data_format": "sequence-v1"})
     with pytest.raises(ConfigError, match="unsupported_data_format"):
         validate_sequence_export_policy({"data_format": "sequence-v2"})
 
@@ -251,7 +253,7 @@ def test_export_config_and_paths():
         "export": {"export_color": False, "max_gap_factor": 1.5},
     }
     assert export_config(config) == {
-        "output_profile": "zero-foundry", "data_format": "sequence-v1",
+        "output_profile": "zero-foundry", "data_format": "sequence",
         "export_color": False, "max_gap_factor": 1.5}
     assert run_paths(config)["input_dir"] == Path("/data/in")
     assert run_paths(config)["work_root"] == Path("/data/work")
@@ -261,12 +263,12 @@ def test_export_config_and_paths():
 def test_sequence_config_inherits_single_format(tmp_path):
     root = Path(__file__).resolve().parents[3] / "pipelines/video2data/configs"
     overlay = write_config(
-        tmp_path / "sequence.yaml", "export: {data_format: sequence-v1}\n")
+        tmp_path / "sequence.yaml", "export: {data_format: sequence}\n")
     config, _sources = load_run_config_with_sources(
         root / "base.yaml", [overlay])
-    assert config["export"]["data_format"] == "sequence-v1"
+    assert config["export"]["data_format"] == "sequence"
     assert "contract" not in config
-    assert export_config(config)["data_format"] == "sequence-v1"
+    assert export_config(config)["data_format"] == "sequence"
 
 
 def test_unknown_data_format_is_rejected():
@@ -416,14 +418,20 @@ def test_managed_cli_video_override_removes_input_dir_and_applies_overlay(
     assert resolved["run"]["namespace"] == "overlay"
 
 
-def test_run_cli_rejects_mixed_config_modes(tmp_path, capsys):
-    from video2data.scripts.pipeline import run_video_dataset as cli
-    runtime = tmp_path / "runtime.json"
-    runtime.write_text("{}")
-    code = cli.main(["--config", str(tmp_path / "x.yaml"),
-                     "--runtime-config", str(runtime),
-                     "--output-root", str(tmp_path / "out")])
-    assert code == 2
+def test_unversioned_data_format_matches_yaml_and_schema():
+    from video2data.configs.run_config import DATA_FORMATS, DEFAULT_DATA_FORMAT
+
+    root = Path(__file__).resolve().parents[3]
+    configs = root / "pipelines/video2data/configs"
+    base = load_run_config(configs / "base.yaml")
+    example = load_run_config(configs / "example.yaml")
+    assert DEFAULT_DATA_FORMAT == "sequence"
+    assert DATA_FORMATS == ("sequence",)
+    assert base["export"]["data_format"] == "sequence"
+    assert example["export"]["data_format"] == "sequence"
+    schema = read_json(root / "pipelines/video2data/schemas/run_config.schema.json")
+    assert schema["properties"]["export"]["properties"]["data_format"][
+        "enum"] == ["sequence"]
 
 
 def shared_model():

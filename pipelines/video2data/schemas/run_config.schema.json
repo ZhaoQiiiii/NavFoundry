@@ -84,7 +84,7 @@
       "additionalProperties": false,
       "properties": {
         "output_profile": {"type": "string", "minLength": 1},
-        "data_format": {"enum": ["sequence-v1"]},
+        "data_format": {"enum": ["sequence"]},
         "export_color": {"type": "boolean"},
         "color_pts_tolerance_seconds": {"type": "number", "minimum": 0},
         "max_gap_factor": {"type": "number", "exclusiveMinimum": 0},

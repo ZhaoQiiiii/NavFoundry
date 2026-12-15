@@ -127,6 +127,7 @@ def split_shot(sample, window, shot, policy):
                     scale_status=shot.get("scale_status", "unknown"),
                     row_range=[start, end],
                     source_frame_range=[source_start, source_end],
+                    shot_start=window.get("shot_start"),
                     timestamps=times[start:end].copy(),
                     camera_to_world=poses[start:end].copy(),
                     source_frame_indices=run.copy(),
