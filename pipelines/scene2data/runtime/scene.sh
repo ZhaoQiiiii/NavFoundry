@@ -500,13 +500,15 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 bash "$RUNTIME_ROOT/utils/data_manager.sh" organize \
                     --source-dir "$TEMP_SAVE_DATA_DIR" \
                     --target-dir "$OUTPUT_ROOT" \
-                    --target-name "$GROUP_ID" || ARCHIVE_RC=$?
+                    --target-name "$GROUP_ID" \
+                    --layout grouped || ARCHIVE_RC=$?
             else
                 bash "$RUNTIME_ROOT/utils/data_manager.sh" organize \
                     --source-dir "$TEMP_SAVE_DATA_DIR" \
                     --target-dir "$SAVE_SCENE_DIR" \
                     --target-name "$GROUP_ID" \
-                    --start-index "$((TARGET_INDEX_OFFSET + 1))" || ARCHIVE_RC=$?
+                    --start-index "$((TARGET_INDEX_OFFSET + 1))" \
+                    --layout flat || ARCHIVE_RC=$?
             fi
             if [ "$ARCHIVE_RC" -ne 0 ]; then
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP 归档失败 (exit $ARCHIVE_RC)！"
@@ -516,29 +518,34 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             else
                 echo -e "[$(date)] 任务组 $CURRENT_GROUP 的执行已完成，共执行了 $cycle 次！"
                 ACTUAL_SAMPLES=0
-                COUNT_ROOT=""
+                GROUP_COUNT_FAILED="false"
                 if [ -n "$OUTPUT_ROOT" ]; then
-                    COUNT_ROOT="$OUTPUT_ROOT/$GROUP_ID"
+                    COUNT_ROOT="$OUTPUT_ROOT"
                 else
-                    COUNT_ROOT="$SAVE_SCENE_DIR/$GROUP_ID"
+                    COUNT_ROOT="$SAVE_SCENE_DIR"
                 fi
-                if [ -d "$COUNT_ROOT" ]; then
-                    ACTUAL_SAMPLES=$(count_published_samples "$COUNT_ROOT")
+                if ! ACTUAL_SAMPLES=$(python3 "$TOOLS_ROOT/data_collection/scene_state.py" count-published \
+                        --scene-dir "$COUNT_ROOT" --group-id "$GROUP_ID" \
+                        --target-type "$TARGET_TYPE"); then
+                    echo -e "[$(date)] 任务组 $CURRENT_GROUP 计数发现布局冲突或目录错误！"
+                    write_group_result "$GROUP_ID" failed "$EXPECTED_SAMPLES" 0 "$((cycle-1))" "layout_conflict"
+                    FAILED_GROUPS=$((FAILED_GROUPS + 1))
+                    GROUP_COUNT_FAILED="true"
                 fi
                 GROUP_REASON=""
                 if [ -f "$TEMP_DIR/group_failure_reason" ]; then
                     GROUP_REASON="$(cat "$TEMP_DIR/group_failure_reason" 2>/dev/null || true)"
                 fi
-                if [ "$ACTUAL_SAMPLES" = "$EXPECTED_SAMPLES" ]; then
+                if [ "$GROUP_COUNT_FAILED" = "false" ] && [ "$ACTUAL_SAMPLES" = "$EXPECTED_SAMPLES" ]; then
                     write_group_result "$GROUP_ID" complete "$EXPECTED_SAMPLES" "$ACTUAL_SAMPLES" "$cycle" ""
                     find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
                     SUCCESSFUL_GROUPS=$((SUCCESSFUL_GROUPS + 1))
-                elif [ "$ACTUAL_SAMPLES" -gt 0 ]; then
+                elif [ "$GROUP_COUNT_FAILED" = "false" ] && [ "$ACTUAL_SAMPLES" -gt 0 ]; then
                     echo -e "[$(date)] 任务组 $CURRENT_GROUP 部分完成: $ACTUAL_SAMPLES/$EXPECTED_SAMPLES ($GROUP_REASON)，保留已成功样本"
                     write_group_result "$GROUP_ID" partial "$EXPECTED_SAMPLES" "$ACTUAL_SAMPLES" "$cycle" "${GROUP_REASON:-partial_samples}"
                     find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
                     PARTIAL_GROUPS=$((PARTIAL_GROUPS + 1))
-                else
+                elif [ "$GROUP_COUNT_FAILED" = "false" ]; then
                     write_group_result "$GROUP_ID" failed "$EXPECTED_SAMPLES" "$ACTUAL_SAMPLES" "$cycle" "${GROUP_REASON:-incomplete_samples}"
                     find "$TEMP_SAVE_DATA_DIR" -mindepth 1 -maxdepth 1 ! -name "scene_plans" -exec rm -rf {} +
                     FAILED_GROUPS=$((FAILED_GROUPS + 1))
@@ -595,17 +602,28 @@ elif [ $FAILED_GROUPS -gt 0 ] || [ $PARTIAL_GROUPS -gt 0 ]; then
 else
     echo -e "[$(date)] 所有任务组处理完成！"
     if [ -n "$RESUME_GROUP_ID" ]; then
-        RESUME_PUBLISHED=$(count_published_samples "$SAVE_SCENE_DIR/$RESUME_GROUP_ID")
+        if ! RESUME_PUBLISHED=$(python3 "$TOOLS_ROOT/data_collection/scene_state.py" count-published \
+                --scene-dir "$SAVE_SCENE_DIR" --group-id "$RESUME_GROUP_ID" \
+                --target-type "$TARGET_TYPE"); then
+            echo -e "[$(date)] 续采计数发现布局冲突，保持 partial"
+            write_scene_state partial 1
+            exit 1
+        fi
         if [ "$RESUME_PUBLISHED" -lt "$RESUME_TOTAL_TARGETS" ]; then
             echo -e "[$(date)] 续采后仍有缺失: $RESUME_PUBLISHED/$RESUME_TOTAL_TARGETS"
             write_scene_state partial 1
             exit 1
         fi
+        CHECK_TARGETS_NUM="$RESUME_TOTAL_TARGETS"
+    else
+        CHECK_TARGETS_NUM="$TARGETS_NUM"
+    fi
+    if [ -n "$TARGET_STATE_FILE" ]; then
         if ! python3 "$TOOLS_ROOT/data_collection/scene_state.py" scene-complete \
             --scene-dir "$SAVE_SCENE_DIR" --target-type "$TARGET_TYPE" \
-            --targets-num "$RESUME_TOTAL_TARGETS" \
+            --targets-num "$CHECK_TARGETS_NUM" \
             --target-groups-num "$SCENE_TARGET_GROUPS_NUM"; then
-            echo -e "[$(date)] 续采后场景仍有未完成组，保持 partial"
+            echo -e "[$(date)] 场景仍有缺组或未达配额，保持 partial"
             write_scene_state partial 1
             exit 1
         fi

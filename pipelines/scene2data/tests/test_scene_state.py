@@ -1,4 +1,5 @@
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -9,9 +10,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "data_collection"))
 
+from sample_layout import list_scene_samples, scene_sequence_name  # noqa: E402
 from scene_state import (  # noqa: E402
     append_failed_target,
     clean_empty_groups,
+    count_published,
     existing_targets,
     export_failed_targets,
     read_status,
@@ -42,6 +45,19 @@ def write_published_sample(root, position=(1.0, 2.0, 3.0)):
         "status": "ok",
         "exit_code": 0,
     }), encoding="utf-8")
+
+
+def write_flat_sample(scene, group_id, target_index,
+                      position=(1.0, 2.0, 3.0)):
+    sequence_id = scene_sequence_name(group_id, target_index)
+    directory = Path(scene) / sequence_id
+    write_published_sample(directory, position)
+    record_path = directory / "record.json"
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    record.update({"group_id": str(group_id), "target_index": target_index,
+                   "sequence_id": sequence_id})
+    record_path.write_text(json.dumps(record), encoding="utf-8")
+    return directory
 
 
 class SceneStateTests(unittest.TestCase):
@@ -133,6 +149,65 @@ class SceneStateTests(unittest.TestCase):
             write_published_sample(self.scene / "1" / str(index))
         self.assertIsNone(resume_info(self.scene, "point", 2))
 
+    def test_ten_groups_five_targets_produce_fifty_distinct_sequences(self):
+        for group in range(1, 11):
+            for target in range(1, 6):
+                write_flat_sample(self.scene, group, target,
+                                  (float(group), float(target), 1.0))
+        rows = list_scene_samples(self.scene)
+        self.assertEqual(len(rows), 50)
+        self.assertEqual(len({row["sequence_id"] for row in rows}), 50)
+        self.assertTrue(scene_complete(self.scene, "point", 5, 10))
+        self.assertFalse(scene_complete(self.scene, "point", 5, 11))
+        self.assertEqual(count_published(self.scene), 50)
+        self.assertEqual(count_published(self.scene, "3"), 5)
+
+    def test_partial_flat_resume_uses_last_published_state(self):
+        write_flat_sample(self.scene, 1, 1, (1.0, 2.0, 3.0))
+        write_flat_sample(self.scene, 1, 2, (4.0, 5.0, 6.0))
+        (self.scene / "group_001_target_003").mkdir()
+        info = resume_info(self.scene, "point", 5)
+        self.assertEqual(info["group_id"], "1")
+        self.assertEqual(info["existing"], 2)
+        self.assertEqual(info["remaining"], 3)
+        self.assertEqual(info["max_index"], 3)
+        self.assertEqual((info["start_x"], info["start_y"], info["start_z"]),
+                         (4.0, 5.0, 6.0))
+
+    def test_corrupt_target_reserves_number_not_resume_pose(self):
+        write_flat_sample(self.scene, 1, 1, (1.0, 2.0, 3.0))
+        corrupt = self.scene / "group_001_target_002"
+        corrupt.mkdir()
+        (corrupt / "record.json").write_text("{bad", encoding="utf-8")
+        info = resume_info(self.scene, "point", 5)
+        self.assertEqual(info["existing"], 1)
+        self.assertEqual(info["remaining"], 4)
+        self.assertEqual(info["max_index"], 2)
+        self.assertEqual((info["start_x"], info["start_y"], info["start_z"]),
+                         (1.0, 2.0, 3.0))
+
+    def test_count_published_cli_prints_only_integer(self):
+        write_flat_sample(self.scene, 1, 1)
+        result = subprocess.run(
+            [sys.executable,
+             str(ROOT / "tools" / "data_collection" / "scene_state.py"),
+             "count-published", "--scene-dir", str(self.scene),
+             "--group-id", "1"],
+            capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "1")
+
+    def test_layout_conflict_cli_reports_nonzero(self):
+        write_flat_sample(self.scene, 1, 1)
+        write_published_sample(self.scene / "1" / "1")
+        result = subprocess.run(
+            [sys.executable,
+             str(ROOT / "tools" / "data_collection" / "scene_state.py"),
+             "count-published", "--scene-dir", str(self.scene)],
+            capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("layout_error", result.stderr)
+
     def test_clean_empty_groups_preserves_published(self):
         write_published_sample(self.scene / "1" / "1")
         (self.scene / "2" / "1").mkdir(parents=True)
@@ -171,3 +246,21 @@ class SceneStateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MissingGroupCompletionTests(unittest.TestCase):
+    def test_missing_middle_group_is_not_complete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            scene = Path(tmp) / "scene"
+            for group in ("1", "2", "4"):
+                for target in ("1", "2"):
+                    write_published_sample(scene / group / target)
+            self.assertFalse(scene_complete(scene, "point", 2, 3))
+
+    def test_contiguous_group_zero_range_is_complete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            scene = Path(tmp) / "scene"
+            for group in ("0", "1", "2"):
+                for target in ("1", "2"):
+                    write_published_sample(scene / group / target)
+            self.assertTrue(scene_complete(scene, "point", 2, 3))

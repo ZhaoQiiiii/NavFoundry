@@ -2,16 +2,21 @@
 
 import argparse
 import os
+import sys
+from pathlib import Path
+
+TOOLS_ROOT = Path(__file__).resolve().parents[1]
+DATA_COLLECTION = TOOLS_ROOT / "data_collection"
+if str(DATA_COLLECTION) not in sys.path:
+    sys.path.insert(0, str(DATA_COLLECTION))
+
+from sample_layout import list_scene_samples  # noqa: E402
 
 
 def count_task_groups(scene_path):
-    """统计 <scene>/ 下的编号任务组目录。"""
-    if not os.path.isdir(scene_path):
-        return 0
-    return sum(
-        1 for name in os.listdir(scene_path)
-        if name.isdigit() and os.path.isdir(os.path.join(scene_path, name))
-    )
+    """统计场景记录中的唯一逻辑 group_id。"""
+    rows = list_scene_samples(scene_path)
+    return len({row["group_id"] for row in rows})
 
 
 def scan_and_print_stats(args):
@@ -35,7 +40,13 @@ def scan_and_print_stats(args):
         [d for d in os.listdir(base_dir) if os.path.isdir(os.path.join(base_dir, d))]
     )
     for scene_name in scenes:
-        n = count_task_groups(os.path.join(base_dir, scene_name))
+        try:
+            n = count_task_groups(os.path.join(base_dir, scene_name))
+        except ValueError as error:
+            print("[Scene Tracker] 错误: %s: %s" % (scene_name, error),
+                  file=sys.stderr)
+            unfinished.append(scene_name)
+            continue
         status = "✅" if n >= threshold else ""
         print(f"[Scene Tracker]   {scene_name}: {n} 个任务组 {status}")
         (finished if n >= threshold else unfinished).append(scene_name)

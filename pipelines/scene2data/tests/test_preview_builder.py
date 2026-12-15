@@ -19,15 +19,20 @@ from preview_builder import (  # noqa: E402
 TEMPLATE = ROOT / "tools" / "data_manager" / "preview_template.html"
 
 
-def write_record(sample_dir, *, status="ok", frames=2, rgb_frames=0):
+def write_record(sample_dir, *, status="ok", frames=2, rgb_frames=0,
+                 group_id=None, target_index=None, sequence_id=None):
+    sample_dir = Path(sample_dir)
     sample_dir.mkdir(parents=True, exist_ok=True)
-    (sample_dir / "record.json").write_text(json.dumps({
+    group_id = group_id if group_id is not None else sample_dir.parent.name
+    target_index = (target_index if target_index is not None
+                    else int(sample_dir.name))
+    record = {
         "schema": "zero-foundry/sample-v1",
         "status": status,
         "dataset": "InteriorGS",
         "scene": "scene_a",
-        "group_id": sample_dir.parent.name,
-        "target_index": int(sample_dir.name),
+        "group_id": group_id,
+        "target_index": target_index,
         "target_type": "point",
         "v_cmd_mps": 3.0,
         "config": {"path": "/tmp/config.yaml", "sha256": "abc"},
@@ -40,7 +45,11 @@ def write_record(sample_dir, *, status="ok", frames=2, rgb_frames=0):
         "record_color": 0 if rgb_frames == 0 else 1,
         "record_depth": 1,
         "exit_code": 0 if status == "ok" else 2,
-    }), encoding="utf-8")
+    }
+    if sequence_id is not None:
+        record["sequence_id"] = sequence_id
+    (sample_dir / "record.json").write_text(
+        json.dumps(record), encoding="utf-8")
 
 
 def write_states(scene_dir, collections):
@@ -56,6 +65,33 @@ class PreviewManifestTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.dataset = self.root / "ZeroWAM" / "InteriorGS"
         self.dataset.mkdir(parents=True)
+
+    def test_flat_and_grouped_paths_are_used_directly(self):
+        write_record(self.dataset / "scene_a" / "group_001_target_001",
+                     group_id="1", target_index=1,
+                     sequence_id="group_001_target_001")
+        write_record(self.dataset / "scene_a" / "1" / "2")
+        manifest = build_manifest(self.dataset)
+        samples = manifest["scenes"][0]["samples"]
+        self.assertEqual(
+            [sample["path"] for sample in samples],
+            ["group_001_target_001", "1/2"])
+        self.assertEqual(
+            [sample["group_id"] for sample in samples], ["1", "1"])
+
+    def test_same_sequence_name_in_two_scenes_stays_separate(self):
+        for scene in ("scene_a", "scene_b"):
+            write_record(self.dataset / scene / "group_001_target_001",
+                         group_id="1", target_index=1,
+                         sequence_id="group_001_target_001")
+        manifest = build_manifest(self.dataset)
+        self.assertEqual(
+            [scene["name"] for scene in manifest["scenes"]],
+            ["scene_a", "scene_b"])
+        for scene in manifest["scenes"]:
+            self.assertEqual(len(scene["samples"]), 1)
+            self.assertEqual(scene["samples"][0]["path"],
+                             "group_001_target_001")
 
     def tearDown(self):
         self.tmp.cleanup()

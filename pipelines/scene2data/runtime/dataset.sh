@@ -140,9 +140,14 @@ while read -r SCENE_DIR; do
     ACTUAL_TASK_GROUPS_NUM=$TASK_GROUPS_NUM
     RESUME_MODE=0
     if [ "$SCENE_STATUS" = "partial" ]; then
+        RESUME_RC=0
         RESUME_ENV="$(python3 "$TOOLS_ROOT/data_collection/scene_state.py" resume-info \
             --scene-dir "$SAVE_SCENE_DIR" --target-type "$TARGET_TYPE" \
-            --targets-num "$TARGETS_NUM" 2>/dev/null || true)"
+            --targets-num "$TARGETS_NUM" 2>/dev/null)" || RESUME_RC=$?
+        if [ "$RESUME_RC" -eq 2 ]; then
+            echo -e "[$(date)] 错误：场景布局冲突或身份重复，停止采集：$SCENE_NAME" >&2
+            exit 2
+        fi
         if [ -n "$RESUME_ENV" ]; then
             eval "$RESUME_ENV"
             RESUME_MODE=1
@@ -155,11 +160,25 @@ while read -r SCENE_DIR; do
     # 检查场景的任务组数量
 
     if [ "$RESUME_MODE" -eq 0 ] && [ -d "$SAVE_SCENE_DIR" ]; then
-        EXISTING_GROUPS=0
-        for d in "$SAVE_SCENE_DIR"/*/; do
-            [ -d "$d" ] || continue
-            [[ "$(basename "$d")" =~ ^[0-9]+$ ]] && EXISTING_GROUPS=$((EXISTING_GROUPS + 1))
-        done
+        GROUP_VIEW="$(python3 - "$TOOLS_ROOT/data_collection" "$SAVE_SCENE_DIR" <<'PY'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+from sample_layout import list_scene_samples
+
+try:
+    rows = list_scene_samples(sys.argv[2])
+except ValueError as error:
+    print("layout_error: %s" % error, file=sys.stderr)
+    raise SystemExit(2)
+groups = sorted({int(row["group_id"]) for row in rows})
+print(len(groups))
+print(groups[-1] if groups else 0)
+PY
+)" || { echo -e "[$(date)] 错误：场景布局冲突，停止采集：$SCENE_NAME" >&2; exit 2; }
+        EXISTING_GROUPS=$(printf '%s\n' "$GROUP_VIEW" | sed -n '1p')
+        MAX_EXISTING_NUM=$(printf '%s\n' "$GROUP_VIEW" | sed -n '2p')
 
         if [ "$EXISTING_GROUPS" -ge "$TASK_GROUPS_NUM" ]; then
             echo -e "[$(date)] 跳过已采集完毕的场景：$SCENE_NAME (当前任务组数量：$EXISTING_GROUPS/$TASK_GROUPS_NUM)\n"
@@ -168,15 +187,6 @@ while read -r SCENE_DIR; do
         else
             ACTUAL_TASK_GROUPS_NUM=$((TASK_GROUPS_NUM - EXISTING_GROUPS))
             echo -e "[$(date)] 开始采集场景：$SCENE_NAME (当前任务组数量：$EXISTING_GROUPS/$TASK_GROUPS_NUM)"
-
-            MAX_EXISTING_NUM=0
-            for existing_dir in "$SAVE_SCENE_DIR"/[0-9]*/; do
-                [ -d "$existing_dir" ] || continue
-                dir_name=$(basename "$existing_dir")
-                [[ "$dir_name" =~ ^[0-9]+$ ]] || continue
-                num=$((10#$dir_name))
-                [ "$num" -gt "$MAX_EXISTING_NUM" ] && MAX_EXISTING_NUM=$num
-            done
             START_ID=$((MAX_EXISTING_NUM + 1))
         fi
     elif [ "$RESUME_MODE" -eq 0 ]; then
@@ -199,9 +209,14 @@ while read -r SCENE_DIR; do
         fi
         SCENE_RETRIES=$((SCENE_RETRIES + 1))
         if [ "$EXIT_CODE" -eq 1 ]; then
+            RESUME_RC=0
             RESUME_ENV="$(python3 "$TOOLS_ROOT/data_collection/scene_state.py" resume-info \
                 --scene-dir "$SAVE_SCENE_DIR" --target-type "$TARGET_TYPE" \
-                --targets-num "$TARGETS_NUM" 2>/dev/null || true)"
+                --targets-num "$TARGETS_NUM" 2>/dev/null)" || RESUME_RC=$?
+            if [ "$RESUME_RC" -eq 2 ]; then
+                echo -e "[$(date)] 错误：场景布局冲突或身份重复，停止采集：$SCENE_NAME" >&2
+                exit 2
+            fi
             [ -n "$RESUME_ENV" ] || break
             eval "$RESUME_ENV"
             ACTUAL_TASK_GROUPS_NUM=1

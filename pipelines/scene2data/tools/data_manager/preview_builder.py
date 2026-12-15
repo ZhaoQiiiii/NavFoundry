@@ -53,13 +53,12 @@ def scene_status(records, states):
 
 
 def sample_entry(scene_dir, record):
-    relative = record.get("record")
-    if isinstance(relative, str):
-        path = str(Path(relative).parent)
-    else:
-        path = "%s/%s" % (record.get("group_id"), record.get("target_index"))
+    path = record.get("path")
+    if not isinstance(path, str):
+        path = ""
     rgb_frames = int(record.get("rgb_frames", 0) or 0)
-    has_rgb = rgb_frames > 0 or (scene_dir / path / "rgb.npy").is_file()
+    has_rgb = rgb_frames > 0 or bool(path) and (
+        scene_dir / path / "rgb.npy").is_file()
     exit_code = record.get("exit_code")
     return {
         "group_id": str(record.get("group_id")),

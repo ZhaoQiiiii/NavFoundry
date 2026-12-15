@@ -3,6 +3,7 @@
 import csv
 import importlib.util
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +14,18 @@ from scipy.spatial import cKDTree
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 EVALUATE = REPO_ROOT / "pipelines/scene2data/tools/navigation_eval/evaluate_runs.py"
+PREPARE = (REPO_ROOT / "pipelines/scene2data/tools/navigation_eval"
+           / "prepare_crossing_case.py")
+sys.path.insert(0, str(REPO_ROOT / "pipelines/scene2data/tests"))
+from test_sample_summary import write_trajectory_sample  # noqa: E402
+
+
+def load_prepare_module():
+    spec = importlib.util.spec_from_file_location(
+        "prepare_crossing_case_under_test", PREPARE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def load_evaluate_module():
@@ -801,6 +814,52 @@ class V2SummaryTests(unittest.TestCase):
             "path_complete",
         ):
             self.assertIn(field, header)
+
+
+class CollectionSceneDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.module = load_prepare_module()
+
+    def write_sample(self, directory, group_id=None, target_index=None,
+                     sequence_id=None):
+        write_trajectory_sample(directory)
+        record = {
+            "schema": "zero-foundry/sample-v1", "status": "ok",
+            "exit_code": 0, "frames": 3, "rgb_frames": 0,
+            "depth_frames": 3, "record_color": 0, "record_depth": 1,
+        }
+        if group_id is not None:
+            record["group_id"] = group_id
+            record["target_index"] = target_index
+            record["sequence_id"] = sequence_id
+        (Path(directory) / "record.json").write_text(
+            json.dumps(record), encoding="utf-8")
+        return Path(directory)
+
+    def test_explicit_collection_scene_finds_flat_sample(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sample = self.write_sample(
+                root / "scene" / "group_001_target_001", "1", 1,
+                "group_001_target_001")
+            run_dir = root / "run"
+            run_dir.mkdir()
+            identity = {"group_id": "1", "target_index": 1}
+            self.assertIsNone(self.module.discover_data_dir(run_dir, identity))
+            found = self.module.discover_data_dir(
+                run_dir, identity, collection_scene_dir=root / "scene")
+            self.assertEqual(found.resolve(), sample.resolve())
+
+    def test_explicit_collection_scene_finds_grouped_sample(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sample = self.write_sample(root / "scene" / "1" / "2")
+            run_dir = root / "run"
+            run_dir.mkdir()
+            found = self.module.discover_data_dir(
+                run_dir, {"group_id": "1", "target_index": 2},
+                collection_scene_dir=root / "scene")
+            self.assertEqual(found.resolve(), sample.resolve())
 
 
 if __name__ == "__main__":

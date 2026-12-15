@@ -160,6 +160,12 @@ payload = {
     "record_depth": int(os.environ["RECORD_DEPTH_FLAG"]),
     "exit_code": int(os.environ["RECORD_EXIT_CODE"]),
 }
+group_raw = os.environ.get("COLLECTION_GROUP_ID", "")
+if group_raw.isdigit():
+    group = int(group_raw)
+    payload["sequence_id"] = (
+        "group_%03d_continuous" % group if target_index is None
+        else "group_%03d_target_%03d" % (group, target_index))
 
 tmp = output_dir / "record.json.tmp"
 with tmp.open("w", encoding="utf-8") as handle:

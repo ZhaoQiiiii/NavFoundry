@@ -10,6 +10,12 @@ import sys
 import time
 from pathlib import Path
 
+from sample_layout import (
+    SceneLayoutError,
+    list_scene_samples,
+)
+from sample_summary import SAMPLE_SCHEMA
+
 SCHEMA = "zero-foundry/scene-state-v1"
 STATE_NAME = "states.json"
 
@@ -74,13 +80,7 @@ def numeric_dirs(path):
     )
 
 
-def is_published(target_dir):
-    try:
-        payload = json.loads(
-            (Path(target_dir) / "record.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    from sample_summary import SAMPLE_SCHEMA
+def record_is_published(payload):
     exit_code = payload.get("exit_code") if isinstance(payload, dict) else None
     return (
         isinstance(payload, dict)
@@ -91,6 +91,15 @@ def is_published(target_dir):
     )
 
 
+def is_published(target_dir):
+    try:
+        payload = json.loads(
+            (Path(target_dir) / "record.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return record_is_published(payload)
+
+
 def resume_info(scene_dir, target_type, targets_num):
     """返回第一个未完成组的续采信息；已全部完成时返回 None。"""
     del target_type  # 状态按 target_type 分开；续采只看该场景已发布样本
@@ -98,16 +107,20 @@ def resume_info(scene_dir, target_type, targets_num):
         import numpy as np
     except ImportError:
         return None
-    scene_dir = Path(scene_dir)
-    for group_dir in numeric_dirs(scene_dir):
-        targets = numeric_dirs(group_dir)
-        published = [entry for entry in targets if is_published(entry)]
+    groups = published_groups(scene_dir)
+    for group_id in sorted(groups, key=int):
+        rows = groups[group_id]
+        published = [row for row in rows if row["published"]]
         if not published or len(published) >= int(targets_num):
             continue
-        max_index = max((int(entry.name) for entry in targets), default=0)
-        last = max(published, key=lambda entry: int(entry.name))
+        occupied = [row["target_index"] for row in rows
+                    if row["target_index"] is not None]
+        max_index = max(occupied, default=0)
+        last = max(published, key=lambda row: (
+            row["target_index"] if row["target_index"] is not None else -1))
         try:
-            with np.load(last / "trajectory.npz", allow_pickle=False) as data:
+            with np.load(last["directory"] / "trajectory.npz",
+                         allow_pickle=False) as data:
                 position = np.asarray(data["p"][-1], dtype=np.float64)
                 quat = np.asarray(data["q"][-1], dtype=np.float64)
         except (OSError, ValueError, KeyError, IndexError):
@@ -118,7 +131,7 @@ def resume_info(scene_dir, target_type, targets_num):
         yaw = math.atan2(2.0 * (w * z + x * y),
                          1.0 - 2.0 * (y * y + z * z))
         return {
-            "group_id": group_dir.name,
+            "group_id": group_id,
             "existing": len(published),
             "remaining": int(targets_num) - len(published),
             "max_index": max_index,
@@ -130,6 +143,13 @@ def resume_info(scene_dir, target_type, targets_num):
     return None
 
 
+def published_groups(scene_dir):
+    groups = {}
+    for row in list_scene_samples(scene_dir):
+        groups.setdefault(row["group_id"], []).append(row)
+    return groups
+
+
 def scene_complete(scene_dir, target_type, targets_num, target_groups_num):
     """整个场景的所有目标组是否都已达到目标样本数。"""
     del target_type  # 状态按 target_type 分开；完成判定只看该场景已发布样本
@@ -137,20 +157,38 @@ def scene_complete(scene_dir, target_type, targets_num, target_groups_num):
     target_groups_num = int(target_groups_num)
     if targets_num <= 0 or target_groups_num <= 0:
         return False
-    scene_dir = Path(scene_dir)
-    try:
-        groups = numeric_dirs(scene_dir)
-    except OSError:
+    groups = published_groups(scene_dir)
+    group_ids = sorted(groups, key=int)
+    if len(group_ids) < target_groups_num:
         return False
-    if len(groups) < target_groups_num:
+    selected = group_ids[:target_groups_num]
+    first = int(selected[0])
+    if [int(group_id) for group_id in selected] != list(
+            range(first, first + target_groups_num)):
         return False
-    for group_dir in groups[:target_groups_num]:
-        published = [
-            entry for entry in numeric_dirs(group_dir) if is_published(entry)
-        ]
+    for group_id in selected:
+        published = [row for row in groups[group_id] if row["published"]]
         if len(published) < targets_num:
             return False
     return True
+
+
+def count_published(scene_dir, group_id=None):
+    """Count published sequences, optionally restricted to one group."""
+    return len(list_scene_samples(
+        scene_dir, published_only=True, group_id=group_id))
+
+
+def has_published_sample(directory):
+    directory = Path(directory)
+    for record_path in directory.rglob("record.json"):
+        try:
+            payload = json.loads(record_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if record_is_published(payload):
+            return True
+    return False
 
 
 def clean_empty_groups(scene_dir):
@@ -162,10 +200,7 @@ def clean_empty_groups(scene_dir):
         return []
     removed = []
     for group_dir in groups:
-        published = [
-            entry for entry in numeric_dirs(group_dir) if is_published(entry)
-        ]
-        if published:
+        if has_published_sample(group_dir):
             continue
         shutil.rmtree(group_dir, ignore_errors=True)
         removed.append(group_dir.name)
@@ -176,15 +211,11 @@ def existing_targets(scene_dir, target_type, group_id):
     """返回该组已发布样本的 goal 位置，用于续采时避免重复采点。"""
     del target_type
     rows = []
-    group_dir = Path(scene_dir) / str(group_id)
-    if not group_dir.is_dir():
-        return rows
-    for target_dir in numeric_dirs(group_dir):
-        if not is_published(target_dir):
-            continue
+    for row in list_scene_samples(
+            scene_dir, published_only=True, group_id=group_id):
         try:
             goal = json.loads(
-                (target_dir / "goal.json").read_text(encoding="utf-8"))
+                (row["directory"] / "goal.json").read_text(encoding="utf-8"))
             position = goal["position"]
             rows.append({
                 "target": {
@@ -274,7 +305,20 @@ def main(argv=None):
     clean_parser = subparsers.add_parser("clean-empty-groups")
     clean_parser.add_argument("--scene-dir", type=Path, required=True)
 
+    count_parser = subparsers.add_parser("count-published")
+    count_parser.add_argument("--scene-dir", type=Path, required=True)
+    count_parser.add_argument("--group-id", default=None)
+    count_parser.add_argument("--target-type", default=None)
+
     args = parser.parse_args(argv)
+    try:
+        return dispatch(args)
+    except SceneLayoutError as error:
+        print("layout_error: %s" % error, file=sys.stderr)
+        return 2
+
+
+def dispatch(args):
     if args.command == "status":
         print(read_status(args.scene_dir, args.target_type))
     elif args.command == "update":
@@ -306,6 +350,8 @@ def main(argv=None):
     elif args.command == "clean-empty-groups":
         for group_id in clean_empty_groups(args.scene_dir):
             print(group_id)
+    elif args.command == "count-published":
+        print(count_published(args.scene_dir, args.group_id))
     return 0
 
 

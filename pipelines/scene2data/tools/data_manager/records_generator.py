@@ -13,71 +13,40 @@ DATA_COLLECTION = TOOLS_ROOT / "data_collection"
 if str(DATA_COLLECTION) not in sys.path:
     sys.path.insert(0, str(DATA_COLLECTION))
 
-from sample_summary import SAMPLE_SCHEMA  # noqa: E402
+from sample_layout import list_scene_samples  # noqa: E402
 
-SCHEMA = "zero-foundry/scene-records-v1"
-
-
-def numeric_dirs(path):
-    return sorted(
-        [entry for entry in Path(path).iterdir()
-         if entry.is_dir() and entry.name.isdigit()],
-        key=lambda entry: int(entry.name),
-    )
-
-
-def read_record(target_dir):
-    path = target_dir / "record.json"
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None, "missing"
-    except (OSError, ValueError):
-        return None, "invalid"
-    if not isinstance(payload, dict):
-        return None, "invalid"
-    return payload, None
-
-
-def record_is_published(record):
-    if record is None:
-        return False
-    exit_code = record.get("exit_code")
-    return (
-        record.get("schema") == SAMPLE_SCHEMA
-        and record.get("status") == "ok"
-        and not isinstance(exit_code, bool)
-        and exit_code == 0
-    )
-
-
-def build_target_entry(group_dir, target_dir, scene_dir, record, problem):
-    entry = {
-        "group_id": group_dir.name,
-        "target_index": int(target_dir.name),
-        "record": str((target_dir / "record.json").relative_to(scene_dir)),
-        "published": record_is_published(record),
-        "status": (record or {}).get("status", problem or "invalid"),
-    }
-    if record is not None:
-        for key in ("frames", "rgb_frames", "depth_frames", "exit_code"):
-            value = record.get(key)
-            if isinstance(value, int) and not isinstance(value, bool):
-                entry[key] = value
-    return entry
+SCHEMA = "zero-foundry/scene-records-v2"
 
 
 def build_records(scene_dir):
     scene_dir = Path(scene_dir)
     entries = []
     published_records = []
-    for group_dir in numeric_dirs(scene_dir):
-        for target_dir in numeric_dirs(group_dir):
-            record, problem = read_record(target_dir)
-            entries.append(build_target_entry(
-                group_dir, target_dir, scene_dir, record, problem))
-            if record_is_published(record):
-                published_records.append(record)
+    for row in list_scene_samples(scene_dir):
+        record = row["record"]
+        relative = row["directory"].relative_to(scene_dir).as_posix()
+        if record is None:
+            status = ("missing" if row["problem"] == "missing_record"
+                      else "invalid")
+        else:
+            status = record.get("status") or row["problem"] or "invalid"
+        entry = {
+            "sequence_id": row["sequence_id"],
+            "group_id": row["group_id"],
+            "target_index": row["target_index"],
+            "path": relative,
+            "record": relative + "/record.json",
+            "published": row["published"],
+            "status": status,
+        }
+        if record is not None:
+            for key in ("frames", "rgb_frames", "depth_frames", "exit_code"):
+                value = record.get(key)
+                if isinstance(value, int) and not isinstance(value, bool):
+                    entry[key] = value
+        entries.append(entry)
+        if row["published"]:
+            published_records.append(record)
 
     first = published_records[0] if published_records else None
     return {

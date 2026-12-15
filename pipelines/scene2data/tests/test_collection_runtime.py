@@ -114,7 +114,7 @@ class CollectionRuntimeTests(unittest.TestCase):
             shutil.copyfile(UTILS / name, utils / name)
         state_tools = collection / "tools" / "data_collection"
         state_tools.mkdir(parents=True, exist_ok=True)
-        for name in ("scene_state.py", "sample_summary.py"):
+        for name in ("scene_state.py", "sample_layout.py", "sample_summary.py"):
             shutil.copyfile(
                 REPO_ROOT / "pipelines/scene2data/tools/data_collection"
                 / name,
@@ -483,7 +483,7 @@ class CollectionRuntimeTests(unittest.TestCase):
                 shutil.copyfile(UTILS / name, utils / name)
             state_tools = collection / "tools" / "data_collection"
             state_tools.mkdir(parents=True, exist_ok=True)
-            for name in ("scene_state.py", "sample_summary.py"):
+            for name in ("scene_state.py", "sample_layout.py", "sample_summary.py"):
                 shutil.copyfile(
                     REPO_ROOT / "pipelines/scene2data/tools/data_collection" / name,
                     state_tools / name)
@@ -525,7 +525,9 @@ class CollectionRuntimeTests(unittest.TestCase):
                 "echo '{\"schema\":\"zero-foundry/sample-v1\","
                 "\"status\":\"ok\",\"frames\":10,\"rgb_frames\":0,"
                 "\"depth_frames\":10,\"record_color\":0,"
-                "\"record_depth\":1,\"exit_code\":0}' "
+                "\"record_depth\":1,\"exit_code\":0,"
+                "\"group_id\":\"1\",\"target_index\":1,"
+                "\"sequence_id\":\"group_001_target_001\"}' "
                 '> "$temp/collect_data/1/record.json"\n'
                 "echo '{\"status\":\"failed\",\"frames\":3}' "
                 '> "$temp/collect_data/2/record.json"\n'
@@ -536,15 +538,26 @@ class CollectionRuntimeTests(unittest.TestCase):
             group_stub.chmod(0o755)
             (utils / "data_manager.sh").write_text(
                 "#!/bin/bash\n"
-                'src="$3"; dst="$5"\n'
-                'mkdir -p "$dst/1"\n'
-                'i=1\n'
-                'for d in "$src"/*; do\n'
-                '  [ -d "$d" ] || continue\n'
-                '  [[ "$(basename "$d")" =~ ^[0-9]+$ ]] || continue\n'
-                '  cp -r "$d" "$dst/1/$i"\n'
-                '  i=$((i + 1))\n'
+                'src=""; dst=""\n'
+                'while [ $# -gt 0 ]; do\n'
+                '  case "$1" in\n'
+                '    --source-dir) src="$2"; shift 2;;\n'
+                '    --target-dir) dst="$2"; shift 2;;\n'
+                '    *) shift;;\n'
+                '  esac\n'
                 'done\n'
+                "python3 - \"$src\" \"$dst\" <<'PY'\n"
+                "import json, shutil, sys\n"
+                "from pathlib import Path\n"
+                "src, dst = Path(sys.argv[1]), Path(sys.argv[2])\n"
+                "for child in sorted(src.iterdir()):\n"
+                "    if not child.is_dir() or not child.name.isdigit():\n"
+                "        continue\n"
+                "    record = json.loads((child / 'record.json').read_text(encoding='utf-8'))\n"
+                "    if record.get('status') != 'ok':\n"
+                "        continue\n"
+                "    shutil.copytree(child, dst / record['sequence_id'])\n"
+                "PY\n"
                 "exit 0\n",
                 encoding="utf-8")
             env = os.environ.copy()
@@ -564,9 +577,10 @@ class CollectionRuntimeTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 1,
                              result.stdout + result.stderr)
-            sample_root = output / "InteriorGS/scene_a/1"
-            self.assertTrue((sample_root / "1/record.json").is_file())
-            self.assertFalse((sample_root / "2").exists())
+            sample_root = output / "InteriorGS/scene_a"
+            first = sample_root / "group_001_target_001"
+            self.assertTrue((first / "record.json").is_file())
+            self.assertFalse((sample_root / "group_001_target_002").exists())
             group_result = group_results / "group_1.json"
             self.assertTrue(group_result.is_file())
             payload = json.loads(
@@ -588,12 +602,16 @@ class CollectionRuntimeTests(unittest.TestCase):
             records = json.loads(
                 (output / "InteriorGS/scene_a/records.json").read_text(
                     encoding="utf-8"))
+            self.assertEqual(records["schema"],
+                             "zero-foundry/scene-records-v2")
             self.assertEqual(records["target_count"], 1)
             self.assertEqual(records["published_count"], 1)
+            self.assertEqual(records["samples"][0]["path"],
+                             "group_001_target_001")
 
     def test_collect_scene_counts_published_samples(self):
         text = COLLECT_SCENE.read_text(encoding="utf-8")
-        self.assertIn("count_published_samples", text)
+        self.assertIn("count-published", text)
         self.assertIn("record_status.sh", text)
         self.assertIn("incomplete_samples", text)
         self.assertNotIn("saver_result.json", text)
@@ -601,7 +619,8 @@ class CollectionRuntimeTests(unittest.TestCase):
 
     def test_collect_scene_counts_interactive_samples(self):
         text = COLLECT_SCENE.read_text(encoding="utf-8")
-        self.assertIn('"$SAVE_SCENE_DIR/$GROUP_ID"', text)
+        self.assertIn('--group-id "$GROUP_ID"', text)
+        self.assertIn("--layout flat", text)
 
     def test_collect_scene_does_not_stage_scene_plans(self):
         text = COLLECT_SCENE.read_text(encoding="utf-8")
@@ -695,9 +714,12 @@ class CollectionRuntimeTests(unittest.TestCase):
                 shutil.copyfile(UTILS / name, utils / name)
             state_tools = collection / "tools" / "data_collection"
             state_tools.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(
-                REPO_ROOT / "pipelines/scene2data/tools/data_collection/scene_state.py",
-                state_tools / "scene_state.py")
+            for name in ("scene_state.py", "sample_layout.py",
+                         "sample_summary.py"):
+                shutil.copyfile(
+                    REPO_ROOT / "pipelines/scene2data/tools/data_collection"
+                    / name,
+                    state_tools / name)
             datasets = root / "datasets"
             for scene in ("scene_a", "scene_b"):
                 (datasets / "InteriorGS" / scene / "output").mkdir(parents=True)
@@ -756,7 +778,7 @@ class CollectionRuntimeTests(unittest.TestCase):
             shutil.copyfile(UTILS / name, utils / name)
         state_tools = collection / "tools" / "data_collection"
         state_tools.mkdir(parents=True, exist_ok=True)
-        for name in ("scene_state.py", "sample_summary.py"):
+        for name in ("scene_state.py", "sample_layout.py", "sample_summary.py"):
             shutil.copyfile(
                 REPO_ROOT / "pipelines/scene2data/tools/data_collection" / name,
                 state_tools / name)
@@ -765,14 +787,16 @@ class CollectionRuntimeTests(unittest.TestCase):
         scene = datasets / "InteriorGS" / "scene_a"
         (scene / "output").mkdir(parents=True)
         output = root / "output"
-        group = output / "InteriorGS" / "scene_a" / "1"
+        scene_data = output / "InteriorGS" / "scene_a"
         for index, position in ((1, (1.0, 2.0, 3.0)),
                                 (2, (4.0, 5.0, 6.0))):
-            target = group / str(index)
+            target = scene_data / f"group_001_target_{index:03d}"
             target.mkdir(parents=True)
             (target / "record.json").write_text(json.dumps({
                 "schema": "zero-foundry/sample-v1",
                 "status": "ok", "exit_code": 0,
+                "group_id": "1", "target_index": index,
+                "sequence_id": target.name,
             }), encoding="utf-8")
             np.savez(
                 target / "trajectory.npz",
@@ -783,7 +807,7 @@ class CollectionRuntimeTests(unittest.TestCase):
                 q=np.tile(np.array([1.0, 0.0, 0.0, 0.0],
                                    dtype=np.float32), (2, 1)),
             )
-        state_dir = group.parent
+        state_dir = scene_data
         (state_dir / "states.json").write_text(json.dumps({
             "schema": "zero-foundry/scene-state-v1",
             "dataset": "InteriorGS",

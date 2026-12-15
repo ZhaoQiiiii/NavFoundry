@@ -269,6 +269,7 @@ class RunDataSaverTests(DataSaverWrapperHarness):
         self.assertEqual(record["scene"], "scene_a")
         self.assertEqual(record["group_id"], "1")
         self.assertEqual(record["target_index"], 1)
+        self.assertEqual(record["sequence_id"], "group_001_target_001")
         self.assertIsInstance(record["target_index"], int)
         self.assertEqual(record["v_cmd_mps"], 3.0)
         self.assertEqual(record["renderer"], "gsplat")
@@ -287,6 +288,7 @@ class RunDataSaverTests(DataSaverWrapperHarness):
         self.assertEqual(result.returncode, 0, result.stderr)
         record = json.loads((self.sample / "record.json").read_text())
         self.assertIsNone(record["target_index"])
+        self.assertEqual(record["sequence_id"], "group_001_continuous")
 
     def test_nonzero_saver_rc_fails_publish(self):
         result = self.run_wrapper(saver_rc=2)

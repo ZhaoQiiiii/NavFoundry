@@ -27,6 +27,7 @@ for path in (TOOLS_DIR, TOOLS_DIR.parent / "splat-transform_tools",
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 from evaluate_runs import load_odom  # noqa: E402
+from sample_layout import list_scene_samples  # noqa: E402
 from sample_summary import SampleAccessError, require_published  # noqa: E402
 from inspect_clearance import ReferenceGeometry, exact_surface_distance, triangles_in_aabb  # noqa: E402
 from mesh_to_pcd import SPLAT_TO_WORLD  # noqa: E402
@@ -369,8 +370,16 @@ def project_point(point, position, quaternion, width=640, height=480, fx=618.6, 
     }
 
 
-def discover_data_dir(run_dir, identity):
+def discover_data_dir(run_dir, identity, collection_scene_dir=None):
     run_dir = Path(run_dir).resolve()
+    if collection_scene_dir is not None:
+        rows = list_scene_samples(
+            collection_scene_dir, published_only=True,
+            group_id=str(identity["group_id"]))
+        for row in rows:
+            if row["target_index"] == identity["target_index"]:
+                return row["directory"]
+        return None
     group_dirs = []
     if run_dir.parent.name == "runs":
         group_dirs.append(run_dir.parents[2] / "groups" / str(identity["group_id"]))
@@ -782,7 +791,7 @@ def _input_entries(run_dir, scene_dir, plan_dir, reference_path, map_scene_dir=N
     return entries
 
 
-def prepare_case(run_dir, scene_dir, geometry_json, output_dir, plan_dir=None, probe_radius=DEFAULT_PROBE_RADIUS, robot_radius=DEFAULT_ROBOT_RADIUS):
+def prepare_case(run_dir, scene_dir, geometry_json, output_dir, plan_dir=None, probe_radius=DEFAULT_PROBE_RADIUS, robot_radius=DEFAULT_ROBOT_RADIUS, collection_scene_dir=None):
     run_dir = Path(run_dir).resolve()
     scene_dir = Path(scene_dir).resolve()
     output_dir = Path(output_dir)
@@ -826,7 +835,8 @@ def prepare_case(run_dir, scene_dir, geometry_json, output_dir, plan_dir=None, p
     requested_vec = np.array([float(requested.get("x", 0.0)), float(requested.get("y", 0.0)), float(requested.get("z", 0.0))])
     adjusted_vec = None if not adjusted else np.array([float(adjusted.get("x", 0.0)), float(adjusted.get("y", 0.0)), float(adjusted.get("z", 0.0))])
 
-    data_dir = discover_data_dir(run_dir, identity)
+    data_dir = discover_data_dir(
+        run_dir, identity, collection_scene_dir=collection_scene_dir)
     data_rows = load_data_rows(data_dir) if data_dir else []
     crossings = []
     for index, crossing_in in enumerate(crossings_in):
@@ -1021,6 +1031,7 @@ def main():
     parser.add_argument("--geometry-json", required=True)
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--plan-dir", default=None)
+    parser.add_argument("--collection-scene-dir", default=None)
     parser.add_argument("--probe-radius", type=float, default=DEFAULT_PROBE_RADIUS)
     parser.add_argument("--robot-radius", type=float, default=DEFAULT_ROBOT_RADIUS)
     args = parser.parse_args()
@@ -1032,6 +1043,7 @@ def main():
         plan_dir=args.plan_dir,
         probe_radius=args.probe_radius,
         robot_radius=args.robot_radius,
+        collection_scene_dir=args.collection_scene_dir,
     )
     print(
         f"[prepare_crossing_case] {payload['case_id']} crossings={len(payload['crossings'])} "
