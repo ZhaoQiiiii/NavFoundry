@@ -1,7 +1,8 @@
-// Managed dataset review page. All reads are package-relative; no CDN or bundler.
+// Sequence dataset review page. All reads are package-relative; no CDN or bundler.
 const STAGES = ["register", "quality", "duplicates", "analysis", "source_pose",
   "vipe", "qwen", "semantic_gate", "segments", "publish", "geometry", "sampling"];
-const state = {dataset: null, view: null, clip: null, sample: null, imageUrls: {}};
+const API = document.body.dataset.apiPrefix || "";
+const state = {dataset: null, view: null, clip: null, imageUrls: {}};
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,29 +32,13 @@ function selectedClip() {
   return clipsForVideo($("video-select").value).find((clip) => clip.clip_id === clipId);
 }
 
-function dataView() {
-  const dataset = state.dataset;
-  if (dataset.data) return dataset.data;
-  const training = dataset.training || {};
-  return {kind: "training", root: "training",
-          sources: training.sources || [], clips: training.clips || [],
-          counts: training.counts || {}};
-}
-
 function renderDataset() {
   const dataset = state.dataset;
   const manifest = dataset.manifest;
-  const view = state.view = dataView();
+  const view = state.view = dataset.data;
   const counts = view.counts || {};
-  const sequenceMode = view.kind === "sequence";
-  const stats = sequenceMode
-    ? `videos ${counts.videos ?? "?"} · sequences ${counts.sequences ?? "?"} · frames ${counts.frames ?? "?"}`
-    : `videos ${counts.videos ?? "?"} · clips ${counts.clips ?? "?"} · samples ${counts.samples ?? "?"}`;
   $("dataset-meta").textContent =
-    `${manifest.dataset_id} · ${stats} · training_eligible=${manifest.training_eligible}`;
-  $("sequence-note").hidden = !sequenceMode;
-  $("sample-field").hidden = sequenceMode;
-  $("state-goal-panel").hidden = sequenceMode;
+    `${manifest.dataset_id} · videos ${counts.videos ?? "?"} · sequences ${counts.sequences ?? "?"} · frames ${counts.frames ?? "?"} · training_eligible=${manifest.training_eligible}`;
   $("decisions-json").textContent = JSON.stringify(dataset.decisions || [], null, 2);
   const sources = view.sources || [];
   fillSelect($("video-select"), sources, (row) => row.video_id,
@@ -73,51 +58,8 @@ function renderDataset() {
 function refreshClip() {
   const clip = selectedClip();
   state.clip = clip || null;
-  state.sample = null;
-  const sequenceMode = state.view && state.view.kind === "sequence";
-  const derivation = Boolean(clip && !sequenceMode
-    && clip.sample_derivation_available !== false);
-  $("sample-field").hidden = sequenceMode || !derivation;
-  if (!clip) {
-    fillSelect($("sample-select"), [], (row) => row, (row) => row, "无样本");
-    $("sample-json").textContent = "{}";
-    return;
-  }
+  if (!clip) return;
   $("frame-index").max = String(Math.max(0, clip.frames - 1));
-  if (!derivation) {
-    fillSelect($("sample-select"), [], (row) => row, (row) => row, "无样本");
-    $("sample-json").textContent = "{}";
-    return;
-  }
-  const sampleIds = clip.sample_ids || [];
-  fillSelect($("sample-select"), sampleIds, (value) => value,
-    (value) => value, sampleIds.length ? "选择样本" : "该 clip 无窗口");
-  if (sampleIds.length) {
-    $("sample-select").value = sampleIds[0];
-    loadSample();
-  }
-}
-
-async function loadSample() {
-  const clip = state.clip;
-  const sampleId = $("sample-select").value;
-  if (!clip || !sampleId || !state.view || state.view.kind === "sequence"
-      || clip.sample_derivation_available === false) {
-    state.sample = null;
-    $("sample-json").textContent = "{}";
-    return;
-  }
-  try {
-    const payload = await getJson(`/api/sample?clip_id=${encodeURIComponent(clip.clip_id)}&sample_id=${encodeURIComponent(sampleId)}`);
-    state.sample = payload;
-    $("sample-json").textContent = JSON.stringify(payload, null, 2);
-    if (payload.frame_indices && payload.frame_indices.length) {
-      $("frame-index").value = String(payload.frame_indices[0]);
-    }
-  } catch (error) {
-    state.sample = null;
-    $("sample-json").textContent = String(error);
-  }
 }
 
 async function loadFrame(kind) {
@@ -125,7 +67,7 @@ async function loadFrame(kind) {
   const index = Number($("frame-index").value);
   setStatus(`读取 ${kind} 帧 ${index}…`);
   try {
-    const response = await fetch(`/api/frame?clip_id=${encodeURIComponent(state.clip.clip_id)}&index=${index}&kind=${kind}`);
+    const response = await fetch(`${API}/frame?clip_id=${encodeURIComponent(state.clip.clip_id)}&index=${index}&kind=${kind}`);
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
       throw new Error(data.error || `HTTP ${response.status}`);
@@ -144,7 +86,7 @@ async function loadFrame(kind) {
 async function loadTrajectory() {
   if (!state.clip) return;
   try {
-    const payload = await getJson(`/api/trajectory?clip_id=${encodeURIComponent(state.clip.clip_id)}`);
+    const payload = await getJson(`${API}/trajectory?clip_id=${encodeURIComponent(state.clip.clip_id)}`);
     const positions = payload.camera_to_world.map((matrix) => matrix.slice(0, 3).map((row) => row[3]));
     const summary = {
       clip_id: payload.clip_id,
@@ -167,7 +109,7 @@ async function loadTrajectory() {
 async function loadReport() {
   try {
     const stage = $("stage-select").value;
-    const report = await getJson(`/api/reports?stage=${encodeURIComponent(stage)}`);
+    const report = await getJson(`${API}/reports?stage=${encodeURIComponent(stage)}`);
     $("report-json").textContent = JSON.stringify(report, null, 2);
   } catch (error) {
     $("report-json").textContent = String(error);
@@ -176,21 +118,17 @@ async function loadReport() {
 
 async function submitDecision(decision) {
   if (!state.clip) { setDecisionStatus("请先选择 clip"); return; }
-  const sampleAvailable = Boolean(state.sample && state.view
-    && state.view.kind !== "sequence");
-  const target = sampleAvailable
-    ? {target_kind: "sample", clip_id: state.clip.clip_id, sample_id: state.sample.sample_id}
-    : {target_kind: "clip", clip_id: state.clip.clip_id};
   const record = {
     request_id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
     dataset_id: state.dataset.manifest.dataset_id,
-    ...target,
+    target_kind: "clip",
+    clip_id: state.clip.clip_id,
     decision,
     reviewer: $("reviewer").value || "anonymous",
     comment: $("comment").value || "",
   };
   try {
-    const saved = await getJson("/api/decisions", {
+    const saved = await getJson(`${API}/decisions`, {
       method: "POST",
       headers: {"Content-Type": "application/json", "X-Review-Request": "1"},
       body: JSON.stringify(record),
@@ -212,7 +150,6 @@ function wire() {
     refreshClip();
   });
   $("clip-select").addEventListener("change", refreshClip);
-  $("sample-select").addEventListener("change", loadSample);
   $("load-depth").addEventListener("click", () => loadFrame("depth"));
   $("load-color").addEventListener("click", () => loadFrame("color"));
   $("load-trajectory").addEventListener("click", loadTrajectory);
@@ -224,7 +161,7 @@ function wire() {
 
 async function main() {
   try {
-    state.dataset = await getJson("/api/dataset");
+    state.dataset = await getJson(`${API}/dataset`);
     renderDataset();
     loadReport();
     wire();

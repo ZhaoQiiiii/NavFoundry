@@ -18,7 +18,6 @@
   }
 }
 * { box-sizing: border-box; }
-[hidden] { display: none !important; }
 body {
   margin: 0;
   padding: 24px;
@@ -84,6 +83,31 @@ pre {
   word-break: break-word;
 }
 .muted { color: var(--muted); }
+.overview { grid-template-columns: 1fr; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.toolbar label { flex: 1 1 220px; margin-bottom: 0; }
+.sources { list-style: none; margin: 0; padding: 0; }
+.source-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.source-row:last-child { border-bottom: 0; }
+.source-name { font-weight: 600; word-break: break-all; }
+.source-reasons { flex: 1 1 160px; }
+.source-row a { color: var(--accent); }
+.badge {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+}
+.status-succeeded { border-color: #2e7d32; color: #2e7d32; }
+.status-failed, .status-blocked, .status-rejected { border-color: #b3261e; color: #b3261e; }
+.status-needs_review { border-color: #b26a00; color: #b26a00; }
 @media (max-width: 900px) {
   body { padding: 12px; }
   main { grid-template-columns: 1fr; }
