@@ -56,7 +56,7 @@ def prepare(report, output, process_root, template, namespace_prefix):
             target=output/'inputs'/(name+'.json')
             atomic_json(target,dict(inputs=inputs[offset:offset+64]))
             datasets.append(dict(name=name,display_name=titles[task],inputs=str(target),
-                namespace=namespace_prefix+'_'+name,pi3_sampling=dict(max_frames=192)))
+                namespace=namespace_prefix+'_'+name))
     audit=dict(manifest_sha256=sha256(manifest),sample_count=len(rows),
         task_counts=dict(Counter(r['task_id'] for r in rows)),
         unlisted_videos=sorted(p.name for p in (report/'videos').glob('*.mp4') if p.name not in expected),

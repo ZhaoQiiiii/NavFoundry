@@ -50,22 +50,22 @@ def trace(root,run_id,sample_id,index,version=None):
     if not 0 <= index < len(pts):
         raise ValueError("frame_out_of_range")
     segment=next((s for s in row["segments"].get("segments",[]) if s["start_frame"] <= index < s["end_frame_exclusive"]),None)
+    caption=row.get("caption") or row.get("qwen") or {}
     return dict(sample_id=sample_id,source_asset_id=row["asset_id"],source_path=row["source"]["path"],
         source_sha256=row["source"]["sha256"],source_frame_index=index,source_pts_seconds=pts[index],
         segment=segment,source_record=row["source"],run_id=run_id,dataset_version=manifest["dataset_version"],
         analysis_window=next((w for w in row.get("analysis",{}).get("windows",[]) if w["start_frame"]<=index<w["end_frame_exclusive"]),None),
         operator_version=manifest["schema_version"],code_sha256=manifest["code_sha256"],
-        trajectory_backend='source_pose' if row['source']['kind']=='spatialvid' else row.get('vipe',{}).get('backend','vipe'),
+        trajectory_backend=row.get('vipe',{}).get('backend','vipe'),
         parameters=read_json(folder/"parameters.json"),
-        pose=next((p for p in row.get("source_pose",{}).get("rows",[]) if p["source_frame_index"]==index),None) or
-             next((p for s in row.get("vipe",{}).get("shots",[]) for p in s.get("rows",[]) if p["source_frame_index"]==index),None),
+        pose=next((p for s in row.get("vipe",{}).get("shots",[]) for p in s.get("rows",[]) if p["source_frame_index"]==index),None),
         semantic_evidence=[dict(**models.unit_reference(s),execution=s["execution"],model=s.get("model"),
-            comparison=s.get("comparison"),screening=s.get("screening"),evidence=s.get("evidence")) for s in row.get("qwen",{}).get("results",[]) if any(e["source_frame_index"]==index for e in s.get("evidence",[]))],
+            comparison=s.get("comparison"),screening=s.get("screening"),evidence=s.get("evidence")) for s in caption.get("results",[]) if any(e["source_frame_index"]==index for e in s.get("evidence",[]))],
         visual_evidence=[dict(**models.unit_reference(s),phase=p['phase'],model=s.get('model'),
             evidence=next(e for e in p['evidence'] if e['source_frame_index']==index),
             checks=[c for c in p['result']['checks'] if index in c.get('evidence_frames',[])],
-            response_path=row['qwen']['artifact_dir']+'/'+models.unit_id(s)+'/'+p['phase']+'_response.json')
-            for s in row.get('qwen',{}).get('results',[]) for p in s.get('visual_audit',{}).get('passes',[])
+            response_path=caption['artifact_dir']+'/'+models.unit_id(s)+'/'+p['phase']+'_response.json')
+            for s in caption.get('results',[]) for p in s.get('visual_audit',{}).get('passes',[])
             if any(e['source_frame_index']==index for e in p['evidence'])],
         stage_runs=read_json(folder/"stage_history.json"),processing_origin=row.get("processing_origin"),
         inspection_note=row.get("inspection_note"),training_eligible=False)

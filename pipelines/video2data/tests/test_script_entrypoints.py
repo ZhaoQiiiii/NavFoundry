@@ -37,7 +37,6 @@ def test_shell_entrypoint_finds_runtime_from_another_directory(script, tmp_path)
     "generation/prepare_asset_variations.py",
     "generation/prepare_local_reference_pilot.py",
     "generation/prepare_game_art.py",
-    "screening/prepare_pi3_demo.py",
     "validation/manual_stage_smoke.py",
 ])
 def test_python_entrypoint_finds_runtime_from_another_directory(script, tmp_path):
@@ -49,3 +48,21 @@ def test_python_entrypoint_finds_runtime_from_another_directory(script, tmp_path
     )
     assert result.returncode == 0, result.stderr
     assert "usage:" in result.stdout.lower()
+
+
+def test_vipe_entry_prefers_official_package(tmp_path):
+    from video2data.tasks.alignment.camera_pose_estimate import vipe
+
+    package = tmp_path / "vipe" / "cli"
+    package.mkdir(parents=True)
+    (package.parent / "__init__.py").write_text("")
+    (package / "__init__.py").write_text("")
+    (package / "main.py").write_text('print("official_package_selected")')
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = str(tmp_path)
+    environment.pop("HF_HUB_OFFLINE", None)
+    result = subprocess.run(
+        [sys.executable, str(Path(vipe.__file__).with_name("vipe_entry.py"))],
+        env=environment, capture_output=True, text=True)
+    assert result.returncode == 0
+    assert "official_package_selected" in result.stdout

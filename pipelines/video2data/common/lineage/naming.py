@@ -13,9 +13,8 @@ LABELS = {
     'quality': '02-完整解码与画质检查',
     'duplicates': '03-精确重复与近重复候选',
     'analysis': '04-镜头候选与分析窗口',
-    'source_pose': '05-源轨迹与帧时间对齐',
-    'vipe': '06-轨迹估计适用性检查',
-    'qwen': '07-视频观察与参考比对',
+    'vipe': '06-轨迹估计',
+    'caption': '07-视频观察与参考比对',
     'semantic_gate': '08-语义冲突与证据检查',
     'segments': '09-标注后切片与逐帧映射',
     'review': '10-冻结复核包-待人工确认',
@@ -31,9 +30,8 @@ DISPLAY_STAGES = {
     'quality': '预处理 · 画质检查',
     'duplicates': '预处理 · 重复检测',
     'analysis': '预处理 · 镜头检测与分析范围划分',
-    'source_pose': '时空对齐 · 来源轨迹对齐',
     'vipe': '时空对齐 · 相机轨迹估计',
-    'qwen': '标注 · 内容描述与指令比对',
+    'caption': '标注 · 内容描述与指令比对',
     'semantic_gate': '标注 · 语义一致性检查',
     'segments': '切分 · 视频片段导出',
     'publish': '复核发布 · 冻结复核包',
@@ -41,8 +39,8 @@ DISPLAY_STAGES = {
 DISPLAY_ARTIFACTS = {
     'source': '原始视频与配套文件', 'register': '文件登记清单',
     'quality': '画质检查报告', 'duplicates': '重复候选清单',
-    'analysis': '镜头候选与分析范围清单', 'source_pose': '来源轨迹与帧映射',
-    'vipe': '轨迹估计记录', 'qwen': '内容标注结果',
+    'analysis': '镜头候选与分析范围清单',
+    'vipe': '轨迹估计记录', 'caption': '内容标注结果',
     'semantic_gate': '语义一致性检查结果', 'segments': '视频片段与来源映射',
     'publish': '冻结复核包', 'review': '冻结复核包',
 }
@@ -75,8 +73,8 @@ def readable(config):
 
 def wire_stage_label(config, key):
     label=LABELS[key]
-    if config.get('lineage_naming')=='zh_v2' and key=='vipe' and any(s['kind']!='spatialvid' for s in config.get('inputs',[])):
-        return '06-相机轨迹估计-'+{'pi3x':'Pi3X','pi3':'Pi3','vipe':'ViPE'}.get(config.get('trajectory',{}).get('backend','vipe'),'未指定')
+    if config.get('lineage_naming')=='zh_v2' and key=='vipe':
+        return '06-相机轨迹估计-ViPE'
     return label
 
 
@@ -110,13 +108,11 @@ def dataset_name(config, canonical):
 
 def job_name(config, stage):
     if not readable(config):
-        suffix = 'camera_pose_' + config.get('trajectory', {}).get('backend', 'vipe') if stage == 'vipe' else stage
+        suffix = 'camera_pose_vipe' if stage == 'vipe' else stage
         return 'video_curation.' + suffix
     label = wire_stage_label(config,stage) if stage in LABELS else stage
-    if stage == 'qwen':
+    if stage == 'caption':
         model = config.get('qwen', {}).get('model', '')
         name = 'DeepSeek1017' if model == 'deepseek-v4.1-flash-1017-h20' else model.replace('/', '-')
         label += '-' + (name or '模型未指定')
-    if stage == 'vipe' and config.get('inputs') and all(s['kind'] == 'spatialvid' for s in config['inputs']):
-        label += '-未重新估计'
     return label

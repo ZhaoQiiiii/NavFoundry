@@ -15,8 +15,8 @@ from video2data.tasks.registry import VIDEO_ORDER, REGISTRY
 from .workflow import Workflow
 from .stages import STAGES
 
-# Friendly public aliases, without rewriting legacy events or result keys.
-ALIASES = {'annotation':'qwen', 'trajectory':'vipe', 'segmentation':'segments'}
+# Friendly public aliases; display-only legacy fallbacks stay read-only.
+ALIASES = {'annotation':'caption', 'trajectory':'vipe', 'segmentation':'segments'}
 
 
 def stage_name(name):
@@ -149,12 +149,9 @@ def status(root, run_id):
         if chain_valid and not published and not reusable and downstream:
             reason='downstream_exists_requires_new_run'
         title=DISPLAY_STAGES.get(name,name)
-        if name=='qwen': title='内容标注 · '+config['qwen'].get('model','未配置模型')
-        if name=='vipe': title='估计轨迹 / 已有轨迹适用性检查 · '+config.get('trajectory',{}).get('backend','vipe')
+        if name=='caption': title='内容标注 · '+config['qwen'].get('model','未配置模型')
+        if name=='vipe': title='估计轨迹 · ViPE'
         description=list(STAGES[name])
-        if name=='vipe' and all(s['kind']=='spatialvid' for s in config['inputs']):
-            title='轨迹估计适用性检查'
-            description[2]='使用来源轨迹，本阶段记录不适用；不调用 ViPE / Pi3'
         rows.append(dict(stage=name, title=title,
             category=REGISTRY.get(name).category,
             input_description=description[1], operation=description[2], output_description=description[3],

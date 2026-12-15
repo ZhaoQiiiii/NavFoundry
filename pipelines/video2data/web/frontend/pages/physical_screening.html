@@ -37,7 +37,7 @@ function select(r){
   const a=text('a','查看模型原回答',d);a.href=media(r,w,pass.phase+'_response.json');a.target='_blank';a.rel='noopener';
  }}
  const sourceTrace=$('sourceTrace');sourceTrace.replaceChildren();text('p','原视频 → 已有视频/Caption/轨迹包 → 本次画面筛选 → 保留/筛除/待看清单',sourceTrace);for(const [k,v] of Object.entries({'原文件指纹':r.source_sha256,'来源发布版本':r.source_publication,'原处理 Run':r.parent_run_id,'本次筛选 Run':r.screening_lineage?.run_id||'记录读取中','模型原判断':({exclude:'模型建议筛除',retain:'模型未检出明显异常',review:'模型有疑点待看'}[r.disposition]),'模型':r.model,'生成筛选执行状态':r.screening_lineage?.complete?'本组已发布':'本批仍在处理'})){text('p',k+'：'+v,sourceTrace).className='id';}
- $('timing').textContent='本条新增筛选耗时 '+r.seconds.toFixed(1)+' 秒。视频、Caption、Pi3X 轨迹沿用本轮已有结果，没有重复生成或估计。';
+ $('timing').textContent='本条新增筛选耗时 '+r.seconds.toFixed(1)+' 秒。视频、Caption、ViPE 轨迹沿用本轮已有结果，没有重复生成或估计。';
  const u=new URL(location.href);u.searchParams.set('sample',r.sample_id);history.replaceState(null,'',u);
 }
 function showLabel(){const l=current&&labels[current.source_sha256];$('saveStatus').textContent=l?'你的判断：'+({bad:'确有异常',good:'没问题',uncertain:'看不清'}[l.label])+' · 已存到当前浏览器':'尚未人工标记';}

@@ -149,11 +149,11 @@ def test_unexecuted_stage_stays_not_executed_with_null_metrics(tmp_path):
     quality = json.loads((source_reports / "stages/quality.json").read_text())
     assert quality["execution"] == "blocked"
     assert quality["reason"] == "video_not_readable"
-    qwen = json.loads((source_reports / "stages/qwen.json").read_text())
-    assert qwen["execution"] == "not_executed"
-    assert qwen["reason"] == "stage_not_in_run_snapshot"
-    assert qwen["thresholds"] is None
-    assert qwen["metrics"] is None
+    caption = json.loads((source_reports / "stages/caption.json").read_text())
+    assert caption["execution"] == "not_executed"
+    assert caption["reason"] == "stage_not_in_run_snapshot"
+    assert caption["thresholds"] is None
+    assert caption["metrics"] is None
 
 
 def test_zero_sequences_keep_all_reports(tmp_path):
@@ -264,18 +264,18 @@ def test_summary_passes_through_segment_rejections(tmp_path):
     assert summary["segment_rejections"] == snapshot["segment_rejections"]
 
 
-def test_qwen_results_kept_and_credentials_redacted(tmp_path):
+def test_caption_results_kept_and_credentials_redacted(tmp_path):
     snapshot = run_snapshot()
-    snapshot["stages"]["qwen"] = {
+    snapshot["stages"]["caption"] = {
         "execution": "succeeded", "api_key": "secret-value",
         "results": [{"sample_id": "video_1",
                      "results": [{"analysis_window_id": "window_1",
                                   "observation": {"caption": "沿街道向前"}}]}]}
-    snapshot["inputs"][0]["stages"]["qwen"] = {"execution": "succeeded"}
+    snapshot["inputs"][0]["stages"]["caption"] = {"execution": "succeeded"}
     _, source_reports, _ = write(tmp_path, snapshot)
-    qwen = json.loads((source_reports / "stages/qwen.json").read_text())
-    assert qwen["results"][0]["results"][0]["observation"]["caption"] == "沿街道向前"
-    text = (source_reports / "stages/qwen.json").read_text()
+    caption = json.loads((source_reports / "stages/caption.json").read_text())
+    assert caption["results"][0]["results"][0]["observation"]["caption"] == "沿街道向前"
+    text = (source_reports / "stages/caption.json").read_text()
     assert "secret-value" not in text
     assert "api_key" not in text
 

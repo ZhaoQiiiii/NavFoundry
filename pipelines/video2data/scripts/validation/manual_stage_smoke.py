@@ -1,7 +1,7 @@
-"""Real SpatialVID CPU-only manual smoke; each stage runs in a new process.
+"""Real video-input CPU-only manual smoke; each stage runs in a new process.
 
-Never calls annotation, a trajectory model, or publication. Writes a fresh run,
-never modifies the source config, input files or an earlier release.
+Runs only register through analysis. Never calls ViPE, annotation, or publication.
+Writes a fresh run, never modifies the source config, input files or an earlier release.
 """
 import argparse
 import json
@@ -21,14 +21,14 @@ def main():
     p.add_argument('--source-config',required=True)
     p.add_argument('--root',required=True)
     p.add_argument('--namespace',required=True)
-    p.add_argument('--sample-id',default='spatialvid_387a5ebc')
+    p.add_argument('--sample-id',required=True)
     args=p.parse_args()
     root=Path(args.root).resolve()
     if root.exists():raise ValueError('smoke_requires_fresh_root')
     cfg=read_json(args.source_config)
     cfg['inputs']=[s for s in cfg['inputs'] if s['sample_id']==args.sample_id]
-    if len(cfg['inputs'])!=1 or cfg['inputs'][0]['kind']!='spatialvid':
-        raise ValueError('spatialvid_sample_required')
+    if len(cfg['inputs'])!=1 or cfg['inputs'][0]['kind']!='video':
+        raise ValueError('video_sample_required')
     cfg.update(root=str(root),namespace=args.namespace,gpu_enabled=False,lineage_naming='zh_v1')
     config=root/'manual.local.json'
     atomic_json(config,cfg)
@@ -45,7 +45,7 @@ def main():
     selected=['--run-id',rid]; stages=[]
     missing,_=invoke('step',*selected,'--stage','annotation',expected=2)
     assert missing['error']=='missing_dependency_register'
-    for name in ('register','quality','duplicates','analysis','source_pose','vipe'):
+    for name in ('register','quality','duplicates','analysis'):
         output,seconds=invoke('step',*selected,'--stage',name)
         stages.append(dict(stage=name,wall_seconds=seconds,execution=output['execution'],
             samples=output['samples'],lineage=output.get('lineage_delivery')))
@@ -54,13 +54,13 @@ def main():
     assert reused['reused'] and not reused['model_called']
     assert before==(sha256(manifest),manifest.stat().st_mtime_ns)
     status,_=invoke('stages',*selected)
-    assert status['next_stage']=='qwen'
-    assert not (run/'stages/qwen.state.json').exists()
+    assert status['next_stage']=='vipe'
+    assert not (run/'stages/vipe.state.json').exists()
     assert not (run/'publication.json').exists()
     report=dict(run_id=rid,root=str(root),config=str(config),sample_id=args.sample_id,
         stages=stages,missing_dependency_rejected=True,quality_reused_without_rewrite=True,
-        reuse_wall_seconds=seconds,model_called=False,next_stage='qwen',status=status,
-        scope='真实单样本，独立进程运行六阶段；标注、语义检查、切分、发布本次未执行')
+        reuse_wall_seconds=seconds,model_called=False,next_stage='vipe',status=status,
+        scope='真实单样本，独立进程运行四阶段；ViPE、标注、语义检查、切分、发布本次未执行')
     atomic_json(root/'manual_validation.json',report)
     print(json.dumps({k:v for k,v in report.items() if k!='status'},ensure_ascii=False,indent=2))
 

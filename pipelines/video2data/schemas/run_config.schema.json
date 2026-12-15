@@ -73,10 +73,8 @@
       "additionalProperties": false,
       "required": ["qwen"],
       "properties": {
-        "trajectory_backend": {"enum": ["vipe", "pi3", "pi3x"]},
         "vipe": {"$ref": "#/$defs/vipeSettings"},
-        "qwen": {"$ref": "#/$defs/modelService", "required": ["mode"]},
-        "pi3": {"$ref": "#/$defs/pi3Settings"}
+        "qwen": {"$ref": "#/$defs/modelService", "required": ["mode"]}
       }
     },
     "export": {
@@ -255,34 +253,6 @@
         "commit": {"type": ["string", "null"]},
         "timeout_seconds": {"type": "number", "exclusiveMinimum": 0},
         "environment": {"$ref": "#/$defs/modelEnvironment"}
-      }
-    },
-    "pi3Settings": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "endpoint": {"type": "string", "minLength": 1},
-        "protocol": {"enum": ["demo_worker", "pi3x_reconstruct"]},
-        "transport": {"type": "string", "minLength": 1},
-        "source_root": {"type": "string", "pattern": "^/"},
-        "model_module": {"type": "string", "minLength": 1},
-        "revision": {"type": ["string", "null"]},
-        "weights_manifest": {"type": ["string", "null"], "pattern": "^/"},
-        "scale_source": {"type": "string"},
-        "api_key_env": {"type": "string"},
-        "sampling_policy": {"type": "string"},
-        "interval": {"type": "integer", "minimum": 1},
-        "max_frames": {"type": "integer", "minimum": 2, "maximum": 256},
-        "managed_service": {"type": "boolean"},
-        "port": {"type": "integer", "minimum": 1, "maximum": 65535},
-        "python": {"type": "string", "pattern": "^/"},
-        "worker": {"type": "string", "pattern": "^/"},
-        "checkpoint": {"type": "string", "pattern": "^/"},
-        "pixel_limit": {"type": "integer", "minimum": 1},
-        "startup_timeout": {"type": "number", "exclusiveMinimum": 0},
-        "timeout_seconds": {"type": "number", "exclusiveMinimum": 0},
-        "gpu": {"type": "integer", "minimum": 0},
-        "environment": {"type": "object", "additionalProperties": {"type": "string"}}
       }
     },
     "sourcesSection": {
@@ -557,16 +527,8 @@
         "batch_limit": {"type": "integer", "minimum": 1, "maximum": 64},
         "annotation_workers": {"enum": [1, 2]},
         "parameters": {"$ref": "#/$defs/runtimeParameterMap"},
-        "trajectory": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "backend": {"enum": ["vipe", "pi3", "pi3x"]}
-          }
-        },
         "vipe": {"$ref": "#/$defs/vipeSettings"},
-        "qwen": {"$ref": "#/$defs/modelService"},
-        "pi3": {"$ref": "#/$defs/pi3Settings"}
+        "qwen": {"$ref": "#/$defs/modelService"}
       }
     },
     "generationVideo": {
@@ -696,14 +658,7 @@
               "display_name": {"type": "string", "minLength": 1},
               "namespace": {"type": "string", "minLength": 1},
               "inputs": {"$ref": "#/$defs/absolutePath"},
-              "parameters": {"$ref": "#/$defs/runtimeParameterMap"},
-              "pi3_sampling": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "max_frames": {"type": "integer", "minimum": 2, "maximum": 256}
-                }
-              }
+              "parameters": {"$ref": "#/$defs/runtimeParameterMap"}
             }
           }
         }
@@ -723,7 +678,7 @@
               "uniqueItems": true,
               "items": {
                 "enum": ["register", "quality", "duplicates", "analysis",
-                         "source_pose", "vipe", "qwen", "semantic_gate",
+                         "vipe", "caption", "semantic_gate",
                          "segments", "publish"]
               }
             },
@@ -740,7 +695,7 @@
               "uniqueItems": true,
               "items": {
                 "enum": ["register", "quality", "duplicates", "analysis",
-                         "source_pose", "vipe", "qwen", "semantic_gate",
+                         "vipe", "caption", "semantic_gate",
                          "segments", "publish"]
               }
             },

@@ -32,7 +32,6 @@ IDENTITY_FIELDS = ("profile",)
 PATH_FIELDS = {
     "vipe": ("executable", "python", "weights_manifest"),
     "qwen": ("weights_manifest", "path", "python"),
-    "pi3": ("source_root", "weights_manifest", "python", "worker", "checkpoint"),
 }
 
 
@@ -310,12 +309,9 @@ def runtime_template(config):
         "batch_limit": run.get("batch_limit", 16),
         "annotation_workers": run.get("annotation_workers", 1),
         "parameters": parameters,
-        "trajectory": {"backend": models.get("trajectory_backend", "vipe")},
         "vipe": copy.deepcopy(models.get("vipe") or {}),
         "qwen": copy.deepcopy(models.get("qwen") or {}),
     }
-    if "pi3" in models:
-        template["pi3"] = copy.deepcopy(models["pi3"])
     return template
 
 

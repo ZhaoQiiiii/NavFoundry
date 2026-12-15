@@ -250,7 +250,7 @@ def test_prepare_video_keeps_legacy_json_template_behavior(tmp_path):
         "qwen": {"mode": "local",
                  "endpoint": "http://127.0.0.1:18124/v1/chat/completions",
                  "model": "Qwen/Qwen3.5-9B"},
-        "vipe": {}, "trajectory": {"backend": "vipe"}}
+        "vipe": {}}
     path = tmp_path / "legacy.json"
     path.write_text(json.dumps(template))
     work = tmp_path / "legacy-work"
@@ -410,8 +410,7 @@ def test_legacy_batch_plan_and_group_template_still_work(tmp_path, monkeypatch):
         "qwen": {"mode": "local",
                  "endpoint": "http://127.0.0.1:18124/v1/chat/completions",
                  "model": "Qwen/Qwen3.5-9B"},
-        "vipe": {"artifact_mode": "depth_pose"},
-        "trajectory": {"backend": "vipe"}}
+        "vipe": {"artifact_mode": "depth_pose"}}
     shared = tmp_path / "template.json"
     shared.write_text(json.dumps(template))
     grouped = tmp_path / "group.json"

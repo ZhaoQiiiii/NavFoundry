@@ -40,17 +40,6 @@ def prepare(plan_path):
         cfg['qwen'].setdefault('max_output_tokens',2048)
         cfg['qwen'].setdefault('truncation_retry_tokens',3072)
         cfg['dataset_group']=group['name']
-        if 'pi3' in cfg:
-            if cfg['pi3'].get('protocol')=='pi3x_reconstruct':
-                # 新批次短视频逐帧估计；显存预算写进配置和 checkpoint 身份。
-                cfg['pi3'].update(sampling_policy='dense_v1',interval=1,max_frames=128)
-                sampling=group.get('pi3_sampling',{})
-                if set(sampling)-{'max_frames'}:raise ValueError('unknown_pi3_sampling_override')
-                cfg['pi3'].update(sampling)
-                if not isinstance(cfg['pi3']['max_frames'],int) or not 2<=cfg['pi3']['max_frames']<=256:
-                    raise ValueError('pi3_frame_budget_out_of_range')
-            cfg['pi3']['allowed_root']=cfg['root']
-            cfg['pi3']['allowed_inputs']=[dict(path=r['path'],sha256=r['sha256']) for r in inputs]
         config=base/'configs'/(group['name']+'.json')
         if config.exists() and read_json(config)!=cfg:raise ValueError('changed_batch_config_use_new_root')
         atomic_json(config,cfg)

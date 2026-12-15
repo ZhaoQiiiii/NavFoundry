@@ -40,7 +40,6 @@ METHODS = {
     'quality': 'FFmpeg + OpenCV 规则质检（无模型）',
     'duplicates': 'SHA-256 + DCT pHash（无模型）',
     'analysis': 'PySceneDetect ContentDetector + PTS（无大模型）',
-    'source_pose': '来源 Pose / 内参 / 帧索引校验（无模型推理）',
     'semantic_gate': '语义冲突与证据规则（不再次调用模型）',
     'segments': 'FFmpeg trim / setpts / libx264（无模型）',
     'publish': '清单 / 哈希 / 固定版本（无模型）',
@@ -63,7 +62,7 @@ def presentation(manifest, rows, history, benchmark, config, duplicates):
             key = (r['labels'].get('sample_id'), stage)
             times[key] = times.get(key, 0) + r['seconds']
     stage_seconds = {s['stage']: s['wall_seconds'] for s in benchmark['stages']}
-    models = [r.get('model', {}) for row in rows for r in row.get('qwen', {}).get('results', [])]
+    models = [r.get('model', {}) for row in rows for r in (row.get('caption') or row.get('qwen') or {}).get('results', [])]
     names = sorted({model_label(m) for m in models})
     model_summary = ' / '.join(names) or '尚无实际模型调用记录'
     configured = config.get('qwen', {})
@@ -79,34 +78,24 @@ def presentation(manifest, rows, history, benchmark, config, duplicates):
         state = aggregate(states)
         title, input_, work, output = STAGES.get(key, (key, '', '', ''))
         method = METHODS.get(key, '未记录')
-        if key == 'qwen':
-            ms = [x.get('model', {}) for r in subset for x in r.get('qwen', {}).get('results', [])]
+        if key == 'caption':
+            ms = [x.get('model', {}) for r in subset for x in (r.get('caption') or r.get('qwen') or {}).get('results', [])]
             method = ' / '.join(sorted({model_label(m) for m in ms})) or ('配置：' + model_label(configured) + '；无调用记录')
             title = '内容标注 · ' + ' / '.join(sorted({model_name(m.get('model')) for m in ms})) if ms else '内容标注 · 未执行'
-            input_ = '源视频抽帧 + 来源 Caption + 有效轨迹摘要' if all(r['source']['kind'] == 'spatialvid' for r in subset) else '源视频抽帧 + 参考描述 / 指令 + 有效轨迹摘要'
+            input_ = '源视频抽帧 + 参考描述 / 指令 + 有效轨迹摘要'
             work = '先独立观察画面，再比对参考；保存原始响应与证据帧'
             output = '描述、原始判断与证据；不是人工通过'
             if configured.get('visual_audit',{}).get('enabled'):
                 work = '独立描述 → 全段抽帧检查 → 结尾与疑点附近加密检查 → 核对原指令和生成要求'
                 output = '完整 Caption、画面疑点、逐项任务判断、证据帧及每次调用耗时；待人工确认'
-        if key == 'source_pose':
-            title = '时空对齐 · 导入来源轨迹'
-            input_ = '来源位姿、内参及对应帧号（若有）'
-            work = '校验位姿、内参数量与矩阵；按原帧号关联 PTS，不补造缺失轨迹'
-            if state == 'not_applicable':
-                method = '来源格式适配检查（无模型）'
-                input_ = '输入视频的配套文件与来源类型'
-                work = '检查来源轨迹能否导入；本批未导入，原因保存在样本记录'
-                output = '适用性记录；没有已导入轨迹'
         if key == 'vipe':
-            title = '轨迹重新估计'
-            backend = config.get('trajectory', {}).get('backend', 'vipe')
-            method = {'vipe': 'ViPE', 'pi3': 'Pi3', 'pi3x': 'Pi3X'}.get(backend, backend)
+            title = '轨迹估计'
+            method = 'ViPE'
             if state == 'not_applicable':
-                title = '轨迹适用性检查 · 未重新估计'
+                title = '轨迹估计 · 未运行'
                 method += ' · 本批未调用'
-                work = '已检查适用性：使用来源轨迹，不重新估计'
-                output = '适用性记录；没有新估计轨迹'
+                work = '本批未运行 ViPE'
+                output = '无新估计轨迹'
         if key == 'analysis':
             detectors=sorted({r.get('analysis',{}).get('detector','未记录') for r in subset})
             method=' / '.join(detectors)+' + PTS（无大模型）'
@@ -135,10 +124,10 @@ def presentation(manifest, rows, history, benchmark, config, duplicates):
             seconds = stage_seconds.get(key)
         status_label = STATUS.get(state, state)
         if key == 'vipe' and state == 'not_applicable':
-            status_label = '未重新估计 · 仅适用性检查'
+            status_label = '未运行 ViPE · 本批未调用'
         return dict(key=key, title=title, input=input_, work=work, output=output, method=method,
                     execution=state, status_label=status_label, seconds=seconds, time_scope=scope,
-                    timing_note='仅适用性检查耗时，非模型推理' if key == 'vipe' and state == 'not_applicable' else '',
+                    timing_note='非模型推理' if key == 'vipe' and state == 'not_applicable' else '',
                     run_id=h.get('run_id'), inputs=[dataset_name(config,n) for n in h.get('contract', {}).get('inputs', [h['input_dataset']] if h.get('input_dataset') else [])],
                     outputs=[dataset_name(config,n) for n in h.get('contract', {}).get('outputs', [h['output_dataset']] if h.get('output_dataset') else [])],
                     recorded_execution=h.get('execution'), legacy_key=key)

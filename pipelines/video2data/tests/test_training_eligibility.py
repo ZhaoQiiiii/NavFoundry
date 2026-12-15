@@ -10,7 +10,7 @@ def sample(**overrides):
                "register": {"execution": "succeeded"},
                "quality": {"readable": True, "status": "passed"},
                "human_review_status": "keep", "training_eligible": False,
-               "qwen": {"results": []}, "semantic_gate": {"execution": "succeeded", "rows": []},
+               "caption": {"results": []}, "semantic_gate": {"execution": "succeeded", "rows": []},
                "parent_manifest_sha256": "m" * 64}
     payload.update(overrides)
     return payload
@@ -246,7 +246,7 @@ def test_caption_alone_does_not_admit_navigation_instruction():
 
 
 def test_reference_conflicts_are_recorded_not_rewritten():
-    row = sample(qwen={"results": [{"comparison": {"decision": "inconsistent"},
+    row = sample(caption={"results": [{"comparison": {"decision": "inconsistent"},
                                      "screening": {"effective_decision": "needs_review"}}]},
                  semantic_gate={"execution": "succeeded",
                                 "rows": [{"effective_decision": "uncertain"}]})
@@ -256,7 +256,7 @@ def test_reference_conflicts_are_recorded_not_rewritten():
     assert evidence["reference_comparison"] == "inconsistent"
     assert evidence["reference_comparison_scope"] == "not_applicable_for_video_pretrain"
     assert evidence["model_screening"] == [{"effective_decision": "needs_review"}]
-    assert row["qwen"]["results"][0]["comparison"]["decision"] == "inconsistent"
+    assert row["caption"]["results"][0]["comparison"]["decision"] == "inconsistent"
 
 
 def test_require_review_false_cannot_grant_strict_eligibility():

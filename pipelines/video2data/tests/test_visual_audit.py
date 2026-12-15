@@ -86,7 +86,7 @@ def test_dense_frame_trace_includes_actual_audit_response(monkeypatch,tmp_path):
     from video2data.common.storage.local import atomic_json
     source={'kind':'generated','path':'source.mp4','sha256':'abc'}
     row=dict(sample_id='sample',asset_id='asset',source=source,quality={'pts':[0,.1]},segments={'segments':[]},
-        qwen={'artifact_dir':'artifacts/sample/qwen/id','results':[dict(analysis_window_id='win',execution='succeeded',
+        caption={'artifact_dir':'artifacts/sample/qwen/id','results':[dict(analysis_window_id='win',execution='succeeded',
             evidence=[{'source_frame_index':0,'pts':0}],visual_audit={'passes':[dict(phase='visual_ending',
                 evidence=[{'source_frame_index':1,'pts':.1}],result={'checks':[dict(id='shape_stability',evidence_frames=[1])]})]})]})
     manifest=dict(dataset_version='v',schema_version='schema',code_sha256='code')

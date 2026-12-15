@@ -4,41 +4,41 @@ from video2data.web.backend.presentation import aggregate, model_label, presenta
 
 def fixture():
     model = {'model':'deepseek-v4.1-flash-1017-h20', 'mode':'shared'}
-    row = {'sample_id':'a', 'source':{'kind':'spatialvid'},
+    row = {'sample_id':'a', 'source':{'kind':'video'},
            'vipe':{'execution':'not_applicable'},
-           'qwen':{'execution':'succeeded','results':[{'model':model}]}}
+           'caption':{'execution':'succeeded','results':[{'model':model}]}}
     history = [dict(stage=k,execution='succeeded',run_id=k,input_dataset='source',output_dataset=k)
-               for k in ('vipe','qwen')]
-    benchmark = dict(stages=[dict(stage=k,wall_seconds=10) for k in ('vipe','qwen')],
+               for k in ('vipe','caption')]
+    benchmark = dict(stages=[dict(stage=k,wall_seconds=10) for k in ('vipe','caption')],
                      detailed_timing={'records':[
-                         dict(id='outer',kind='stage',labels={'name':'qwen'},seconds=10),
+                         dict(id='outer',kind='stage',labels={'name':'caption'},seconds=10),
                          dict(id='sample',parent_id='outer',kind='sample',labels={'sample_id':'a'},seconds=3),
                          dict(id='inner',parent_id='sample',kind='substep',labels={},seconds=2)]})
     manifest = dict(namespace='test',run_id='test-run',dataset_version='v',training_eligible=False)
     return manifest,[row],history,benchmark,{'qwen':model},{}
 
 
-def test_shared_name_and_source_pose_skip_are_not_model_success():
+def test_shared_name_and_vipe_skip_are_not_model_success():
     result=presentation(*fixture())
     assert result['model_summary']=='DeepSeek1017 · 共享接口'
     skipped=result['stages'][0]
     assert skipped['execution']=='not_applicable'
-    assert '未重新估计' in skipped['status_label'] and '仅适用性' in skipped['timing_note']
+    assert '未运行' in skipped['status_label'] and '非模型推理' in skipped['timing_note']
     assert skipped['recorded_execution']=='succeeded'
-    assert result['stages'][1]['outputs']==['qwen']  # Historical identity unchanged.
+    assert result['stages'][1]['outputs']==['caption']  # Historical identity unchanged.
 
 
 def test_sample_time_not_substep_double_count_or_batch_average():
     result=presentation(*fixture())
-    assert result['samples']['a']['qwen']['seconds']==3
-    assert result['samples']['a']['qwen']['time_scope']=='本样本'
+    assert result['samples']['a']['caption']['seconds']==3
+    assert result['samples']['a']['caption']['time_scope']=='本样本'
     assert result['samples']['a']['vipe']['time_scope']=='本批合计'
     assert result['stages'][1]['seconds']==10
 
 
-def test_historical_qwen_remains_qwen_and_missing_stays_unexecuted():
+def test_model_label_tracks_actual_qwen_and_missing_stays_unexecuted():
     args=list(fixture());args[1]=deepcopy(args[1])
-    args[1][0]['qwen']['results'][0]['model']={'model':'Qwen/Qwen3.5-9B','endpoint':'http://127.0.0.1:8000'}
+    args[1][0]['caption']['results'][0]['model']={'model':'Qwen/Qwen3.5-9B','endpoint':'http://127.0.0.1:8000'}
     result=presentation(*args)
     assert 'Qwen/Qwen3.5-9B · H20 本地服务'==result['model_summary']
     assert 'DeepSeek' not in result['model_summary']
@@ -53,12 +53,12 @@ def test_names_are_stable_across_models_states_and_batch_order():
     args=list(fixture())
     first=presentation(*args)
     args[1]=deepcopy(args[1])
-    args[1][0]['qwen']['results'][0]['model']={'model':'Qwen/Qwen3.5-9B'}
+    args[1][0]['caption']['results'][0]['model']={'model':'Qwen/Qwen3.5-9B'}
     args[1][0]['vipe']['execution']='failed'
     second=presentation(*args)
     assert [s['title'] for s in first['stages']]==[s['title'] for s in second['stages']]
     assert first['stages'][1]['title']=='标注 · 内容描述与指令比对'
-    assert first['dataset_labels']['qwen']=='内容标注结果'
+    assert first['dataset_labels']['caption']=='内容标注结果'
     assert first['stages'][0]['title']=='时空对齐 · 相机轨迹估计'
     assert first['stages'][0]['execution']=='not_applicable'
     assert second['stages'][0]['execution']=='failed'
@@ -93,17 +93,14 @@ def test_analysis_display_explains_ranges_without_renaming_lineage():
 def test_sekai_uses_actual_trajectory_and_window_settings():
     args=list(fixture());row=args[1][0]
     row['source']={'kind':'sekai_game_drone'}
-    row['source_pose']={'execution':'not_applicable'}
     row['vipe']={'execution':'succeeded'}
     row['segments']={'execution':'succeeded'}
-    args[4].update(trajectory={'backend':'pi3x'},parameters={'max_seconds':20.0})
-    for key in ('source_pose','segments'):
-        args[2].append(dict(stage=key,execution='succeeded',run_id=key,input_dataset='in',output_dataset='out'))
-        args[3]['stages'].append(dict(stage=key,wall_seconds=1.0))
+    args[4].update(parameters={'max_seconds':20.0})
+    key='segments'
+    args[2].append(dict(stage=key,execution='succeeded',run_id=key,input_dataset='in',output_dataset='out'))
+    args[3]['stages'].append(dict(stage=key,wall_seconds=1.0))
     result=presentation(*args);stages={r['key']:r for r in result['stages']}
     assert result['batch_title'].startswith('Sekai 游戏航拍')
-    assert stages['vipe']['method']=='Pi3X'
-    assert '未导入' in stages['source_pose']['work']
-    assert '没有已导入轨迹' in stages['source_pose']['output']
+    assert stages['vipe']['method']=='ViPE'
     assert '上限 20 秒' in stages['segments']['work']
     assert '10' not in stages['segments']['work']

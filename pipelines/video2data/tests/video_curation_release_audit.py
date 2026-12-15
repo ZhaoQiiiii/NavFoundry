@@ -34,8 +34,8 @@ def audit(root,run_id):
             assert np.allclose([p['intrinsics'] for p in shot['rows']],intr['data'])
             assert [p['source_frame_index'] for p in shot['rows']]==(pose['inds']+seg['start_frame']).tolist()
             pose_frames+=len(shot['rows'])
-        for record in row.get('qwen',{}).get('results',[]):
-            base=folder/row['qwen']['artifact_dir']/record['segment_id']
+        for record in row.get('caption',{}).get('results',[]):
+            base=folder/row['caption']['artifact_dir']/record['segment_id']
             ids=[e['source_frame_index'] for e in record['evidence']]
             assert parse_annotation(read_json(base/'observation_response.json')['raw'],ids)==record['observation']
             assert parse_annotation(read_json(base/'comparison_response.json')['raw'],ids,True)==record['comparison']

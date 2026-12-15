@@ -27,17 +27,16 @@ def curation_stage_labels(history, rows):
                      if r.get("processing_origin")), [])
     keys = list(dict.fromkeys(s["stage"] for s in upstream + history))
     labels = {k: STAGES[k] for k in keys if k in STAGES}
-    names=sorted({r['model']['model'] for row in rows for r in row.get('qwen',{}).get('results',[])})
-    if names and 'qwen' in labels:
-        labels['qwen']=('内容标注：'+' / '.join(names),'原视频抽帧、源描述及轨迹摘要','先独立描述，再比对参考；检查冲突和证据','模型响应、证据帧、筛选结论；不等于人工通过')
-    backends=sorted({r.get('vipe',{}).get('backend','vipe') for r in rows if r.get('source',{}).get('kind')!='spatialvid'})
-    if 'vipe' in labels and any(b!='vipe' for b in backends):
-        name=' / '.join({'pi3':'Pi3','pi3x':'Pi3X','vipe':'ViPE'}[b] for b in backends)
-        labels['vipe']=('时空对齐：'+name+' 轨迹估计','原视频及连续推理范围',name+' 反解相机运动，关联源帧和PTS','估计轨迹；内参缺失明确记录；非飞控真值')
+    names=sorted({r['model']['model'] for row in rows for r in row.get('caption',{}).get('results',[])})
+    if names and 'caption' in labels:
+        labels['caption']=('内容标注：'+' / '.join(names),'原视频抽帧、源描述及轨迹摘要','先独立描述，再比对参考；检查冲突和证据','模型响应、证据帧、筛选结论；不等于人工通过')
+    if 'vipe' in labels:
+        labels['vipe']=('时空对齐：ViPE 轨迹估计','原视频及连续推理范围','ViPE 反解相机运动，关联源帧和PTS','估计轨迹；内参缺失明确记录；非飞控真值')
     if not any("analysis" in r for r in rows):
         legacy = {
             "segments": ("历史批次：先切片", "PTS与镜头候选", "旧顺序先导出分析片段，再估计轨迹和标注", "历史片段及逐帧映射；未按新版重跑"),
             "vipe": ("历史批次：轨迹估计", "已切好的视频片段", "ViPE pose_only", "估计相机轨迹与内参"),
+            "caption": ("历史批次：语义标注", "片段抽帧及参考指令", "先描述画面，再比较指令", "历史片段描述、结论及证据帧"),
             "qwen": ("历史批次：语义标注", "片段抽帧及参考指令", "先描述画面，再比较指令", "历史片段描述、结论及证据帧"),
         }
         labels.update({k: legacy[k] for k in labels if k in legacy})
@@ -143,11 +142,6 @@ def handler(root, run_id):
                     from .presentation import presentation
                     display=presentation(active_manifest, active_rows, history, benchmark, cfg,
                                          read_json(active_folder/'duplicates.json'))
-                    if all(r['source']['kind']=='spatialvid' for r in active_rows):
-                        recipes[3]=dict(stage='对齐',operator='alignment.source_pose.import_source_pose',
-                            algorithm='导入来源估计轨迹；本批未调用 ViPE / Pi3',
-                            parameters={'mapping':'source frame index → original PTS','interpolation':False},
-                            output='来源 c2w、内参与原帧映射；单位未标定，不是真实动作')
                     generation=None
                     origin=active_folder/'artifacts/generation_origin'
                     if (origin/'generation_manifest.json').exists():

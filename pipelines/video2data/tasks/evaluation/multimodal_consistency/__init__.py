@@ -15,7 +15,7 @@ def screen_rows(rows, folder):
     for row in rows:
         reference = row["source"].get("instruction") or row["source"].get("reference_caption")
         records = []
-        for result in row.get("qwen", {}).get("results", []):
+        for result in row.get("caption", {}).get("results", []):
             result["screening"] = assess(result, reference)
             records.append({**unit_reference(result), **result["screening"]})
         row["semantic_gate"] = dict(execution="succeeded" if records else "blocked",
@@ -33,11 +33,11 @@ def verify_screening(folder, rows, config):
     checked = 0
     for row in rows:
         ref = row["source"].get("instruction") or row["source"].get("reference_caption")
-        for r in row.get("qwen", {}).get("results", []):
+        for r in row.get("caption", {}).get("results", []):
             if not r.get("screening"):
                 raise ValueError("semantic_screening_missing")
             if r["execution"] == "succeeded":
-                base = folder/row["qwen"]["artifact_dir"]/unit_id(r)
+                base = folder/row["caption"]["artifact_dir"]/unit_id(r)
                 ids = [e["source_frame_index"] for e in r["evidence"]]
                 observation = parse_annotation(read_json(base/"observation_response.json")["raw"], ids)
                 if observation != r["observation"]:

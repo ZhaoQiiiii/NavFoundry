@@ -25,8 +25,8 @@ def test_bundle_uses_exact_caption_and_only_matching_shot(tmp_path):
     (tmp_path/'clips').mkdir();(tmp_path/'clips/v.mp4').write_bytes(b'isolated-test-video-reference');(tmp_path/'clips/f.jsonl').write_text('{}\n')
     row=dict(sample_id='s',source={'sha256':'a'*64},human_review_status='pending',
         segments={'artifact_dir':'clips','segments':[dict(segment_id='s1',analysis_window_id='w1',start_frame=0,end_frame_exclusive=11,media='v.mp4',mapping='f.jsonl')]},
-        qwen={'results':[dict(analysis_window_id='w1',caption_version='v1',observation=observation(),model={'model':'test'})]},
-        vipe={'backend':'pi3x','shots':[dict(analysis_window_id='w1',execution='succeeded',rows=[{'source_frame_index':0,'position':[0,0,0]}]),
+        caption={'results':[dict(analysis_window_id='w1',caption_version='v1',observation=observation(),model={'model':'test'})]},
+        vipe={'backend':'vipe','shots':[dict(analysis_window_id='w1',execution='succeeded',rows=[{'source_frame_index':0,'position':[0,0,0]}]),
             dict(analysis_window_id='other',execution='succeeded',rows=[{'source_frame_index':5,'position':[99,99,99]}])]})
     index=export_bundles(tmp_path,[row],'v1');assert index[0]['trajectory_rows']==1
     assert read_json(tmp_path/'outputs/s1/caption.json')['caption']==observation()['caption']

@@ -22,7 +22,7 @@ def summarize(plan_path):
     for j in jobs:
         root=Path(j['root']);run=root/'runs'/j['run_id'];publication=run/'publication.json'
         # 恢复时成功文件会被复制到新的尝试目录；按请求 ID 去重，避免把复制计成调用。
-        for path in (run/'artifacts').glob('*/qwen/*/*/service_receipts.json'):
+        for path in (run/'artifacts').glob('*/caption/*/*/service_receipts.json'):
             for receipt in read_json(path):
                 requests[receipt['client_request_id']]=receipt
         if not publication.exists():missing.append(j['name']);continue
@@ -30,13 +30,13 @@ def summarize(plan_path):
         manifest=read_json(folder/'dataset_manifest.json');rows=[json.loads(l) for l in (folder/'samples.jsonl').read_text().splitlines() if l.strip()]
         groups.append(dict(name=j['name'],display_name=j.get('display_name'),samples=len(rows),run_id=j['run_id'],dataset_version=receipt['dataset_version'],manifest_sha256=sha256(folder/'dataset_manifest.json')))
         for row in rows:
-            annotations=row.get('qwen',{}).get('results',[]);gates=row.get('semantic_gate',{}).get('results',[])
+            annotations=(row.get('caption') or row.get('qwen') or {}).get('results',[]);gates=row.get('semantic_gate',{}).get('results',[])
             issue_ids=set();unknown_ids=set();passed=True;calls=0;observed=set();latency=0
             for a in annotations:
                 audit=a.get('visual_audit') or {};passed &= a.get('execution')=='succeeded' and audit.get('execution')=='succeeded'
                 issue_ids.update(c['id'] for c in audit.get('issues',[]));unknown_ids.update(c['id'] for c in audit.get('unknown_checks',[]))
                 unit=a.get('analysis_window_id') or a.get('segment_id')
-                directory=folder/row['qwen']['artifact_dir']/unit
+                directory=folder/(row.get('caption') or row.get('qwen'))['artifact_dir']/unit
                 responses=read_json(directory/'responses.json') if (directory/'responses.json').exists() else []
                 calls+=len(responses);latency+=a.get('seconds',0)
                 for c in responses:

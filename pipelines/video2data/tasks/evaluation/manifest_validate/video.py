@@ -123,8 +123,14 @@ def verify(root,run_id,live=False,version=None):
                     annotation_snapshot=read_json(safe_child(folder,row["segments"]["artifact_dir"]+"/"+row["segments"]["annotation_snapshot"]))
                     if row["segments"].get("annotation_sha256") != digest(annotation_snapshot):
                         raise ValueError("segment_annotation_snapshot_mismatch")
-                    if not row.get("processing_origin") and digest(annotation_snapshot)!=digest(row["qwen"]):
-                        raise ValueError("segment_annotation_source_mismatch")
+                    if not row.get("processing_origin"):
+                        caption = row.get("caption")
+                        if caption is None:
+                            if "qwen" in row:
+                                raise ValueError("legacy_stage_key_removed")
+                            raise ValueError("segment_annotation_source_mismatch")
+                        if digest(annotation_snapshot) != digest(caption):
+                            raise ValueError("segment_annotation_source_mismatch")
                     references = s.get("annotation_references",[])
                     expected = [r for r in annotation_snapshot.get("results",[]) if r.get("analysis_window_id")==window["window_id"]]
                     if len(references)!=len(expected) or any(ref["evidence_frames"] != [e["source_frame_index"] for e in ann.get("evidence",[])] for ref,ann in zip(references,expected)):
@@ -134,8 +140,6 @@ def verify(root,run_id,live=False,version=None):
                     frames, row["segments"].get("segments") or [],
                     row["segments"].get("skipped_ranges") or [],
                     (row.get("analysis") or {}).get("windows") or [])
-        if row["source"]["kind"] == "spatialvid" and row["quality"].get("readable") and row["source_pose"]["execution"] != "succeeded":
-            raise ValueError("source_pose_import_not_verified")
     history=read_json(run/"stage_history.json")
     config=read_json(run/"config.json")
     order=[stage["stage"] for stage in history]
@@ -163,7 +167,7 @@ def verify(root,run_id,live=False,version=None):
             lineage={"status":"unavailable"}
     payload=b"".join(canonical(r)+b"\n" for r in sorted(rows,key=lambda x:x["sample_id"]))
     deterministic=payload==(folder/"samples.jsonl").read_bytes()
-    blocked=[name for name in ("vipe","qwen") if any(r.get(name,{}).get("execution")=="blocked" for r in rows)]
+    blocked=[name for name in ("vipe","caption") if any(r.get(name,{}).get("execution")=="blocked" for r in rows)]
     cpu_ok=all(r["register"]["execution"]=="succeeded" and r["quality"]["execution"]=="succeeded" and
                (not r["quality"].get("readable") or r["segments"]["execution"]=="succeeded") for r in rows)
     model_check = independent_model_check(folder, rows)
@@ -193,8 +197,8 @@ def independent_model_check(folder, rows):
         if not row["quality"].get("readable"): continue
         segments=models.units(row.get("analysis",row["segments"]))
         qwen_expected += len(segments)
-        for record in row.get("qwen",{}).get("results",[]):
-            base=folder/row["qwen"]["artifact_dir"]/models.unit_id(record)
+        for record in row.get("caption",{}).get("results",[]):
+            base=folder/row["caption"]["artifact_dir"]/models.unit_id(record)
             if not (base/"responses.json").exists(): continue
             calls=read_json(base/"responses.json")
             # Require actual responses matching the frozen requested model identity.
@@ -210,7 +214,6 @@ def independent_model_check(folder, rows):
                 if (base/"comparison_response.json").exists():
                     parse_annotation(read_json(base/"comparison_response.json")["raw"],ids,True)
                 qwen_parsed+=1
-        if row["source"]["kind"]=="spatialvid": continue
         vipe_expected += len(segments)
         for shot in row.get("vipe",{}).get("shots",[]):
             base=folder/row["vipe"]["artifact_dir"]/models.unit_id(shot)
@@ -218,21 +221,6 @@ def independent_model_check(folder, rows):
                 vipe_attempted+=1
             if shot["execution"]!="succeeded": continue
             seg=next(s for s in segments if models.unit_id(s)==models.unit_id(shot))
-            if shot.get('backend') in {'pi3','pi3x'}:
-                from video2data.tasks.alignment.camera_pose_estimate.pi3 import normalize
-                request=read_json(base/'request.json');invocation=read_json(base/'invocation.json')
-                if invocation['request_sha256']!=sha256(base/'request.json') or invocation['response_sha256']!=sha256(base/'response.json') or request['source_sha256']!=row['source']['sha256']:
-                    raise ValueError('independent_pi3_receipt_mismatch')
-                c2w,inds,intr,scale=normalize(read_json(base/'response.json'),request['protocol'],seg['end_frame_exclusive']-seg['start_frame'])
-                stored=np.load(base/'camera_poses.npz',allow_pickle=False)
-                expected_indexes=inds+seg['start_frame']
-                if not np.array_equal(expected_indexes,stored['source_frame_index']) or not np.allclose(c2w,stored['c2w']) or not np.array_equal(stored['source_pts'],np.asarray(row['quality']['pts'])[expected_indexes]):
-                    raise ValueError('independent_pi3_source_mapping_mismatch')
-                if [p['source_frame_index'] for p in shot['rows']]!=expected_indexes.tolist() or not np.allclose(c2w,np.asarray([p['c2w'] for p in shot['rows']])):
-                    raise ValueError('independent_pi3_rows_mismatch')
-                if any(p['source_pts_seconds']!=row['quality']['pts'][p['source_frame_index']] for p in shot['rows']):raise ValueError('independent_pi3_pts_mismatch')
-                vipe_valid+=1
-                continue
             stem=shot["output_stem"] if "output_stem" in shot else Path(seg["media"]).stem
             pose=np.load(base/"pose"/(stem+".npz"),allow_pickle=False)
             intr=np.load(base/"intrinsics"/(stem+".npz"),allow_pickle=False)
@@ -244,7 +232,7 @@ def independent_model_check(folder, rows):
     return dict(qwen_expected=qwen_expected,qwen_called=qwen_called,qwen_parsed=qwen_parsed,
         vipe_expected=vipe_expected,vipe_attempted=vipe_attempted,vipe_valid=vipe_valid,
         trajectory_expected=vipe_expected,trajectory_attempted=vipe_attempted,trajectory_valid=vipe_valid,
-        trajectory_backends=sorted({r.get('vipe',{}).get('backend','vipe') for r in rows if r['source']['kind']!='spatialvid'}),
+        trajectory_backends=['vipe'],
         passed=qwen_expected>0 and qwen_called==qwen_expected and qwen_parsed==qwen_expected and vipe_attempted==vipe_expected and (vipe_expected==0 or vipe_valid>0),
         scope="runtime_and_structure_not_semantic_accuracy")
 

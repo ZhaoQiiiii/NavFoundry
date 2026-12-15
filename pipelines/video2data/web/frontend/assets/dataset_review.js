@@ -1,6 +1,6 @@
 // Sequence dataset review page. All reads are package-relative; no CDN or bundler.
-const STAGES = ["register", "quality", "duplicates", "analysis", "source_pose",
-  "vipe", "qwen", "semantic_gate", "segments", "publish", "geometry", "sampling"];
+const STAGES = ["register", "quality", "duplicates", "analysis",
+  "vipe", "caption", "semantic_gate", "segments", "publish", "geometry", "sampling"];
 const API = document.body.dataset.apiPrefix || "";
 const state = {dataset: null, view: null, clip: null, imageUrls: {}};
 

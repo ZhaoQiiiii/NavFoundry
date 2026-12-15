@@ -142,7 +142,6 @@ def test_video_template_uses_common_defaults_and_branch_overrides():
         "scene_threshold": 27, "max_seconds": 10, "freeze_mae": 0.25,
         "freeze_seconds": 1, "segmentation_strategy": "scene",
         "scene_detector": "content"}
-    assert template["trajectory"] == {"backend": "vipe"}
     assert template["qwen"]["mode"] == "local"
     assert template["qwen"]["model"] == "Qwen/Qwen3.5-9B"
     assert template["vipe"]["commit"] == (
@@ -157,7 +156,6 @@ def test_batch_plan_defaults_to_common_video_template():
         "spatialvid", "internal", "sekai_game"]
     assert plan["datasets"][2]["parameters"] == {
         "scene_detector": "adaptive", "max_seconds": 20.0}
-    assert plan["datasets"][2]["pi3_sampling"] == {"max_frames": 128}
 
 
 def test_derived_config_overrides_presets_and_workers(tmp_path):

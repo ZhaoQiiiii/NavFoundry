@@ -16,23 +16,18 @@ RUN_ID = "11111111-1111-1111-1111-111111111111"
 def runtime_config():
     return {
         "parameters": {"segmentation_strategy": "hybrid"},
-        "trajectory": {"backend": "vipe"},
         "vipe": {"artifact_mode": "depth_pose", "executable": "vipe",
                  "python": "/opt/vipe/bin/python"},
         "gpu_enabled": True,
     }
 
 
-def test_fixed_strategy_or_unsupported_backend_fails_preflight():
+def test_fixed_strategy_fails_preflight():
     assert validate_managed_preflight(runtime_config()) is True
     fixed = runtime_config()
     fixed["parameters"]["segmentation_strategy"] = "fixed"
     with pytest.raises(ValueError, match="managed_profile_requires_scene_strategy"):
         validate_managed_preflight(fixed)
-    pi3 = runtime_config()
-    pi3["trajectory"]["backend"] = "pi3"
-    with pytest.raises(ValueError, match="managed_profile_requires_vipe_backend"):
-        validate_managed_preflight(pi3)
     pose_only = runtime_config()
     pose_only["vipe"].pop("artifact_mode")
     with pytest.raises(ValueError, match="managed_profile_requires_depth_pose"):
@@ -308,7 +303,7 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
                                "start_frame": 0, "end_frame_exclusive": count,
                                "prediction_manifest": "prediction/prediction.json",
                                "prediction_manifest_sha256": sha256(prediction_manifest)}]},
-           "qwen": {"execution": "succeeded"},
+           "caption": {"execution": "succeeded"},
            "semantic_gate": {"execution": "succeeded"},
            "segments": {"execution": "succeeded",
                         "artifact_dir": "artifacts/video_1/segments", "segments": []}}
@@ -317,7 +312,6 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
                           "sha256": sha, "kind": "video",
                           "aliases": ["/input/a.mp4"]}],
               "parameters": {"segmentation_strategy": "hybrid"},
-              "trajectory": {"backend": "vipe"},
               "vipe": {"artifact_mode": "depth_pose", "commit": "abc"},
               "gpu_enabled": True}
     workflow = SimpleNamespace(run=run, config=config, id="run_1",
@@ -406,7 +400,7 @@ def _stage_row(sample_id, sha, vipe_execution="succeeded", quality=None):
                         "artifact_dir": "artifacts/x/analysis", "windows": []},
            "vipe": {"execution": vipe_execution,
                     "artifact_dir": "artifacts/x/vipe", "shots": []},
-           "qwen": {"execution": "succeeded"},
+           "caption": {"execution": "succeeded"},
            "semantic_gate": {"execution": "succeeded"},
            "segments": {"execution": "succeeded",
                         "artifact_dir": "artifacts/x/segments", "segments": []}}
@@ -430,7 +424,6 @@ def test_partial_vipe_failure_marks_processing_incomplete(tmp_path):
          "kind": "video", "aliases": ["/input/a.mp4"]},
         {"sample_id": "video_2", "path": "/input/b.mp4", "sha256": sha_b,
          "kind": "video", "aliases": ["/input/b.mp4"]}],
-        "trajectory": {"backend": "vipe"},
         "vipe": {"artifact_mode": "depth_pose"}}
     verification = {"cpu_processing_passed": True, "blocked_stages": [],
                     "model_verification": {"passed": True}}
@@ -513,7 +506,7 @@ def _windowed_vipe_workflow(tmp_path, first_mode="succeeded", first_indices=None
                     "artifact_dir": "artifacts/video_1/vipe",
                     "reason": "pose_homogeneous_or_focal_invalid",
                     "shots": [shot_1, shot_2]},
-           "qwen": {"execution": "succeeded"},
+           "caption": {"execution": "succeeded"},
            "semantic_gate": {"execution": "succeeded"},
            "segments": {"execution": "succeeded",
                         "artifact_dir": "artifacts/video_1/segments",
@@ -523,7 +516,6 @@ def _windowed_vipe_workflow(tmp_path, first_mode="succeeded", first_indices=None
                           "sha256": sha, "kind": "video",
                           "aliases": ["/input/a.mp4"]}],
               "parameters": {"segmentation_strategy": "hybrid"},
-              "trajectory": {"backend": "vipe"},
               "vipe": {"artifact_mode": "depth_pose", "commit": "abc"},
               "gpu_enabled": True}
     workflow = SimpleNamespace(run=run, config=config, id="run_1",
@@ -626,7 +618,7 @@ def test_single_frame_tail_is_not_exported_or_used_as_evidence(tmp_path):
                                "start_frame": 0, "end_frame_exclusive": 6,
                                "prediction_manifest": "prediction/prediction.json",
                                "prediction_manifest_sha256": sha256(manifest)}]},
-           "qwen": {"execution": "succeeded"},
+           "caption": {"execution": "succeeded"},
            "semantic_gate": {"execution": "succeeded"},
            "segments": {"execution": "succeeded",
                         "artifact_dir": "artifacts/video_1/segments",
@@ -639,7 +631,6 @@ def test_single_frame_tail_is_not_exported_or_used_as_evidence(tmp_path):
     config = {"inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
                           "sha256": sha, "kind": "video",
                           "aliases": ["/input/a.mp4"]}],
-              "trajectory": {"backend": "vipe"},
               "vipe": {"artifact_mode": "depth_pose"}}
     workflow = SimpleNamespace(run=run, config=config, id="run_1",
                                code_hash="e" * 64)
@@ -728,7 +719,7 @@ def test_combined_cleaning_regressions_export_one_verified_window(tmp_path):
                          "analysis_window_id": "window_2",
                          "start_frame": 16, "end_frame_exclusive": 31,
                          "reason": "pose_homogeneous_or_focal_invalid"}]},
-           "qwen": {"execution": "succeeded"},
+           "caption": {"execution": "succeeded"},
            "semantic_gate": {"execution": "succeeded"},
            "segments": {"execution": "succeeded",
                         "artifact_dir": "artifacts/video_1/segments",
@@ -743,7 +734,6 @@ def test_combined_cleaning_regressions_export_one_verified_window(tmp_path):
     config = {"inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
                           "sha256": sha, "kind": "video",
                           "aliases": ["/input/a.mp4"]}],
-              "trajectory": {"backend": "vipe"},
               "vipe": {"artifact_mode": "depth_pose"}}
     workflow = SimpleNamespace(run=run, config=config, id="run_1",
                                code_hash="e" * 64)
@@ -797,7 +787,6 @@ def test_mid_run_stage_failure_still_reports_executed_stages(tmp_path):
         "inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
                     "sha256": sha, "kind": "video",
                     "aliases": ["/input/a.mp4"]}],
-        "trajectory": {"backend": "vipe"},
         "vipe": {"artifact_mode": "depth_pose"}},
         id="run_1", code_hash="e" * 64)
     snapshot = managed_run_snapshot(workflow, None, {})
@@ -828,7 +817,6 @@ def test_quality_needs_review_and_anomalies_reach_snapshot(tmp_path):
     workflow.config = {"inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
                                    "sha256": sha, "kind": "video",
                                    "aliases": ["/input/a.mp4"]}],
-                       "trajectory": {"backend": "vipe"},
                        "vipe": {"artifact_mode": "depth_pose"}}
     verification = {"cpu_processing_passed": True, "blocked_stages": [],
                     "model_verification": {"passed": True}}
@@ -856,7 +844,6 @@ def test_empty_anomaly_categories_are_not_input_reasons(tmp_path):
     workflow.config = {"inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
                                    "sha256": sha, "kind": "video",
                                    "aliases": ["/input/a.mp4"]}],
-                       "trajectory": {"backend": "vipe"},
                        "vipe": {"artifact_mode": "depth_pose"}}
     snapshot = managed_run_snapshot(workflow, None, {})
     entry = snapshot["reports"]["inputs"][0]
@@ -887,7 +874,6 @@ def test_effective_quality_drives_input_status_and_keeps_raw_metrics(tmp_path):
     workflow.config = {"inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
                                    "sha256": sha, "kind": "video",
                                    "aliases": ["/input/a.mp4"]}],
-                       "trajectory": {"backend": "vipe"},
                        "vipe": {"artifact_mode": "depth_pose"}}
     verification = {"cpu_processing_passed": True, "blocked_stages": [],
                     "model_verification": {"passed": True}}
@@ -988,7 +974,6 @@ def test_snapshot_records_weights_manifest_digest(tmp_path):
     workflow.config = {"inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
                                    "sha256": "a" * 64, "kind": "video",
                                    "aliases": ["/input/a.mp4"]}],
-                       "trajectory": {"backend": "vipe"},
                        "vipe": {"artifact_mode": "depth_pose",
                                 "weights_manifest": str(weights)}}
     snapshot = managed_run_snapshot(workflow, None, {})
@@ -1098,7 +1083,7 @@ def _sequence_workflow(tmp_path, publish_legacy=False):
         "gpu_enabled": False, "parameters": {},
         "qwen": {"mode": "local", "endpoint": "http://127.0.0.1:9",
                  "model": "test-model"},
-        "trajectory": {"backend": "vipe"}, "vipe": {}, "pi3": {},
+        "vipe": {},
         "inputs": [],
     }
     workflow.code_hash = "e" * 64
@@ -1160,11 +1145,24 @@ def _write_sequence_qwen_artifacts(run, sample_id="video_1",
 
 
 def _verified_sequence_row(run):
+    import numpy as np
+
+    from video2data.common.storage.local import atomic_json
+
     artifact_dir, record = _write_sequence_qwen_artifacts(run)
+    vipe_root = run / "artifacts/video_1/vipe/window_1"
+    (vipe_root / "pose").mkdir(parents=True)
+    (vipe_root / "intrinsics").mkdir()
+    atomic_json(vipe_root / "invocation.json", {})
+    indices = np.arange(10)
+    np.savez(vipe_root / "pose/clip.npz", inds=indices,
+             data=np.tile(np.eye(4), (10, 1, 1)))
+    np.savez(vipe_root / "intrinsics/clip.npz", inds=indices,
+             data=np.tile(np.array([100.0, 100.0, 32.0, 24.0]), (10, 1)))
     return {
         "sample_id": "video_1",
         "source": {"sha256": "a" * 64, "path": "/input/a.mp4",
-                   "kind": "spatialvid"},
+                   "kind": "video"},
         "register": {"execution": "succeeded"},
         "quality": {"execution": "succeeded", "readable": True,
                     "frame_count": 10,
@@ -1172,7 +1170,14 @@ def _verified_sequence_row(run):
         "analysis": {"execution": "succeeded", "windows": [
             {"window_id": "window_1", "start_frame": 0,
              "end_frame_exclusive": 10}]},
-        "qwen": {"execution": "succeeded", "artifact_dir": artifact_dir,
+        "vipe": {"execution": "succeeded",
+                 "artifact_dir": "artifacts/video_1/vipe",
+                 "shots": [{"analysis_window_id": "window_1",
+                            "execution": "succeeded", "model_called": True,
+                            "backend": "vipe", "output_stem": "clip",
+                            "rows": [{"source_frame_index": index}
+                                     for index in range(10)]}]},
+        "caption": {"execution": "succeeded", "artifact_dir": artifact_dir,
                  "results": [record]},
         "semantic_gate": {"execution": "succeeded", "results": [record]},
         "segments": {"execution": "succeeded", "segments": []},
@@ -1214,14 +1219,14 @@ def test_sequence_verification_requires_model_evidence(tmp_path):
              "end_frame_exclusive": 10}]},
         "vipe": {"execution": "failed", "shots": [],
                  "reason": "pose_homogeneous_or_focal_invalid"},
-        "qwen": {"execution": "failed", "results": []},
+        "caption": {"execution": "failed", "results": []},
         "semantic_gate": {"execution": "blocked", "results": []},
         "segments": {"execution": "succeeded", "segments": []},
     }
     result = sequence_run_verification(run, [row], {})
     assert result["passed"] is False
     assert result["model_verification"]["passed"] is False
-    assert "qwen" in result["failed_stages"]
+    assert "caption" in result["failed_stages"]
     assert "vipe" in result["failed_stages"]
     assert "semantic_gate" in result["blocked_stages"]
 
@@ -1235,7 +1240,7 @@ def test_sequence_verification_checks_raw_artifacts(tmp_path):
     run = tmp_path / "run"
     run.mkdir()
     row = _verified_sequence_row(run)
-    base = run / row["qwen"]["artifact_dir"] / "window_1"
+    base = run / row["caption"]["artifact_dir"] / "window_1"
     changed = json.loads(
         read_json(base / "observation_response.json")["raw"])
     changed["caption"] = (
@@ -1380,7 +1385,6 @@ def test_failed_sequence_verification_marks_processing_incomplete(tmp_path):
         "inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
                     "sha256": sha, "kind": "video",
                     "aliases": ["/input/a.mp4"]}],
-        "trajectory": {"backend": "vipe"},
         "vipe": {"artifact_mode": "depth_pose"}}
     verification = dict(
         _sequence_verification(), passed=False,
@@ -1392,6 +1396,19 @@ def test_failed_sequence_verification_marks_processing_incomplete(tmp_path):
     assert managed_exit_code({
         "ok": True, "processing_complete": snapshot["processing_complete"],
         "sequence_available": snapshot["sequence_available"]}) == 1
+
+
+def test_legacy_qwen_run_is_rejected_on_export(tmp_path):
+    from video2data.common.storage.local import atomic_json
+    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+        managed_run_snapshot,
+    )
+
+    workflow = _sequence_workflow(tmp_path)
+    atomic_json(workflow.run / "results.json",
+                [{"qwen": {"execution": "succeeded"}}])
+    with pytest.raises(ValueError, match="legacy_stage_key_removed"):
+        managed_run_snapshot(workflow, {}, {})
 
 
 def test_sequence_finalize_restores_state_after_processed_rewrite(
@@ -1464,7 +1481,6 @@ def test_prepare_managed_dataset_finalizes_only_on_success(
     runtime = {
         "root": str(tmp_path / "processing"),
         "parameters": {"segmentation_strategy": "scene"},
-        "trajectory": {"backend": "vipe"},
         "vipe": {"artifact_mode": "depth_pose", "python": "/bin/true",
                  "inference_long_edge": 512, "min_free_memory_mb": 0},
         "gpu_enabled": True,
@@ -1653,7 +1669,7 @@ def _prediction_run(tmp_path):
                                    "prediction/prediction.json",
                                "prediction_manifest_sha256":
                                    sha256(prediction_manifest)}]},
-           "qwen": {"execution": "succeeded"},
+           "caption": {"execution": "succeeded"},
            "semantic_gate": {"execution": "succeeded"},
            "segments": {"execution": "succeeded",
                         "artifact_dir": "artifacts/video_1/segments",
@@ -1663,7 +1679,6 @@ def _prediction_run(tmp_path):
                           "kind": "video",
                           "aliases": ["/input/a.mp4"]}],
               "parameters": {"segmentation_strategy": "hybrid"},
-              "trajectory": {"backend": "vipe"},
               "vipe": {"artifact_mode": "depth_pose", "commit": "abc"},
               "gpu_enabled": True}
     atomic_json(run / "results.json", [row])
@@ -1773,7 +1788,7 @@ def test_run_config_and_pure_export_share_dataset_identity(tmp_path):
         f"work_root: {work}, output_root: {tmp_path / 'out'}, "
         "namespace: test, gpu_enabled: true}\n"
         "cleaning: {segmentation: {strategy: scene, detector: content}}\n"
-        "models: {trajectory_backend: vipe, vipe: {artifact_mode: depth_pose}, "
+        "models: {vipe: {artifact_mode: depth_pose}, "
         "qwen: {mode: local, endpoint: "
         "'http://127.0.0.1:18124/v1/chat/completions', "
         "model: 'Qwen/Qwen3.5-9B'}}\n"

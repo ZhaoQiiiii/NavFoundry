@@ -36,7 +36,7 @@ def test_no_clip_until_annotation_attempt_then_resume(config):
     _,_,rows = load_publication(worker.root,worker.id)
     assert len(rows[0]["segments"]["segments"]) == 3
     assert rows[0]["segments"]["annotation_status"] == "blocked"
-    assert rows[0]["qwen"]["model_called"] is False
+    assert rows[0]["caption"]["model_called"] is False
     for frame in (0,11,22):
         result=trace(worker.root,worker.id,"test_video",frame)
         assert result["segment"]["analysis_window_id"] == result["analysis_window"]["window_id"]
@@ -46,10 +46,10 @@ def test_lineage_chain_encodes_alignment_annotation_before_segments(config):
     worker=Workflow(config);worker.execute()
     history=read_json(worker.run/"stage_history.json")
     keys=[h["stage"] for h in history]
-    assert keys.index("source_pose") < keys.index("vipe") < keys.index("qwen") < keys.index("semantic_gate") < keys.index("segments")
+    assert keys.index("vipe") < keys.index("caption") < keys.index("semantic_gate") < keys.index("segments")
     assert all(b["input_dataset"]==a["output_dataset"] for a,b in zip(history,history[1:]))
     events=[read_json(p) for p in (worker.run/"outbox/pending").glob("*.json")]
-    assert not [e for e in events if e["job"]["name"] in {"video_curation.qwen","video_curation.vipe"}]
+    assert not [e for e in events if e["job"]["name"] in {"video_curation.caption","video_curation.vipe"}]
     assert any(e["job"]["name"]=="video_curation.segments" for e in events)
     history[3],history[-2]=history[-2],history[3]
     atomic_json(worker.run/"stage_history.json",history)
@@ -153,7 +153,7 @@ def test_vipe_temporary_input_removed_and_source_indices_restored(config,tmp_pat
 
 
 def test_historical_stage_order_and_labels_not_rewritten():
-    keys=["register","quality","duplicates","segments","source_pose","vipe","qwen","semantic_gate","publish"]
+    keys=["register","quality","duplicates","segments","vipe","caption","semantic_gate","publish"]
     labels=curation_stage_labels([{"stage":k} for k in keys],[{}])
     assert list(labels)==keys and "历史批次" in labels["segments"][0]
     assert "analysis" not in labels
@@ -161,7 +161,7 @@ def test_historical_stage_order_and_labels_not_rewritten():
     assert list(newer)==list(STAGES) and newer["segments"][0]=="标注后切分"
 
 
-def test_qwen_reads_source_frames_before_any_formal_clip(config,tmp_path,monkeypatch):
+def test_caption_reads_source_frames_before_any_formal_clip(config,tmp_path,monkeypatch):
     from video2data.tasks.annotation.vlm_caption.vlm_client import VLMClient
     src=config["inputs"][0];src["instruction"]="向前移动"
     qc=media.quality(src,tmp_path/"qc",config["parameters"])
@@ -178,7 +178,7 @@ def test_qwen_reads_source_frames_before_any_formal_clip(config,tmp_path,monkeyp
         self.calls.append({"finish_reason":"stop","synthetic_test_only":True})
         return json.dumps(value,ensure_ascii=False)
     monkeypatch.setattr(VLMClient,"call_vlm",respond)
-    folder=tmp_path/"run/artifacts/test/qwen/attempt";folder.mkdir(parents=True)
+    folder=tmp_path/"run/artifacts/test/caption/attempt";folder.mkdir(parents=True)
     result=models.annotate(src,qc,analysis,folder,config)
     assert result["execution"]=="succeeded" and len(calls)==6
     for record,window in zip(result["results"],analysis["windows"]):

@@ -85,14 +85,16 @@ def test_partial_cpu_run_keeps_gpu_blocked(config):
 
 def test_full_manual_sequence_publish_and_auto_compatibility(config,monkeypatch):
     # In this test only, avoid model/network use. Never deploy these stubs.
-    config['inputs'][0]['kind']='spatialvid'
+    config['inputs'][0]['kind']='video'
+    config['gpu_enabled']=True
     endpoint='http://127.0.0.1:19090/v1/chat/completions'
     config['qwen']=dict(mode='shared',endpoint=endpoint,allowed_endpoints=[endpoint],model='test-only',
         revision='test-only',supports_vision=True,supports_json_schema=True,api_key_env='TEST_ONLY_KEY')
     real=REGISTRY.invoke;calls=[]
     def isolated(name,*a,**k):
         calls.append(name)
-        if name=='qwen':return dict(execution='succeeded',model_called=False,results=[],synthetic_test_only=True)
+        if name=='vipe':return dict(execution='succeeded',shots=[],synthetic_test_only=True)
+        if name=='caption':return dict(execution='succeeded',model_called=False,results=[],synthetic_test_only=True)
         return real(name,*a,**k)
     monkeypatch.setattr(REGISTRY,'invoke',isolated)
     rid=manual.initialize(config)['run_id']
@@ -162,7 +164,7 @@ def test_manual_http_before_publication(config):
         assert requests.get(base+'/manual').status_code==200
         assert requests.get(base+'/api/stages').json()['next_stage']=='quality'
         assert requests.get(base+'/api/stage-result?stage=register').json()['result']
-        assert requests.get(base+'/api/stage-result?stage=qwen').status_code==404
+        assert requests.get(base+'/api/stage-result?stage=caption').status_code==404
         assert requests.post(base+'/api/stages').status_code==403
     finally:server.shutdown();server.server_close();thread.join()
 

@@ -41,12 +41,12 @@ def write_report(plan_path, state):
     for g in report['datasets']:
         timings = '；'.join(f'{k} {v:.1f}' for k,v in g['stage_seconds'].items())
         lines.append(f"| {g['name']} | {g['input_samples']} | {'通过' if g.get('validation_passed') else g['status']} | {timings or '未执行'} |")
-    lines += ['', '处理内容：重新登记和校验原片 → 全片解码与画质检查 → 重复候选 → 镜头候选与分析范围 → 来源轨迹对齐或 Pi3X 估计 → DeepSeek 完整 Caption 和指令比对 → 语义规则 → 切片 → review 发布及血缘验收。',
-              '分析范围只用于模型输入，正式切片在标注之后。SpatialVID 导入原有估计轨迹；其他视频按配置估计相机轨迹，不能据此证明实际飞行速度或无碰撞。', '',
+    lines += ['', '处理内容：重新登记和校验原片 → 全片解码与画质检查 → 重复候选 → 镜头候选与分析范围 → ViPE 估计相机轨迹 → DeepSeek 完整 Caption 和指令比对 → 语义规则 → 切片 → review 发布及血缘验收。',
+              '分析范围只用于模型输入，正式切片在标注之后。ViPE 估计相机轨迹，不能据此证明实际飞行速度或无碰撞。', '',
               '生成视频随后独立检查物体出现/消失、固定物体漂移、场景突变、结构变形、实体穿透。仍按整段原片抽帧，避免先切镜掩盖突变。原片不删，输出异常、待看、未检出三个清单。',
               f"专项结果：{index.get('completed_calls', 0)} / {index.get('expected_calls', '尚未准备')} 路已返回；分类：{index.get('counts', {})}。",
               f"专项独立验收：{'通过' if verification.get('passed') else '尚未通过或未执行'}。", '',
-              '接口请求耗时包含网络和共享服务排队；本机 GPU 用于 Pi3X，DeepSeek 使用既有远端服务。没有人工标签，不能把工程验收当成识别正确率。', '']
+              '接口请求耗时包含网络和共享服务排队；本机 GPU 用于 ViPE，DeepSeek 使用既有远端服务。没有人工标签，不能把工程验收当成识别正确率。', '']
     (base/'full_replay_report.md').write_text('\n'.join(lines))
     return report
 

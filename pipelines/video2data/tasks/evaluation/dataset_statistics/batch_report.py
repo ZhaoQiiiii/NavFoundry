@@ -30,7 +30,7 @@ def summarize(plan):
             rows = [json.loads(line) for line in (folder / 'samples.jsonl').read_text().splitlines() if line.strip()]
             verification = run / 'reports/verification.json'
             v = read_json(verification) if verification.exists() else {}
-            annotations = [a for r in rows for a in r.get('qwen', {}).get('results', [])]
+            annotations = [a for r in rows for a in r.get('caption', {}).get('results', [])]
             segments = [s for r in rows for s in r.get('segments', {}).get('segments', [])]
             decisions = Counter(a.get('effective_decision', 'unknown') for r in rows
                                 for a in r.get('semantic_gate', {}).get('results', []))
@@ -46,7 +46,7 @@ def summarize(plan):
                 exported_segments=len(segments), complete_captions=sum(bool(a.get('observation', {}).get('caption')) for a in annotations),
                 annotation_states=dict(Counter(a.get('execution', 'not_executed') for a in annotations)),
                 annotation_errors=dict(Counter(str(a.get('error') or a.get('reason') or 'unspecified') for a in annotations if a.get('execution') != 'succeeded')),
-                semantic_decisions=dict(decisions), trajectory_samples=sum(bool(r.get('source_pose', {}).get('rows')) or
+                semantic_decisions=dict(decisions), trajectory_samples=sum(
                     any(s.get('execution') == 'succeeded' and s.get('rows') for s in r.get('vipe', {}).get('shots', [])) for r in rows),
                 validation_passed=v.get('full_plan_complete') is True, pending_lineage=v.get('pending_events'),
                 lineage=v.get('lineage'), verification_checked_at=v.get('checked_at'), training_eligible=manifest.get('training_eligible') is True)

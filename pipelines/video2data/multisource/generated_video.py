@@ -32,7 +32,7 @@ NAMES = {
 }
 SKIPPED = [
     {"name": "重新生成视频", "status": "not_run", "reason": "只导入现有产物，未调用 Qwen / MiniMax"},
-    {"name": "Pi3 / 位姿估计", "status": "not_run", "reason": "没有轨迹推理；不提供米制轨迹或动作真值"},
+    {"name": "相机位姿估计", "status": "not_run", "reason": "没有轨迹推理；不提供米制轨迹或动作真值"},
     {"name": "自动语义重标注", "status": "not_run", "reason": "未调用 VLM 服务，保留原指令与 AI 初审的区别"},
     {"name": "任务切分与训练窗口", "status": "not_run", "reason": "原字节保留完整视频，不截前 4 秒、不裁尾"},
     {"name": "人工最终复核", "status": "pending", "reason": "AI 初审不是人工验收；确认后另存版本，不修改冻结文件"},

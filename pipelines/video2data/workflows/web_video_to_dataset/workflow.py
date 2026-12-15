@@ -38,7 +38,6 @@ from video2data.tasks.alignment.camera_pose_estimate import shared as models
 from video2data.tasks.annotation.vlm_caption import local_endpoint
 
 from video2data.deploy.models.gpu_runtime import qwen_service
-from video2data.deploy.models.pi3_runtime import pi3_service
 from video2data.common.core.base_workflow import BaseWorkflow
 from video2data.common.utils.timing import recorded_run, timed, span
 
@@ -161,6 +160,9 @@ def snapshot():
 
 def validate_config(config):
     reject_embedded_secrets(config)
+    for removed in ("trajectory", "pi3"):
+        if removed in config:
+            raise ValueError(removed + "_config_removed")
     root = Path(config["root"])
     if not root.is_absolute() or root.resolve() in {Path("/"), Path.home()}:
         raise ValueError("unsafe_processing_root")
@@ -173,11 +175,6 @@ def validate_config(config):
         raise ValueError('annotation_workers_must_be_1_or_2')
     if type(config["gpu_enabled"]) is not bool or not 1 <= len(config["inputs"]) <= limit:
         raise ValueError("invalid_scope")
-    backend=config.get('trajectory',{}).get('backend','vipe')
-    if backend not in {'vipe','pi3','pi3x'}:raise ValueError('unknown_camera_pose_backend')
-    if backend!='vipe':
-        from video2data.tasks.alignment.camera_pose_estimate.pi3 import validate_config as validate_pi3
-        validate_pi3(config['pi3'])
     if config["qwen"].get("mode") == "shared":
         from video2data.common.inference import validate_shared_model
         validate_shared_model(config["qwen"])
@@ -185,6 +182,8 @@ def validate_config(config):
         local_endpoint(config["qwen"]["endpoint"])
     seen = set()
     for row in config["inputs"]:
+        if row.get("kind") == "spatialvid":
+            raise ValueError("spatialvid_input_removed")
         sid = row["sample_id"]
         if not re.fullmatch(r"[a-z0-9_]{1,120}", sid) or sid in seen:
             raise ValueError("invalid_sample_id")
@@ -246,7 +245,7 @@ class Workflow(BaseWorkflow):
     def state(self, stage, run_id, input_dataset, parent=True):
         return dict(run_id=run_id, batch_id="video-curation-v1", namespace=self.config["namespace"],
             job_name=job_name(self.config,stage), stage=stage, input_dataset=dataset_name(self.config,input_dataset),
-            code_sha256=self.code_hash, parameters=self.config["parameters"] | {"models": {"qwen":self.config["qwen"], "trajectory_backend":self.config.get('trajectory',{}).get('backend','vipe'),"vipe":self.config.get("vipe"),"pi3":self.config.get("pi3")}},
+            code_sha256=self.code_hash, parameters=self.config["parameters"] | {"models": {"qwen":self.config["qwen"], "vipe":self.config.get("vipe")}},
             processing_status="running", training_eligible=False,
             parent_run_id=self.id if parent else None,
             **({"parent_job":{"namespace":self.config["namespace"], "name":job_name(self.config,'workflow')}} if parent else {}))
@@ -425,7 +424,7 @@ class Workflow(BaseWorkflow):
                     row[name] = dict(execution="blocked", reason="registration_failed")
                 else:
                     row[name] = self.item(row, name, {k:v for k,v in row.items() if k != name}, lambda folder: fn(row, folder))
-            workers=self.config.get('annotation_workers',1) if name=='qwen' and self.config['qwen'].get('mode')=='shared' else 1
+            workers=self.config.get('annotation_workers',1) if name=='caption' and self.config['qwen'].get('mode')=='shared' else 1
             if workers>1:
                 from concurrent.futures import ThreadPoolExecutor
                 from contextvars import copy_context
@@ -440,34 +439,33 @@ class Workflow(BaseWorkflow):
                 ("quality", lambda: apply("quality", lambda r,p: REGISTRY.invoke("quality",r["source"],p,self.config["parameters"]))),
                 ("duplicates", lambda: REGISTRY.invoke("duplicates",rows,self.config["parameters"].get("phash_distance",8))),
                 ("analysis", lambda: apply("analysis", lambda r,p: REGISTRY.invoke("analysis",r["source"],r["quality"],p,self.config["parameters"]))),
-                ("source_pose", lambda: apply("source_pose", lambda r,p: REGISTRY.invoke("source_pose",r["source"],r["quality"],p))),
                 ("vipe", lambda: apply("vipe", lambda r,p: REGISTRY.invoke("vipe",r["source"],r["analysis"],r["quality"],self.run/r["analysis"]["artifact_dir"],p,self.config))),
-                ("qwen", lambda: apply("qwen", lambda r,p: REGISTRY.invoke("qwen",r["source"],r["quality"],r["analysis"],p,self.config,
-                    r["source_pose"] if r["source"]["kind"] == "spatialvid" else r["vipe"]))),
+                ("caption", lambda: apply("caption", lambda r,p: REGISTRY.invoke("caption",r["source"],r["quality"],r["analysis"],p,self.config,
+                    r["vipe"]))),
                 ("semantic_gate", lambda: REGISTRY.invoke("semantic_gate",rows,self.run/"artifacts/semantic_gate")),
                 ("segments", lambda: apply("segments", lambda r,p: REGISTRY.invoke("segments",r["source"],r["quality"],p,self.config["parameters"],
-                    r["analysis"],r["qwen"],r["source_pose"] if r["source"]["kind"] == "spatialvid" else r["vipe"]))),
+                    r["analysis"],r["caption"],r["vipe"]))),
         ]
         return dict(steps)
 
     def run_operation(self, name, rows, node):
         """为一个算子准备必要的运行环境，再交给 stage 执行。
-        共享模型不启动本地 Qwen；本地轨迹进程只在对应阶段按配置使用。
+        共享模型不启动本地 Qwen；轨迹阶段固定使用 ViPE。
         """
         fn = self.operations(rows)[name]
         def wrapped():
-            context = qwen_service(self.config["qwen"], self.run/"runtime/qwen") if name == "qwen" and self.config["gpu_enabled"] and self.config["qwen"].get("mode") != "shared" else contextlib.nullcontext()
-            if name=='vipe' and any(r['source']['kind']!='spatialvid' for r in rows) and self.config['gpu_enabled'] and self.config.get('trajectory',{}).get('backend','vipe')!='vipe':
-                context=pi3_service(self.config['pi3'],self.run/'runtime/pi3')
+            context = qwen_service(self.config["qwen"], self.run/"runtime/qwen") if name == "caption" and self.config["gpu_enabled"] and self.config["qwen"].get("mode") != "shared" else contextlib.nullcontext()
             with context:
                 return fn()
-        skip = not self.config["gpu_enabled"] and ((name == "vipe" and any(r['source']['kind']!='spatialvid' for r in rows)) or (name == "qwen" and self.config["qwen"].get("mode") != "shared"))
+        skip = not self.config["gpu_enabled"] and (
+            name == "vipe"
+            or (name == "caption" and self.config["qwen"].get("mode") != "shared"))
         return self.stage(name,node,wrapped,skip=skip)
 
     def write_environment(self, rows):
         environment = read_json(self.run / "environment.json")
-        environment["gpu_used"] = any(s.get("model_called") for r in rows for s in r.get("vipe", {}).get("shots", [])) or (self.config["qwen"].get("mode") != "shared" and any(r.get("qwen", {}).get("model_called") for r in rows))
-        environment["shared_model_called"] = self.config["qwen"].get("mode") == "shared" and any(r.get("qwen", {}).get("model_called") for r in rows)
+        environment["gpu_used"] = any(s.get("model_called") for r in rows for s in r.get("vipe", {}).get("shots", [])) or (self.config["qwen"].get("mode") != "shared" and any(r.get("caption", {}).get("model_called") for r in rows))
+        environment["shared_model_called"] = self.config["qwen"].get("mode") == "shared" and any(r.get("caption", {}).get("model_called") for r in rows)
         if self.config["gpu_enabled"]:
             environment["runtime_packages"] = {}
             for name in ("qwen", "vipe"):

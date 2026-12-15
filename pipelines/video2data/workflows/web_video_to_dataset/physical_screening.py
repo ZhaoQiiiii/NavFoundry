@@ -1,4 +1,4 @@
-"""在已有发布包上补做画面异常筛选；复用视频/Caption/Pi3X，产出新清单。
+"""在已有发布包上补做画面异常筛选；复用视频/Caption/ViPE，产出新清单。
 
 工作流只负责并发、恢复、血缘和发布。模型算法位于 annotation；原发布包
 始终只读。独立的输入摘要和代码摘要不匹配时禁止复用旧结果。
@@ -63,7 +63,7 @@ def run(plan,output,workers=12):
             windows.append(dict(window_id=wid,**value))
         statuses=[w['disposition'] for w in windows]
         disposition='exclude' if 'exclude' in statuses else 'review' if 'review' in statuses else 'retain'
-        captions=[a.get('observation',{}).get('caption','') for a in row.get('qwen',{}).get('results',[])]
+        captions=[a.get('observation',{}).get('caption','') for a in (row.get('caption') or row.get('qwen') or {}).get('results',[])]
         value=dict(sample_id=sid,dataset=job['name'],task=job.get('display_name',job['name']),source_sha256=row['source']['sha256'],source_path=row['source']['path'],
             source_publication=version,parent_run_id=job['run_id'],signature=signature,execution='succeeded' if windows and all(w['execution']=='succeeded' for w in windows) else 'failed',
             disposition=disposition,windows=windows,caption=' '.join(captions),seconds=time.time()-start,model=config['qwen']['model'],human_review='unreviewed',training_eligible=False,

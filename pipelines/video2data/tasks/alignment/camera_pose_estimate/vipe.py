@@ -128,8 +128,6 @@ def run_vipe_shot(source, seg, qc, segment_dir, folder, model, cache, gpu_id, mo
 
 
 def vipe_pose(source, segments, qc, segment_dir, folder, config):
-    if source["kind"] == "spatialvid":
-        return dict(execution="not_applicable", reason="preserve_source_pose")
     if not qc.get("readable"):
         return dict(execution="blocked", reason="video_not_readable")
     if not config["gpu_enabled"]:

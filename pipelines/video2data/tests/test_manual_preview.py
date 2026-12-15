@@ -35,6 +35,19 @@ def test_unpublished_visuals_read_only_and_no_future_results(config, monkeypatch
     assert before == {str(p): p.stat().st_mtime_ns for p in run.rglob('*') if p.is_file()}
 
 
+def test_frontend_uses_current_stage_keys():
+    root = Path(__file__).resolve().parents[1] / "web/frontend"
+    text = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in root.rglob("*")
+        if path.suffix in {".html", ".js"})
+    assert "source_pose" not in text
+    assert "caption" in text
+    review = (root / "assets/dataset_review.js").read_text(encoding="utf-8")
+    assert '"caption"' in review
+    assert '"qwen"' not in review
+
+
 def test_preview_media_allowlist_integrity_and_http(config):
     rid = manual.initialize(config)['run_id']
     manual.step(config, rid, 'register')
@@ -46,7 +59,7 @@ def test_preview_media_allowlist_integrity_and_http(config):
         page=requests.get(base+'/manual')
         assert page.status_code==200 and '目的与算法原理' in page.text
         assert '使用的算法 / 模型' in page.text and '处理环节' in page.text
-        assert 'Pi3X' in page.text and '原理 · 说人话' in page.text
+        assert 'ViPE' in page.text and '原理 · 说人话' in page.text
         assert '最终结果 · 视频 / Caption / 轨迹' in page.text
         result_page = requests.get(base+'/results')
         assert result_page.status_code == 200
@@ -64,8 +77,8 @@ def test_preview_media_allowlist_integrity_and_http(config):
         assert response.status_code == 206 and len(response.content) == 32
         for path in ('../../config.json', 'config.json', '/etc/passwd'):
             assert requests.get(base+'/stage-media', params={'stage':'register', 'path':path}).status_code == 400
-        assert requests.get(base+'/api/stage-preview?stage=qwen').status_code == 404
-        assert requests.post(base+'/api/stage-preview', json={'stage':'qwen'}).status_code == 403
+        assert requests.get(base+'/api/stage-preview?stage=caption').status_code == 404
+        assert requests.post(base+'/api/stage-preview', json={'stage':'caption'}).status_code == 403
         file = preview_file(config['root'], rid, 'register', media)
         file.write_bytes(b'changed')
         with pytest.raises(ValueError, match='changed_stage_artifact'):

@@ -79,7 +79,7 @@ def prepare(root,plan,settings_path=DEFAULT,ids=None,limit=None,preset=None):
             r=json.loads(line)
             if ids and r['sample_id'] not in ids:continue
             rows.append(dict(sample_id=r['sample_id'],dataset=job['name'],task=job.get('display_name',job['name']),source=r['source'],pts=r['quality']['pts'],
-                source_dataset={k:events[0]['outputs'][0][k] for k in ('namespace','name')},source_publication=pub['dataset_version'],source_run=job['run_id'],caption=' '.join(a.get('observation',{}).get('caption','') for a in r.get('qwen',{}).get('results',[]))))
+                source_dataset={k:events[0]['outputs'][0][k] for k in ('namespace','name')},source_publication=pub['dataset_version'],source_run=job['run_id'],caption=' '.join(a.get('observation',{}).get('caption','') for a in (r.get('caption') or r.get('qwen') or {}).get('results',[]))))
     rows=sorted(rows,key=lambda r:(r['dataset'],r['sample_id']))
     if limit:rows=rows[:limit]
     if not rows or len({r['sample_id'] for r in rows})!=len(rows):raise ValueError('invalid_sample_selection')

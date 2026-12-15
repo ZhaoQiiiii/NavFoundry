@@ -219,7 +219,7 @@ def test_bad_hash_isolated(config):
     row=read_json(w.run/'results.json')[0]
     assert row['register']['execution']=='failed'
     assert row['quality']['reason']=='registration_failed'
-    assert row['qwen']['reason']=='registration_failed'
+    assert row['caption']['reason']=='registration_failed'
 
 
 def test_corrupt_video(config,tmp_path):
@@ -301,7 +301,7 @@ def test_annotation_rejects_wrong_types():
 def test_invocation_flag_not_accepted_as_model_evidence(config):
     from video2data.video_curation.workflow import independent_model_check
     w=Workflow(config);w.execute();folder,_,rows=load_publication(w.root,w.id)
-    rows[0]['qwen'].update(model_called=True,execution='succeeded')
+    rows[0]['caption'].update(model_called=True,execution='succeeded')
     rows[0]['vipe'].update(model_called=True,execution='succeeded')
     checked=independent_model_check(folder,rows)
     assert not checked['passed'] and checked['qwen_called']==0 and checked['vipe_valid']==0
@@ -310,8 +310,8 @@ def test_invocation_flag_not_accepted_as_model_evidence(config):
 def test_failed_stage_gets_new_lineage_run(config):
     w=Workflow(config);w.run.mkdir(parents=True,exist_ok=True)
     def failed():raise RuntimeError('isolated-test')
-    with pytest.raises(RuntimeError):w.stage('qwen','input',failed)
-    previous=read_json(w.run/'stages/qwen.state.json')
+    with pytest.raises(RuntimeError):w.stage('caption','input',failed)
+    previous=read_json(w.run/'stages/caption.state.json')
     assert previous['execution']=='failed'
-    w.stage('qwen','input',lambda:[])
-    assert read_json(w.run/'stages/qwen.state.json')['run_id']!=previous['run_id']
+    w.stage('caption','input',lambda:[])
+    assert read_json(w.run/'stages/caption.state.json')['run_id']!=previous['run_id']

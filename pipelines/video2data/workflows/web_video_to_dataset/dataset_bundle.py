@@ -59,9 +59,6 @@ def validate_managed_preflight(runtime_config):
     strategy = (runtime_config.get("parameters") or {}).get("segmentation_strategy")
     if strategy not in {"scene", "hybrid"}:
         raise ValueError("managed_profile_requires_scene_strategy")
-    backend = (runtime_config.get("trajectory") or {}).get("backend", "vipe")
-    if backend != "vipe":
-        raise ValueError("managed_profile_requires_vipe_backend")
     vipe = runtime_config.get("vipe") or {}
     validate_artifact_mode_for_profile(MANAGED_PROFILE, vipe)
     if not vipe.get("python"):
@@ -234,7 +231,7 @@ def _stage_aggregates(run, rows, failed_stage=None, error_code=None, vipe_result
                                                 for value in executions),
                                "failed": sum(value in {"failed", "blocked"}
                                              for value in executions)}}
-        if name in {"qwen", "semantic_gate"}:
+        if name in {"caption", "semantic_gate"}:
             payload["results"] = [
                 {"sample_id": row.get("sample_id"),
                  "results": (row.get(name) or {}).get("results") or []}
@@ -361,6 +358,10 @@ def managed_run_snapshot(workflow, verification, policy):
     run = Path(workflow.run)
     rules_version = SEQUENCE_EXPORT_RULES_VERSION
     rows = _rows_from_run(run)
+    for row in rows:
+        for legacy in ("qwen", "source_pose"):
+            if legacy in row:
+                raise ValueError("legacy_stage_key_removed: " + legacy)
     state = _run_state(run)
     failed_stage = state.get("failed_stage")
     error_code = state.get("error_code")
@@ -509,8 +510,7 @@ def managed_run_snapshot(workflow, verification, policy):
     processing_complete = bool(
         verification_ok and not geometry_rejections
         and all(status in {"succeeded", "needs_review"} for status in statuses))
-    models = {"trajectory_backend": (workflow.config.get("trajectory") or {}).get(
-        "backend", "vipe")}
+    models = {"trajectory_backend": "vipe"}
     vipe_config = workflow.config.get("vipe") or {}
     weights_manifest = vipe_config.get("weights_manifest")
     weights_sha = (sha256(weights_manifest)

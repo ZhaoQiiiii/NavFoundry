@@ -77,7 +77,7 @@ def _base_reasons(sample):
 
 
 def _observations(sample):
-    results = (sample.get("qwen") or {}).get("results") or []
+    results = (sample.get("caption") or {}).get("results") or []
     decisions = sorted({(result.get("comparison") or {}).get("decision") for result in results
                         if (result.get("comparison") or {}).get("decision")})
     screenings = [result.get("screening") for result in results

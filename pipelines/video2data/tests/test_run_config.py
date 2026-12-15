@@ -32,8 +32,7 @@ def valid_config():
                 "gpu_enabled": True},
         "cleaning": {"quality": {}, "duplicates": {},
                      "segmentation": {"strategy": "scene", "detector": "content"}},
-        "models": {"trajectory_backend": "vipe",
-                   "vipe": {"artifact_mode": "depth_pose"},
+        "models": {"vipe": {"artifact_mode": "depth_pose"},
                    "qwen": {"mode": "local",
                             "endpoint": "http://127.0.0.1:18124/v1/chat/completions",
                             "model": "Qwen/Qwen3.5-9B"}},
@@ -48,7 +47,7 @@ def full_config_yaml(input_dir="input", work_root="work", output_root="out",
         f"run: {{input_dir: {input_dir}, work_root: {work_root}, "
         f"output_root: {output_root}, namespace: {namespace}, gpu_enabled: true}}\n"
         "cleaning: {segmentation: {strategy: scene, detector: content}}\n"
-        "models: {trajectory_backend: vipe, vipe: {artifact_mode: depth_pose}, "
+        "models: {vipe: {artifact_mode: depth_pose}, "
         "qwen: {mode: local, endpoint: 'http://127.0.0.1:18124/v1/chat/completions', "
         "model: 'Qwen/Qwen3.5-9B'}}\n"
         "export: {}\n"
@@ -144,6 +143,62 @@ def test_unknown_key_rejected():
         validate_run_config(config)
 
 
+def test_operators_resolve_to_responsibility_implementations():
+    from importlib import import_module
+
+    from video2data.tasks.registry import REGISTRY
+
+    for name in ("register", "quality", "analysis", "vipe", "caption",
+                 "semantic_gate", "segments", "publish", "verify"):
+        operator = REGISTRY.get(name)
+        module, attr = operator.target.split(":")
+        function = getattr(import_module(module), attr)
+        assert function.__module__.startswith("video2data.tasks.")
+
+
+def test_qwen_model_config_survives_caption_rename():
+    template = runtime_template(valid_config())
+    assert template["qwen"]["mode"] == "local"
+
+
+def test_caption_stage_replaces_qwen_stage():
+    from video2data.tasks.registry import REGISTRY, VIDEO_ORDER
+    from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+        STAGE_ORDER,
+    )
+    names = {operator["name"] for operator in REGISTRY.describe()}
+    assert "caption" in VIDEO_ORDER
+    assert "qwen" not in VIDEO_ORDER
+    assert "caption" in STAGE_ORDER
+    assert "caption" in names
+    assert "qwen" not in names
+
+
+def test_source_pose_stage_is_removed():
+    from video2data.tasks.registry import REGISTRY, VIDEO_ORDER
+    from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+        STAGE_ORDER,
+    )
+    names = {operator["name"] for operator in REGISTRY.describe()}
+    assert "source_pose" not in VIDEO_ORDER
+    assert "source_pose" not in STAGE_ORDER
+    assert "source_pose" not in names
+
+
+def test_pi3_backend_config_is_rejected():
+    config = valid_config()
+    config["models"]["trajectory_backend"] = "pi3"
+    with pytest.raises(ValueError, match="run_config_schema_invalid"):
+        validate_run_config(config)
+
+
+def test_pi3_model_config_is_rejected():
+    config = valid_config()
+    config["models"]["pi3"] = {}
+    with pytest.raises(ValueError, match="run_config_schema_invalid"):
+        validate_run_config(config)
+
+
 def test_secret_rejected():
     config = valid_config()
     config["models"]["qwen"]["api_key"] = "not-allowed-in-config"
@@ -224,7 +279,6 @@ def test_runtime_template_maps_cleaning_and_models():
                              "scene_threshold": 60, "max_seconds": 20},
         },
         "models": {
-            "trajectory_backend": "vipe",
             "vipe": {"artifact_mode": "depth_pose",
                      "inference_long_edge": 512, "gpus": [0, 1]},
             "qwen": {"mode": "local", "endpoint": "http://127.0.0.1:18124/v1/chat/completions",
@@ -241,7 +295,6 @@ def test_runtime_template_maps_cleaning_and_models():
     assert "strategy" not in template["parameters"]
     assert "detector" not in template["parameters"]
     assert template["vipe"]["inference_long_edge"] == 512
-    assert template["trajectory"] == {"backend": "vipe"}
     assert template["qwen"]["mode"] == "local"
 
 
@@ -301,7 +354,7 @@ def test_run_cli_uses_yaml_overlay_and_cli_override(tmp_path, monkeypatch, capsy
         "profile: zero-foundry\n"
         "run: {input_dir: /data/in, work_root: /data/base-work, output_root: /data/base-out, namespace: test, gpu_enabled: true}\n"
         "cleaning: {segmentation: {strategy: scene, detector: content, max_seconds: 20}}\n"
-        "models: {trajectory_backend: vipe, vipe: {artifact_mode: depth_pose, inference_long_edge: 512, gpus: [0, 1]}, qwen: {mode: local, endpoint: 'http://127.0.0.1:18124/v1/chat/completions', model: 'Qwen/Qwen3.5-9B'}}\n"
+        "models: {vipe: {artifact_mode: depth_pose, inference_long_edge: 512, gpus: [0, 1]}, qwen: {mode: local, endpoint: 'http://127.0.0.1:18124/v1/chat/completions', model: 'Qwen/Qwen3.5-9B'}}\n"
         "export: {export_color: false}\n"
     )
     overlay.write_text("cleaning: {segmentation: {max_seconds: 30}}\n")
@@ -567,7 +620,7 @@ def sectioned_config():
             "video_to_review": {
                 "description": "接入 → 预处理 → 对齐 → 标注 → 切分 → 冻结复核包",
                 "stages": ["register", "quality", "duplicates", "analysis",
-                           "source_pose", "vipe", "qwen", "semantic_gate",
+                           "vipe", "caption", "semantic_gate",
                            "segments", "publish"],
                 "runtime_overrides": {"gpu_enabled": False,
                                       "namespace": "video_only_wam",
@@ -576,7 +629,7 @@ def sectioned_config():
             "generated_video_to_review": {
                 "description": "物体筛选、任务规划、Prompt、生成 → 统一视频复核流程",
                 "stages": ["register", "quality", "duplicates", "analysis",
-                           "source_pose", "vipe", "qwen", "semantic_gate",
+                           "vipe", "caption", "semantic_gate",
                            "segments", "publish"],
                 "runtime": {
                     "root": "generation-root", "namespace": "wfzf_navgen",
@@ -616,8 +669,7 @@ def sectioned_config():
                     {"name": "sekai_game",
                      "inputs": "batch/inputs/sekai_game/inputs.json",
                      "parameters": {"scene_detector": "adaptive",
-                                    "max_seconds": 20.0},
-                     "pi3_sampling": {"max_frames": 128}},
+                                    "max_seconds": 20.0}},
                 ],
             },
         },

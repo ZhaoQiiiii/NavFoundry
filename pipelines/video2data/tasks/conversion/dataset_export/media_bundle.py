@@ -21,18 +21,14 @@ def export_bundles(folder, rows, version):
         for segment in row.get('segments',{}).get('segments',[]):
             sid=segment['segment_id'];wid=segment.get('analysis_window_id')
             a,b=segment['start_frame'],segment['end_frame_exclusive']
-            annotations=[r for r in row.get('qwen',{}).get('results',[]) if
+            annotations=[r for r in row.get('caption',{}).get('results',[]) if
                 (r.get('analysis_window_id')==wid if wid else r.get('segment_id')==sid)]
             valid=[r for r in annotations if r.get('caption_version') and r.get('observation',{}).get('caption')]
             # Never combine captions across shots or manufacture missing paragraphs.
             caption=valid[0]['observation']['caption'] if len(valid)==1 else None
-            source_pose=row.get('source_pose',{})
-            if source_pose.get('execution')=='succeeded':
-                pose=source_pose.get('rows',[]);origin=source_pose.get('origin','source_estimated_pose')
-            else:
-                shots=[s for s in row.get('vipe',{}).get('shots',[]) if s.get('execution')=='succeeded' and
-                    (s.get('analysis_window_id')==wid if wid else s.get('segment_id')==sid)]
-                pose=[p for s in shots for p in s.get('rows',[])];origin=row.get('vipe',{}).get('backend','unavailable')
+            shots=[s for s in row.get('vipe',{}).get('shots',[]) if s.get('execution')=='succeeded' and
+                (s.get('analysis_window_id')==wid if wid else s.get('segment_id')==sid)]
+            pose=[p for s in shots for p in s.get('rows',[])];origin=row.get('vipe',{}).get('backend','unavailable')
             pose=[p for p in pose if a<=p['source_frame_index']<b]
             common=dict(sample_id=row['sample_id'],segment_id=sid,analysis_window_id=wid,
                 dataset_version=version,source_sha256=row['source']['sha256'],source_frame_range=[a,b],
@@ -49,7 +45,7 @@ def export_bundles(folder, rows, version):
                 comparison=valid[0].get('comparison') if len(valid)==1 else None,
                 visual_audit=valid[0].get('visual_audit') if len(valid)==1 else None,
                 physical_screening=valid[0].get('physical_screening') if len(valid)==1 else None,
-                visual_audit_artifact_dir=row.get('qwen',{}).get('artifact_dir'),
+                visual_audit_artifact_dir=row.get('caption',{}).get('artifact_dir'),
                 reference_requirements=valid[0].get('reference_requirements') if len(valid)==1 else None,
                 scope='model_observed_sampled_frames_not_human_confirmation'))
             atomic_json(folder/trajectory_path,dict(common,rows=pose,pose_format='c2w_4x4',

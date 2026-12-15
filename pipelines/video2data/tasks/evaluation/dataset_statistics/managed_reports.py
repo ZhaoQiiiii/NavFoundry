@@ -20,8 +20,8 @@ from video2data.tasks.evaluation.dataset_statistics.report_common import (
     video_id as _video_id,
 )
 
-STAGE_ORDER = ("register", "quality", "duplicates", "analysis", "source_pose",
-               "vipe", "qwen", "semantic_gate", "segments", "publish")
+STAGE_ORDER = ("register", "quality", "duplicates", "analysis",
+               "vipe", "caption", "semantic_gate", "segments", "publish")
 DERIVED_STAGES = ("geometry", "sampling")
 
 

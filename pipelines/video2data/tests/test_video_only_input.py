@@ -49,6 +49,26 @@ def test_prepare_video_input_creates_valid_runtime_config(tmp_path):
     assert validate_config(config) is config
 
 
+def test_removed_trajectory_and_pi3_config_are_rejected(tmp_path):
+    video = make_video(tmp_path / "clip.mp4")
+    config = prepare_video_input(video, template(), tmp_path / "work")
+    config["trajectory"] = {"backend": "vipe"}
+    with pytest.raises(ValueError, match="trajectory_config_removed"):
+        validate_config(config)
+    config.pop("trajectory")
+    config["pi3"] = {}
+    with pytest.raises(ValueError, match="pi3_config_removed"):
+        validate_config(config)
+
+
+def test_spatialvid_input_is_rejected(tmp_path):
+    video = make_video(tmp_path / "clip.mp4")
+    config = prepare_video_input(video, template(), tmp_path / "work")
+    config["inputs"][0]["kind"] = "spatialvid"
+    with pytest.raises(ValueError, match="spatialvid_input_removed"):
+        validate_config(config)
+
+
 def test_prepare_rejects_wrong_or_undecodable_container(tmp_path):
     other = tmp_path / "clip.mkv"
     other.write_bytes(b"not an mp4")
@@ -102,19 +122,6 @@ def test_cli_writes_config_and_reuses_identical_input(tmp_path):
     assert read_json(output)["inputs"][0]["source_kind"] == "generated"
     assert main(arguments) == 0
     assert output.read_bytes() == first
-
-
-def test_existing_spatialvid_input_shape_still_validates(tmp_path):
-    video = tmp_path / "source.mp4"
-    video.write_bytes(b"source")
-    indexes = tmp_path / "indexes.txt"
-    indexes.write_bytes(b"0\n")
-    config = template()
-    config["root"] = str(tmp_path / "out")
-    config["inputs"] = [dict(sample_id="spatialvid_existing", kind="spatialvid", path=str(video),
-                             sha256="a" * 64,
-                             sidecars=[dict(path=str(indexes), sha256="b" * 64, role="indexes")])]
-    assert validate_config(config) is config
 
 
 def test_annotation_without_reference_keeps_uncertain_and_observation(config, tmp_path, monkeypatch):

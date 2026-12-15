@@ -4,7 +4,7 @@
 启用 visual_audit 后补充全段抽帧检查、结尾及疑点附近的加密检查。
 最后结合完整指令、生成要求和有效轨迹摘要比较；无参考指令则保持无法判断。
 输入帧号、Prompt、原始响应、模型信息与耗时均留档。模型服务由配置选择，
-本批使用共享 DeepSeek1017；历史 qwen 阶段名保留以兼容旧清单。
+本批使用共享 DeepSeek1017；阶段键为 caption，模型配置仍是 models.qwen。
 """
 import json
 
@@ -179,7 +179,7 @@ def annotate(source, qc, segments, folder, config, pose_info=None):
         cache=segment_cache(folder,source,seg,{**model,'caption_version':CAPTION_VERSION,
             'audit_version':visual_audit.VERSION if audit_enabled else None,
             'physical_version':'generated-physical-screen-v1' if physical_enabled else None,
-            'prompt_sha256':digest([OBSERVE,COMPARE,visual_audit.PROMPT if audit_enabled else None])},"qwen")
+            'prompt_sha256':digest([OBSERVE,COMPARE,visual_audit.PROMPT if audit_enabled else None])},"caption")
         saved=restore_part(cache,out)
         if saved is not None:
             output.append(saved);continue

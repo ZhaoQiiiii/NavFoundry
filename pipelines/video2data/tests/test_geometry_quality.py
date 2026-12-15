@@ -161,22 +161,18 @@ def test_unknown_intrinsics_units_do_not_default_to_pixels(tmp_path):
     assert result["status"] == "needs_review"
 
 
-def build_bundle(tmp_path, units="normalized_by_source_width_height", tamper=False, stage_units=None):
+def build_bundle(tmp_path, units="normalized_by_source_width_height", tamper=False):
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     video = tmp_path / "source.mp4"
     video.write_bytes(b"bundle-source-video")
+    shots = ([{"execution": "succeeded", "intrinsics_units": units}]
+             if units else [])
     row = {"sample_id": "sample",
            "source": {"path": str(video), "sha256": sha256(video)},
            "quality": {"stream": {"width": 1920, "height": 1080}},
-           "source_pose": {"execution": "succeeded", "intrinsics_units": units,
-                           "artifact_dir": "artifacts/sample/source_pose/run"},
-           "vipe": {"execution": "not_applicable", "shots": []}}
-    if stage_units:
-        artifact = bundle / "artifacts/sample/source_pose/run"
-        artifact.mkdir(parents=True)
-        atomic_json(artifact / "camera_poses.json",
-                    {"execution": "succeeded", "intrinsics_units": stage_units})
+           "vipe": {"execution": "succeeded" if units else "not_applicable",
+                    "shots": shots}}
     samples = bundle / "samples.jsonl"
     samples.write_text(json.dumps(row) + "\n", encoding="utf-8")
     atomic_json(bundle / "dataset_manifest.json",
@@ -199,17 +195,6 @@ def test_bundle_recovers_units_and_image_size(tmp_path):
     assert result["media"]["video"]["sha256"] == sha256(video)
     after = {path.name: sha256(path) for path in bundle.iterdir() if path.is_file()}
     assert after == before
-
-
-def test_bundle_recovers_units_from_stage_artifact(tmp_path):
-    bundle, _, _ = build_bundle(tmp_path, units=None, stage_units="pixels")
-    pts = timeline(3)
-    rows = pose_rows(pts, [0, 1, 2])
-    result = check_geometry(trajectory(rows, intrinsics_units=None), pts, [],
-                            {"bundle_dir": str(bundle), "sample_id": "sample"}, {})
-    domain = result["domains"][0]
-    assert domain["intrinsics"]["units"] == "pixels"
-    assert domain["intrinsics"]["pixels"] == [500.0, 500.0, 960.0, 540.0]
 
 
 def test_bundle_digest_mismatch_returns_missing_without_defaulting(tmp_path):

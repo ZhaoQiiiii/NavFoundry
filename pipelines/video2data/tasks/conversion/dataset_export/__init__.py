@@ -53,7 +53,7 @@ def publish(root, run_id, rows=None, config=None, history=None, code_hash=None):
             shutil.copyfile(run/name,stage/name)
         if (run/"upstream.json").exists():shutil.copyfile(run/"upstream.json",stage/"upstream.json")
         if (run/"runtime").exists():shutil.copytree(run/"runtime",stage/"runtime")
-        for name in ("qwen","vipe","pi3"):
+        for name in ("qwen","vipe"):
             lock=config.get(name,{}).get("weights_manifest")
             if lock and Path(lock).exists():
                 atomic_json(stage/(name+"_weights_manifest.json"),read_json(lock))

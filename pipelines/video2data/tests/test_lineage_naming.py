@@ -12,11 +12,19 @@ def test_new_readable_identity_retains_full_digest_and_old_batches_unchanged():
 
 
 def test_model_and_skip_names_are_accurate():
-    cfg={'lineage_naming':'zh_v1','inputs':[{'kind':'spatialvid'}],
+    cfg={'lineage_naming':'zh_v1','inputs':[{'kind':'video'}],
          'qwen':{'model':'deepseek-v4.1-flash-1017-h20'}}
-    assert 'DeepSeek1017' in job_name(cfg,'qwen')
-    assert '未重新估计' in job_name(cfg,'vipe')
-    assert job_name({},'qwen')=='video_curation.qwen'
+    assert 'DeepSeek1017' in job_name(cfg,'caption')
+    assert '轨迹估计' in job_name(cfg,'vipe')
+    assert job_name({},'caption')=='video_curation.caption'
+
+
+def test_v2_pose_labels_do_not_rewrite_historical_wire_names():
+    cfg = {"lineage_naming": "zh_v2", "inputs": [{"kind": "generated"}]}
+    assert dataset_name(cfg, "vipe_" + "a" * 32).startswith("06-相机轨迹估计-ViPE__")
+    assert job_name(cfg, "vipe") == "06-相机轨迹估计-ViPE"
+    cfg["lineage_naming"] = "zh_v1"
+    assert dataset_name(cfg, "vipe_" + "a" * 32).startswith("06-轨迹估计__")
 
 
 def test_expanded_batch_is_explicit_and_bounded(tmp_path):
@@ -24,7 +32,7 @@ def test_expanded_batch_is_explicit_and_bounded(tmp_path):
     import pytest
     from video2data.workflows.web_video_to_dataset.workflow import validate_config
     cfg={'root':str(tmp_path/'out'),'gpu_enabled':False,'qwen':{'endpoint':'http://127.0.0.1:9000'},
-         'inputs':[{'sample_id':'case_'+str(i),'kind':'spatialvid','path':str(tmp_path/('input_'+str(i)+'.mp4')),'sha256':'a'*64} for i in range(30)]}
+         'inputs':[{'sample_id':'case_'+str(i),'kind':'video','path':str(tmp_path/('input_'+str(i)+'.mp4')),'sha256':'a'*64} for i in range(30)]}
     with pytest.raises(ValueError,match='invalid_scope'):validate_config(cfg)
     cfg['batch_limit']=30;cfg['lineage_naming']='zh_v1'
     assert len(validate_config(cfg)['inputs'])==30
@@ -38,13 +46,13 @@ def test_readable_names_reach_serialized_event(tmp_path):
     cfg={'lineage_naming':'zh_v1','qwen':{'model':'deepseek-v4.1-flash-1017-h20'}}
     manifest=tmp_path/'manifest.json';manifest.write_text('{}')
     from video2data.common.storage.local import sha256
-    state=dict(run_id=str(uuid.uuid4()),namespace='test-readable',job_name=job_name(cfg,'qwen'),
-        stage='qwen',input_dataset=dataset_name(cfg,'source_pose_'+'a'*64),batch_id='test',
+    state=dict(run_id=str(uuid.uuid4()),namespace='test-readable',job_name=job_name(cfg,'caption'),
+        stage='caption',input_dataset=dataset_name(cfg,'vipe_'+'a'*64),batch_id='test',
         code_sha256='a'*64,parameters={},processing_status='succeeded',training_eligible=False,
         manifest_uri=manifest.as_uri(),manifest_sha256=sha256(manifest))
-    event=make_event(state,'COMPLETE',dataset_name(cfg,'qwen_'+'b'*64))
+    event=make_event(state,'COMPLETE',dataset_name(cfg,'caption_'+'b'*64))
     assert event['job']['name'].endswith('DeepSeek1017')
-    assert event['inputs'][0]['name'].startswith('05-源轨迹')
+    assert event['inputs'][0]['name'].startswith('06-')
     assert event['outputs'][0]['name'].startswith('07-视频观察')
 
 

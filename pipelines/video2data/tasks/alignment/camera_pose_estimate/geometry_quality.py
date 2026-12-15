@@ -102,18 +102,12 @@ def recover_bundle_media(bundle_dir, sample_id):
     if row is None:
         return {"missing": ["bundle_sample_missing"]}
     recovered, missing = {}, []
-    units = (row.get("source_pose") or {}).get("intrinsics_units")
-    if not units:
-        shots = [shot for shot in (row.get("vipe") or {}).get("shots") or []
-                 if shot.get("execution") == "succeeded"]
-        candidates = {shot.get("intrinsics_units") for shot in shots}
-        if len(candidates) == 1:
-            units = candidates.pop()
-    stage_artifact = (row.get("source_pose") or {}).get("artifact_dir")
-    if not units and stage_artifact:
-        stage_file = bundle / stage_artifact / "camera_poses.json"
-        if stage_file.is_file():
-            units = read_json(stage_file).get("intrinsics_units")
+    shots = [shot for shot in (row.get("vipe") or {}).get("shots") or []
+             if shot.get("execution") == "succeeded"]
+    units = None
+    candidates = {shot.get("intrinsics_units") for shot in shots}
+    if len(candidates) == 1:
+        units = candidates.pop()
     if units:
         recovered["intrinsics_units"] = units
     stream = (row.get("quality") or {}).get("stream") or {}

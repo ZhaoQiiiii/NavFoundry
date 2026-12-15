@@ -5,7 +5,7 @@ from video2data.workflows.web_video_to_dataset import full_replay as replay
 def test_specialists_only_select_generated_sources(tmp_path):
     path=tmp_path/'config.json'
     atomic_json(path, {'inputs':[{'sample_id':'a','kind':'generated'}, {'sample_id':'b','kind':'internal_t2v'},
-        {'sample_id':'c','kind':'sekai_game_drone'}, {'sample_id':'d','kind':'spatialvid'}, {'sample_id':'e','kind':'web_video'}]})
+        {'sample_id':'c','kind':'sekai_game_drone'}, {'sample_id':'d','kind':'video'}, {'sample_id':'e','kind':'web_video'}]})
     assert replay.generated_ids([{'config':str(path)}])==['a','b']
 
 

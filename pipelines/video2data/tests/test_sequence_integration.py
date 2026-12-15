@@ -317,7 +317,7 @@ def test_snapshot_boundaries_reach_reader(tmp_path):
                       "start_frame": 10, "end_frame_exclusive": 13,
                       "prediction_manifest": second_manifest,
                       "prediction_manifest_sha256": second_sha}]},
-        "qwen": {"execution": "succeeded"},
+        "caption": {"execution": "succeeded"},
         "semantic_gate": {"execution": "succeeded"},
         "segments": {"execution": "succeeded",
                      "artifact_dir": "artifacts/video_1/segments",
@@ -330,7 +330,7 @@ def test_snapshot_boundaries_reach_reader(tmp_path):
             "inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
                         "sha256": SHA, "kind": "video",
                         "aliases": ["/input/a.mp4"]}],
-            "parameters": {}, "trajectory": {"backend": "vipe"},
+            "parameters": {},
             "vipe": {"artifact_mode": "depth_pose", "commit": "abc"},
             "gpu_enabled": True,
         })
