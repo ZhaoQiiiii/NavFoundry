@@ -64,7 +64,7 @@ flowchart LR
     L --> M[独立验收]
 ```
 
-视频处理顺序是 **接入 → 预处理 → 对齐 → 标注 → 切分 → 发布**。预处理中的镜头检测只记录分析范围，不导出视频片段；正式切分在对齐和标注后进行。ROS 分支独立处理，不套用视频顺序。
+视频处理主链是 **接入 → 预处理 → 分析范围 → 轨迹估计 → sequence 导出**。`export` 是终态操作，不是独立阶段；managed 主链只执行 4 个核心阶段。
 
 ### 视频处理主线
 
@@ -72,15 +72,11 @@ flowchart LR
 | --- | --- | --- |
 | 接入登记 `register` | 校验文件哈希，保留来源信息 | Asset、来源记录 |
 | 画质检查 `quality` | 检查解码、时间戳、模糊、亮暗和画面冻结等 | 逐帧指标、质量结果 |
-| 重复检测 `duplicates` | 用文件哈希和画面 pHash 找重复候选 | 候选配对；不删除原件 |
 | 镜头检测 `analysis` | 用 PySceneDetect 检测画面变化，结合时间断点划分析范围 | 起止帧、时间和边界证据 |
 | 轨迹对齐 `vipe` | 固定使用 ViPE 估计相机轨迹 | 轨迹、帧映射、坐标与尺度说明 |
-| 描述与筛查 `caption` / `semantic_gate` | 生成完整 Caption，检查内容和证据是否一致；模型配置仍为 `models.qwen` | 模型原回答、描述、证据和筛查意见 |
-| 视频切分 `segments` | 根据已标注的分析范围导出片段 | MP4、逐帧映射、标注与轨迹引用 |
-| 冻结发布 `publish` | 固定本次结果和文件哈希 | 版本化复核包、Manifest |
-| 复核与验收 `review` / `verify` | 查看视频和模型结果，回查源文件、映射和血缘 | 人工意见、验收报告 |
+| 导出 `export` | 把通过验证的窗口写成 sequence 包 | `depth.npy`、`trajectory.npz`、`timestamps.npy`、`meta.json`、`record.json` |
 
-`vipe` 是保留的历史阶段名，当前固定使用 ViPE；`caption` 是阶段名，模型配置仍是 `models.qwen`，实际模型以运行配置和回执为准。估计轨迹不自动等同于真实飞控动作。
+`duplicates`、`caption`、`semantic_gate`、`segments`、`publish` 已从 managed 主链删除；需要查重时由外部批次工具处理。`vipe` 是保留的历史阶段名，当前固定使用 ViPE；`models.qwen` 只服务旧 `video_curation` 兼容链路。估计轨迹不自动等同于真实飞控动作。
 
 ### 其他流程
 

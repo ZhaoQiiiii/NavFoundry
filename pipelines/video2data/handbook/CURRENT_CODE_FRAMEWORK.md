@@ -63,7 +63,7 @@ flowchart TB
     Flow --> Lineage[OpenLineage outbox → Marquez → PG]
     Files --> Eval[evaluation：独立校验与对照统计]
     Eval --> Publish[review 发布器：生成页面所需 JSON]
-    Files --> Page[review：视频、轨迹、Caption、证据和人标]
+    Files --> Page[review：视频、轨迹、证据和人标]
     Publish --> Page
     Lineage --> Page
     Page --> Human[人工复核记录 → 新版清单或复核包]
@@ -80,32 +80,26 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    A[接入登记] --> B[预处理：质检、去重、划分析范围]
-    B --> C[时空对齐：来源轨迹或轨迹估计]
-    C --> D[标注：Caption、内容检查]
-    D --> E[标注后切分]
-    E --> F[冻结复核包]
-    F --> G[独立回读验收 / 人工复核]
+    A[接入登记] --> B[预处理：质检、划分析范围]
+    B --> C[轨迹估计：ViPE]
+    C --> D[sequence 导出]
+    D --> E[独立回读验收 / 人工复核]
 ```
 
-实际顺序由 [registry.py](../tasks/registry.py) 的 `VIDEO_ORDER` 和 [workflow.py](../workflows/web_video_to_dataset/workflow.py) 的 `Workflow.operations()` 共同约束。单步入口在 [manual.py](../workflows/web_video_to_dataset/manual.py)。
+实际顺序由 [registry.py](../tasks/registry.py) 的 `VIDEO_ORDER` 和 [workflow.py](../workflows/web_video_to_dataset/workflow.py) 的 `Workflow.operations()` 共同约束。`export` 是终态操作，不是阶段。单步入口在 [manual.py](../workflows/web_video_to_dataset/manual.py)。
 
 | 阶段键 | 实际处理 | 实现位置（均在 `video2data/tasks/` 下） | 主要输出 |
 |---|---|---|---|
 | `register` | 核对原文件、生成或数据集来源 | `acquisition/synthetic/model_video_ingest/` | 原件引用、SHA-256、样本身份 |
 | `quality` | 解码、PTS 和基础画质检查 | `processing/filter/media_quality_filter/` | 指标、异常区间 |
-| `duplicates` | SHA-256、pHash 重复候选 | `processing/clean/video_deduplicate/` | 候选配对，原件保留 |
 | `analysis` | 镜头变化候选、时间边界和分析范围 | `processing/prepare_analysis/` | 起止帧、时间；此处不导出切片 |
 | `vipe` | 固定使用 ViPE 估计相机轨迹 | `alignment/camera_pose_estimate/` | ViPE 输出及尺度说明 |
-| `caption` | 完整 Caption 与内容核对 | `annotation/vlm_caption/` | 描述、判断、原回答和证据 |
-| `semantic_gate` | 检查描述、结论和证据的冲突 | `annotation/task_annotate/`；注册入口经 `evaluation/multimodal_consistency/` | 独立的有效判断与限制 |
-| `segments` | 根据已标注范围导出视频 | `segmentation/fixed_clip/` | MP4、逐帧映射、轨迹与标注引用 |
-| `publish` | 冻结文件和处置记录 | `conversion/dataset_export/` | 版本化 review 包 |
-| 独立 `verify` | 回读产物、模型证据和相关血缘 | `evaluation/manifest_validate/` | 验收结果及失败原因 |
+| 导出 `export` | 按连续窗口写 sequence 包 | `conversion/dataset_export/sequence_bundle.py` | depth / trajectory / timestamps / meta / record |
+| 独立 `verify` | 回读产物、ViPE 证据和相关血缘 | `evaluation/manifest_validate/` | 验收结果及失败原因 |
 
-`vipe` 是历史阶段键，当前固定使用 ViPE；`caption` 是阶段键，模型配置仍是 `models.qwen`，实际模型看配置和本次响应记录。`fixed_clip` 目录同时承载 fixed / hybrid 导出，不能仅凭目录名认定按固定帧数切分。事件或动作切分还没实现。
+`duplicates`、`caption`、`semantic_gate`、`segments`、`publish` 已从 managed 主链删除；它们仍存在于旧 `video_curation` 兼容链路。`vipe` 是历史阶段键，当前固定使用 ViPE。事件或动作切分还没实现。
 
-已有完整视频要单独重查画面时，可以复用来源和帧证据，不必重跑轨迹、Caption 或片段导出。ROS/BEV 有自己的依赖，不强套视频顺序。
+已有完整视频要单独重查画面时，可以复用来源和帧证据，不必重跑轨迹或片段导出。ROS/BEV 有自己的依赖，不强套视频顺序。
 
 ## 4. 最近的筛查实验分别放在哪里
 

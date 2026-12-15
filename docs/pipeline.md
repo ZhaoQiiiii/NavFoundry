@@ -1,46 +1,51 @@
 # 视频数据清洗流程
 
-视频主线固定为 9 个阶段，顺序由 [VIDEO_ORDER](../pipelines/video2data/tasks/registry.py) 定义，`Workflow.execute()`（[workflow.py](../pipelines/video2data/workflows/web_video_to_dataset/workflow.py)）按序执行。阶段执行成功、样本合格、发布物可训练是三件独立的事。
+managed 视频主线固定为 **4 个核心阶段**，顺序由 [VIDEO_ORDER](../pipelines/video2data/tasks/registry.py) 定义，`Workflow.execute()`（[workflow.py](../pipelines/video2data/workflows/web_video_to_dataset/workflow.py)）按序执行；`export` 是终态操作，不是阶段。阶段执行成功、样本合格、训练可用是三件独立的事。
 
 ## 主流程
 
 ```text
 原始 MP4
   ├─ prepare_video.py        单视频 → runtime config（可选）
-  ├─ run_video_dataset.py    推荐端到端：run config → runtime → Workflow → managed export
-  ├─ web_video_to_dataset    init / step / review / publish / verify 单步入口
-  ├─ batch.py                多数据集批量入口，同一套 9 阶段各跑一遍
+  ├─ run_video_dataset.py    推荐端到端：run config → runtime → Workflow → sequence export
+  ├─ web_video_to_dataset    init / step / result / stages 单步入口
+  ├─ batch.py                多数据集批量入口，每个数据集跑同一套核心阶段
   └─ framework --workflow video_to_review  冻结 runtime 后转交同一 Workflow
         ↓
-register → quality → duplicates → analysis → vipe
-→ caption → semantic_gate → segments → publish
+register → quality → analysis → vipe → export
         ↓
-verify + managed export
+sequence 数据集
 ```
 
-`run_video_dataset.py` 是推荐端到端入口，从统一 YAML 生成 runtime、运行 9 阶段并导出 managed 包；`prepare_video.py` 只生成输入配置；`batch.py` 按数据集复用同一套阶段；`framework` 只负责冻结和分发，`plan` 不写运行产物。
+`run_video_dataset.py` 是推荐端到端入口，从统一 YAML 生成 runtime、运行 4 个核心阶段并导出 sequence 包；`prepare_video.py` 只生成输入配置；`batch.py` 按数据集复用同一套阶段；`framework` 只负责冻结和分发，`plan` 不写运行产物。
 
-## 九个阶段
+## 四个核心阶段
 
 | 阶段 | 键 | 做什么 | 主要输出 | 相关配置 |
 | --- | --- | --- | --- | --- |
 | 1 登记 | `register` | 校验 MP4 和 sidecar 的 SHA-256，复制并记录来源 | 输入行、来源记录 | `run`；`sources.video.source_kind`（仅 `prepare_video.py`） |
 | 2 画质 | `quality` | 解码、帧数/PTS，标记模糊、过暗、过曝、冻结、闪烁候选 | QC 指标 | `cleaning.quality` |
-| 3 去重 | `duplicates` | SHA-256 精确重复、pHash 近重复 | 重复候选 | `cleaning.duplicates` |
-| 4 分析范围 | `analysis` | 按镜头变化和时间边界划定范围，只写范围 | 分析窗口 | `cleaning.segmentation` |
-| 5 轨迹估计 | `vipe` | 固定使用 ViPE 估计相机运动 | 估计轨迹 | `models.vipe` |
-| 6 内容标注 | `caption` | VLM 生成 Caption；可选 `visual_audit`、`physical_screening`；有参考指令时再比对 | 标注、原始响应、证据帧 | `models.qwen`、`run.annotation_workers` |
-| 7 语义检查 | `semantic_gate` | 检查结论与证据是否一致，冲突或不足标待复核 | 筛查结果 | 无 |
-| 8 切分 | `segments` | 按分析范围导出 MP4，附帧映射、标注和轨迹引用 | 复核片段 | `cleaning.segmentation` |
-| 9 发布 | `publish` | 冻结复核包、补发血缘、自动验收 | publication、verification | `run.output_root`；managed 导出用 `export` |
+| 3 分析范围 | `analysis` | 按镜头变化和时间边界划定范围，只写范围 | 分析窗口 | `cleaning.segmentation` |
+| 4 轨迹估计 | `vipe` | 固定使用 ViPE 估计相机运动 | 估计轨迹、深度/位姿产物 | `models.vipe` |
 
-`vipe` 是保留的历史阶段键，当前固定使用 ViPE。`caption` 是阶段键，模型配置仍是 `models.qwen`，实际模型以配置和回执为准。`segments` 产出片段不代表样本合格；`publish` 发布物也不自动获得训练准入。
+`vipe` 是保留的历史阶段键，当前固定使用 ViPE。`export` 把通过验证的窗口写成 `dataset_<id>/video_<sha>/sequence_<id>/`，不重新运行模型。
+
+## 已从 managed 主链删除
+
+以下阶段不再执行，也不会出现在完成判定、managed 报告或复核页中：
+
+- `duplicates`：需要查重时由外部批次工具处理；
+- `caption` / `semantic_gate`：不再生成文字描述或做语义一致性检查；
+- `segments`：不再生成复核 MP4；
+- `publish`：由 `export_sequence_dataset` 和数据集索引替代。
+
+`models.qwen` 配置仍保留给旧 `video_curation` 兼容链路使用；managed 主链不调用它。
 
 ## 主线以外
 
-`init` 冻结配置、输入和代码身份并创建 Run；`review` / `publish` 记录人工复核并生成新发布版本；`verify` / `trace` 做发布后验收和来源回查；`replay-lineage` 只补发已落盘事件。
+`init` 冻结配置、输入和代码身份并创建 Run；`stages` / `result` 只读查看；`verify` / `trace` 做发布后验收和来源回查；`replay-lineage` 只补发已落盘事件。
 
-视频生成、专项筛查、ROS bag → BEV、background studio 是其他分支，不接入这 9 个阶段。`action_align`、`safety_event_annotate`、`event_clip` 仍标记为未实现。
+视频生成、专项筛查、ROS bag → BEV、background studio 是其他分支，不接入这 4 个阶段。`action_align`、`safety_event_annotate`、`event_clip` 仍标记为未实现。
 
 ## 配置与输入合同
 
@@ -56,13 +61,13 @@ verify + managed export
 | --- | --- |
 | `profile`、`contract` | identity、固定合同 |
 | `run` | 路径、namespace、GPU、lineage、batch 和 worker 上限 |
-| `cleaning` | phase 2/3/4/9 的画质、去重、分析和切分参数 |
-| `models` | phase 5 的 ViPE；phase 6 的 `qwen` 模型配置 |
-| `export` | managed 包导出，不是 9 阶段本身 |
+| `cleaning` | `quality` 的画质参数、`analysis` 的镜头检测和范围参数 |
+| `models` | `vipe` 的 ViPE 配置；`qwen` 只服务旧 `video_curation` |
+| `export` | sequence 包导出，不是第 5 个阶段 |
 | `sources` | `prepare_video.py` 的 `source_kind` |
 | `workflows.video_to_review` | framework 校验 `stages`；`runtime_overrides` 只被 `prepare_video`、`batch`、framework 使用，`run_video_dataset` 不继承 |
-| `workflows.caption_multisource` | 仅 `batch.py` / `batch_report.py` 批量入口；已从 `base.yaml` 移除 |
-| `tasks.*`、generated/ROS workflow、background studio | 不属于这 9 个阶段的主流程；已从 `base.yaml` 移除，需要时单独提供分支配置 |
+| `workflows.caption_multisource` | 仅 legacy 批量入口；已从 `base.yaml` 移除 |
+| `tasks.*`、generated/ROS workflow、background studio | 不属于 managed 主流程；已从 `base.yaml` 移除，需要时单独提供分支配置 |
 
 输入记录至少包含 `sample_id`、`kind`、绝对 `path`、SHA-256、来源及授权说明。
 
@@ -71,12 +76,11 @@ verify + managed export
 - **ROS**：沿用 `video2data.config.Config`，Topic、坐标单位和时间源必须实际检查。
 - 新来源先写适配器和测试，不能只改 `kind`。凭据只放环境变量，业务路径和模型目录写在派生 YAML，不提交数据或凭据。
 
-## 模型与服务
+## 模型与 GPU
 
-- **phase 5**：固定使用 ViPE，需要对应权重、版本记录和 GPU。
-- **phase 6**：需要支持多帧图像输入的 VLM。`models.qwen.mode: local` 使用本地 Qwen；`shared` 接入兼容服务，可设置 `gpu_enabled: false`。可选开启 `visual_audit` 和 `physical_screening`。
-- **其他阶段**：不新增模型推理；phase 9 的完整血缘验收需要 Marquez 可用，Marquez 不是模型服务。
-- **CPU 模式**：未启用的模型步骤会记录 blocked 或 not applicable，不能算作完成全部 9 阶段。
+- **`vipe`**：固定使用 ViPE，需要对应权重、版本记录和 GPU；CPU 模式会记录 `blocked`，不能算作完成。
+- **`models.qwen`**：仅旧 `video_curation` 的标注链路使用；managed 主链不启动该服务。
+- **血缘验收**：需要 Marquez 可用；Marquez 不是模型服务。
 
 ## 仅视频输入与 sequence 数据集
 
@@ -84,9 +88,9 @@ verify + managed export
 
 ## 验证范围
 
-当前 CPU 冒烟验证使用 23 帧合成视频，实跑 phase 1–4，并检查产物与页面读取；不代表轨迹估计、VLM、完整发布或真实数据筛查准确率已通过。
+当前 CPU 冒烟验证使用合成视频实跑 `register` / `quality` / `analysis`，并检查产物与页面读取；`vipe` 需要 GPU。测试通过不代表真实数据上的轨迹精度或训练可用性已通过。
 
 - [视频主线单步操作](../pipelines/video2data/handbook/MANUAL_STAGES.md)
 - [轨迹模型配置](../pipelines/video2data/configs/base.yaml)
 - [阶段注册与执行顺序](../pipelines/video2data/tasks/registry.py)
-- [实际工作流及发布后验收](../pipelines/video2data/workflows/web_video_to_dataset/workflow.py)
+- [实际工作流及独立验收](../pipelines/video2data/workflows/web_video_to_dataset/workflow.py)

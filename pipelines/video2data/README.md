@@ -219,7 +219,8 @@ venv/bin/python -m video2data.deploy.environment \
 - `sequence_clips.py` 按分析窗口、缺帧、时间断点和模型失败拆连续序列；
   不生成训练窗口。训练预处理属于下游训练流程。
 - `source_reports.py` 写每来源 summary/stages/evidence 与 `source.json`；根报告只
-  保留全输入 summary 和跨视频 duplicates，`sampling=not_executed/deferred_to_training`。
+  保留全输入 summary 和空的 `reports/duplicates.json` 兼容报告，
+  `sampling=not_executed/deferred_to_training`。managed 主链不再执行去重。
 - `dataset_overview.py` 生成冻结的根总览；每个来源复核页引用共享 assets。
 - `managed_publication.py` 只追加所属来源的 `review/decisions.jsonl`，不修改冻结文件。
 - `sequence_bundle.py` 在 staging 组装并独立校验后整体改名；
