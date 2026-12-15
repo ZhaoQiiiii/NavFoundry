@@ -170,7 +170,7 @@ def test_zero_sequences_keep_all_reports(tmp_path):
     assert geometry["execution"] == "not_applicable"
     sampling = json.loads((source_reports / "stages/sampling.json").read_text())
     assert sampling["execution"] == "not_executed"
-    assert sampling["reason"] == "deferred_to_zerowam"
+    assert sampling["reason"] == "deferred_to_training"
     assert result["sources"][SHA_A]["counts"] == {"sequences": 0, "frames": 0}
 
 

@@ -78,7 +78,7 @@ class ViewScriptTests(unittest.TestCase):
     def test_remote_dry_run_uses_internal_host(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            dataset = root / "ZeroWAM" / "InteriorGS"
+            dataset = root / "collected" / "InteriorGS"
             dataset.mkdir(parents=True)
             (dataset / "index.html").write_text("preview", encoding="utf-8")
             source = root / "InteriorGS"
@@ -89,7 +89,7 @@ class ViewScriptTests(unittest.TestCase):
             result = self.run_view(
                 "--remote",
                 "--config", "pipelines/scene2data/configs/zerowam.yaml",
-                "--dataset-dir", "/inno/datasets/ZeroWAM/InteriorGS",
+                "--dataset-dir", "/inno/datasets/collected/InteriorGS",
                 "--source-dir", "/inno/datasets/InteriorGS",
                 "--port", "8123",
                 "--dry-run",
@@ -101,14 +101,14 @@ class ViewScriptTests(unittest.TestCase):
             self.assertIn("host: 2a100", result.stdout)
             self.assertNotIn("must-not-be-used", result.stdout)
             self.assertIn(
-                "http://127.0.0.1:8123/ZeroWAM/InteriorGS/index.html",
+                "http://127.0.0.1:8123/collected/InteriorGS/index.html",
                 result.stdout,
             )
 
     def test_local_dry_run_has_no_host(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            dataset = root / "ZeroWAM" / "InteriorGS"
+            dataset = root / "collected" / "InteriorGS"
             dataset.mkdir(parents=True)
             (dataset / "index.html").write_text("preview", encoding="utf-8")
             source = root / "InteriorGS"
@@ -128,7 +128,7 @@ class ViewScriptTests(unittest.TestCase):
     def test_default_mode_is_local(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            dataset = root / "ZeroWAM" / "InteriorGS"
+            dataset = root / "collected" / "InteriorGS"
             dataset.mkdir(parents=True)
             (dataset / "index.html").write_text("preview", encoding="utf-8")
             source = root / "InteriorGS"
@@ -147,7 +147,7 @@ class ViewScriptTests(unittest.TestCase):
     def test_local_mode_serves_without_ssh_and_bumps_port(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            dataset = root / "ZeroWAM" / "InteriorGS"
+            dataset = root / "collected" / "InteriorGS"
             dataset.mkdir(parents=True)
             (dataset / "index.html").write_text("preview", encoding="utf-8")
             source = root / "InteriorGS"
@@ -187,7 +187,7 @@ class ViewScriptTests(unittest.TestCase):
             )
             try:
                 output = self.read_until(process.stdout, "本地预览:")
-                url = "http://127.0.0.1:%d/ZeroWAM/InteriorGS/index.html" % next_port
+                url = "http://127.0.0.1:%d/collected/InteriorGS/index.html" % next_port
                 self.assertIn(url, output)
                 with urllib.request.urlopen(url, timeout=5) as response:
                     self.assertEqual(response.status, 200)
@@ -208,7 +208,7 @@ class ViewScriptTests(unittest.TestCase):
     def test_dry_run_resolves_url_and_serve_root(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            dataset = root / "ZeroWAM" / "InteriorGS"
+            dataset = root / "collected" / "InteriorGS"
             dataset.mkdir(parents=True)
             (dataset / "index.html").write_text("preview", encoding="utf-8")
             source = root / "InteriorGS"
@@ -224,7 +224,7 @@ class ViewScriptTests(unittest.TestCase):
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(
-                "http://127.0.0.1:8123/ZeroWAM/InteriorGS/index.html",
+                "http://127.0.0.1:8123/collected/InteriorGS/index.html",
                 result.stdout,
             )
             self.assertIn(str(root), result.stdout)

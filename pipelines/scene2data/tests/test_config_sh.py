@@ -109,7 +109,7 @@ class ConfigShTests(unittest.TestCase):
         self.assertIn("RECORD_DEPTH", result.stderr)
 
     def test_repository_configs_load(self):
-        for name in ("base.yaml", "zerowam.yaml", "zerowam_test.yaml",
+        for name in ("base.yaml", "zerowam.yaml", "acceptance.yaml",
                      "example.yaml"):
             with self.subTest(name=name):
                 result = run_config(CONFIGS / name)

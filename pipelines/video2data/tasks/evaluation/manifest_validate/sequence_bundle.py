@@ -89,7 +89,7 @@ def verify_sequence_reports_v1(bundle_dir, manifest, index, errors):
             errors.append("sampling_report_unreadable: " + str(error))
         else:
             if sampling.get("execution") != "not_executed" \
-                    or sampling.get("reason") != "deferred_to_zerowam":
+                    or sampling.get("reason") != "deferred_to_training":
                 errors.append("sampling_not_deferred")
 
 
@@ -168,7 +168,7 @@ def verify_sequence_reports_v2(bundle_dir, manifest, index, errors):
                 errors.append("sampling_report_unreadable: " + str(error))
             else:
                 if sampling.get("execution") != "not_executed" \
-                        or sampling.get("reason") != "deferred_to_zerowam":
+                        or sampling.get("reason") != "deferred_to_training":
                     errors.append("sampling_not_deferred")
         evidence_prefix = directory + "/reports/evidence/"
         for relative in source["reports"]["stages"]:

@@ -199,7 +199,7 @@ def test_write_source_reports_scopes_reports_and_evidence(tmp_path):
     sampling = read_json(
         staging / ("video_%s/reports/stages/sampling.json" % SHA_A))
     assert sampling["execution"] == "not_executed"
-    assert sampling["reason"] == "deferred_to_zerowam"
+    assert sampling["reason"] == "deferred_to_training"
 
     source_b = result["sources"][SHA_B]
     assert source_b["status"] == "failed"

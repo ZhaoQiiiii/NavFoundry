@@ -230,7 +230,7 @@ def sequence_geometry_report(sequence_index, snapshot):
 
 
 def sequence_sampling_report(sequence_index):
-    """Sampling is deferred to ZeroWAM; no zero-window success is invented."""
+    """Sampling is deferred to downstream training; no zero-window success is invented."""
     rows = [{
         "sequence_id": row.get("sequence_id"),
         "video_id": row.get("video_id"),
@@ -239,7 +239,7 @@ def sequence_sampling_report(sequence_index):
         "windows": None,
     } for row in sequence_index.get("sequences") or []]
     return {"schema_version": REPORTS_SCHEMA_VERSION, "stage": "sampling",
-            "execution": "not_executed", "reason": "deferred_to_zerowam",
+            "execution": "not_executed", "reason": "deferred_to_training",
             "thresholds": None,
             "metrics": {"sequences": len(rows),
                         "frames": sum(row.get("frames") or 0 for row in rows),

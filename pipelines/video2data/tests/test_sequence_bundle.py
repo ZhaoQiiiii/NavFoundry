@@ -240,7 +240,7 @@ def test_zero_sequence_diagnostic_bundle_is_valid(tmp_path):
                 "video_%s/reports/stages/sampling.json"
                 % source["video_id"])])
     assert sampling["execution"] == "not_executed"
-    assert sampling["reason"] == "deferred_to_zerowam"
+    assert sampling["reason"] == "deferred_to_training"
 
 
 def test_sequence_manifest_cannot_claim_wrong_counts(tmp_path):

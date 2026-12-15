@@ -65,7 +65,7 @@ const path = require('path');
   if (await page.locator('#sample-field').count()) throw Error('sample_field_present');
   if (await page.locator('#state-goal-panel').count()) throw Error('state_goal_present');
   const note = await page.locator('#sequence-note').textContent();
-  if (!note.includes('ZeroWAM')) throw Error('sequence_note_missing');
+  if (!note.includes('下游训练流程')) throw Error('sequence_note_missing');
   const clips = await page.locator('#clip-select option').evaluateAll(
     (options) => options.filter((option) => option.value).length);
   if (clips < 1) throw Error('expected_source_clip');

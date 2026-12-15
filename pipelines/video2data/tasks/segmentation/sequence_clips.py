@@ -2,7 +2,8 @@
 
 Splits come from hard boundaries, missing source frames, model failure runs
 and anomalous time gaps measured against the domain's own median delta.
-Training windows are generated later by ZeroWAM; this module only splits.
+Training windows are generated later by the downstream training pipeline;
+this module only splits.
 """
 import numpy as np
 

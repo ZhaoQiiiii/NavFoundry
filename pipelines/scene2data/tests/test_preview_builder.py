@@ -63,7 +63,7 @@ class PreviewManifestTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        self.dataset = self.root / "ZeroWAM" / "InteriorGS"
+        self.dataset = self.root / "collected" / "InteriorGS"
         self.dataset.mkdir(parents=True)
 
     def test_flat_and_grouped_paths_are_used_directly(self):
@@ -225,7 +225,7 @@ class PreviewHtmlTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        self.dataset = self.root / "ZeroWAM" / "InteriorGS"
+        self.dataset = self.root / "collected" / "InteriorGS"
         scene = self.dataset / "scene_a"
         write_record(scene / "1" / "1", frames=3)
         self.manifest = build_manifest(self.dataset)
