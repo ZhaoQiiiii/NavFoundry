@@ -16,6 +16,11 @@ def offline_lineage(monkeypatch):
     monkeypatch.setattr('video2data.common.lineage.client.Outbox.drain',lambda *a,**k:{'pending':1,'sent':0})
 
 
+def test_manual_stage_rejects_removed_stage():
+    with pytest.raises(ValueError, match='unknown_stage'):
+        manual.stage_name('caption')
+
+
 def test_init_and_missing_dependency_do_not_run_operators(config,monkeypatch):
     monkeypatch.setattr(REGISTRY,'invoke',lambda *a,**k:pytest.fail('unexpected operator'))
     rid=manual.initialize(config)['run_id']
@@ -39,7 +44,7 @@ def test_only_named_stage_runs_and_can_restart_in_new_worker(config,monkeypatch)
     assert reused['reused'] and not calls
     assert before==(path.stat().st_mtime_ns,sha256(path))
     assert manual.result(config['root'],rid,'quality','test_video')['result'][0]['result']['frame_count']==23
-    assert manual.status(config['root'],rid)['next_stage']=='duplicates'
+    assert manual.status(config['root'],rid)['next_stage']=='analysis'
 
 
 def test_modified_upstream_refused_without_silent_reprocessing(config,monkeypatch):
@@ -75,48 +80,32 @@ def test_failure_in_one_step_retry_does_not_repeat_previous(config,monkeypatch):
 
 def test_partial_cpu_run_keeps_gpu_blocked(config):
     rid=manual.initialize(config)['run_id']
-    for name in VIDEO_ORDER[:5]:manual.step(config,rid,name)
+    for name in ('register','quality','analysis'):manual.step(config,rid,name)
     value=manual.step(config,rid,'trajectory')
     assert value['execution']=='partial'
     assert manual.status(config['root'],rid)['next_stage']=='vipe'
-    with pytest.raises(ValueError,match='missing_dependency_vipe'):
-        manual.step(config,rid,'annotation')
+    with pytest.raises(ValueError,match='unknown_stage'):
+        manual.step(config,rid,'caption')
 
 
-def test_full_manual_sequence_publish_and_auto_compatibility(config,monkeypatch):
+def test_full_manual_sequence_completes_core_stages(config,monkeypatch):
     # In this test only, avoid model/network use. Never deploy these stubs.
     config['inputs'][0]['kind']='video'
     config['gpu_enabled']=True
-    endpoint='http://127.0.0.1:19090/v1/chat/completions'
-    config['qwen']=dict(mode='shared',endpoint=endpoint,allowed_endpoints=[endpoint],model='test-only',
-        revision='test-only',supports_vision=True,supports_json_schema=True,api_key_env='TEST_ONLY_KEY')
     real=REGISTRY.invoke;calls=[]
     def isolated(name,*a,**k):
         calls.append(name)
         if name=='vipe':return dict(execution='succeeded',shots=[],synthetic_test_only=True)
-        if name=='caption':return dict(execution='succeeded',model_called=False,results=[],synthetic_test_only=True)
         return real(name,*a,**k)
     monkeypatch.setattr(REGISTRY,'invoke',isolated)
     rid=manual.initialize(config)['run_id']
     # Switch freely between manual steps and the automatic executor, same operators.
-    for name in VIDEO_ORDER[:-1]:
+    for name in VIDEO_ORDER:
         before=len(calls);manual.step(config,rid,name)
         assert calls[before:]==[name]
-    calls.clear()
-    import video2data.workflows.web_video_to_dataset.workflow as wf
-    monkeypatch.setattr(wf,'verify',lambda *a,**k:dict(full_plan_complete=False,pending_events=1))
-    publication=manual.step(config,rid,'publish')
-    assert calls==['publish']
-    assert publication['verification']['full_plan_complete'] is False
-    assert manual.status(config['root'],rid)['published']
-    folder=Path(publication['published_path']); before=sha256(folder/'samples.jsonl')
-    calls.clear(); assert manual.step(config,rid,'publish')['reused']
-    assert not calls and before==sha256(folder/'samples.jsonl')
-    with pytest.raises(ValueError,match='immutable'):
-        manual.step(config,rid,'quality')
-    (folder/'samples.jsonl').write_bytes(b'corrupt')
-    with pytest.raises(ValueError,match='file_integrity_failed'):
-        manual.step(config,rid,'publish')
+    status=manual.status(config['root'],rid)
+    assert status['next_stage'] is None
+    assert all(stage['reusable'] for stage in status['stages'])
 
 
 def test_status_and_result_are_read_only(config):
@@ -133,15 +122,15 @@ def test_manual_and_automatic_share_checkpoints(config,monkeypatch):
     def observed(name,*a,**k):
         calls.append(name);return real(name,*a,**k)
     monkeypatch.setattr(REGISTRY,'invoke',observed)
-    Workflow(config,rid).execute('quality')
+    Workflow(config,rid,publish_legacy=False).execute('quality')
     assert calls==['quality']
-    calls.clear();manual.step(config,rid,'duplicates')
-    assert calls==['duplicates']
+    calls.clear();manual.step(config,rid,'analysis')
+    assert calls==['analysis']
 
 
 def test_corruption_with_downstream_requires_new_run(config,monkeypatch):
     rid=manual.initialize(config)['run_id']
-    for name in ('register','quality','duplicates'):manual.step(config,rid,name)
+    for name in ('register','quality','analysis'):manual.step(config,rid,name)
     run=Path(config['root'])/'runs'/rid
     atomic_json(run/'stages/quality.json',{'tampered':True})
     monkeypatch.setattr(REGISTRY,'invoke',lambda *a,**k:pytest.fail('no implicit downstream invalidation'))

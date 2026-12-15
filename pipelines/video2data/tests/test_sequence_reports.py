@@ -137,6 +137,9 @@ def test_reports_include_all_inputs_at_root_and_scope_sources(tmp_path):
         "video_%s/review/index.html" % SHA_A)
     for name in STAGE_ORDER + DERIVED_STAGES:
         assert (source_reports / "stages" / (name + ".json")).is_file()
+    for name in ("duplicates", "caption", "semantic_gate",
+                 "segments", "publish"):
+        assert not (source_reports / "stages" / (name + ".json")).exists()
 
 
 def test_unexecuted_stage_stays_not_executed_with_null_metrics(tmp_path):
@@ -145,15 +148,16 @@ def test_unexecuted_stage_stays_not_executed_with_null_metrics(tmp_path):
         "register": {"execution": "succeeded"},
         "quality": {"execution": "blocked", "reason": "video_not_readable"},
     }
+    snapshot["stages"].pop("analysis", None)
     _, source_reports, _ = write(tmp_path, snapshot)
     quality = json.loads((source_reports / "stages/quality.json").read_text())
     assert quality["execution"] == "blocked"
     assert quality["reason"] == "video_not_readable"
-    caption = json.loads((source_reports / "stages/caption.json").read_text())
-    assert caption["execution"] == "not_executed"
-    assert caption["reason"] == "stage_not_in_run_snapshot"
-    assert caption["thresholds"] is None
-    assert caption["metrics"] is None
+    analysis = json.loads((source_reports / "stages/analysis.json").read_text())
+    assert analysis["execution"] == "not_executed"
+    assert analysis["reason"] == "stage_not_in_run_snapshot"
+    assert analysis["thresholds"] is None
+    assert analysis["metrics"] is None
 
 
 def test_zero_sequences_keep_all_reports(tmp_path):
@@ -179,9 +183,11 @@ def test_preview_is_stored_once_and_shared_by_review(tmp_path):
     preview.write_bytes(b"preview-bytes")
     evidence = [
         {"video_id": SHA_A, "range_id": "window_1", "kind": "preview",
-         "source_path": str(preview), "source_frame_range": [4, 7]},
+         "source_path": str(preview), "source_frame_range": [4, 7],
+         "stage": "analysis"},
         {"video_id": SHA_A, "range_id": "window_1", "kind": "preview",
-         "source_path": str(preview), "source_frame_range": [4, 7]},
+         "source_path": str(preview), "source_frame_range": [4, 7],
+         "stage": "analysis"},
     ]
     _, source_reports, result = write(tmp_path, run_snapshot(evidence))
     stored = source_reports / f"evidence/video_{SHA_A}/window_1/preview.mp4"
@@ -189,8 +195,8 @@ def test_preview_is_stored_once_and_shared_by_review(tmp_path):
     assert len(result["evidence"]) == 1
     summary = json.loads((source_reports / "summary.json").read_text())
     assert summary["evidence_count"] == 1
-    segments = json.loads((source_reports / "stages/segments.json").read_text())
-    assert segments["evidence"][0]["path"] == (
+    analysis = json.loads((source_reports / "stages/analysis.json").read_text())
+    assert analysis["evidence"][0]["path"] == (
         "video_%s/reports/evidence/video_%s/window_1/preview.mp4"
         % (SHA_A, SHA_A))
 
@@ -264,20 +270,11 @@ def test_summary_passes_through_segment_rejections(tmp_path):
     assert summary["segment_rejections"] == snapshot["segment_rejections"]
 
 
-def test_caption_results_kept_and_credentials_redacted(tmp_path):
-    snapshot = run_snapshot()
-    snapshot["stages"]["caption"] = {
-        "execution": "succeeded", "api_key": "secret-value",
-        "results": [{"sample_id": "video_1",
-                     "results": [{"analysis_window_id": "window_1",
-                                  "observation": {"caption": "沿街道向前"}}]}]}
-    snapshot["inputs"][0]["stages"]["caption"] = {"execution": "succeeded"}
-    _, source_reports, _ = write(tmp_path, snapshot)
-    caption = json.loads((source_reports / "stages/caption.json").read_text())
-    assert caption["results"][0]["results"][0]["observation"]["caption"] == "沿街道向前"
-    text = (source_reports / "stages/caption.json").read_text()
-    assert "secret-value" not in text
-    assert "api_key" not in text
+def test_removed_stage_reports_are_absent(tmp_path):
+    _, source_reports, _ = write(tmp_path)
+    for name in ("duplicates", "caption", "semantic_gate",
+                 "segments", "publish"):
+        assert not (source_reports / "stages" / (name + ".json")).exists()
 
 
 def test_evidence_conflict_is_rejected(tmp_path):

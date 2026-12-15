@@ -317,11 +317,6 @@ def test_snapshot_boundaries_reach_reader(tmp_path):
                       "start_frame": 10, "end_frame_exclusive": 13,
                       "prediction_manifest": second_manifest,
                       "prediction_manifest_sha256": second_sha}]},
-        "caption": {"execution": "succeeded"},
-        "semantic_gate": {"execution": "succeeded"},
-        "segments": {"execution": "succeeded",
-                     "artifact_dir": "artifacts/video_1/segments",
-                     "segments": []},
     }
     atomic_json(run / "results.json", [row])
     workflow = SimpleNamespace(

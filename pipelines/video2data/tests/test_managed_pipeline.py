@@ -302,11 +302,7 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
                                "analysis_window_id": "window_1",
                                "start_frame": 0, "end_frame_exclusive": count,
                                "prediction_manifest": "prediction/prediction.json",
-                               "prediction_manifest_sha256": sha256(prediction_manifest)}]},
-           "caption": {"execution": "succeeded"},
-           "semantic_gate": {"execution": "succeeded"},
-           "segments": {"execution": "succeeded",
-                        "artifact_dir": "artifacts/video_1/segments", "segments": []}}
+                               "prediction_manifest_sha256": sha256(prediction_manifest)}]}}
     atomic_json(run / "results.json", [row])
     config = {"inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
                           "sha256": sha, "kind": "video",
@@ -399,11 +395,7 @@ def _stage_row(sample_id, sha, vipe_execution="succeeded", quality=None):
            "analysis": {"execution": "succeeded",
                         "artifact_dir": "artifacts/x/analysis", "windows": []},
            "vipe": {"execution": vipe_execution,
-                    "artifact_dir": "artifacts/x/vipe", "shots": []},
-           "caption": {"execution": "succeeded"},
-           "semantic_gate": {"execution": "succeeded"},
-           "segments": {"execution": "succeeded",
-                        "artifact_dir": "artifacts/x/segments", "segments": []}}
+                    "artifact_dir": "artifacts/x/vipe", "shots": []}}
     if vipe_execution != "succeeded":
         row["vipe"]["reason"] = "vipe_process_failed"
     return row
@@ -505,12 +497,7 @@ def _windowed_vipe_workflow(tmp_path, first_mode="succeeded", first_indices=None
            "vipe": {"execution": "failed",
                     "artifact_dir": "artifacts/video_1/vipe",
                     "reason": "pose_homogeneous_or_focal_invalid",
-                    "shots": [shot_1, shot_2]},
-           "caption": {"execution": "succeeded"},
-           "semantic_gate": {"execution": "succeeded"},
-           "segments": {"execution": "succeeded",
-                        "artifact_dir": "artifacts/video_1/segments",
-                        "segments": []}}
+                    "shots": [shot_1, shot_2]}}
     atomic_json(run / "results.json", [row])
     config = {"inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
                           "sha256": sha, "kind": "video",
@@ -597,10 +584,6 @@ def test_single_frame_tail_is_not_exported_or_used_as_evidence(tmp_path):
                            for offset in range(len(indices))]),
                      times, indices, poses)
     manifest = shot_dir / "prediction/prediction.json"
-    segments_dir = run / "artifacts/video_1/segments"
-    segments_dir.mkdir(parents=True)
-    (segments_dir / "preview_0_4.mp4").write_bytes(b"four-frame-preview")
-    (segments_dir / "preview_5_6.mp4").write_bytes(b"one-frame-preview")
     row = {"sample_id": "video_1",
            "source": {"sha256": sha, "path": "/input/a.mp4", "kind": "video"},
            "register": {"execution": "succeeded"},
@@ -617,16 +600,7 @@ def test_single_frame_tail_is_not_exported_or_used_as_evidence(tmp_path):
                                "analysis_window_id": "window_1",
                                "start_frame": 0, "end_frame_exclusive": 6,
                                "prediction_manifest": "prediction/prediction.json",
-                               "prediction_manifest_sha256": sha256(manifest)}]},
-           "caption": {"execution": "succeeded"},
-           "semantic_gate": {"execution": "succeeded"},
-           "segments": {"execution": "succeeded",
-                        "artifact_dir": "artifacts/video_1/segments",
-                        "segments": [
-                            {"analysis_window_id": "window_1", "start_frame": 0,
-                             "end_frame_exclusive": 4, "media": "preview_0_4.mp4"},
-                            {"analysis_window_id": "window_1", "start_frame": 5,
-                             "end_frame_exclusive": 6, "media": "preview_5_6.mp4"}]}}
+                               "prediction_manifest_sha256": sha256(manifest)}]}}
     atomic_json(run / "results.json", [row])
     config = {"inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
                           "sha256": sha, "kind": "video",
@@ -643,7 +617,7 @@ def test_single_frame_tail_is_not_exported_or_used_as_evidence(tmp_path):
          "start_frame": 5, "end_frame_exclusive": 6, "reason": "too_short"}]
     previews = [item["source_frame_range"] for item in snapshot["reports"]["evidence"]
                 if item.get("kind") == "preview"]
-    assert previews == [[0, 4]]
+    assert previews == []
 
 
 def test_combined_cleaning_regressions_export_one_verified_window(tmp_path):
@@ -678,10 +652,6 @@ def test_combined_cleaning_regressions_export_one_verified_window(tmp_path):
                            for offset in range(len(indices))]),
                      times[indices], indices, poses)
     manifest = shot_dir / "prediction/prediction.json"
-    segments_dir = run / "artifacts/video_1/segments"
-    segments_dir.mkdir(parents=True)
-    (segments_dir / "preview_0_14.mp4").write_bytes(b"normal-preview")
-    (segments_dir / "preview_15_16.mp4").write_bytes(b"one-frame-preview")
     flicker = [{"start_frame": 30, "end_frame": 30,
                 "start_pts": times[30], "end_pts": times[30]}]
     row = {"sample_id": "video_1",
@@ -718,18 +688,7 @@ def test_combined_cleaning_regressions_export_one_verified_window(tmp_path):
                         {"execution": "failed",
                          "analysis_window_id": "window_2",
                          "start_frame": 16, "end_frame_exclusive": 31,
-                         "reason": "pose_homogeneous_or_focal_invalid"}]},
-           "caption": {"execution": "succeeded"},
-           "semantic_gate": {"execution": "succeeded"},
-           "segments": {"execution": "succeeded",
-                        "artifact_dir": "artifacts/video_1/segments",
-                        "segments": [
-                            {"analysis_window_id": "window_1", "start_frame": 0,
-                             "end_frame_exclusive": 14,
-                             "media": "preview_0_14.mp4"},
-                            {"analysis_window_id": "window_1", "start_frame": 15,
-                             "end_frame_exclusive": 16,
-                             "media": "preview_15_16.mp4"}]}}
+                         "reason": "pose_homogeneous_or_focal_invalid"}]}}
     atomic_json(run / "results.json", [row])
     config = {"inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
                           "sha256": sha, "kind": "video",
@@ -758,10 +717,10 @@ def test_combined_cleaning_regressions_export_one_verified_window(tmp_path):
     assert boundary_names == ["boundary_0000029.jpg", "boundary_0000030.jpg"]
     previews = [item["source_frame_range"] for item in snapshot["reports"]["evidence"]
                 if item.get("kind") == "preview"]
-    assert previews == [[0, 14]]
+    assert previews == []
     copied = _copy_evidence(tmp_path / "staging",
                             {"evidence": snapshot["reports"]["evidence"]})
-    assert len(copied) == 3
+    assert len(copied) == 2
     assert snapshot["processing_complete"] is False
     assert snapshot["batch"]["failure_state"] == "partial"
 
@@ -1101,47 +1060,10 @@ def _sequence_verification(passed=True):
         "blocked_stages": [],
         "failed_stages": [],
         "model_verification": {"passed": passed},
-        "semantic_verification": {"passed": passed},
         "errors": [] if passed else ["model_evidence_missing"],
         "passed": passed,
         "processing_complete": passed,
     }
-
-
-def _write_sequence_qwen_artifacts(run, sample_id="video_1",
-                                   window_id="window_1"):
-    from video2data.common.storage.local import atomic_json
-    from video2data.tasks.annotation.task_annotate.semantic_gate import assess
-    from video2data.tasks.annotation.vlm_caption import parse_annotation
-
-    artifact_dir = f"artifacts/{sample_id}/qwen"
-    base = run / artifact_dir / window_id
-    base.mkdir(parents=True)
-    raw = json.dumps({
-        "caption": "The camera moves forward through a simple test scene "
-                   "with no visible obstacles.",
-        "short_caption": "forward motion",
-        "scene": "test scene",
-        "objects": ["camera"],
-        "visible_actions": ["moving forward"],
-        "completion": "unknown",
-        "anomalies": [],
-        "evidence_frames": [0],
-    })
-    observation = parse_annotation(raw, [0], require_caption=True)
-    atomic_json(base / "observation_response.json", {"raw": raw})
-    atomic_json(base / "request.json", {"model": {"model": "test-model"}})
-    atomic_json(base / "responses.json",
-                [{"response": {"model": "test-model"}}])
-    record = {
-        "analysis_window_id": window_id,
-        "execution": "succeeded",
-        "evidence": [{"source_frame_index": 0}],
-        "caption_version": "video-observation-paragraph-v1",
-        "observation": observation,
-    }
-    record["screening"] = assess(record, None)
-    return artifact_dir, record
 
 
 def _verified_sequence_row(run):
@@ -1149,7 +1071,6 @@ def _verified_sequence_row(run):
 
     from video2data.common.storage.local import atomic_json
 
-    artifact_dir, record = _write_sequence_qwen_artifacts(run)
     vipe_root = run / "artifacts/video_1/vipe/window_1"
     (vipe_root / "pose").mkdir(parents=True)
     (vipe_root / "intrinsics").mkdir()
@@ -1177,10 +1098,6 @@ def _verified_sequence_row(run):
                             "backend": "vipe", "output_stem": "clip",
                             "rows": [{"source_frame_index": index}
                                      for index in range(10)]}]},
-        "caption": {"execution": "succeeded", "artifact_dir": artifact_dir,
-                 "results": [record]},
-        "semantic_gate": {"execution": "succeeded", "results": [record]},
-        "segments": {"execution": "succeeded", "segments": []},
     }
 
 
@@ -1196,10 +1113,42 @@ def test_sequence_verification_accepts_verified_cpu_artifacts(tmp_path):
     assert result["passed"] is True
     assert result["cpu_processing_passed"] is True
     assert result["model_verification"]["passed"] is True
-    assert result["semantic_verification"]["passed"] is True
 
 
-def test_sequence_verification_requires_model_evidence(tmp_path):
+def test_sequence_verification_accepts_core_stages_only(tmp_path):
+    from video2data.workflows.web_video_to_dataset.workflow import (
+        sequence_run_verification,
+    )
+
+    row = _verified_sequence_row(tmp_path / "run")
+    (tmp_path / "run").mkdir(exist_ok=True)
+
+    result = sequence_run_verification(tmp_path / "run", [row], {})
+
+    assert result["passed"] is True
+    assert result["model_verification"]["vipe_valid"] == 1
+    assert "semantic_verification" not in result
+
+
+def test_sequence_verification_ignores_removed_stage_keys(tmp_path):
+    from video2data.workflows.web_video_to_dataset.workflow import (
+        sequence_run_verification,
+    )
+
+    row = _verified_sequence_row(tmp_path / "run")
+    row["caption"] = {"execution": "failed", "results": []}
+    row["semantic_gate"] = {"execution": "failed", "results": []}
+    row["segments"] = {"execution": "failed", "segments": []}
+    row["duplicates"] = {"execution": "failed", "pairs": []}
+
+    result = sequence_run_verification(tmp_path / "run", [row], {})
+
+    assert result["passed"] is True
+    assert "caption" not in result["failed_stages"]
+    assert "segments" not in result["failed_stages"]
+
+
+def test_sequence_verification_rejects_failed_core_stage(tmp_path):
     from video2data.workflows.web_video_to_dataset.workflow import (
         sequence_run_verification,
     )
@@ -1226,31 +1175,36 @@ def test_sequence_verification_requires_model_evidence(tmp_path):
     result = sequence_run_verification(run, [row], {})
     assert result["passed"] is False
     assert result["model_verification"]["passed"] is False
-    assert "caption" in result["failed_stages"]
     assert "vipe" in result["failed_stages"]
-    assert "semantic_gate" in result["blocked_stages"]
+    assert "caption" not in result["failed_stages"]
+    assert "semantic_gate" not in result["blocked_stages"]
 
 
-def test_sequence_verification_checks_raw_artifacts(tmp_path):
-    from video2data.common.storage.local import atomic_json
-    from video2data.workflows.web_video_to_dataset.workflow import (
-        sequence_run_verification,
-    )
+def test_sequence_workflow_stage_order_is_core_only(tmp_path):
+    workflow = _sequence_workflow(tmp_path)
+    assert workflow.stage_order == (
+        "register", "quality", "analysis", "vipe")
 
-    run = tmp_path / "run"
-    run.mkdir()
-    row = _verified_sequence_row(run)
-    base = run / row["caption"]["artifact_dir"] / "window_1"
-    changed = json.loads(
-        read_json(base / "observation_response.json")["raw"])
-    changed["caption"] = (
-        "A different but still valid observation paragraph for the same "
-        "source frames.")
-    atomic_json(base / "observation_response.json",
-                {"raw": json.dumps(changed)})
-    result = sequence_run_verification(run, [row], {})
-    assert result["passed"] is False
-    assert result["semantic_verification"]["passed"] is False
+
+def test_sequence_workflow_does_not_call_removed_stages(
+        tmp_path, monkeypatch):
+    from video2data.workflows.web_video_to_dataset.workflow import Workflow
+
+    workflow = _sequence_workflow(tmp_path)
+    calls = []
+    monkeypatch.setattr(Workflow, "prepare", lambda self: None)
+    monkeypatch.setattr(
+        Workflow, "run_operation",
+        lambda self, name, rows, node: (
+            calls.append(name) or ([], "node_" + name)))
+    monkeypatch.setattr(
+        Workflow, "freeze_sequence",
+        lambda self, rows, duplicate_report: {
+            "execution": "processed", "passed": True})
+
+    workflow.execute()
+
+    assert calls == ["register", "quality", "analysis", "vipe"]
 
 
 def test_sequence_only_workflow_freezes_without_legacy_publication(
@@ -1260,8 +1214,8 @@ def test_sequence_only_workflow_freezes_without_legacy_publication(
 
     workflow = _sequence_workflow(tmp_path)
     atomic_json(workflow.run / "environment.json", {"python": "3.12"})
-    workflow.history = [{"stage": "segments",
-                         "output_dataset": "segments_x",
+    workflow.history = [{"stage": "vipe",
+                         "output_dataset": "vipe_x",
                          "execution": "succeeded"}]
     verification = _sequence_verification()
     monkeypatch.setattr(workflow_module, "sequence_run_verification",
@@ -1307,6 +1261,142 @@ def test_sequence_only_workflow_skips_legacy_publication(tmp_path, monkeypatch):
     assert result["execution"] == "processed"
     assert calls == ["sequence"]
     assert not (workflow.root / "published").exists()
+
+
+def test_web_run_uses_sequence_mode(tmp_path, monkeypatch):
+    from video2data.common.storage.local import atomic_json
+    from video2data.workflows.web_video_to_dataset import __main__ as cli
+
+    config_path = tmp_path / "config.json"
+    atomic_json(config_path, {"root": str(tmp_path), "inputs": [],
+                              "gpu_enabled": False})
+    captured = {}
+
+    class FakeWorkflow:
+        def __init__(self, config, run_id=None, publish_legacy=True):
+            captured["publish_legacy"] = publish_legacy
+            captured["run_id"] = run_id
+
+        def execute(self, stop_after=None):
+            return {"execution": "processed"}
+
+    monkeypatch.setattr(cli, "Workflow", FakeWorkflow)
+    cli.main(["run", "--config", str(config_path)])
+    assert captured == {"publish_legacy": False, "run_id": None}
+
+
+def _manual_sequence_run(tmp_path):
+    from video2data.common.storage.local import atomic_json
+
+    run = tmp_path / "runs" / RUN_ID
+    run.mkdir(parents=True)
+    atomic_json(run / "config.json", {"inputs": []})
+    atomic_json(run / "identity.json", {
+        "code_sha256": "e" * 64, "publication_mode": "sequence"})
+    atomic_json(run / "state.json", {"execution": "awaiting_manual_step"})
+    atomic_json(run / "results.json", [])
+    return run
+
+
+def test_web_verify_uses_sequence_verification(tmp_path, monkeypatch, capsys):
+    from video2data.common.storage.local import atomic_json
+    from video2data.workflows.web_video_to_dataset import __main__ as cli
+    from video2data.workflows.web_video_to_dataset import workflow as workflow_module
+
+    _manual_sequence_run(tmp_path)
+    config_path = tmp_path / "config.json"
+    atomic_json(config_path, {"root": str(tmp_path), "inputs": [],
+                              "gpu_enabled": False})
+    monkeypatch.setattr(
+        workflow_module, "sequence_run_verification",
+        lambda *a, **k: {"passed": True, "processing_complete": True})
+    monkeypatch.setattr(
+        cli, "verify", lambda *a, **k: pytest.fail("legacy verify used"))
+    cli.main(["verify", "--config", str(config_path), "--run-id", RUN_ID])
+    assert json.loads(capsys.readouterr().out)["passed"] is True
+
+
+def test_export_run_recomputes_manual_sequence_verification(
+        tmp_path, monkeypatch):
+    from video2data.scripts.pipeline import export_managed_dataset as exporter
+
+    _manual_sequence_run(tmp_path)
+    monkeypatch.setattr(
+        exporter, "_recomputed_sequence_verification",
+        lambda run, config: {
+            "passed": True, "processing_complete": True,
+            "cpu_processing_passed": True, "blocked_stages": [],
+            "failed_stages": [], "model_verification": {"passed": True},
+            "errors": []})
+    result = exporter.export_run(tmp_path, RUN_ID, tmp_path / "output", {})
+    assert result["status"] == "created"
+
+
+def _exportable_sequence_run(tmp_path):
+    import numpy as np
+
+    from video2data.common.storage.local import atomic_json, sha256
+    from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
+        write_prediction,
+    )
+
+    run = tmp_path / "runs" / RUN_ID
+    row = _verified_sequence_row(run)
+    count = 10
+    vipe_root = run / "artifacts/video_1/vipe/window_1"
+    times = np.arange(count, dtype=float) / 10.0
+    poses = np.tile(np.eye(4), (count, 1, 1))
+    poses[:, 0, 3] = 0.5 * times
+    write_prediction(
+        vipe_root / "prediction",
+        iter([(index, np.full((4, 5), 2.0, dtype=np.float32))
+              for index in range(count)]),
+        times, np.arange(count), poses,
+        intrinsics=np.tile(np.array([[100.0, 0.0, 32.0],
+                                     [0.0, 100.0, 24.0],
+                                     [0.0, 0.0, 1.0]]),
+                           (count, 1, 1)))
+    manifest = vipe_root / "prediction/prediction.json"
+    shot = row["vipe"]["shots"][0]
+    shot.update(prediction_manifest="window_1/prediction/prediction.json",
+                prediction_manifest_sha256=sha256(manifest),
+                output_stem="clip")
+    atomic_json(run / "results.json", [row])
+    atomic_json(run / "config.json", {
+        "inputs": [{"sample_id": "video_1", "path": "/input/a.mp4",
+                    "sha256": "a" * 64, "kind": "video",
+                    "aliases": ["/input/a.mp4"]}],
+        "vipe": {"artifact_mode": "depth_pose"}})
+    atomic_json(run / "identity.json", {
+        "code_sha256": "e" * 64, "publication_mode": "sequence"})
+    atomic_json(run / "state.json", {"execution": "awaiting_manual_step"})
+    return run
+
+
+def test_export_run_accepts_completed_manual_sequence_with_artifacts(
+        tmp_path):
+    from video2data.scripts.pipeline import export_managed_dataset as exporter
+
+    _exportable_sequence_run(tmp_path)
+    result = exporter.export_run(tmp_path, RUN_ID, tmp_path / "output", {})
+    assert result["status"] == "created"
+    assert result["counts"]["sequences"] == 1
+
+
+def test_export_run_ignores_verification_failed_on_removed_stages(
+        tmp_path):
+    from video2data.common.storage.local import atomic_json
+    from video2data.scripts.pipeline import export_managed_dataset as exporter
+
+    run = _exportable_sequence_run(tmp_path)
+    atomic_json(run / "state.json", {"execution": "processed"})
+    atomic_json(run / "reports/sequence_verification.json", {
+        "passed": False, "errors": ["semantic_screening_missing"],
+        "cpu_processing_passed": True, "blocked_stages": [],
+        "failed_stages": [], "model_verification": {"passed": True},
+        "semantic_verification": {"passed": False}})
+    result = exporter.export_run(tmp_path, RUN_ID, tmp_path / "output", {})
+    assert result["status"] == "created"
 
 
 def test_curation_keeps_legacy_publication(tmp_path, monkeypatch):
@@ -1388,8 +1478,7 @@ def test_failed_sequence_verification_marks_processing_incomplete(tmp_path):
         "vipe": {"artifact_mode": "depth_pose"}}
     verification = dict(
         _sequence_verification(), passed=False,
-        semantic_verification={"passed": False},
-        errors=["semantic_screening_missing"])
+        errors=["model_evidence_missing"])
     snapshot = managed_run_snapshot(workflow, verification, {})
     assert snapshot["processing_complete"] is False
     assert snapshot["batch"]["failure_state"] == "partial"
@@ -1416,8 +1505,8 @@ def test_sequence_finalize_restores_state_after_processed_rewrite(
     from video2data.common.storage.local import atomic_json
 
     workflow = _sequence_workflow(tmp_path)
-    workflow.history = [{"stage": "segments",
-                         "output_dataset": "segments_x",
+    workflow.history = [{"stage": "vipe",
+                         "output_dataset": "vipe_x",
                          "execution": "succeeded"}]
     atomic_json(workflow.run / "reports/sequence_verification.json",
                 _sequence_verification())
@@ -1446,8 +1535,8 @@ def test_sequence_export_identity_conflict(tmp_path, monkeypatch):
     from video2data.common.storage.local import atomic_json, sha256
 
     workflow = _sequence_workflow(tmp_path)
-    workflow.history = [{"stage": "segments",
-                         "output_dataset": "segments_x",
+    workflow.history = [{"stage": "vipe",
+                         "output_dataset": "vipe_x",
                          "execution": "succeeded"}]
     atomic_json(workflow.run / "reports/sequence_verification.json",
                 _sequence_verification())
@@ -1565,8 +1654,8 @@ def test_sequence_finalize_is_idempotent(tmp_path, monkeypatch):
     from video2data.workflows.web_video_to_dataset import workflow as workflow_module
 
     workflow = _sequence_workflow(tmp_path)
-    workflow.history = [{"stage": "segments",
-                         "output_dataset": "segments_x",
+    workflow.history = [{"stage": "vipe",
+                         "output_dataset": "vipe_x",
                          "execution": "succeeded"}]
     atomic_json(workflow.run / "reports/sequence_verification.json",
                 _sequence_verification())
@@ -1595,8 +1684,8 @@ def test_sequence_finalize_recovers_after_interruption(tmp_path, monkeypatch):
     from video2data.common.storage.local import atomic_json
 
     workflow = _sequence_workflow(tmp_path)
-    workflow.history = [{"stage": "segments",
-                         "output_dataset": "segments_x",
+    workflow.history = [{"stage": "vipe",
+                         "output_dataset": "vipe_x",
                          "execution": "succeeded"}]
     atomic_json(workflow.run / "reports/sequence_verification.json",
                 _sequence_verification())
@@ -1668,12 +1757,7 @@ def _prediction_run(tmp_path):
                                "prediction_manifest":
                                    "prediction/prediction.json",
                                "prediction_manifest_sha256":
-                                   sha256(prediction_manifest)}]},
-           "caption": {"execution": "succeeded"},
-           "semantic_gate": {"execution": "succeeded"},
-           "segments": {"execution": "succeeded",
-                        "artifact_dir": "artifacts/video_1/segments",
-                        "segments": []}}
+                                   sha256(prediction_manifest)}]}}
     config = {"inputs": [{"sample_id": "video_1",
                           "path": "/input/a.mp4", "sha256": sha,
                           "kind": "video",

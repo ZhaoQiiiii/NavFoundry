@@ -161,17 +161,31 @@ def test_qwen_model_config_survives_caption_rename():
     assert template["qwen"]["mode"] == "local"
 
 
-def test_caption_stage_replaces_qwen_stage():
-    from video2data.tasks.registry import REGISTRY, VIDEO_ORDER
+def test_managed_stage_order_is_core_only():
+    from video2data.tasks.registry import (
+        LEGACY_VIDEO_ORDER, VIDEO_ORDER,
+    )
     from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
         STAGE_ORDER,
     )
-    names = {operator["name"] for operator in REGISTRY.describe()}
-    assert "caption" in VIDEO_ORDER
-    assert "qwen" not in VIDEO_ORDER
-    assert "caption" in STAGE_ORDER
-    assert "caption" in names
-    assert "qwen" not in names
+
+    assert VIDEO_ORDER == ("register", "quality", "analysis", "vipe")
+    assert STAGE_ORDER == VIDEO_ORDER
+    assert LEGACY_VIDEO_ORDER == (
+        "register", "quality", "duplicates", "analysis", "vipe",
+        "caption", "semantic_gate", "segments", "publish")
+
+
+def test_removed_stages_are_absent_from_managed_order():
+    from video2data.tasks.registry import VIDEO_ORDER
+    from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+        STAGE_ORDER,
+    )
+
+    for name in ("duplicates", "caption", "semantic_gate",
+                 "segments", "publish"):
+        assert name not in VIDEO_ORDER
+        assert name not in STAGE_ORDER
 
 
 def test_source_pose_stage_is_removed():
@@ -618,19 +632,15 @@ def sectioned_config():
         },
         "workflows": {
             "video_to_review": {
-                "description": "接入 → 预处理 → 对齐 → 标注 → 切分 → 冻结复核包",
-                "stages": ["register", "quality", "duplicates", "analysis",
-                           "vipe", "caption", "semantic_gate",
-                           "segments", "publish"],
+                "description": "接入 → 预处理 → 分析 → ViPE → sequence 导出",
+                "stages": ["register", "quality", "analysis", "vipe"],
                 "runtime_overrides": {"gpu_enabled": False,
                                       "namespace": "video_only_wam",
                                       "batch_limit": 8},
             },
             "generated_video_to_review": {
                 "description": "物体筛选、任务规划、Prompt、生成 → 统一视频复核流程",
-                "stages": ["register", "quality", "duplicates", "analysis",
-                           "vipe", "caption", "semantic_gate",
-                           "segments", "publish"],
+                "stages": ["register", "quality", "analysis", "vipe"],
                 "runtime": {
                     "root": "generation-root", "namespace": "wfzf_navgen",
                     "lineage_endpoint": "http://127.0.0.1:15000",

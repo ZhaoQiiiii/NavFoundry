@@ -2,7 +2,7 @@
 from urllib.parse import urlsplit
 from pathlib import Path
 
-from video2data.workflows.web_video_to_dataset.stages import STAGES
+from video2data.workflows.web_video_to_dataset.stages import LEGACY_STAGES
 from video2data.common.lineage.naming import (dataset_name, wire_namespace, DISPLAY_STAGES,
                                    DISPLAY_ARTIFACTS, sample_label)
 
@@ -76,7 +76,7 @@ def presentation(manifest, rows, history, benchmark, config, duplicates):
         if key == 'publish':
             states = [h.get('execution', 'not_executed')]
         state = aggregate(states)
-        title, input_, work, output = STAGES.get(key, (key, '', '', ''))
+        title, input_, work, output = LEGACY_STAGES.get(key, (key, '', '', ''))
         method = METHODS.get(key, '未记录')
         if key == 'caption':
             ms = [x.get('model', {}) for r in subset for x in (r.get('caption') or r.get('qwen') or {}).get('results', [])]

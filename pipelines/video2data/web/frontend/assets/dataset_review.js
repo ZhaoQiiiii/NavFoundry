@@ -1,6 +1,6 @@
 // Sequence dataset review page. All reads are package-relative; no CDN or bundler.
-const STAGES = ["register", "quality", "duplicates", "analysis",
-  "vipe", "caption", "semantic_gate", "segments", "publish", "geometry", "sampling"];
+const STAGES = ["register", "quality", "analysis", "vipe",
+  "geometry", "sampling"];
 const API = document.body.dataset.apiPrefix || "";
 const state = {dataset: null, view: null, clip: null, imageUrls: {}};
 
@@ -52,7 +52,7 @@ function renderDataset() {
   refreshClip();
   fillSelect($("stage-select"), STAGES.map((stage) => ({stage})),
     (row) => row.stage, (row) => row.stage, null);
-  if (STAGES.length) $("stage-select").value = "segments";
+  if (STAGES.length) $("stage-select").value = "vipe";
 }
 
 function refreshClip() {

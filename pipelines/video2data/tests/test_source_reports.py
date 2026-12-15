@@ -237,10 +237,8 @@ def test_write_source_reports_scopes_reports_and_evidence(tmp_path):
         staging / ("video_%s/reports/stages/vipe.json" % SHA_B))
     assert source_b_stage["execution"] == "failed"
     assert source_b_stage["reason"] == "vipe_process_failed"
-    local_duplicates = read_json(
-        staging / ("video_%s/reports/stages/duplicates.json" % SHA_B))
-    assert local_duplicates["groups"][0]["peers"] == [SHA_A]
-    assert local_duplicates["root"] == "reports/duplicates.json"
+    assert not (staging / ("video_%s/reports/stages/duplicates.json"
+                           % SHA_B)).exists()
 
     evidence = {row["video_id"]: row for row in result["evidence"]}
     assert evidence[SHA_A]["path"] == (
@@ -270,11 +268,9 @@ def test_raw_duplicate_pairs_are_normalized_to_video_groups(tmp_path):
     assert duplicates["groups"][0]["pairs"][0]["left"] == SHA_A
     assert duplicates["groups"][0]["pairs"][0]["right"] == SHA_B
     assert result["sources"][SHA_A]["status"] == "succeeded"
-    for video_id, peer in ((SHA_A, SHA_B), (SHA_B, SHA_A)):
-        local = read_json(
-            staging / ("video_%s/reports/stages/duplicates.json" % video_id))
-        assert local["groups"][0]["peers"] == [peer]
-        assert local["groups"][0]["root"] == "reports/duplicates.json"
+    for video_id in (SHA_A, SHA_B):
+        assert not (staging / ("video_%s/reports/stages/duplicates.json"
+                               % video_id)).exists()
 
 
 def test_source_stage_metrics_do_not_copy_batch_totals(tmp_path):

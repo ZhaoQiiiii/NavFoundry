@@ -44,13 +44,48 @@ def test_cached_tartan_source_crc_checked_without_network(tmp_path):
     with pytest.raises(ValueError,match='INTEGRITY'):a.fetch_member(NeverNetwork(),archive,name,tmp_path)
 
 
-def test_failed_published_verification_is_not_success(tmp_path,monkeypatch):
+def test_failed_verification_receipt_does_not_skip_stage_retry(
+        tmp_path, monkeypatch):
     from video2data.workflows.web_video_to_dataset import workflow
     from video2data.common.storage.local import sha256
     cfg=tmp_path/'config.json';atomic_json(cfg,{})
-    atomic_json(tmp_path/'runs/test/publication.json',{})
-    monkeypatch.setattr(workflow,'verify',lambda *a,**k:{'full_plan_complete':False,'file_verification':False})
-    assert batch.run_group({'root':str(tmp_path),'run_id':'test','config':str(cfg),'config_sha256':sha256(cfg)}) is False
+    run=tmp_path/'runs/test'
+    atomic_json(run/'stages/vipe.json',{'value':[]})
+    atomic_json(run/'config.json',{})
+    atomic_json(run/'reports/sequence_verification.json',
+                {'processing_complete':False})
+    calls=[]
+    class Completed:
+        returncode=0
+        stdout='{"execution": "succeeded"}'
+        stderr=''
+    monkeypatch.setattr(batch.subprocess,'run',
+                        lambda *a,**k: calls.append(1) or Completed())
+    monkeypatch.setattr(workflow,'sequence_run_verification',
+                        lambda *a,**k:{'processing_complete':False})
+    assert batch.run_group({'name':'source','root':str(tmp_path),
+                            'run_id':'test','config':str(cfg),
+                            'config_sha256':sha256(cfg)},
+                           stages=('vipe',)) is False
+    assert len(calls) == 1
+
+
+def test_failed_sequence_verification_is_not_success(tmp_path, monkeypatch):
+    from video2data.workflows.web_video_to_dataset import workflow
+    from video2data.common.storage.local import sha256
+    cfg=tmp_path/'config.json';atomic_json(cfg,{})
+    run=tmp_path/'runs/test'
+    atomic_json(run/'stages/vipe.json',{'value':[]})
+    atomic_json(run/'config.json',{})
+    class Completed:
+        returncode=0
+        stdout='{"execution": "succeeded"}'
+        stderr=''
+    monkeypatch.setattr(batch.subprocess,'run',lambda *a,**k:Completed())
+    monkeypatch.setattr(workflow,'sequence_run_verification',
+                        lambda *a,**k:{'processing_complete':False})
+    assert batch.run_group({'name':'source','root':str(tmp_path),'run_id':'test','config':str(cfg),
+                            'config_sha256':sha256(cfg)}, stages=('vipe',)) is False
 
 
 def test_unknown_dataset_does_not_report_an_empty_batch_as_success(tmp_path, monkeypatch):

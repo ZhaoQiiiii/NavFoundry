@@ -79,9 +79,19 @@ def main(argv=None):
         from .rescreen import rescreen
         output = rescreen(config,args.source_run_id,run,args.inspection_json)
     elif args.action in {"run", "resume"}:
-        output = Workflow(config, run).execute(args.stop_after)
+        output = Workflow(config, run, publish_legacy=False).execute(args.stop_after)
     elif args.action in {"verify", "lineage"}:
-        output = verify(root, run, live=True)
+        run_dir = root/"runs"/run
+        identity_path = run_dir/"identity.json"
+        if args.action == "verify" and identity_path.is_file() \
+                and read_json(identity_path).get("publication_mode") == "sequence":
+            from video2data.workflows.web_video_to_dataset.dataset_bundle import _rows_from_run
+            from .workflow import sequence_run_verification
+            output = sequence_run_verification(
+                run_dir, _rows_from_run(run_dir),
+                read_json(run_dir/"config.json"))
+        else:
+            output = verify(root, run, live=True)
     elif args.action == "trace":
         output = trace(root,run,args.sample_id,args.frame)
     elif args.action == "review":

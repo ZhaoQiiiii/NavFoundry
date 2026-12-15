@@ -35,17 +35,20 @@ def test_unpublished_visuals_read_only_and_no_future_results(config, monkeypatch
     assert before == {str(p): p.stat().st_mtime_ns for p in run.rglob('*') if p.is_file()}
 
 
-def test_frontend_uses_current_stage_keys():
+def test_frontend_uses_only_core_stages():
+    import re
+    from pathlib import Path
+
     root = Path(__file__).resolve().parents[1] / "web/frontend"
-    text = "\n".join(
-        path.read_text(encoding="utf-8")
-        for path in root.rglob("*")
-        if path.suffix in {".html", ".js"})
-    assert "source_pose" not in text
-    assert "caption" in text
-    review = (root / "assets/dataset_review.js").read_text(encoding="utf-8")
-    assert '"caption"' in review
-    assert '"qwen"' not in review
+    managed = [
+        root / "pages/manual.html",
+        root / "assets/dataset_review.js",
+    ]
+    text = "\n".join(path.read_text(encoding="utf-8")
+                     for path in managed if path.is_file())
+    for name in ("duplicates", "caption", "semantic_gate",
+                 "segments", "publish"):
+        assert not re.search(r'["\']' + name + r'["\']', text)
 
 
 def test_preview_media_allowlist_integrity_and_http(config):

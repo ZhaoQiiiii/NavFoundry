@@ -9,14 +9,14 @@ from pathlib import Path
 import uuid
 
 from video2data.common.lineage.naming import dataset_name, DISPLAY_STAGES
-from video2data.common.storage.local import atomic_json, check_files, digest, locked, read_json, sha256, local_path
+from video2data.common.storage.local import atomic_json, check_files, digest, locked, read_json, sha256
 from video2data.common.utils.timing import Recorder, span
 from video2data.tasks.registry import VIDEO_ORDER, REGISTRY
 from .workflow import Workflow
 from .stages import STAGES
 
 # Friendly public aliases; display-only legacy fallbacks stay read-only.
-ALIASES = {'annotation':'caption', 'trajectory':'vipe', 'segmentation':'segments'}
+ALIASES = {'trajectory':'vipe'}
 
 
 def stage_name(name):
@@ -53,19 +53,14 @@ def checked_stage(run, name, previous, config):
 
 
 def prefix(worker, name):
-    """按顺序恢复当前阶段之前的 rows 和血缘节点。
-    duplicates 是批次配对报告，其他阶段返回样本列表，所以分开保存。
-    """
-    rows, node, duplicates, history = worker.input_rows(), worker.input_node(), None, []
+    """按顺序恢复当前阶段之前的 rows 和血缘节点。"""
+    rows, node, history = worker.input_rows(), worker.input_node(), []
     for prior in VIDEO_ORDER[:VIDEO_ORDER.index(name)]:
         value, info = checked_stage(worker.run, prior, node, worker.config)
-        if prior == 'duplicates':
-            duplicates = value
-        else:
-            rows = value
+        rows = value
         history.append(info)
         node = info['output_dataset']
-    return rows, node, duplicates, history
+    return rows, node, history
 
 
 def counts(name, value):
@@ -77,7 +72,7 @@ def counts(name, value):
 def initialize(config, run_id=None):
     """只生成 Run 身份与冻结配置；返回下一步入口，不调用模型。
     """
-    worker = Workflow(config, run_id)
+    worker = Workflow(config, run_id, publish_legacy=False)
     reused = (worker.run/'identity.json').exists()
     with locked(worker.run/'run.lock'):
         worker.prepare()
@@ -89,21 +84,10 @@ def initialize(config, run_id=None):
                 config=str(worker.run/'config.json'), model_called=False)
 
 
-def checked_publication(run):
-    pub=read_json(run/'publication.json')
-    manifest=local_path(pub['manifest_uri'])
-    if sha256(manifest)!=pub['manifest_sha256']:
-        raise ValueError('changed_publication_manifest')
-    check_files(manifest.parent,read_json(manifest)['files'])
-    return pub
-
-
 def result(root, run_id, name, sample_id=None):
     """Read only, including historical runs made with earlier code snapshots."""
     name = stage_name(name)
     run = run_path(root, run_id)
-    if name == 'publish':
-        return dict(stage=name, **read_json(run/'publication.json'))
     path = run/'stages'/(name+'.json')
     info = read_json(run/'stages'/(name+'.state.json'))
     value = read_json(path)['value'] if path.exists() else None
@@ -122,34 +106,23 @@ def status(root, run_id):
     run = run_path(root, run_id)
     config = read_json(run/'config.json')
     node = config.get('upstream',{}).get('dataset_version') or 'source_'+digest(config['inputs'])
-    published = (run/'publication.json').exists()
     chain_valid, rows = True, []
     for i,name in enumerate(VIDEO_ORDER):
         valid, reason, states = False, None, {}
         info_path = run/'stages'/(name+'.state.json')
         info = read_json(info_path) if info_path.exists() else {}
-        if name == 'publish' and published:
-            pub = read_json(run/'publication.json')
-            try:
-                checked_publication(run)
-                valid=True
-            except (OSError,ValueError):
-                valid,reason=False,'changed_publication_files'
-            info = dict(execution='succeeded',run_id=pub['publication_run_id'],output_dataset=pub['dataset_version'])
-        elif name != 'publish':
-            try:
-                value, checked = checked_stage(run,name,node,config)
-                valid,states=True,counts(name,value)
-                info=checked
-            except (OSError, ValueError) as exc:
-                reason=str(exc) if isinstance(exc,ValueError) else 'missing_dependency_'+name
+        try:
+            value, checked = checked_stage(run,name,node,config)
+            valid,states=True,counts(name,value)
+            info=checked
+        except (OSError, ValueError) as exc:
+            reason=str(exc) if isinstance(exc,ValueError) else 'missing_dependency_'+name
         reusable=valid and not any(states.get(x) for x in ('failed','blocked'))
         downstream=any((run/'stages'/(later+'.state.json')).exists() for later in VIDEO_ORDER[i+1:])
-        ready=chain_valid and not published and (reusable or not downstream)
-        if chain_valid and not published and not reusable and downstream:
+        ready=chain_valid and (reusable or not downstream)
+        if chain_valid and not reusable and downstream:
             reason='downstream_exists_requires_new_run'
         title=DISPLAY_STAGES.get(name,name)
-        if name=='caption': title='内容标注 · '+config['qwen'].get('model','未配置模型')
         if name=='vipe': title='估计轨迹 · ViPE'
         description=list(STAGES[name])
         rows.append(dict(stage=name, title=title,
@@ -160,10 +133,10 @@ def status(root, run_id):
             reusable=reusable,
             reason=reason, run_id=info.get('run_id'), input_dataset=info.get('input_dataset'),
             output_dataset=info.get('output_dataset'),
-            output_manifest=str(run/'stages'/(name+'.json')) if name!='publish' else str(run/'publication.json')))
+            output_manifest=str(run/'stages'/(name+'.json'))))
         chain_valid=chain_valid and valid
         node=info.get('output_dataset',node)
-    return dict(run_id=run_id, published=published, stages=rows,
+    return dict(run_id=run_id, stages=rows,
         next_stage=next((r['stage'] for r in rows if r['ready'] and not r['reusable']), None),
         note='阶段完成不等于样本质量通过；ready 只检查依赖，不代表模型服务已就绪。')
 
@@ -171,30 +144,25 @@ def status(root, run_id):
 def step(config, run_id, name):
     """用户手动启动某一步的实际入口。
     先锁运行、核对代码/参数和原文件，再读取已完成依赖，最后只执行指定算子。
-    下游已经存在时不能直接改写上游；发布后只能读或创建新版本。
+    下游已经存在时不能直接改写上游。
     """
     name=stage_name(name)
     run=run_path(config['root'],run_id)
     if not (run/'identity.json').exists():
         raise ValueError('initialize_run_first')
-    worker=Workflow(config,run_id)
+    worker=Workflow(config,run_id,publish_legacy=False)
     with locked(run/'run.lock'):
         # Check frozen identity before touching stage state or invoking any operator.
         if digest(read_json(run/'config.json'))!=worker.config_hash or read_json(run/'identity.json')['code_sha256']!=worker.code_hash:
             raise ValueError('changed_config_or_code_requires_new_run')
-        if (run/'publication.json').exists():
-            if name=='publish':
-                checked_publication(run)
-                return dict(result(config['root'],run_id,name), reused=True, model_called=False)
-            raise ValueError('published_run_is_immutable_use_new_run')
-        rows,node,duplicates,history=prefix(worker,name)
+        rows,node,history=prefix(worker,name)
         for source in config['inputs']:
             for entry in [source]+source.get('sidecars',[]):
                 if sha256(entry['path'])!=entry['sha256']:
                     raise ValueError('source_changed_requires_new_run')
         worker.history=history
         try:
-            value,info=checked_stage(run,name,node,config) if name!='publish' else (None,None)
+            value,info=checked_stage(run,name,node,config)
         except (ValueError,OSError):
             value,info=None,None
         if info and not any(counts(name,value).get(x) for x in ('failed','blocked')):
@@ -202,9 +170,6 @@ def step(config, run_id, name):
         if any((run/'stages'/(later+'.state.json')).exists() for later in VIDEO_ORDER[VIDEO_ORDER.index(name)+1:]):
             raise ValueError('downstream_exists_requires_new_run')
         with Recorder(run/'timing/spans.jsonl',run_id).activate(), span('manual.step',kind='run',stage=name):
-            if name=='publish':
-                acceptance=worker.freeze(rows,duplicates,node)
-                return dict(result(config['root'],run_id,name),reused=False,verification=acceptance)
             value,node=worker.run_operation(name,rows,node)
             atomic_json(run/'stage_history.json',worker.history)
             states=counts(name,value)

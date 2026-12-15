@@ -7,10 +7,8 @@ from video2data.workflows.web_video_to_dataset.manual import run_path, stage_nam
 
 def recorded_prefix(root, run_id, stage):
     stage = stage_name(stage)
-    if stage == 'publish':
-        raise ValueError('use_published_catalog')
     run = run_path(root, run_id)
-    rows, files, duplicates = [], {}, {}
+    rows, files = [], {}
     for name in VIDEO_ORDER[:VIDEO_ORDER.index(stage)+1]:
         receipt = read_json(run/'stages'/(name+'.state.json'))
         manifest = run/'stages'/(name+'.json')
@@ -21,26 +19,24 @@ def recorded_prefix(root, run_id, stage):
             if entry['path'] in files and files[entry['path']] != entry:
                 raise ValueError('conflicting_stage_file')
             files[entry['path']] = entry
-        if name == 'duplicates':
-            duplicates = value['value']
-        elif isinstance(value['value'], list):
+        if isinstance(value['value'], list):
             rows = value['value']
-    return run, rows, files, duplicates
+    return run, rows, files
 
 
 def preview(root, run_id, stage):
     stage = stage_name(stage)
-    run, rows, files, duplicates = recorded_prefix(root, run_id, stage)
+    run, rows, files = recorded_prefix(root, run_id, stage)
     spans = report(run/'timing/spans.jsonl').get('records', [])
     measured = [r for r in spans if r['kind'] == 'stage'
                 and (r['labels'].get('name') or r['labels'].get('name_key')) == stage]
-    return dict(stage=stage, rows=rows, files=list(files.values()), duplicates=duplicates,
+    return dict(stage=stage, rows=rows, files=list(files.values()),
                 seconds=sum(r['seconds'] for r in measured) if measured else None,
                 time_scope='本阶段合计（含框架读写）', published=False, training_eligible=False)
 
 
 def preview_file(root, run_id, stage, relative):
-    run, _, files, _ = recorded_prefix(root, run_id, stage)
+    run, _, files = recorded_prefix(root, run_id, stage)
     if relative not in files:
         raise ValueError('file_not_in_stage')
     path = safe_child(run, relative)

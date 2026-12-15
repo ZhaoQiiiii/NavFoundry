@@ -26,6 +26,8 @@ from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
 )
 
 ALL_STAGES = STAGE_ORDER + DERIVED_STAGES
+REMOVED_STAGES = frozenset(
+    {"duplicates", "caption", "semantic_gate", "segments", "publish"})
 SOURCE_ROUTE = re.compile(
     r"^/api/videos/(video_[0-9a-f]{64})/"
     r"(dataset|reports|frame|trajectory|decisions)$")
@@ -97,6 +99,8 @@ def trajectory_payload(bundle_dir, clip_id, video_id=None):
 
 
 def report_payload(bundle_dir, video_id, stage):
+    if stage in REMOVED_STAGES:
+        raise ValueError("unknown_stage")
     if stage not in ALL_STAGES:
         raise ValueError("invalid_stage")
     dataset = load_managed_dataset(bundle_dir, video_id)
@@ -239,9 +243,11 @@ def handler(bundle_dir):
                         return self.reply(200, dataset_payload(
                             bundle_dir, video_id))
                     if action == "reports":
+                        stage = query.get("stage", [""])[0]
+                        if stage in REMOVED_STAGES:
+                            return self.reply(404, {"error": "unknown_stage"})
                         return self.reply(200, report_payload(
-                            bundle_dir, video_id,
-                            query.get("stage", [""])[0]))
+                            bundle_dir, video_id, stage))
                     if action == "frame":
                         return self.send_bytes(
                             frame_png(bundle_dir, query["clip_id"][0],
@@ -258,8 +264,11 @@ def handler(bundle_dir):
                 if url.path == "/api/dataset":
                     return self.reply(200, dataset_payload(bundle_dir, None))
                 if url.path == "/api/reports":
+                    stage = query.get("stage", [""])[0]
+                    if stage in REMOVED_STAGES:
+                        return self.reply(404, {"error": "unknown_stage"})
                     return self.reply(200, report_payload(
-                        bundle_dir, None, query.get("stage", [""])[0]))
+                        bundle_dir, None, stage))
                 if url.path == "/api/frame":
                     return self.send_bytes(
                         frame_png(bundle_dir, query["clip_id"][0],

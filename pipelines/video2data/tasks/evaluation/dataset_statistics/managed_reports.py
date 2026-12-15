@@ -7,6 +7,7 @@ No arrays, credentials or absolute working paths enter the reports.
 """
 from collections import Counter
 
+from video2data.tasks.registry import VIDEO_ORDER
 from video2data.tasks.evaluation.dataset_statistics.report_common import (
     REPORTS_SCHEMA_VERSION,
     SAFE_NAME,
@@ -20,8 +21,7 @@ from video2data.tasks.evaluation.dataset_statistics.report_common import (
     video_id as _video_id,
 )
 
-STAGE_ORDER = ("register", "quality", "duplicates", "analysis",
-               "vipe", "caption", "semantic_gate", "segments", "publish")
+STAGE_ORDER = VIDEO_ORDER
 DERIVED_STAGES = ("geometry", "sampling")
 
 

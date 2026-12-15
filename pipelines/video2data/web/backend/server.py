@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from video2data.common.storage.local import read_json, safe_child
-from video2data.workflows.web_video_to_dataset.stages import STAGES
+from video2data.workflows.web_video_to_dataset.stages import LEGACY_STAGES
 from .resources import asset_path, page_path
 from video2data.publication import load_publication, trace, review, publish_revision
 
@@ -26,7 +26,7 @@ def curation_stage_labels(history, rows):
     upstream = next((r.get("processing_origin", {}).get("stages", []) for r in rows
                      if r.get("processing_origin")), [])
     keys = list(dict.fromkeys(s["stage"] for s in upstream + history))
-    labels = {k: STAGES[k] for k in keys if k in STAGES}
+    labels = {k: LEGACY_STAGES[k] for k in keys if k in LEGACY_STAGES}
     names=sorted({r['model']['model'] for row in rows for r in row.get('caption',{}).get('results',[])})
     if names and 'caption' in labels:
         labels['caption']=('内容标注：'+' / '.join(names),'原视频抽帧、源描述及轨迹摘要','先独立描述，再比对参考；检查冲突和证据','模型响应、证据帧、筛选结论；不等于人工通过')
@@ -107,13 +107,27 @@ def handler(root, run_id):
                     result['working_directory']=str(Path(__file__).resolve().parents[4] / 'pipelines')
                     return self.reply(200,result)
                 if url.path == '/api/stage-result':
-                    from video2data.workflows.web_video_to_dataset.manual import result
+                    from video2data.workflows.web_video_to_dataset.manual import result, stage_name
+                    try:
+                        stage_name(q['stage'][0])
+                    except ValueError:
+                        return self.reply(404, {'error':'unknown_stage'})
                     return self.reply(200,result(root,run_id,q['stage'][0],q.get('sample',[None])[0]))
                 if url.path == '/api/stage-preview':
+                    from video2data.workflows.web_video_to_dataset.manual import stage_name
                     from .manual_preview import preview
+                    try:
+                        stage_name(q['stage'][0])
+                    except ValueError:
+                        return self.reply(404, {'error':'unknown_stage'})
                     return self.reply(200,preview(root,run_id,q['stage'][0]))
                 if url.path == '/stage-media':
+                    from video2data.workflows.web_video_to_dataset.manual import stage_name
                     from .manual_preview import preview_file
+                    try:
+                        stage_name(q['stage'][0])
+                    except ValueError:
+                        return self.reply(404, {'error':'unknown_stage'})
                     return self.send_file(preview_file(root,run_id,q['stage'][0],q['path'][0]))
                 version=q.get("version",[None])[0]
                 active_folder,active_manifest,active_rows=load_publication(root,run_id,version)
@@ -223,7 +237,7 @@ def serve_generation(root,port):
                 reason='现有 24 个候选中，没有通过筛选的室内绕行物体；任务规划已停止，等待确认是否将左右绕行都放在户外。没有提交视频生成请求。'
             self.reply(200,dict(generation_only=True,run_id=run.name,stages=generation_stage_labels(history),history=history,
                 blocked=any(x.get('execution')=='failed' for x in history+curation_history),
-                curation_history=curation_history,curation_stages=STAGES,
+                curation_history=curation_history,curation_stages=LEGACY_STAGES,
                 candidates=sum(1 for x in (run/'candidates.jsonl').read_text().splitlines() if x.strip()),
                 accepted_objects=lines('objects.jsonl'),tasks=lines('tasks.jsonl'),prompts=lines('prompts.jsonl'),
                 videos=lines('videos.jsonl'),reason=reason,training_eligible=False))

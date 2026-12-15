@@ -43,22 +43,22 @@ from video2data.common.utils.timing import recorded_run, timed, span
 
 from video2data.common.contracts import TaskContext, TaskResult, reject_embedded_secrets
 
-from video2data.tasks.registry import REGISTRY, VIDEO_ORDER
+from video2data.tasks.registry import LEGACY_VIDEO_ORDER, REGISTRY, VIDEO_ORDER
 from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
     STAGE_ORDER,
 )
 from video2data.publication import load_publication, trace, review, publish_revision
 from video2data.tasks.evaluation.manifest_validate.video import (
     independent_model_check,
+    independent_vipe_check,
     validate_quality_refinement,
 )
 from video2data.tasks.evaluation.manifest_validate.sequence_bundle import (
     verify_sequence_dataset,
 )
-from video2data.tasks.evaluation.multimodal_consistency import verify_screening
 from video2data.tasks.acquisition.synthetic.model_video_ingest import register
 from video2data.tasks.conversion.dataset_export import publish
-from .stages import STAGES
+from .stages import LEGACY_STAGES as STAGES
 
 __all__=['Workflow','STAGES','register','publish','review','trace','verify','load_publication',
          'publish_revision','independent_model_check','snapshot','validate_config','validate_generation_origin',
@@ -77,13 +77,9 @@ def sequence_run_verification(run, rows, config):
     cpu_passed = all(
         (row.get("register") or {}).get("execution") == "succeeded"
         and (row.get("quality") or {}).get("execution") == "succeeded"
-        and (not (row.get("quality") or {}).get("readable")
-             or (row.get("segments") or {}).get("execution") == "succeeded")
         for row in rows)
     blocked, failed = [], []
     for name in STAGE_ORDER:
-        if name in {"duplicates", "publish"}:
-            continue
         executions = [row.get(name) for row in rows
                       if isinstance(row.get(name), dict)]
         if any(value.get("execution") == "blocked" for value in executions):
@@ -96,46 +92,30 @@ def sequence_run_verification(run, rows, config):
         except (TypeError, ValueError) as error:
             errors.append("quality_refinement: " + str(error))
     try:
-        model = independent_model_check(run, rows)
+        model = independent_vipe_check(run, rows)
     except (AttributeError, KeyError, OSError, StopIteration,
             TypeError, ValueError) as error:
         model = {"passed": False, "errors": [str(error)],
+                 "vipe_expected": 0, "vipe_attempted": 0, "vipe_valid": 0,
                  "scope": "runtime_and_structure_not_semantic_accuracy"}
-    expected = model.get("qwen_expected", 0)
+    errors.extend(model.get("errors") or [])
+    expected = model.get("vipe_expected", 0)
     complete = (
         expected > 0
-        and model.get("qwen_called") == expected
-        and model.get("qwen_parsed") == expected
-        and model.get("vipe_attempted") == model.get("vipe_expected", 0)
-        and (model.get("vipe_expected", 0) == 0
-             or model.get("vipe_valid") == model.get("vipe_expected")))
+        and model.get("vipe_attempted") == expected
+        and model.get("vipe_valid") == expected)
     model["passed"] = bool(model.get("passed")) and complete
     if not readable:
         errors.append("no_readable_video")
     if expected == 0:
         errors.append("model_evidence_missing")
-    semantic = None
-    if any("semantic_gate" in row for row in rows):
-        try:
-            semantic = verify_screening(run, rows, config)
-        except (AttributeError, KeyError, OSError, StopIteration,
-                TypeError, ValueError) as error:
-            semantic = {"passed": False, "errors": [str(error)]}
-        if semantic.get("checked_segments", 0) == 0 and expected > 0:
-            semantic["passed"] = False
-            errors.append("semantic_screening_missing")
-    else:
-        errors.append("semantic_screening_missing")
     passed = bool(cpu_passed and not blocked and not failed
-                  and model.get("passed")
-                  and semantic is not None and semantic.get("passed")
-                  and not errors)
+                  and model.get("passed") and not errors)
     return {
         "cpu_processing_passed": bool(cpu_passed),
         "blocked_stages": blocked,
         "failed_stages": failed,
         "model_verification": model,
-        "semantic_verification": semantic,
         "errors": errors,
         "passed": passed,
         "processing_complete": passed,
@@ -233,6 +213,12 @@ class Workflow(BaseWorkflow):
     @property
     def publication_mode(self):
         return "legacy" if getattr(self, "publish_legacy", True) else "sequence"
+
+    @property
+    def stage_order(self):
+        """Stage order for this workflow mode; readable on bare test fixtures."""
+        return (LEGACY_VIDEO_ORDER if getattr(self, "publish_legacy", True)
+                else VIDEO_ORDER)
 
     def run_tasks(self, stop_after=None):
         return self.execute(stop_after)
@@ -491,7 +477,9 @@ class Workflow(BaseWorkflow):
     def freeze_sequence(self, rows, duplicate_report):
         """Freeze sequence-run receipts without creating a legacy publication."""
         atomic_json(self.run / "results.json", rows)
-        atomic_json(self.run / "duplicates.json", duplicate_report)
+        atomic_json(self.run / "duplicates.json", duplicate_report or {
+            "groups": [], "execution": "not_executed",
+            "reason": "duplicates_removed"})
         self.write_environment(rows)
         verification = sequence_run_verification(self.run, rows, self.config)
         atomic_json(self.run / "reports/sequence_verification.json",
@@ -504,7 +492,9 @@ class Workflow(BaseWorkflow):
 
     @recorded_run
     def execute(self, stop_after=None):
-        if stop_after is not None and stop_after not in VIDEO_ORDER[:-1]:
+        stages = (self.stage_order[:-1] if self.publish_legacy
+                  else self.stage_order)
+        if stop_after is not None and stop_after not in stages:
             raise ValueError('unknown_stop_after_stage')
         with locked(self.run / "run.lock"):
             self.prepare()
@@ -515,7 +505,7 @@ class Workflow(BaseWorkflow):
                 last=self.history[-1]
                 return self.finalize(pub,last["input_dataset"] if last["stage"]=="publish" else last["output_dataset"])
             rows,node,duplicate_report=self.input_rows(),self.input_node(),None
-            for name in VIDEO_ORDER[:-1]:
+            for name in stages:
                 value, node = self.run_operation(name,rows,node)
                 if name == "duplicates":
                     duplicate_report = value

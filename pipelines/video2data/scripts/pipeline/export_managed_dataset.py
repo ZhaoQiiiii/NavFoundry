@@ -36,6 +36,18 @@ def review_resources():
             }}
 
 
+def _recomputed_sequence_verification(run, runtime_config):
+    """Recompute verification from current artifacts for managed sequence runs."""
+    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+        _rows_from_run,
+    )
+    from video2data.workflows.web_video_to_dataset.workflow import (
+        sequence_run_verification,
+    )
+    return sequence_run_verification(
+        run, _rows_from_run(run), runtime_config)
+
+
 def _sequence_verification(run):
     path = run / "reports/sequence_verification.json"
     if not path.is_file():
@@ -44,7 +56,6 @@ def _sequence_verification(run):
     if not isinstance(verification, dict):
         raise ValueError("run_not_verified")
     if verification.get("passed") is not True \
-            or "semantic_verification" not in verification \
             or not sequence_verification_complete(verification):
         raise ValueError("run_not_verified")
     return verification
@@ -77,14 +88,26 @@ def export_run(processing_root, run_id, output_root, config):
     if state.get("execution") in {"interrupted", "interrupted_for_test"} \
             or state.get("failed_stage"):
         raise ValueError("run_not_successful")
-    if state.get("execution") not in {None, "processed", "succeeded"}:
+    if state.get("execution") not in {
+            None, "processed", "succeeded", "awaiting_manual_step"}:
         raise ValueError("run_not_successful")
-    verification = _sequence_verification(run)
+    identity = read_json(run / "identity.json")
+    verification = None
+    if identity.get("publication_mode") == "sequence":
+        try:
+            verification = _recomputed_sequence_verification(
+                run, runtime_config)
+        except (KeyError, OSError, TypeError, ValueError):
+            verification = None
+        if verification is not None \
+                and sequence_verification_complete(verification) is not True:
+            raise ValueError("run_not_verified")
+    if verification is None:
+        verification = _sequence_verification(run)
     if verification is None:
         verification = _legacy_verification(run)
     if verification is None:
         raise ValueError("run_verification_missing")
-    identity = read_json(run / "identity.json")
     workflow = SimpleNamespace(run=run, config=runtime_config, id=str(run_id),
                                code_hash=identity["code_sha256"])
     snapshot = managed_run_snapshot(workflow, verification, config)

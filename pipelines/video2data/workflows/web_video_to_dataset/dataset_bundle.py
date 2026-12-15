@@ -92,9 +92,6 @@ def sequence_verification_complete(verification):
         return False
     if (verification.get("model_verification") or {}).get("passed") is not True:
         return False
-    semantic = verification.get("semantic_verification")
-    if semantic is not None and semantic.get("passed") is not True:
-        return False
     if verification.get("errors"):
         return False
     if "passed" in verification and verification.get("passed") is not True:
@@ -151,8 +148,6 @@ def _input_status(row, failed_stage=None, error_code=None):
         return "failed", ["run_incomplete"], {}
     stages = {}
     for name in STAGE_ORDER:
-        if name == "duplicates":
-            continue
         value = row.get(name)
         if isinstance(value, dict) and value.get("execution"):
             stages[name] = {"execution": value["execution"],
@@ -189,19 +184,7 @@ def _input_status(row, failed_stage=None, error_code=None):
 
 def _stage_aggregates(run, rows, failed_stage=None, error_code=None, vipe_results=None):
     stages = {}
-    duplicates_path = run / "duplicates.json"
-    if duplicates_path.is_file():
-        duplicates = read_json(duplicates_path)
-        pairs = duplicates.get("pairs") or duplicates.get("groups") or []
-        stages["duplicates"] = {"execution": "succeeded",
-                                "metrics": {"duplicate_pairs": len(pairs)},
-                                "groups": duplicates}
-    else:
-        stages["duplicates"] = {"execution": "not_executed",
-                                "reason": "duplicates_not_run"}
     for name in STAGE_ORDER:
-        if name == "duplicates":
-            continue
         values = [row.get(name) for row in rows if isinstance(row.get(name), dict)]
         executions = [value.get("execution") for value in values]
         if not executions and failed_stage == name:
@@ -231,11 +214,6 @@ def _stage_aggregates(run, rows, failed_stage=None, error_code=None, vipe_result
                                                 for value in executions),
                                "failed": sum(value in {"failed", "blocked"}
                                              for value in executions)}}
-        if name in {"caption", "semantic_gate"}:
-            payload["results"] = [
-                {"sample_id": row.get("sample_id"),
-                 "results": (row.get(name) or {}).get("results") or []}
-                for row in rows if isinstance(row.get(name), dict)]
         if name == "vipe" and vipe_results is not None:
             payload["results"] = vipe_results
         thresholds = next((value.get("thresholds") for value in values
@@ -243,14 +221,6 @@ def _stage_aggregates(run, rows, failed_stage=None, error_code=None, vipe_result
         if thresholds is not None:
             payload["thresholds"] = thresholds
         stages[name] = payload
-    history_path = run / "stage_history.json"
-    if history_path.is_file():
-        history = read_json(history_path)
-        publish = next((entry for entry in history if entry.get("stage") == "publish"),
-                       None)
-        if publish is not None:
-            stages["publish"] = {"execution": publish.get("execution", "not_executed"),
-                                 "reason": publish.get("reason")}
     return stages
 
 
@@ -260,30 +230,6 @@ def _evidence(run, rows):
         video_id = (row.get("source") or {}).get("sha256")
         if not isinstance(video_id, str):
             continue
-        segments = row.get("segments") or {}
-        if segments.get("execution") == "succeeded" and segments.get("artifact_dir"):
-            for segment in segments.get("segments") or []:
-                media = segment.get("media")
-                if not media:
-                    continue
-                start = segment.get("start_frame")
-                end = segment.get("end_frame_exclusive")
-                if (isinstance(start, int) and isinstance(end, int)
-                        and review_range_rejection(start, end)):
-                    continue
-                try:
-                    path = safe_child(run, Path(segments["artifact_dir"]) / media)
-                except ValueError:
-                    continue
-                if path.is_file():
-                    evidence.append({
-                        "video_id": video_id,
-                        "range_id": segment.get("analysis_window_id")
-                        or segment.get("segment_id"),
-                        "kind": "preview", "source_path": str(path),
-                        "source_frame_range": [segment.get("start_frame"),
-                                               segment.get("end_frame_exclusive")],
-                        "stage": "segments"})
         analysis = row.get("analysis") or {}
         if analysis.get("execution") == "succeeded" and analysis.get("artifact_dir"):
             for candidate in analysis.get("scene_candidates") or []:
@@ -400,23 +346,6 @@ def managed_run_snapshot(workflow, verification, policy):
             "start_frame": start, "end_frame_exclusive": end, "reason": reason})
 
     for row in rows:
-        row_segments = row.get("segments") or {}
-        for item in row_segments.get("skipped_ranges") or []:
-            if isinstance(item, dict):
-                reject_segment(row.get("sample_id"), item.get("analysis_window_id"),
-                               item.get("start_frame"), item.get("end_frame_exclusive"),
-                               item.get("reason") or "too_short")
-        for segment in row_segments.get("segments") or []:
-            if not isinstance(segment, dict):
-                continue
-            start = segment.get("start_frame")
-            end = segment.get("end_frame_exclusive")
-            if isinstance(start, int) and isinstance(end, int):
-                reason = review_range_rejection(start, end)
-                if reason:
-                    reject_segment(row.get("sample_id"),
-                                   segment.get("analysis_window_id"),
-                                   start, end, reason)
         vipe = row.get("vipe") or {}
         if not vipe.get("artifact_dir"):
             continue
@@ -548,6 +477,9 @@ def managed_run_snapshot(workflow, verification, policy):
                                                 vipe_results),
                     "source_stages": source_stages,
                     "source_rejections": source_rejections,
+                    "duplicates": {"groups": [],
+                                   "execution": "not_executed",
+                                   "reason": "duplicates_removed"},
                     "sampling": {}, "evidence": evidence,
                     "segment_rejections": segment_rejections,
                     "geometry_rejections": geometry_rejections},

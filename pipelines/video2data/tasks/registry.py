@@ -1,8 +1,10 @@
 """从这里看整条视频线的顺序和算法所在位置。
 
-REGISTRY 是“阶段名 → 实现函数”的地址簿，不复制算法。VIDEO_ORDER 固定为
-接入、预处理、对齐、标注、切分、发布。vipe 是历史阶段键，当前固定使用 ViPE；
-caption 是标注阶段键，模型配置仍是 models.qwen，实际模型以本次配置和回执为准。
+REGISTRY 是“阶段名 → 实现函数”的地址簿，不复制算法。VIDEO_ORDER 是 managed
+主链的四个核心阶段：接入、预处理、分析、ViPE；export 是终态操作，不是阶段。
+LEGACY_VIDEO_ORDER 保留旧 video_curation 的 9 阶段顺序，只服务
+publish_legacy=True 的兼容路径。vipe 是历史阶段键，当前固定使用 ViPE；
+caption 等旧阶段仍在 REGISTRY 中供 legacy 使用，但不在 managed 主链。
 availability=not_implemented 的条目只有能力说明，不能当作已执行的算子。
 """
 from video2data.common.core import Operator, OperatorRegistry
@@ -34,7 +36,9 @@ REGISTRY = OperatorRegistry([
     Operator("event_clip", "segmentation", "", availability="not_implemented", limitation="requires business event definitions"),
 ])
 
-VIDEO_ORDER = ("register", "quality", "duplicates", "analysis", "vipe", "caption", "semantic_gate", "segments", "publish")
+VIDEO_ORDER = ("register", "quality", "analysis", "vipe")
+LEGACY_VIDEO_ORDER = ("register", "quality", "duplicates", "analysis", "vipe",
+                      "caption", "semantic_gate", "segments", "publish")
 
 
 def validate_video_order(order):

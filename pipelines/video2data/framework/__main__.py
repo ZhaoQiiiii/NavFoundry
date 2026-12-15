@@ -84,8 +84,19 @@ def main(argv=None):
             command += ["--"+key.replace("_","-"), str(value)]
     code = subprocess.run(command, check=False).returncode
     if code == 0 and args.require_complete:
-        from video2data.video_curation.workflow import verify
         rid = args.run_id or read_json(Path(runtime["root"])/"latest.json")["run_id"]
+        if family == "video_to_review":
+            run_dir = Path(runtime["root"])/"runs"/rid
+            identity_path = run_dir/"identity.json"
+            if identity_path.is_file() \
+                    and read_json(identity_path).get("publication_mode") == "sequence":
+                from video2data.workflows.web_video_to_dataset.dataset_bundle import _rows_from_run
+                from video2data.workflows.web_video_to_dataset.workflow import sequence_run_verification
+                verification = sequence_run_verification(
+                    run_dir, _rows_from_run(run_dir),
+                    read_json(run_dir/"config.json"))
+                return 0 if verification.get("processing_complete") is True else 2
+        from video2data.video_curation.workflow import verify
         return 0 if verify(runtime["root"],rid,live=True)["full_plan_complete"] else 2
     return code
 

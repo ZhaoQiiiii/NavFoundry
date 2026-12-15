@@ -56,16 +56,12 @@ def prepare(plan_path):
 
 
 def run_group(job, stages=VIDEO_ORDER):
-    """依次启动一组样本的阶段 CLI，并保存耗时与退出状态。
-    已发布的组只重新验收；最终必须 full_plan_complete=True 才算该组完成。
+    """依次启动一组样本的核心阶段 CLI，并保存耗时与退出状态。
+    最终以 sequence 独立验收的 processing_complete 判定该组完成。
     """
     root=Path(job['root']);status=root/'batch_status.json';receipts=[]
     if sha256(job['config'])!=job['config_sha256']:raise ValueError('batch_config_changed')
-    if (root/'runs'/job['run_id']/'publication.json').exists():
-        from .workflow import verify
-        result=verify(root,job['run_id'],live=True)
-        atomic_json(root/'batch_recheck.json',result)
-        return result.get('full_plan_complete') is True
+    run=root/'runs'/job['run_id']
     for stage in stages:
         receipt=root/'stage_commands'/(stage+'.json')
         atomic_json(status,dict(name=job['name'],run_id=job['run_id'],stage=stage,status='running',receipts=receipts))
@@ -84,7 +80,11 @@ def run_group(job, stages=VIDEO_ORDER):
         if result.returncode and value.get('execution')!='partial':
             atomic_json(status,dict(name=job['name'],run_id=job['run_id'],status='blocked',stage=stage,receipts=receipts))
             return False
-    verified = bool(receipts and (receipts[-1].get('verification') or {}).get('full_plan_complete'))
+    from .workflow import sequence_run_verification
+    rows=read_json(run/'stages'/(stages[-1]+'.json'))['value']
+    verification=sequence_run_verification(run,rows,read_json(run/'config.json'))
+    atomic_json(root/'batch_recheck.json',verification)
+    verified=verification.get('processing_complete') is True
     atomic_json(status,dict(name=job['name'],run_id=job['run_id'],status='completed' if verified else 'needs_attention',receipts=receipts))
     return verified
 

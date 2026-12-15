@@ -9,6 +9,14 @@ from video2data.framework.config import load_profile, describe
 from video2data.framework.catalog import build_catalog, validate_catalog
 
 
+def test_video_framework_validates_core_order():
+    from video2data.tasks.registry import VIDEO_ORDER, validate_video_order
+
+    validate_video_order(VIDEO_ORDER)
+    with pytest.raises(ValueError):
+        validate_video_order(VIDEO_ORDER + ("caption",))
+
+
 def test_contract_separates_success_and_admission():
     ctx=TaskContext(str(uuid.uuid4()),"test","a"*64,"b"*64)
     result=TaskResult("quality","processing",ctx,"succeeded",("input",),("output",))
@@ -74,6 +82,33 @@ def test_complete_flag_rejects_before_side_effects(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         cli.main(["run","--profile",str(profile),"--stop-after","quality","--require-complete"])
     assert exc.value.code==2
+
+
+def test_require_complete_uses_sequence_verification(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from video2data.common.storage.local import atomic_json
+    from video2data.framework import __main__ as cli
+    from video2data.workflows.web_video_to_dataset import workflow
+
+    rid = "11111111-1111-1111-1111-111111111111"
+    root = tmp_path / "runroot"
+    run = root / "runs" / rid
+    run.mkdir(parents=True)
+    runtime = tmp_path / "run.json"
+    runtime.write_text(json.dumps({"root": str(root), "gpu_enabled": False}))
+    profile = tmp_path / "profile.json"
+    profile.write_text(json.dumps({
+        "schema_version": "workflow-profile-1",
+        "workflow": "video_to_review", "runtime_config": "run.json"}))
+    atomic_json(run / "identity.json", {"publication_mode": "sequence"})
+    atomic_json(run / "config.json", {"inputs": []})
+    atomic_json(run / "results.json", [])
+    monkeypatch.setattr(cli.subprocess, "run",
+                        lambda *a, **k: SimpleNamespace(returncode=0))
+    monkeypatch.setattr(workflow, "sequence_run_verification",
+                        lambda *a, **k: {"processing_complete": True})
+    assert cli.main(["verify", "--profile", str(profile),
+                     "--run-id", rid, "--require-complete"]) == 0
 
 
 @pytest.mark.parametrize("complete, expected", [(True,0),(False,2)])

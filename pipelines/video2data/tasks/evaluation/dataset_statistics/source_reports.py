@@ -239,7 +239,10 @@ def write_source_reports(staging_root, reports_snapshot, sequence_index,
                 sequence_summary(reports_snapshot, sequence_index, [],
                                  dataset_id))
     atomic_json(reports_root / "duplicates.json",
-                {"schema": DUPLICATES_SCHEMA, "groups": groups})
+                {"schema": DUPLICATES_SCHEMA,
+                 "execution": "succeeded" if groups else "not_executed",
+                 "reason": None if groups else "duplicates_removed",
+                 "groups": groups})
 
     source_results, evidence_rows = {}, []
     for source in sequence_index.get("sources") or []:
@@ -300,12 +303,6 @@ def write_source_reports(staging_root, reports_snapshot, sequence_index,
                     if isinstance(row, dict)
                     and row.get("sample_id") in input_ids]
             local_stages[name] = merged
-        local_stages["duplicates"] = {
-            "execution": "succeeded" if view["duplicates"] else "not_executed",
-            "reason": None if view["duplicates"] else "no_duplicates",
-            "groups": view["duplicates"],
-            "metrics": {"duplicate_pairs": len(view["duplicates"])},
-        }
         stage_snapshot = {"inputs": view["inputs"],
                           "stages": local_stages,
                           "duplicates": view["duplicates"],
@@ -313,8 +310,6 @@ def write_source_reports(staging_root, reports_snapshot, sequence_index,
         stage_paths = []
         for name in STAGE_ORDER:
             payload = stage_report(name, stage_snapshot, local_evidence)
-            if name == "duplicates":
-                payload["root"] = "reports/duplicates.json"
             relative = "%s/reports/stages/%s.json" % (directory, name)
             atomic_json(source_reports / "stages" / (name + ".json"), payload)
             stage_paths.append(relative)

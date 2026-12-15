@@ -29,7 +29,7 @@ from video2data.tasks.processing.filter.media_quality_filter.scene_refinement im
     SCENE_REFINEMENT_VERSION,
     effective_quality,
 )
-from video2data.workflows.web_video_to_dataset.stages import STAGES
+from video2data.workflows.web_video_to_dataset.stages import LEGACY_STAGES
 
 
 def validate_quality_refinement(row):
@@ -145,7 +145,7 @@ def verify(root,run_id,live=False,version=None):
     order=[stage["stage"] for stage in history]
     new_order=any("analysis" in row for row in rows) and config.get("execution_mode")!="derived_semantic_rescreen"
     if new_order:
-        if order != list(STAGES):
+        if order != list(LEGACY_STAGES):
             raise ValueError("workflow_stage_order_mismatch")
         if any(b["input_dataset"]!=a["output_dataset"] for a,b in zip(history,history[1:])):
             raise ValueError("workflow_lineage_order_mismatch")
@@ -187,6 +187,56 @@ def verify(root,run_id,live=False,version=None):
         current_operation_complete=deterministic and (semantic_check or {}).get("passed",True) and lineage["status"]=="passed",
         full_plan_complete=not derived and cpu_ok and deterministic and not blocked and model_check["passed"] and lineage["status"]=="passed",
         training_eligible=False,checked_at=utc_now())
+
+
+def independent_vipe_check(folder, rows):
+    """Re-read ViPE pose artifacts for the managed sequence chain.
+
+    The adapter's ``model_called`` flag is not evidence by itself: every
+    expected analysis unit needs a matching invocation, a readable pose and
+    intrinsics pair, and a source-frame mapping that agrees with the receipt.
+    """
+    import numpy as np
+    vipe_expected = vipe_attempted = vipe_valid = 0
+    errors = []
+    for row in rows:
+        if not (row.get("quality") or {}).get("readable"):
+            continue
+        units = models.units(row.get("analysis", row.get("segments")))
+        vipe_expected += len(units)
+        for shot in (row.get("vipe") or {}).get("shots", []):
+            base = folder / row["vipe"]["artifact_dir"] / models.unit_id(shot)
+            if (base / "invocation.json").exists() and shot.get("model_called"):
+                vipe_attempted += 1
+            if shot.get("execution") != "succeeded":
+                continue
+            try:
+                unit = next(item for item in units
+                            if models.unit_id(item) == models.unit_id(shot))
+                stem = (shot["output_stem"] if "output_stem" in shot
+                        else Path(unit["media"]).stem)
+                pose = np.load(base / "pose" / (stem + ".npz"),
+                               allow_pickle=False)
+                intr = np.load(base / "intrinsics" / (stem + ".npz"),
+                               allow_pickle=False)
+                if not np.array_equal(pose["inds"], intr["inds"]):
+                    raise ValueError("independent_pose_index_mismatch")
+                models.validate_pose(
+                    pose["data"], intr["data"], pose["inds"],
+                    unit["end_frame_exclusive"] - unit["start_frame"])
+                if [item["source_frame_index"] for item in shot["rows"]] != (
+                        pose["inds"] + unit["start_frame"]).tolist():
+                    raise ValueError(
+                        "independent_pose_source_mapping_mismatch")
+                vipe_valid += 1
+            except (KeyError, OSError, StopIteration, TypeError,
+                    ValueError) as error:
+                errors.append(f"{row.get('sample_id')}: {error}")
+    passed = (vipe_expected > 0 and vipe_attempted == vipe_expected
+              and vipe_valid == vipe_expected)
+    return dict(vipe_expected=vipe_expected, vipe_attempted=vipe_attempted,
+                vipe_valid=vipe_valid, passed=passed, errors=errors,
+                scope="runtime_and_structure_not_semantic_accuracy")
 
 
 def independent_model_check(folder, rows):

@@ -677,9 +677,7 @@
               "type": "array",
               "uniqueItems": true,
               "items": {
-                "enum": ["register", "quality", "duplicates", "analysis",
-                         "vipe", "caption", "semantic_gate",
-                         "segments", "publish"]
+                "enum": ["register", "quality", "analysis", "vipe"]
               }
             },
             "runtime_overrides": {"$ref": "#/$defs/videoRuntime"}
@@ -694,9 +692,7 @@
               "type": "array",
               "uniqueItems": true,
               "items": {
-                "enum": ["register", "quality", "duplicates", "analysis",
-                         "vipe", "caption", "semantic_gate",
-                         "segments", "publish"]
+                "enum": ["register", "quality", "analysis", "vipe"]
               }
             },
             "runtime": {"$ref": "#/$defs/generationRuntime"}

@@ -228,8 +228,8 @@ def test_no_color_still_allows_rgb_evidence_review(tmp_path):
         assert headers["Content-Type"] == "video/mp4"
         assert body
         status, _, body = fetch(f"{base}/api/videos/video_{SHA}/reports?stage=segments")
-        assert status == 200
-        assert json.loads(body)["evidence"][0]["path"] == relative
+        assert status == 404
+        assert json.loads(body)["error"] == "unknown_stage"
     finally:
         server.shutdown()
         server.server_close()
