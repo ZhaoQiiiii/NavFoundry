@@ -91,7 +91,7 @@ rows = read_depth_m(sequence, [0, 1])  # float32 [B,H,W] 米，无效像素 NaN
 
 - 每来源 `geometry.json` 记录该来源序列数量/帧数、几何与内参来源；
   `native_intrinsics` 未经验证时进入拒绝原因。
-- 每来源 `sampling.json` 固定为 `not_executed` / `deferred_to_zerowam`。
+- 每来源 `sampling.json` 固定为 `not_executed` / `deferred_to_training`。
 - 证据按 `(video_id, range_id, filename)` 去重；同一键只有字节哈希一致时才复用，
   内容不同报 `evidence_conflict`。边界证据使用源图各自的 basename。
 - 证据只写入所属来源的 `video_<sha>/reports/evidence/<range_id>/`；根报告不复制

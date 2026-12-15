@@ -1,6 +1,6 @@
 # Scene2Data 数据格式
 
-采集层只落真实观测、真实飞行状态、最终目标与采集流程信息。窗口切分、`state_goal`、动作拟合等预处理由 ZeroWAM 负责，本模块不再生成 WAM/Phase 2 训练包。
+采集层只落真实观测、真实飞行状态、最终目标与采集流程信息。窗口切分、`state_goal`、动作拟合等预处理由下游训练流程负责，本模块不再生成 WAM/Phase 2 训练包。
 
 ## 1. 样本目录
 
@@ -104,7 +104,7 @@
   "sequence_id": "g001_t001",
   "target_type": "point",
   "v_cmd_mps": 3.0,
-  "config": {"path": "pipelines/scene2data/configs/zerowam_test.yaml", "sha256": "..."},
+  "config": {"path": "pipelines/scene2data/configs/acceptance.yaml", "sha256": "..."},
   "renderer": "gsplat",
   "simulator": "perfect_drone",
   "created_at_ns": 1796705357929841032,

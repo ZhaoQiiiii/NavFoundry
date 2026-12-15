@@ -165,7 +165,7 @@ video 的 `goal` 恒为 `None`；`camera_proxy` 不会被提升为 body state，
 
 reader 不生成窗口、`samples.npz`、`state_goal` 或动作标签；不判断窗口可训练性；
 不把视频的 clip 尾帧当作任务目标；不把相机位姿转换为机体位姿；不从被截断的旧
-归一化深度反推完整深度。训练窗口与 State–Goal 由后续 ZeroWAM 项目决定。
+归一化深度反推完整深度。训练窗口与 State–Goal 由后续训练流程决定。
 
 ## 8. 生成、验证与复核 sequence-v1
 
@@ -270,5 +270,4 @@ print(sequence["timestamps"], sequence["trajectory"]["p"].shape)
 PY
 ```
 
-后续 ZeroWAM 的窗口/State–Goal/动作策略边界见
-[ZeroWAM 序列接入交接](zerowam_sequence_handoff.md)。
+窗口/State–Goal/动作策略边界由下游训练流程负责。

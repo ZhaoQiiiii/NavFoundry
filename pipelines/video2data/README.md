@@ -217,9 +217,9 @@ venv/bin/python -m video2data.deploy.environment \
   `meta.json`、`record.json`，可选 `rgb.npy`。不生成 `samples.npz`、
   `state_goal`、`goal.json`、`training/` 或 `sequences/` 中间层。
 - `sequence_clips.py` 按分析窗口、缺帧、时间断点和模型失败拆连续序列；
-  不生成训练窗口。训练预处理属于 ZeroWAM。
+  不生成训练窗口。训练预处理属于下游训练流程。
 - `source_reports.py` 写每来源 summary/stages/evidence 与 `source.json`；根报告只
-  保留全输入 summary 和跨视频 duplicates，`sampling=not_executed/deferred_to_zerowam`。
+  保留全输入 summary 和跨视频 duplicates，`sampling=not_executed/deferred_to_training`。
 - `dataset_overview.py` 生成冻结的根总览；每个来源复核页引用共享 assets。
 - `managed_publication.py` 只追加所属来源的 `review/decisions.jsonl`，不修改冻结文件。
 - `sequence_bundle.py` 在 staging 组装并独立校验后整体改名；
@@ -272,5 +272,4 @@ ViPE 缩放、多卡与显存检查配置：
 `dataset_<id>/{index.html,manifest.json,dataset.json,assets,reports,video_<sha>}`：
 不生成 `samples.npz`、`state_goal` 或 `goal.json`，深度保留原始米制值（不截断
 20 米），时间保留源 PTS，位姿为 float64 p/q。公共 reader、纯导出/verify/review
-命令、根状态与退出码见 [统一序列数据格式](../../docs/data_sequence_format.md) 和
-[ZeroWAM 序列接入交接](../../docs/zerowam_sequence_handoff.md)。
+命令、根状态与退出码见 [统一序列数据格式](../../docs/data_sequence_format.md)。

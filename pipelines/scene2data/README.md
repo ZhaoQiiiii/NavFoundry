@@ -141,17 +141,19 @@ python3 tools/data_collection/resample_samples.py --apply /path/to/sample_dir
 
 只处理 `record.json.status == "ok"` 的样本；写入期间先把 `record.json` 改名为 `record.json.converting`，全部文件与 `meta.json` 校验通过后才写回，失败时样本保持未发布。
 
-窗口切分、`state_goal`、动作拟合等预处理由 ZeroWAM 负责，本模块不再导出 WAM/Phase 2 训练包。
+窗口切分、`state_goal`、动作拟合等预处理由下游训练流程负责，本模块不再导出 WAM/Phase 2 训练包。
 
 ## 数据预览 HTML
 
 `tools/data_manager/preview_builder.py` 生成一个数据集级单文件查看器：
 
 ```bash
+# 按实际 data_output_dir 替换
+DATA_OUTPUT_ROOT=/inno/datasets/collected
 python pipelines/scene2data/tools/data_manager/preview_builder.py \
-  --dataset-dir /inno/datasets/ZeroWAM/InteriorGS \
+  --dataset-dir "$DATA_OUTPUT_ROOT/InteriorGS" \
   --source-dir /inno/datasets/InteriorGS \
-  --output /inno/datasets/ZeroWAM/InteriorGS/index.html
+  --output "$DATA_OUTPUT_ROOT/InteriorGS/index.html"
 ```
 
 运行时只有一个 `index.html`；深度、轨迹、JSON 和可选的 `3dgs.ply` 都按相对路径懒加载，不嵌入 HTML。`rgb.npy` 是可选的：存在时播放彩色序列，不存在时彩色面板保持黑色并显示 `未采集彩色图`。`3dgs.ply` 也是可选的 3D 点云层，缺失或加载失败不影响深度和轨迹。
@@ -191,7 +193,7 @@ bash pipelines/scene2data/scripts/view.sh --remote \
 cd /inno/datasets
 python3 pipelines/scene2data/tools/data_manager/preview_server.py \
   --directory . --port 8765
-# 打开 http://localhost:8765/ZeroWAM/InteriorGS/index.html
+# 打开 http://localhost:8765/collected/InteriorGS/index.html
 ```
 
 `3dgs.ply` 从源数据集场景根目录读取；HTTP 根目录必须同时覆盖数据集和源数据集，否则该层会显示不可用。页面默认选中第一个场景并自动加载该场景的 `3dgs.ply`。`index.html` 是构建时固定的快照：采集新增场景或修改 `preview_template.html` 后，都必须在存放数据的一侧重新运行 `preview_builder.py`；仅替换模板不会更新已有页面。远端查看需重新生成远端页面，再通过 `view.sh --remote` 打开。

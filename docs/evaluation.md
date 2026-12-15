@@ -1,12 +1,12 @@
-# ZeroWAM 第一阶段数据生成评估计划
+# 第一阶段数据生成评估计划
 
 **状态：环境准备与试跑进行中，正式评估未开始。** 本文定义三套方案的比较方法，不代表模型、评估器或训练数据已经验收。本次更新仅修改本文档，不安装环境、启动模型、提交或推送代码。
 
-**目标：** 从相同的开源航拍视频生成深度和 State–Goal 伪标签，比较质量、覆盖率与成本，选择适合 ZeroWAM 第一阶段的数据生成流程。
+**目标：** 从相同的开源航拍视频生成深度和 State–Goal 伪标签，比较质量、覆盖率与成本，选择适合第一阶段训练的数据生成流程。
 
 **方案：** A 为 ViPE（默认完整流程，内置 Video Depth Anything Small，简称 VDA Small），B 为 Pi4，C 为 Pi4 + 独立 VDA Small。三组共享输入帧、训练窗口、坐标合同、指标和筛选规则，保留各自原生几何估计过程。
 
-**技术与依据：** 使用现有 ViPE、Pi4、VDA 源码，结合 FFmpeg、NumPy、PyTorch 和统一评估器。训练需求以 [ZeroWAM 本地论文 v2](../../ZeroWAM/misc/2608.00635v2.pdf) 的 III-A、III-F、Fig. 4，以及 [State–Goal 实现](../../ZeroWAM/runtime/inference/state.py) 为准；九帧采样参考 [回放代码](../../ZeroWAM/scripts/replay_phase2_comparison.py)。这些跨仓库链接要求 ZeroWAM 与 ZeroFoundry 位于同一父目录。
+**技术与依据：** 使用现有 ViPE、Pi4、VDA 源码，结合 FFmpeg、NumPy、PyTorch 和统一评估器。训练需求以当前训练侧的 State–Goal 与九帧采样约定为准；具体窗口和动作定义由训练实现决定。
 
 后续实施按 `superpowers:executing-plans` 逐项执行以下任务；本计划不要求使用 subagent，也不包含 commit 步骤。
 
@@ -25,7 +25,7 @@
 - 派生 State 标为 `camera_proxy`，Goal 标为 `hindsight_terminal`。它们是研究候选数据，不能宣称严格复现论文的真机状态条件。
 - 无真值视频只能验证一致性、覆盖率和成本；绝对精度结论必须来自有相应真值的数据。
 - 源数据附带的模型估计轨迹不得标为 ground truth；缺少独立参考时，不评估绝对轨迹或尺度精度。
-- 不运行 ZeroWAM 训练；数据评估胜出不代表训练收益或闭环导航效果已验证。
+- 不运行下游训练；数据评估胜出不代表训练收益或闭环导航效果已验证。
 
 ## 2. 三组方案
 
@@ -222,4 +222,3 @@ datasets/evaluation/<evaluation_id>/
 - [ViPE 默认配置](../external/3d_recon/vipe/configs/pipeline/default.yaml)与[深度后处理实现](../external/3d_recon/vipe/vipe/pipeline/processors.py)：A 需开启并导出深度；不使用当前 `pose_only` 的结果冒充完整方案。
 - [VDA 说明](../external/3d_recon/Video-Depth-Anything/README.md)：relative 与 metric 模型必须区分；第一轮固定 relative Small。
 - [现有 ViPE 适配](../pipelines/video2data/tasks/alignment/camera_pose_estimate/vipe.py)：当前主要读取 pose/intrinsics，需新增深度交接。
-- [ZeroWAM 训练方案](../../ZeroWAM/docs/wam_plan.md)：当前仓库缺少正式 Phase 1 dataset loader；本计划只能验收建议合同，不能声称已被现成训练入口直接接纳。

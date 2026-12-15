@@ -19,10 +19,12 @@
 ## 数据预览
 
 ```bash
+# 按实际 data_output_dir 替换
+DATA_OUTPUT_ROOT=/inno/datasets/collected
 python pipelines/scene2data/tools/data_manager/preview_builder.py \
-  --dataset-dir /inno/datasets/ZeroWAM/InteriorGS \
+  --dataset-dir "$DATA_OUTPUT_ROOT/InteriorGS" \
   --source-dir /inno/datasets/InteriorGS \
-  --output /inno/datasets/ZeroWAM/InteriorGS/index.html
+  --output "$DATA_OUTPUT_ROOT/InteriorGS/index.html"
 ```
 
 `--source-dir` 用于解析场景根目录的 `3dgs.ply`（找不到时回退 `output/3dgs.ply`）。生成的 HTML 必须通过静态 HTTP 服务打开，不能用 `file://`；推荐用 `scripts/view.sh` 启动本地/远端服务。页面在任务组选择栏下方分成左右两栏：左侧 3DGS 点云与轨迹，右侧彩色图序列（上）和深度图序列（下），两栏等高；默认加载首个场景的 3DGS 点云，选择样本后深度序列自动播放；彩色面板在没有 `rgb.npy` 时显示黑色 `未采集彩色图`，3DGS 点云层失败不阻塞主流程。
