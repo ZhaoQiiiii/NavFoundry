@@ -1,5 +1,5 @@
 from pathlib import Path
-from video2data.core.base_task import BaseTask
+from video2data.common.base.base_task import BaseTask
 
 
 class DroneTask(BaseTask):

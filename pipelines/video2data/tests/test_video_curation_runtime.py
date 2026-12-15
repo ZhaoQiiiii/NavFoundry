@@ -2,8 +2,8 @@
 import requests
 
 from video2data.common.storage.local import atomic_json,read_json
-from video2data.video_curation import models
-from video2data.video_curation.test_curation import config
+from video2data.tasks.annotation import vlm_caption as models
+from video2data.tests.fixtures.video_config import config
 from video2data.tasks.annotation.vlm_caption.vlm_client import VLMClient
 
 

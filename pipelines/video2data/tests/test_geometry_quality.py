@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from video2data.common.storage.local import atomic_json, sha256
-from video2data.tasks.alignment.camera_pose_estimate import geometry_quality
-from video2data.tasks.alignment.camera_pose_estimate.geometry_quality import (
+from video2data.core.stages.vipe import geometry_quality
+from video2data.core.stages.vipe.geometry_quality import (
     check_geometry,
     correspondence_evidence,
     image_correspondence,
@@ -319,7 +319,7 @@ def test_correspondence_evidence_decisions():
 def test_image_correspondence_marks_pure_rotation_not_applicable(tmp_path, monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("matching must not run without parallax")
-    monkeypatch.setattr("video2data.tasks.alignment.camera_pose_estimate.geometry_quality._match_pair", forbidden)
+    monkeypatch.setattr("video2data.core.stages.vipe.geometry_quality._match_pair", forbidden)
     pts = timeline(3)
     rows = pose_rows(pts, [0, 1, 2], step=0.0)
     evidence = image_correspondence(str(tmp_path / "video.mp4"), rows, INTRINSICS, {})

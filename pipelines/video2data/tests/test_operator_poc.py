@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 import pytest
-from video2data.tasks.processing.prepare_analysis import prepare_analysis
-from video2data.video_curation.test_curation import config
+from video2data.core.stages.analysis import prepare_analysis
+from video2data.tests.fixtures.video_config import config
 from video2data.common.io.video import probe
 
 def test_fixed_and_hybrid_use_distinct_cut_policies(config,tmp_path,monkeypatch):

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from video2data.common.storage.local import read_json
-from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+from video2data.core.dataset_bundle import (
     managed_exit_code,
     validate_managed_preflight,
 )
@@ -47,7 +47,7 @@ def test_managed_preflight_accepts_explicit_vipe_gpus():
 
 
 def test_managed_defaults_long_edge_to_512():
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         apply_managed_vipe_defaults,
     )
     config = runtime_config()
@@ -60,7 +60,7 @@ def test_managed_defaults_long_edge_to_512():
 
 
 def test_managed_explicit_zero_disables_scaling():
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         apply_managed_vipe_defaults,
     )
     config = runtime_config()
@@ -110,10 +110,10 @@ def test_removed_legacy_modules_are_not_importable():
     import importlib.util
 
     for name in (
-            "video2data.tasks.conversion.dataset_export.candidate_bundle",
-            "video2data.tasks.conversion.dataset_export.candidate_bundle_contract",
-            "video2data.tasks.conversion.dataset_export.candidate_reader",
-            "video2data.tasks.conversion.dataset_export.wam_dataset",
+            "video2data.core.stages.export.candidate_bundle",
+            "video2data.core.stages.export.candidate_bundle_contract",
+            "video2data.core.stages.export.candidate_reader",
+            "video2data.core.stages.export.wam_dataset",
             "video2data.tasks.segmentation.wam_windows",
             "video2data.tasks.evaluation.manifest_validate.candidate_bundle"):
         assert importlib.util.find_spec(name) is None
@@ -169,10 +169,10 @@ def test_managed_entrypoint_does_not_import_deleted_modules():
 
     code = (
         "import sys\n"
-        "from video2data.workflows.web_video_to_dataset import dataset_bundle\n"
-        "assert 'video2data.tasks.conversion.dataset_export.candidate_bundle' "
+        "from video2data.core import dataset_bundle\n"
+        "assert 'video2data.core.stages.export.candidate_bundle' "
         "not in sys.modules\n"
-        "assert 'video2data.tasks.conversion.dataset_export.wam_dataset' "
+        "assert 'video2data.core.stages.export.wam_dataset' "
         "not in sys.modules\n"
     )
     env = dict(os.environ,
@@ -182,9 +182,9 @@ def test_managed_entrypoint_does_not_import_deleted_modules():
                    env=env, check=True)
 
 
-def test_legacy_sample_publication_and_curation_still_import():
-    from video2data.tasks.conversion.dataset_export import publish
-    from video2data.video_curation import VERSION
+def test_legacy_sample_publication_and_version_still_import():
+    from video2data.core.stages.export import publish
+    from video2data.common.version import VERSION
 
     assert callable(publish)
     assert VERSION == "video-curation-1.3.0"
@@ -221,7 +221,7 @@ def test_collect_video_inputs_dedupes_by_content_and_enforces_batch_limit(tmp_pa
     import cv2
     import numpy as np
 
-    from video2data.tasks.acquisition.web_video_ingest.video_input import (
+    from video2data.core.stages.register.input import (
         collect_video_inputs,
         input_videos,
     )
@@ -268,10 +268,10 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
     import numpy as np
 
     from video2data.common.storage.local import atomic_json, sha256
-    from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
+    from video2data.core.stages.vipe.vipe_depth_entry import (
         write_prediction,
     )
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
 
@@ -365,7 +365,7 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
     index = read_json(Path(result["dataset_dir"]) / "dataset.json")
     assert index["counts"]["sequences"] == 1
     assert not (Path(result["dataset_dir"]) / "training").exists()
-    from video2data.tasks.evaluation.manifest_validate.sequence_bundle import (
+    from video2data.core.verify.sequence_bundle import (
         verify_sequence_dataset,
     )
     assert verify_sequence_dataset(Path(result["dataset_dir"]))["passed"] is True
@@ -402,7 +402,7 @@ def _stage_row(sample_id, sha, vipe_execution="succeeded", quality=None):
 
 
 def test_partial_vipe_failure_marks_processing_incomplete(tmp_path):
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         managed_exit_code,
         managed_run_snapshot,
     )
@@ -435,7 +435,7 @@ def _windowed_vipe_workflow(tmp_path, first_mode="succeeded", first_indices=None
     import numpy as np
 
     from video2data.common.storage.local import atomic_json, sha256
-    from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
+    from video2data.core.stages.vipe.vipe_depth_entry import (
         write_prediction,
     )
 
@@ -513,7 +513,7 @@ def _windowed_vipe_workflow(tmp_path, first_mode="succeeded", first_indices=None
 
 
 def test_failed_vipe_sample_keeps_verified_successful_windows(tmp_path):
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
 
@@ -541,7 +541,7 @@ def test_failed_vipe_sample_keeps_verified_successful_windows(tmp_path):
 ])
 def test_window_level_gate_skips_unverifiable_predictions(
         tmp_path, mode, indices, expected_reason):
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
 
@@ -565,10 +565,10 @@ def test_single_frame_tail_is_not_exported_or_used_as_evidence(tmp_path):
     import numpy as np
 
     from video2data.common.storage.local import atomic_json, sha256
-    from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
+    from video2data.core.stages.vipe.vipe_depth_entry import (
         write_prediction,
     )
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
 
@@ -626,13 +626,13 @@ def test_combined_cleaning_regressions_export_one_verified_window(tmp_path):
     import numpy as np
 
     from video2data.common.storage.local import atomic_json, sha256
-    from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
+    from video2data.core.stages.vipe.vipe_depth_entry import (
         write_prediction,
     )
-    from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+    from video2data.core.stages.export.managed_reports import (
         _copy_evidence,
     )
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
 
@@ -727,7 +727,7 @@ def test_combined_cleaning_regressions_export_one_verified_window(tmp_path):
 
 def test_mid_run_stage_failure_still_reports_executed_stages(tmp_path):
     from video2data.common.storage.local import atomic_json
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
 
@@ -761,7 +761,7 @@ def test_mid_run_stage_failure_still_reports_executed_stages(tmp_path):
 
 
 def test_quality_needs_review_and_anomalies_reach_snapshot(tmp_path):
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
 
@@ -788,7 +788,7 @@ def test_quality_needs_review_and_anomalies_reach_snapshot(tmp_path):
 
 
 def test_empty_anomaly_categories_are_not_input_reasons(tmp_path):
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
 
@@ -812,7 +812,7 @@ def test_empty_anomaly_categories_are_not_input_reasons(tmp_path):
 
 
 def test_effective_quality_drives_input_status_and_keeps_raw_metrics(tmp_path):
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
 
@@ -851,10 +851,10 @@ def test_effective_quality_drives_input_status_and_keeps_raw_metrics(tmp_path):
 
 def test_boundary_evidence_preserves_both_source_filenames(tmp_path):
     from video2data.common.storage.local import sha256
-    from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+    from video2data.core.stages.export.managed_reports import (
         _copy_evidence,
     )
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import _evidence
+    from video2data.core.dataset_bundle import _evidence
 
     sha = "a" * 64
     run = tmp_path / "runs" / "run_1"
@@ -883,10 +883,10 @@ def test_boundary_evidence_preserves_both_source_filenames(tmp_path):
 
 def test_evidence_reuses_duplicate_reference_and_allows_shared_basename(tmp_path):
     from video2data.common.storage.local import sha256
-    from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+    from video2data.core.stages.export.managed_reports import (
         _copy_evidence,
     )
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import _evidence
+    from video2data.core.dataset_bundle import _evidence
 
     sha_a, sha_b = "a" * 64, "b" * 64
     run = tmp_path / "runs" / "run_1"
@@ -923,7 +923,7 @@ def test_evidence_reuses_duplicate_reference_and_allows_shared_basename(tmp_path
 
 def test_snapshot_records_weights_manifest_digest(tmp_path):
     from video2data.common.storage.local import atomic_json, sha256
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
 
@@ -971,9 +971,9 @@ def test_cli_default_and_pure_export_only_write_sequences(tmp_path, capsys):
 
 def test_explicit_phase1_format_is_rejected_before_workflow(
         tmp_path, monkeypatch):
-    from video2data.workflows.web_video_to_dataset import dataset_bundle as bundle
+    from video2data.core import dataset_bundle as bundle
     from video2data.scripts.pipeline.export_managed_dataset import export_run
-    from video2data.tasks.conversion.dataset_export.sequence_bundle import (
+    from video2data.core.stages.export.sequence_bundle import (
         export_sequence_dataset,
     )
 
@@ -1029,7 +1029,7 @@ def test_export_run_rejects_unsafe_or_interrupted_run(tmp_path):
 
 def _sequence_workflow(tmp_path, publish_legacy=False):
     from video2data.common.lineage.client import Outbox
-    from video2data.workflows.web_video_to_dataset.workflow import Workflow
+    from video2data.core.workflow import Workflow
 
     workflow = object.__new__(Workflow)
     workflow.id = RUN_ID
@@ -1102,7 +1102,7 @@ def _verified_sequence_row(run):
 
 
 def test_sequence_verification_accepts_verified_cpu_artifacts(tmp_path):
-    from video2data.workflows.web_video_to_dataset.workflow import (
+    from video2data.core.workflow import (
         sequence_run_verification,
     )
 
@@ -1116,7 +1116,7 @@ def test_sequence_verification_accepts_verified_cpu_artifacts(tmp_path):
 
 
 def test_sequence_verification_accepts_core_stages_only(tmp_path):
-    from video2data.workflows.web_video_to_dataset.workflow import (
+    from video2data.core.workflow import (
         sequence_run_verification,
     )
 
@@ -1131,7 +1131,7 @@ def test_sequence_verification_accepts_core_stages_only(tmp_path):
 
 
 def test_sequence_verification_ignores_removed_stage_keys(tmp_path):
-    from video2data.workflows.web_video_to_dataset.workflow import (
+    from video2data.core.workflow import (
         sequence_run_verification,
     )
 
@@ -1149,7 +1149,7 @@ def test_sequence_verification_ignores_removed_stage_keys(tmp_path):
 
 
 def test_sequence_verification_rejects_failed_core_stage(tmp_path):
-    from video2data.workflows.web_video_to_dataset.workflow import (
+    from video2data.core.workflow import (
         sequence_run_verification,
     )
 
@@ -1188,7 +1188,7 @@ def test_sequence_workflow_stage_order_is_core_only(tmp_path):
 
 def test_sequence_workflow_does_not_call_removed_stages(
         tmp_path, monkeypatch):
-    from video2data.workflows.web_video_to_dataset.workflow import Workflow
+    from video2data.core.workflow import Workflow
 
     workflow = _sequence_workflow(tmp_path)
     calls = []
@@ -1210,7 +1210,7 @@ def test_sequence_workflow_does_not_call_removed_stages(
 def test_sequence_only_workflow_freezes_without_legacy_publication(
         tmp_path, monkeypatch):
     from video2data.common.storage.local import atomic_json
-    from video2data.workflows.web_video_to_dataset import workflow as workflow_module
+    from video2data.core import workflow as workflow_module
 
     workflow = _sequence_workflow(tmp_path)
     atomic_json(workflow.run / "environment.json", {"python": "3.12"})
@@ -1239,7 +1239,7 @@ def test_sequence_only_workflow_freezes_without_legacy_publication(
 
 
 def test_sequence_only_workflow_skips_legacy_publication(tmp_path, monkeypatch):
-    from video2data.workflows.web_video_to_dataset.workflow import Workflow
+    from video2data.core.workflow import Workflow
 
     workflow = _sequence_workflow(tmp_path)
     calls = []
@@ -1265,7 +1265,7 @@ def test_sequence_only_workflow_skips_legacy_publication(tmp_path, monkeypatch):
 
 def test_web_run_uses_sequence_mode(tmp_path, monkeypatch):
     from video2data.common.storage.local import atomic_json
-    from video2data.workflows.web_video_to_dataset import __main__ as cli
+    from video2data.core import __main__ as cli
 
     config_path = tmp_path / "config.json"
     atomic_json(config_path, {"root": str(tmp_path), "inputs": [],
@@ -1300,8 +1300,8 @@ def _manual_sequence_run(tmp_path):
 
 def test_web_verify_uses_sequence_verification(tmp_path, monkeypatch, capsys):
     from video2data.common.storage.local import atomic_json
-    from video2data.workflows.web_video_to_dataset import __main__ as cli
-    from video2data.workflows.web_video_to_dataset import workflow as workflow_module
+    from video2data.core import __main__ as cli
+    from video2data.core import workflow as workflow_module
 
     _manual_sequence_run(tmp_path)
     config_path = tmp_path / "config.json"
@@ -1336,7 +1336,7 @@ def _exportable_sequence_run(tmp_path):
     import numpy as np
 
     from video2data.common.storage.local import atomic_json, sha256
-    from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
+    from video2data.core.stages.vipe.vipe_depth_entry import (
         write_prediction,
     )
 
@@ -1400,7 +1400,7 @@ def test_export_run_ignores_verification_failed_on_removed_stages(
 
 
 def test_curation_keeps_legacy_publication(tmp_path, monkeypatch):
-    from video2data.workflows.web_video_to_dataset.workflow import Workflow
+    from video2data.core.workflow import Workflow
 
     workflow = _sequence_workflow(tmp_path, publish_legacy=True)
     calls = []
@@ -1424,7 +1424,7 @@ def test_curation_keeps_legacy_publication(tmp_path, monkeypatch):
 
 def test_sequence_mode_never_uses_legacy_resume(tmp_path, monkeypatch):
     from video2data.common.storage.local import atomic_json
-    from video2data.workflows.web_video_to_dataset.workflow import Workflow
+    from video2data.core.workflow import Workflow
 
     workflow = _sequence_workflow(tmp_path, publish_legacy=False)
     atomic_json(workflow.run / "publication.json",
@@ -1464,7 +1464,7 @@ def test_publication_mode_cannot_change_on_resume(tmp_path):
 
 
 def test_failed_sequence_verification_marks_processing_incomplete(tmp_path):
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         managed_exit_code,
         managed_run_snapshot,
     )
@@ -1489,7 +1489,7 @@ def test_failed_sequence_verification_marks_processing_incomplete(tmp_path):
 
 def test_legacy_qwen_run_is_rejected_on_export(tmp_path):
     from video2data.common.storage.local import atomic_json
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
 
@@ -1511,7 +1511,7 @@ def test_sequence_finalize_restores_state_after_processed_rewrite(
     atomic_json(workflow.run / "reports/sequence_verification.json",
                 _sequence_verification())
     monkeypatch.setattr(
-        "video2data.workflows.web_video_to_dataset.workflow."
+        "video2data.core.workflow."
         "verify_sequence_dataset",
         lambda path: {"passed": True, "errors": []})
     result = _fake_sequence_export(tmp_path)
@@ -1541,7 +1541,7 @@ def test_sequence_export_identity_conflict(tmp_path, monkeypatch):
     atomic_json(workflow.run / "reports/sequence_verification.json",
                 _sequence_verification())
     monkeypatch.setattr(
-        "video2data.workflows.web_video_to_dataset.workflow."
+        "video2data.core.workflow."
         "verify_sequence_dataset",
         lambda path: {"passed": True, "errors": []})
     first = _fake_sequence_export(tmp_path)
@@ -1565,7 +1565,7 @@ def test_sequence_export_identity_conflict(tmp_path, monkeypatch):
 
 def test_prepare_managed_dataset_finalizes_only_on_success(
         tmp_path, monkeypatch):
-    from video2data.workflows.web_video_to_dataset import dataset_bundle
+    from video2data.core import dataset_bundle
 
     runtime = {
         "root": str(tmp_path / "processing"),
@@ -1651,7 +1651,7 @@ def _outbox_events(run):
 
 def test_sequence_finalize_is_idempotent(tmp_path, monkeypatch):
     from video2data.common.storage.local import atomic_json
-    from video2data.workflows.web_video_to_dataset import workflow as workflow_module
+    from video2data.core import workflow as workflow_module
 
     workflow = _sequence_workflow(tmp_path)
     workflow.history = [{"stage": "vipe",
@@ -1690,7 +1690,7 @@ def test_sequence_finalize_recovers_after_interruption(tmp_path, monkeypatch):
     atomic_json(workflow.run / "reports/sequence_verification.json",
                 _sequence_verification())
     monkeypatch.setattr(
-        "video2data.workflows.web_video_to_dataset.workflow."
+        "video2data.core.workflow."
         "verify_sequence_dataset",
         lambda path: {"passed": True, "errors": []})
     result = _fake_sequence_export(tmp_path)
@@ -1719,7 +1719,7 @@ def _prediction_run(tmp_path):
     import numpy as np
 
     from video2data.common.storage.local import atomic_json, sha256
-    from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
+    from video2data.core.stages.vipe.vipe_depth_entry import (
         write_prediction,
     )
 
@@ -1776,7 +1776,7 @@ def _prediction_run(tmp_path):
 
 def test_export_run_accepts_sequence_only_run(tmp_path):
     from video2data.scripts.pipeline.export_managed_dataset import export_run
-    from video2data.tasks.evaluation.manifest_validate.sequence_bundle import (
+    from video2data.core.verify.sequence_bundle import (
         verify_sequence_dataset,
     )
 
@@ -1925,3 +1925,11 @@ def test_export_cli_uses_configured_output_root(tmp_path, monkeypatch):
                      "--run-id", RUN_ID,
                      "--run-config", str(config_path)]) == 0
     assert captured["output_root"] == output
+
+
+def test_code_snapshot_paths_are_package_relative():
+    from video2data.core.workflow import snapshot
+    records, payload = snapshot()
+    assert records and payload
+    assert all(record["path"].startswith("video2data/") for record in records)
+    assert any(record["path"] == "video2data/core/workflow.py" for record in records)

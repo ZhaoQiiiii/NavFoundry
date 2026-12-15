@@ -17,7 +17,7 @@ import zipfile
 
 from video2data.common.storage.local import atomic_json, atomic_bytes, canonical, digest, sha256, read_json, inventory, check_files, locked
 from video2data.common.lineage.client import Outbox, make_event, query_run
-from video2data.video_curation.gpu_runtime import qwen_service
+from video2data.deploy.models.gpu_runtime import qwen_service
 from .runtime import minimax_service, idle_gpus, UnresolvedGeneration
 from .vendor import load_vendor, command_environment, ARCHIVE_SHA, ARCHIVE_NAME
 from . import VERSION
@@ -58,7 +58,7 @@ def source_snapshot():
     own = Path(__file__).resolve().parent
     paths = sorted(own.glob("*.py")) + [own / "vendor" / ARCHIVE_NAME]
     paths += sorted((root/'video2data/common/lineage').glob('*.py')) + sorted((root/'video2data/common/storage').glob('*.py'))
-    paths += [root/'video2data/video_curation/gpu_runtime.py']
+    paths += [root/'video2data/deploy/models/gpu_runtime.py']
     rows = [{"path":p.relative_to(root).as_posix(),"sha256":sha256(p)} for p in paths]
     buf = io.BytesIO()
     with zipfile.ZipFile(buf,"w",zipfile.ZIP_DEFLATED) as z:
@@ -327,7 +327,7 @@ class Generation:
         return path
 
     def curate(self):
-        from video2data.video_curation.workflow import Workflow
+        from video2data.core.workflow import Workflow
         manifest=self.run/'generation_manifest.json';payload=read_json(manifest)
         check_files(self.work,payload['files'])
         config=copy.deepcopy(read_json(self.run/'curation_base_config.json'))
@@ -349,7 +349,7 @@ class Generation:
             got=query_run(self.c['lineage_endpoint'],h['run_id'])
             names=lambda k:[x['datasetVersionId']['name'] for x in got[k]]
             outcomes.append(got['state']=='COMPLETED' and h['input_dataset'] in names('inputDatasetVersions') and h['output_dataset'] in names('outputDatasetVersions'))
-        from video2data.video_curation.workflow import verify,trace
+        from video2data.core.workflow import verify,trace
         rid=read_json(self.run/'curation.json')['run_id'];report=verify(self.root/'curation',rid,live=True)
         linked=True
         history=read_json(self.root/'curation/runs'/rid/'stage_history.json')

@@ -11,9 +11,9 @@ from video2data.common.storage.local import atomic_json, atomic_bytes, canonical
 
 
 from video2data.common.io.video import extract_clip
-from video2data.tasks.processing.filter.media_quality_filter import DEFAULTS
-from video2data.tasks.processing.prepare_analysis import prepare_analysis
-from video2data.tasks.segmentation.clip_policy import review_range_rejection
+from video2data.core.stages.quality import DEFAULTS
+from video2data.core.stages.analysis import prepare_analysis
+from video2data.core.stages.export.clip_policy import review_range_rejection
 from video2data.common.utils.timing import timed, span
 
 

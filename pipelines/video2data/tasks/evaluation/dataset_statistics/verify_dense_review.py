@@ -8,7 +8,7 @@ from video2data.common.storage.local import atomic_json, read_json, sha256
 from video2data.tasks.annotation.vlm_caption import dense_review as policy
 from video2data.tasks.annotation.vlm_caption import dense_review_normalize
 from video2data.tasks.annotation.vlm_caption.dense_review_windows import merge
-from video2data.workflows.web_video_to_dataset.dense_review import artifact_set, sources
+from video2data.workflows.screening.dense_review import artifact_set, sources
 
 
 def verify(root):

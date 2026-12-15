@@ -14,17 +14,17 @@ import pytest
 from scipy.spatial.transform import Rotation
 
 from video2data.common.storage.local import atomic_json, inventory, read_json, sha256
-from video2data.managed_publication import (
+from video2data.core.review import (
     append_managed_review,
     load_managed_dataset,
 )
-from video2data.tasks.conversion.dataset_export.sequence_bundle import (
+from video2data.core.stages.export.sequence_bundle import (
     export_sequence_dataset,
 )
-from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+from video2data.core.stages.export.managed_reports import (
     STAGE_ORDER,
 )
-from video2data.tasks.evaluation.manifest_validate.sequence_bundle import (
+from video2data.core.verify.sequence_bundle import (
     verify_sequence_dataset,
 )
 
@@ -356,7 +356,7 @@ def test_decisions_symlink_is_rejected(tmp_path):
 
 
 def test_report_range_cannot_cross_video(tmp_path, monkeypatch):
-    import video2data.managed_publication as publication
+    import video2data.core.review as publication
 
     dataset = {
         "manifest": {"dataset_id": "dataset_" + "0" * 24},

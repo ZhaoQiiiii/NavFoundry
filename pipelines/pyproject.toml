@@ -81,7 +81,7 @@ norecursedirs = ["scene2data"]
 
 [tool.setuptools.package-data]
 # 展示后端与页面已随 video2data.web 一起打包；静态资源在这里声明。
-video2data = ["schemas/*.json", "configs/*.yaml", "configs/*.json", "deploy/*.yaml", "deploy/*.conf", "deploy/*.service", "deploy/*.cjs", "deploy/*.json", "deploy/*.js", "requirements*.txt", "video_curation/*.html", "multisource/*.html", "nav_generation/vendor/nav_t2v_source_20261022.zip", "nav_generation/vendor/*.provenance.json"]
+video2data = ["schemas/*.json", "configs/*.yaml", "configs/*.json", "deploy/*.yaml", "deploy/*.conf", "deploy/*.service", "deploy/*.cjs", "deploy/*.json", "deploy/*.js", "requirements*.txt", "multisource/*.html", "nav_generation/vendor/nav_t2v_source_20261022.zip", "nav_generation/vendor/*.provenance.json"]
 "video2data.web" = ["frontend/pages/*", "frontend/assets/*", "README.md"]
 
 [build-system]

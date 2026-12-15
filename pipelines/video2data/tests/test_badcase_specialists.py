@@ -1,10 +1,10 @@
 import json
 import pytest
 from video2data.tasks.annotation.vlm_caption.badcase_specialists import parse,prompt,LANES
-from video2data.workflows.web_video_to_dataset.badcase_specialists import summarize
+from video2data.workflows.screening.badcase_specialists import summarize
 from video2data.common.storage.local import atomic_json
 from video2data.common.storage.local import sha256
-from video2data.workflows.web_video_to_dataset.badcase_specialists import run_lane_sample
+from video2data.workflows.screening.badcase_specialists import run_lane_sample
 
 def result(lane='appearance',status='clear_anomaly'):
     return dict(lane=lane,status=status,subject='木架上的物体',before='空着',after='出现实体',reason='连续前后变化',normal_explanation='没有遮挡或入画证据',evidence_frames=[0,24],timeline=[{'frame':0,'observation':'空着'},{'frame':24,'observation':'出现物体'}])
@@ -46,7 +46,7 @@ def test_lane_resume_checks_artifacts_and_retries_only_failures(tmp_path, monkey
         calls.append(str(folder));folder.mkdir()
         v=dict(execution='failed' if len(calls)==1 else 'succeeded',judgment=result(lane))
         atomic_json(folder/'response.json',v);return v
-    monkeypatch.setattr('video2data.workflows.web_video_to_dataset.badcase_specialists.op.inspect',inspect)
+    monkeypatch.setattr('video2data.workflows.screening.badcase_specialists.op.inspect',inspect)
     assert run_lane_sample(tmp_path,row,'appearance',cfg)['execution']=='failed'
     assert run_lane_sample(tmp_path,row,'appearance',cfg)['execution']=='failed' and len(calls)==1
     assert run_lane_sample(tmp_path,row,'appearance',cfg,True)['execution']=='succeeded' and len(calls)==2

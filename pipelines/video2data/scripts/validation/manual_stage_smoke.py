@@ -32,7 +32,7 @@ def main():
     cfg.update(root=str(root),namespace=args.namespace,gpu_enabled=False,lineage_naming='zh_v1')
     config=root/'manual.local.json'
     atomic_json(config,cfg)
-    prefix=[sys.executable,'-m','video2data.workflows.web_video_to_dataset']
+    prefix=[sys.executable,'-m','video2data.core']
     def invoke(action,*extra,expected=0):
         started=time.monotonic()
         environment = os.environ.copy()

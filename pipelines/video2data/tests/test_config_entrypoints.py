@@ -18,7 +18,7 @@ from video2data.framework.config import (
 )
 from video2data.framework import __main__ as framework_cli
 from video2data.tasks.registry import VIDEO_ORDER
-from video2data.workflows.web_video_to_dataset import batch
+from video2data.workflows.screening import batch
 from video2data.tests.test_run_config import with_sections, valid_config
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -354,7 +354,7 @@ def test_generated_runtime_requires_qwen_revision_before_writing(tmp_path):
 
 
 def test_visual_criteria_fails_before_creating_root(tmp_path):
-    from video2data.workflows.web_video_to_dataset import (
+    from video2data.workflows.screening import (
         visual_criteria as visual,
     )
     human = tmp_path / "human.json"
@@ -370,7 +370,7 @@ def test_visual_criteria_fails_before_creating_root(tmp_path):
 
 
 def test_badcase_fails_before_creating_root(tmp_path):
-    from video2data.workflows.web_video_to_dataset import (
+    from video2data.workflows.screening import (
         badcase_specialists as badcase,
     )
     broken = tmp_path / "broken.yaml"
@@ -453,7 +453,7 @@ def test_feedback_wrapper_selects_feedback_task_and_keeps_user_settings(
     assert result.returncode == 0, result.stderr
     args = args_file.read_text().splitlines()
     assert args[:2] == [
-        "-m", "video2data.workflows.web_video_to_dataset.visual_criteria"]
+        "-m", "video2data.workflows.screening.visual_criteria"]
     assert args.count("--task") == 1
     assert args[args.index("--task") + 1] == "feedback_criteria"
     assert args.count("--settings") == 1
@@ -487,7 +487,7 @@ def test_asset_wrapper_forwards_preset_and_required_paths(tmp_path):
 
 def test_badcase_prepare_selects_preset_and_rejects_unknown(
         tmp_path, monkeypatch):
-    from video2data.workflows.web_video_to_dataset import (
+    from video2data.workflows.screening import (
         badcase_specialists as badcase,
     )
     calls = {}
@@ -515,7 +515,7 @@ def test_badcase_prepare_selects_preset_and_rejects_unknown(
 
 def test_badcase_cli_rejects_unknown_preset_before_side_effects(
         tmp_path, monkeypatch, capsys):
-    from video2data.workflows.web_video_to_dataset import (
+    from video2data.workflows.screening import (
         badcase_specialists as badcase,
     )
     monkeypatch.setattr(sys, "argv", [
@@ -530,7 +530,7 @@ def test_badcase_cli_rejects_unknown_preset_before_side_effects(
 
 def test_visual_criteria_prepare_selects_task_and_cli_limits_choices(
         tmp_path, monkeypatch, capsys):
-    from video2data.workflows.web_video_to_dataset import (
+    from video2data.workflows.screening import (
         visual_criteria as visual,
     )
     human = tmp_path / "human.json"

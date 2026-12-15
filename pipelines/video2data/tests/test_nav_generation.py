@@ -11,8 +11,8 @@ from video2data.common.storage.local import atomic_json, read_json, sha256, inve
 from video2data.nav_generation.vendor import load_vendor
 from video2data.nav_generation.pipeline import safe_generate, Generation, configured_tasks
 from video2data.nav_generation.runtime import UnresolvedGeneration
-from video2data.video_curation.workflow import Workflow, trace, validate_generation_origin, load_publication
-from video2data.video_curation.test_curation import config
+from video2data.core.workflow import Workflow, trace, validate_generation_origin, load_publication
+from video2data.tests.fixtures.video_config import config
 
 
 @pytest.fixture(scope='module')
@@ -181,9 +181,18 @@ def test_fewer_valid_prompts_cannot_complete_stage(vendor,tmp_path,monkeypatch):
 
 
 def test_imported_object_stage_is_not_shown_as_fresh_inference():
-    from video2data.video_curation.server import generation_stage_labels
+    from video2data.web.backend.server import generation_stage_labels
     prior=[dict(stage='objects',execution='succeeded',execution_mode='verified_result_import',model_called=False)]
     label=generation_stage_labels(prior)['objects']
     assert label[0]=='沿用物体筛选结果'
     assert '未重新调用' in label[2]
     assert generation_stage_labels([])['objects'][0]=='物体筛选'
+
+
+def test_source_snapshot_tracks_current_gpu_runtime_module():
+    from video2data.nav_generation.pipeline import source_snapshot
+    rows, payload = source_snapshot()
+    paths = {row["path"] for row in rows}
+    assert payload
+    assert "video2data/deploy/models/gpu_runtime.py" in paths
+    assert "video2data/video_curation/gpu_runtime.py" not in paths

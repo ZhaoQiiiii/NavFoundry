@@ -3,11 +3,11 @@ import numpy as np
 import pytest
 
 from video2data.common.storage.local import read_json
-from video2data.tasks.alignment.camera_pose_estimate.prediction_contract import (
+from video2data.core.stages.vipe.prediction_contract import (
     load_prediction,
     validate_prediction,
 )
-from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
+from video2data.core.stages.vipe.vipe_depth_entry import (
     write_prediction,
 )
 

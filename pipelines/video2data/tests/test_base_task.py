@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from video2data.tests.mocks import MockData, MockTask
-from video2data.core.base_task import BaseTask
+from video2data.common.base.base_task import BaseTask
 
 # ── 可配置的输入输出路径 ──────────────────────────────────────────────────────
 DEFAULT_INPUT_PATH = Path("/manifold-obs/world_model_data/self_built/UE/test/teat.json")

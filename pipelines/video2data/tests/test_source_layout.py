@@ -3,7 +3,7 @@
 import pytest
 
 from video2data.common.storage.local import digest
-from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
+from video2data.core.stages.export.sequence_bundle_contract import (
     SEQUENCE_BUNDLE_SCHEMA_VERSION,
     SEQUENCE_INDEX_SCHEMA_VERSION,
     build_sequence_dataset_identity,

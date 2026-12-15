@@ -8,9 +8,9 @@ import pytest
 
 from video2data.common.storage.local import read_json, sha256
 from video2data.configs.sections import load_video_template
-from video2data.tasks.acquisition.web_video_ingest.video_input import prepare_video_input
-from video2data.video_curation.test_curation import config  # noqa: F401  (pytest fixture)
-from video2data.workflows.web_video_to_dataset.workflow import validate_config
+from video2data.core.stages.register.input import prepare_video_input
+from video2data.tests.fixtures.video_config import config  # noqa: F401  (pytest fixture)
+from video2data.core.workflow import validate_config
 
 TEMPLATE = Path(__file__).resolve().parents[3] / "pipelines/video2data/configs/base.yaml"
 

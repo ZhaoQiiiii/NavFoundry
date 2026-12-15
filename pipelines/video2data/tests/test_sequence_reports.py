@@ -4,11 +4,11 @@ import json
 
 import pytest
 
-from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+from video2data.core.stages.export.managed_reports import (
     DERIVED_STAGES,
     STAGE_ORDER,
 )
-from video2data.tasks.evaluation.dataset_statistics.source_reports import (
+from video2data.core.stages.export.source_reports import (
     write_source_reports,
 )
 

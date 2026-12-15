@@ -9,16 +9,16 @@ import pytest
 
 from shared.sequence_data import load_sequence, read_depth_m
 from video2data.common.storage.local import atomic_json, digest, read_json, sha256
-from video2data.tasks.conversion.dataset_export.sequence_bundle import (
+from video2data.core.stages.export.sequence_bundle import (
     export_sequence_dataset,
 )
-from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+from video2data.core.stages.export.managed_reports import (
     STAGE_ORDER,
 )
-from video2data.tasks.evaluation.manifest_validate.sequence_bundle import (
+from video2data.core.verify.sequence_bundle import (
     verify_sequence_dataset,
 )
-from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+from video2data.core.dataset_bundle import (
     managed_exit_code,
 )
 
@@ -128,7 +128,7 @@ def test_sequence_bundle_publishes_only_after_validation(tmp_path, monkeypatch):
     assert not [path for path in output.glob("dataset_*") if path.is_dir()]
     assert not list(output.glob(".staging-*"))
 
-    import video2data.tasks.conversion.dataset_export.sequence_bundle as module
+    import video2data.core.stages.export.sequence_bundle as module
 
     monkeypatch.setattr(
         module, "verify_sequence_dataset",
@@ -316,7 +316,7 @@ def test_omitted_format_exports_sequence(tmp_path):
 
 
 def test_unknown_data_format_is_rejected(tmp_path):
-    from video2data.tasks.conversion.dataset_export.sequence_bundle import (
+    from video2data.core.stages.export.sequence_bundle import (
         export_sequence_dataset,
     )
 
@@ -334,7 +334,7 @@ def test_sequence_pure_export_never_calls_models_or_writes_windows(
         raise AssertionError("model path called")
 
     monkeypatch.setattr(
-        "video2data.workflows.web_video_to_dataset.workflow.Workflow.execute",
+        "video2data.core.workflow.Workflow.execute",
         forbidden)
 
     _, result = export(tmp_path, snapshot([sequence_clip()]))
@@ -398,10 +398,10 @@ def test_inventory_has_one_owner_per_file(tmp_path):
 
 
 def test_new_layout_never_reuses_old_package_directory(tmp_path):
-    from video2data.tasks.conversion.dataset_export.sequence_bundle import (
+    from video2data.core.stages.export.sequence_bundle import (
         snapshot_content_sha256,
     )
-    from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
+    from video2data.core.stages.export.sequence_bundle_contract import (
         build_sequence_dataset_identity,
     )
 
@@ -536,7 +536,7 @@ def test_changed_snapshot_does_not_reuse_stale_package(tmp_path):
 def test_source_hash_cache_is_shared_by_rgb_writes(tmp_path, monkeypatch):
     import numpy as np
 
-    from video2data.tasks.conversion.dataset_export import sequence_data
+    from video2data.core.stages.export import sequence_data
 
     source_file = tmp_path / "source.mp4"
     source_file.write_bytes(b"source-bytes")
@@ -581,7 +581,7 @@ def test_sequence_exit_codes(tmp_path):
 
 
 def test_export_verify_review_and_reader_share_contract(tmp_path):
-    from video2data.managed_publication import load_managed_dataset
+    from video2data.core.review import load_managed_dataset
 
     _, result = export(tmp_path, snapshot([sequence_clip()]))
     bundle = Path(result["dataset_dir"])
@@ -604,7 +604,7 @@ def test_export_verify_review_and_reader_share_contract(tmp_path):
 ])
 def test_old_sequence_package_format_is_explicitly_unsupported(
         tmp_path, schema):
-    from video2data.managed_publication import load_managed_dataset
+    from video2data.core.review import load_managed_dataset
 
     bundle = tmp_path / "old"
     bundle.mkdir()
@@ -619,7 +619,7 @@ def test_old_sequence_package_format_is_explicitly_unsupported(
 
 
 def test_verified_source_sha_caches_unchanged_source(tmp_path, monkeypatch):
-    from video2data.tasks.conversion.dataset_export import sequence_data
+    from video2data.core.stages.export import sequence_data
 
     source_file = tmp_path / "source.mp4"
     source_file.write_bytes(b"source-bytes")
@@ -636,7 +636,7 @@ def test_verified_source_sha_caches_unchanged_source(tmp_path, monkeypatch):
 
 
 def test_source_hash_cache_invalidates_on_change(tmp_path, monkeypatch):
-    from video2data.tasks.conversion.dataset_export import sequence_data
+    from video2data.core.stages.export import sequence_data
 
     source_file = tmp_path / "source.mp4"
     source_file.write_bytes(b"first")
@@ -661,7 +661,7 @@ def test_source_hash_cache_invalidates_on_change(tmp_path, monkeypatch):
 def test_source_change_during_read_is_rejected(tmp_path, monkeypatch):
     import numpy as np
 
-    from video2data.tasks.conversion.dataset_export import sequence_data
+    from video2data.core.stages.export import sequence_data
 
     source_file = tmp_path / "source.mp4"
     source_file.write_bytes(b"first")
@@ -679,10 +679,10 @@ def test_source_change_during_read_is_rejected(tmp_path, monkeypatch):
 
 
 def _bundle_for_index_cache(tmp_path):
-    from video2data.managed_publication import (
+    from video2data.core.review import (
         BUNDLE_CACHE, INDEX_CACHE,
     )
-    from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
+    from video2data.core.stages.export.sequence_bundle_contract import (
         resolve_sequence_layout,
     )
 
@@ -696,7 +696,7 @@ def _bundle_for_index_cache(tmp_path):
 
 
 def test_load_index_reuses_unchanged_parse(tmp_path, monkeypatch):
-    from video2data import managed_publication
+    from video2data.core import review as managed_publication
 
     bundle, manifest, layout = _bundle_for_index_cache(tmp_path)
     calls = {"sha256": 0, "read_json": 0, "validate": 0}
@@ -728,7 +728,7 @@ def test_load_index_reuses_unchanged_parse(tmp_path, monkeypatch):
 def test_cached_index_does_not_skip_inventory_check(tmp_path):
     import numpy as np
 
-    from video2data import managed_publication
+    from video2data.core import review as managed_publication
 
     bundle, manifest, layout = _bundle_for_index_cache(tmp_path)
     managed_publication.load_index(bundle, manifest, layout)
@@ -760,7 +760,7 @@ def test_cached_index_does_not_skip_inventory_check(tmp_path):
 
 
 def test_index_cache_invalidates_on_manifest_change(tmp_path, monkeypatch):
-    from video2data import managed_publication
+    from video2data.core import review as managed_publication
 
     bundle, manifest, layout = _bundle_for_index_cache(tmp_path)
     calls = {"sha256": 0, "read_json": 0, "validate": 0}

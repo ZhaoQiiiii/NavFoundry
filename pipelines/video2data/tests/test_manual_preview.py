@@ -7,8 +7,8 @@ import pytest
 import requests
 
 from video2data.common.storage.local import atomic_json, read_json
-from video2data.video_curation.test_curation import config
-from video2data.workflows.web_video_to_dataset import manual
+from video2data.tests.fixtures.video_config import config
+from video2data.core import manual
 from video2data.web.backend.manual_preview import preview, preview_file
 from video2data.web.backend.server import handler
 
@@ -96,3 +96,10 @@ def test_preview_rejects_modified_receipt(config):
     value = read_json(path); value['value'][0]['sample_id'] = 'tampered'; atomic_json(path,value)
     with pytest.raises(ValueError, match='changed_stage_manifest'):
         preview(config['root'], rid, 'register')
+
+
+def test_manual_page_copy_command_uses_core_module():
+    page = Path(__file__).resolve().parents[1] / "web/frontend/pages/manual.html"
+    html = page.read_text(encoding="utf-8")
+    assert "-m video2data.core step" in html
+    assert "video2data.workflows.web_video_to_dataset" not in html

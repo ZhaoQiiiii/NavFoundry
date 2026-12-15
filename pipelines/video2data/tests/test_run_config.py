@@ -215,7 +215,8 @@ def test_operators_resolve_to_responsibility_implementations():
         operator = REGISTRY.get(name)
         module, attr = operator.target.split(":")
         function = getattr(import_module(module), attr)
-        assert function.__module__.startswith("video2data.tasks.")
+        prefix = "video2data.core." if name in {"register", "quality", "analysis", "vipe", "publish", "verify"} else "video2data.tasks."
+        assert function.__module__.startswith(prefix)
 
 
 def test_qwen_model_config_survives_caption_rename():
@@ -227,7 +228,7 @@ def test_managed_stage_order_is_core_only():
     from video2data.tasks.registry import (
         LEGACY_VIDEO_ORDER, VIDEO_ORDER,
     )
-    from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+    from video2data.core.stages.export.managed_reports import (
         STAGE_ORDER,
     )
 
@@ -240,7 +241,7 @@ def test_managed_stage_order_is_core_only():
 
 def test_removed_stages_are_absent_from_managed_order():
     from video2data.tasks.registry import VIDEO_ORDER
-    from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+    from video2data.core.stages.export.managed_reports import (
         STAGE_ORDER,
     )
 
@@ -252,7 +253,7 @@ def test_removed_stages_are_absent_from_managed_order():
 
 def test_source_pose_stage_is_removed():
     from video2data.tasks.registry import REGISTRY, VIDEO_ORDER
-    from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+    from video2data.core.stages.export.managed_reports import (
         STAGE_ORDER,
     )
     names = {operator["name"] for operator in REGISTRY.describe()}

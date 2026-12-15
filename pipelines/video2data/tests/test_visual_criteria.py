@@ -5,7 +5,7 @@ import tempfile
 from video2data.common.storage.local import atomic_json, sha256
 from video2data.tasks.annotation.vlm_caption import visual_criteria as op
 from video2data.tasks.evaluation.dataset_statistics import visual_criteria as ev
-from video2data.workflows.web_video_to_dataset.visual_criteria import evidence_indices, signature, verified_result
+from video2data.workflows.screening.visual_criteria import evidence_indices, signature, verified_result
 
 
 class VisualCriteriaTests(unittest.TestCase):

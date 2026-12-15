@@ -11,7 +11,7 @@ import time
 import requests
 
 from video2data.common.storage.local import atomic_json, sha256, read_json, digest
-from video2data.video_curation.gpu_runtime import verify_weights
+from video2data.deploy.models.gpu_runtime import verify_weights
 from .vendor import command_environment
 
 

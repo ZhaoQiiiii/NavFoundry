@@ -9,7 +9,7 @@ from video2data.common.inference.codex_cli import session_identity
 from video2data.tasks.annotation.vlm_caption import prompt_video_screening as protocol
 from video2data.tasks.processing.filter.prompt_video_evidence import assert_blind
 from video2data.tasks.evaluation.dataset_statistics.prompt_video_screening import summarize
-from video2data.workflows.web_video_to_dataset.prompt_video_screening import cached
+from video2data.workflows.screening.prompt_video_screening import cached
 
 
 class StrictPromptVideoTests(unittest.TestCase):
@@ -80,6 +80,14 @@ class StrictPromptVideoTests(unittest.TestCase):
             p.write_text(json.dumps(dict(type='turn_context',payload={'model':'gpt-6-luna'}))+'\n')
             self.assertTrue(session_identity('id123','gpt-6-luna',root)['verified'])
             self.assertFalse(session_identity('id123','gpt-6.1-terra',root)['verified'])
+
+
+def test_code_identity_tracks_current_screening_module():
+    from pathlib import Path
+    from video2data.tasks.processing.filter.prompt_video_evidence import CODE_FILES, code_identity
+    assert "video2data/workflows/screening/prompt_video_screening.py" in CODE_FILES
+    assert "video2data/workflows/web_video_to_dataset/prompt_video_screening.py" not in CODE_FILES
+    assert code_identity(Path(__file__).resolve().parents[2])
 
 
 if __name__=='__main__':unittest.main()

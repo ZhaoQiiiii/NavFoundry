@@ -7,7 +7,7 @@ from video2data.common.storage.local import atomic_bytes, atomic_json, digest, r
 from video2data.tasks.registry import REGISTRY, VIDEO_ORDER, validate_video_order
 
 FAMILIES = {
-    "video_to_review": "video2data.workflows.web_video_to_dataset",
+    "video_to_review": "video2data.core",
     "generated_video_to_review": "video2data.workflows.generated_video_to_review",
     "mine_rosbag_to_review": "video2data.cli",
 }
@@ -109,11 +109,11 @@ def load_project_profile(path, workflow):
 def materialize_video_inputs(config_path, runtime):
     """Build the video branch inputs from run.video / run.input_dir before freezing."""
     from video2data.configs.run_config import load_run_config
-    from video2data.tasks.acquisition.web_video_ingest.video_input import (
+    from video2data.core.stages.register.input import (
         collect_video_inputs,
         input_videos,
     )
-    from video2data.workflows.web_video_to_dataset.workflow import (
+    from video2data.core.workflow import (
         validate_config,
     )
 

@@ -1,7 +1,7 @@
 import json
 import pytest
 from video2data.tasks.annotation.vlm_caption import parse_annotation, annotation_schema
-from video2data.tasks.conversion.dataset_export.media_bundle import export_bundles
+from video2data.core.stages.export.media_bundle import export_bundles
 from video2data.common.storage.local import read_json
 
 
@@ -37,7 +37,7 @@ def test_bundle_uses_exact_caption_and_only_matching_shot(tmp_path):
 def test_adaptive_scene_detects_nonperiodic_cut_and_keeps_evidence(tmp_path):
     import cv2
     import numpy as np
-    from video2data.tasks.processing.prepare_analysis import prepare_analysis
+    from video2data.core.stages.analysis import prepare_analysis
     p=tmp_path/'cut.mp4';writer=cv2.VideoWriter(str(p),cv2.VideoWriter_fourcc(*'mp4v'),10,(96,64))
     for i in range(72):
         frame=np.zeros((64,96,3),dtype=np.uint8);frame[:]=(0,0,255) if i<31 else (0,255,0);writer.write(frame)

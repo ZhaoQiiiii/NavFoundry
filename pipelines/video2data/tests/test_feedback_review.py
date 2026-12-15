@@ -81,7 +81,7 @@ class FeedbackReviewTests(unittest.TestCase):
         self.assertEqual(report.evidence_policy(raw,'presence',[])['physical_status'],'anomaly')
 
     def test_resume_continues_other_failures_if_first_retry_still_fails(self):
-        from video2data.workflows.web_video_to_dataset import visual_criteria as workflow
+        from video2data.workflows.screening import visual_criteria as workflow
         cfg={'settings':{'operator':'feedback_criteria','workers':2}}
         rows=[{'sample_id':'a'},{'sample_id':'b'}]
         attempts=[]

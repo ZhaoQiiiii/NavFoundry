@@ -9,15 +9,15 @@ import numpy as np
 import pytest
 
 from video2data.common.storage.local import atomic_json, inventory, read_json, sha256
-from video2data.tasks.alignment.camera_pose_estimate.shared import restore_part
-from video2data.tasks.alignment.camera_pose_estimate.vipe import run_logged, vipe_pose
-from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
+from video2data.core.stages.vipe.shared import restore_part
+from video2data.core.stages.vipe.vipe import run_logged, vipe_pose
+from video2data.core.stages.vipe.vipe_depth_entry import (
     assemble_prediction,
     build_timeline,
     read_native_geometry,
     write_prediction,
 )
-from video2data.tasks.alignment.camera_pose_estimate.prediction_contract import (
+from video2data.core.stages.vipe.prediction_contract import (
     artifact_mode,
     load_prediction,
     validate_artifact_mode_for_profile,
@@ -191,7 +191,7 @@ def test_run_logged_enforces_timeout_and_reaps_process(tmp_path):
 
 
 def test_gpu_entry_drops_adapter_shadow_from_import_path():
-    import video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry as entry
+    import video2data.core.stages.vipe.vipe_depth_entry as entry
     adapter = Path(entry.__file__).resolve().parent
     sys.path.insert(0, str(adapter))
     entry.drop_adapter_shadow()
@@ -199,7 +199,7 @@ def test_gpu_entry_drops_adapter_shadow_from_import_path():
 
 
 def test_prediction_entry_passes_native_vipe_output_root(tmp_path, monkeypatch):
-    import video2data.tasks.alignment.camera_pose_estimate.vipe as adapter
+    import video2data.core.stages.vipe.vipe as adapter
 
     captured = {}
 
@@ -228,7 +228,7 @@ def test_depth_pose_shot_end_to_end_with_fake_vipe(tmp_path):
     import json
 
     from video2data.common.storage.local import atomic_json, sha256
-    from video2data.tasks.alignment.camera_pose_estimate.vipe import vipe_pose
+    from video2data.core.stages.vipe.vipe import vipe_pose
 
     fake = tmp_path / "fake_vipe.py"
     fake.write_text(f"""#!{sys.executable}
@@ -281,7 +281,7 @@ else:
 
 
 def test_read_native_depth_prefers_official_package_over_adapter(tmp_path):
-    import video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry as entry
+    import video2data.core.stages.vipe.vipe_depth_entry as entry
 
     fake_root = tmp_path / "site"
     (fake_root / "vipe/utils").mkdir(parents=True)
@@ -309,7 +309,7 @@ def test_read_native_depth_prefers_official_package_over_adapter(tmp_path):
 
 
 def test_inference_video_scales_full_source(tmp_path):
-    from video2data.tasks.alignment.camera_pose_estimate.shared import inference_video
+    from video2data.core.stages.vipe.shared import inference_video
     from video2data.common.io.video import probe
 
     video = tmp_path / "source.mp4"
@@ -326,7 +326,7 @@ def test_inference_video_scales_full_source(tmp_path):
 
 
 def test_inference_video_keeps_small_full_source(tmp_path):
-    from video2data.tasks.alignment.camera_pose_estimate.shared import inference_video
+    from video2data.core.stages.vipe.shared import inference_video
 
     video = tmp_path / "source.mp4"
     write_test_video(video)
@@ -339,7 +339,7 @@ def test_inference_video_keeps_small_full_source(tmp_path):
 
 
 def test_inference_video_does_not_scale_legacy_segment(tmp_path):
-    from video2data.tasks.alignment.camera_pose_estimate.shared import inference_video
+    from video2data.core.stages.vipe.shared import inference_video
 
     legacy = tmp_path / "legacy.mp4"
     legacy.write_bytes(b"legacy")
@@ -487,3 +487,8 @@ def test_vipe_pose_allows_two_workers_on_one_gpu(tmp_path):
     result = vipe_pose(source, windows, qc, tmp_path, folder, config)
     assert result["execution"] == "succeeded"
     assert {read_gpu(folder, "window_1"), read_gpu(folder, "window_2")} == {"0"}
+
+
+def test_vipe_runtime_root_resolves_to_pipelines():
+    from video2data.core.stages.vipe.vipe_depth_entry import RUNTIME_ROOT
+    assert RUNTIME_ROOT.name == "pipelines"

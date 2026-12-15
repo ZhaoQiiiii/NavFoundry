@@ -9,7 +9,7 @@ from video2data.common.storage.local import inventory, read_json, sha256
 from video2data.common.storage.objects import LocalObjectStore, split_prefix
 from video2data.common.storage.secret_scan import scan_bytes
 from video2data.tasks import delivery
-from video2data.workflows.mine_rosbag_to_review import MineReviewWorkflow
+from video2data.workflows.mine_rosbag_to_dataset.workflow import MineReviewWorkflow
 from video2data.tests.test_drone_lineage import config  # noqa: F401  (fixture)
 
 

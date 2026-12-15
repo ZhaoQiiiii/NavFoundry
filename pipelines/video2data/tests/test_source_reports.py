@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 
 from video2data.common.storage.local import read_json
-from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
+from video2data.core.stages.export.managed_reports import (
     STAGE_ORDER,
 )
-from video2data.tasks.evaluation.dataset_statistics.source_reports import (
+from video2data.core.stages.export.source_reports import (
     build_source_report_snapshots,
     write_source_reports,
 )
@@ -21,8 +21,8 @@ SHORT_B = "d" * 24
 
 
 def test_report_helpers_are_importable_from_report_common():
-    from video2data.tasks.evaluation.dataset_statistics import managed_reports
-    from video2data.tasks.evaluation.dataset_statistics.report_common import (
+    from video2data.core.stages.export import managed_reports
+    from video2data.core.stages.export.report_common import (
         REPORTS_SCHEMA_VERSION,
         SAFE_NAME,
         SECRET_KEYS,

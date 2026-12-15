@@ -2,10 +2,10 @@
 import numpy as np
 import pytest
 
-from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
+from video2data.core.stages.export.sequence_bundle_contract import (
     build_sequence_identity,
 )
-from video2data.tasks.segmentation.sequence_clips import split_sequence_clips
+from video2data.core.stages.export.sequence_clips import split_sequence_clips
 
 SHA = "a" * 64
 
@@ -129,7 +129,7 @@ def test_split_identity_matches_writer_identity():
 
 
 def test_review_range_rejection_marks_less_than_two_frames():
-    from video2data.tasks.segmentation.clip_policy import review_range_rejection
+    from video2data.core.stages.export.clip_policy import review_range_rejection
 
     assert review_range_rejection(30, 31) == "too_short"
     assert review_range_rejection(30, 30) == "too_short"
@@ -137,7 +137,7 @@ def test_review_range_rejection_marks_less_than_two_frames():
 
 
 def test_split_exposes_single_frame_tail_for_managed_rejection():
-    from video2data.tasks.segmentation.clip_policy import review_range_rejection
+    from video2data.core.stages.export.clip_policy import review_range_rejection
 
     record = sample([window_record("window_1", 0, 6)])
     source_indices = np.asarray([0, 1, 2, 3, 5])
@@ -159,7 +159,7 @@ def coverage_windows(*ranges):
 
 
 def test_coverage_accepts_materialized_and_skipped_ranges():
-    from video2data.tasks.evaluation.manifest_validate.video import (
+    from video2data.core.verify.video import (
         validate_segmentation_coverage,
     )
 
@@ -171,7 +171,7 @@ def test_coverage_accepts_materialized_and_skipped_ranges():
 
 
 def test_coverage_requires_full_materialization_without_skipped_ranges():
-    from video2data.tasks.evaluation.manifest_validate.video import (
+    from video2data.core.verify.video import (
         validate_segmentation_coverage,
     )
 
@@ -185,7 +185,7 @@ def test_coverage_requires_full_materialization_without_skipped_ranges():
 
 
 def test_coverage_rejects_duplicate_or_overlapping_ranges():
-    from video2data.tasks.evaluation.manifest_validate.video import (
+    from video2data.core.verify.video import (
         validate_segmentation_coverage,
     )
 
@@ -203,7 +203,7 @@ def test_coverage_rejects_duplicate_or_overlapping_ranges():
 
 
 def test_coverage_rejects_forged_or_mismatched_skipped_ranges():
-    from video2data.tasks.evaluation.manifest_validate.video import (
+    from video2data.core.verify.video import (
         validate_segmentation_coverage,
     )
 

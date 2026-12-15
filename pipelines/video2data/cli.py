@@ -9,7 +9,7 @@ from video2data.config import Config
 from video2data.tasks.acquisition import acquire
 from video2data.tasks.evaluation import verify_run, verify_lineage
 from video2data.tasks.delivery import deliver, verify_delivery
-from video2data.workflows.mine_rosbag_to_review import MineReviewWorkflow
+from video2data.workflows.mine_rosbag_to_dataset.workflow import MineReviewWorkflow
 
 
 def main():

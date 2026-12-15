@@ -10,7 +10,7 @@ import zipfile
 from importlib.metadata import version
 
 import numpy as np
-from video2data.core.base_workflow import BaseWorkflow
+from video2data.common.base.base_workflow import BaseWorkflow
 from video2data.common.lineage.client import Outbox, make_event, clean_error, utc_now
 from video2data.common.storage.local import atomic_json, atomic_bytes, canonical, digest, sha256, read_json, inventory, fsync_dir, locked
 from video2data.tasks.base import DroneTask, DataError

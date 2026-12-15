@@ -51,7 +51,7 @@ def source_bundle():
     base = Path(__file__).resolve().parents[2]
     paths = sorted(set(
         list((base / "video2data/common").rglob("*.py")) +
-        list((base / "video2data/core").glob("*.py")) +
+        list((base / "video2data/core").rglob("*.py")) +
         list((base / "video2data/multisource").glob("*.py")) +
         list((base / "video2data/multisource").glob("*.html")) +
         [base / "video2data/tasks/base.py", base / "video2data/review_server.py",

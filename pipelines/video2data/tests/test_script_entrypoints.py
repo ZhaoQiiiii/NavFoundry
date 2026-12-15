@@ -51,7 +51,7 @@ def test_python_entrypoint_finds_runtime_from_another_directory(script, tmp_path
 
 
 def test_vipe_entry_prefers_official_package(tmp_path):
-    from video2data.tasks.alignment.camera_pose_estimate import vipe
+    from video2data.core.stages.vipe import vipe
 
     package = tmp_path / "vipe" / "cli"
     package.mkdir(parents=True)

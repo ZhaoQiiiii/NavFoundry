@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from video2data.common.inference.codex_cli import vision_call
-from video2data.workflows.web_video_to_dataset import whole_video_screening as wf
+from video2data.workflows.screening import whole_video_screening as wf
 
 
 class WholeVideoTests(unittest.TestCase):

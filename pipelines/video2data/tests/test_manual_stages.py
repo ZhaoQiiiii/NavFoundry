@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 from video2data.common.storage.local import atomic_json, read_json, sha256
-from video2data.video_curation.test_curation import config
-from video2data.workflows.web_video_to_dataset import manual
-from video2data.workflows.web_video_to_dataset.workflow import Workflow
+from video2data.tests.fixtures.video_config import config
+from video2data.core import manual
+from video2data.core.workflow import Workflow
 from video2data.tasks.registry import VIDEO_ORDER, REGISTRY
 
 
@@ -159,7 +159,7 @@ def test_manual_http_before_publication(config):
 
 
 def test_cli_requires_explicit_run_and_stage(config,tmp_path,capsys):
-    from video2data.workflows.web_video_to_dataset.__main__ import main
+    from video2data.core.__main__ import main
     path=tmp_path/'config.json';atomic_json(path,config)
     with pytest.raises(SystemExit):main(['step','--config',str(path),'--stage','quality'])
     with pytest.raises(SystemExit):main(['step','--config',str(path),'--run-id','bad'])
@@ -170,7 +170,7 @@ def test_cli_requires_explicit_run_and_stage(config,tmp_path,capsys):
 def test_cli_diagnostics_do_not_break_json(capsys):
     import logging
     import sys
-    from video2data.workflows.web_video_to_dataset.__main__ import diagnostics_to_stderr
+    from video2data.core.__main__ import diagnostics_to_stderr
     logger=logging.getLogger('manual_json_test');logger.propagate=False
     handler=logging.StreamHandler(sys.stdout);logger.addHandler(handler)
     try:

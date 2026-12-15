@@ -7,15 +7,15 @@ publish_legacy=True 的兼容路径。vipe 是历史阶段键，当前固定使�
 caption 等旧阶段仍在 REGISTRY 中供 legacy 使用，但不在 managed 主链。
 availability=not_implemented 的条目只有能力说明，不能当作已执行的算子。
 """
-from video2data.common.core import Operator, OperatorRegistry
+from video2data.common.base import Operator, OperatorRegistry
 
 T = "video2data.tasks."
 REGISTRY = OperatorRegistry([
-    Operator("register", "acquisition", T+"acquisition.synthetic.model_video_ingest:register"),
-    Operator("quality", "processing", T+"processing.filter.media_quality_filter:quality"),
+    Operator("register", "acquisition", "video2data.core.stages.register:register"),
+    Operator("quality", "processing", "video2data.core.stages.quality:quality"),
     Operator("duplicates", "processing", T+"processing.clean.video_deduplicate:duplicates"),
-    Operator("analysis", "processing", T+"processing.prepare_analysis:prepare_analysis"),
-    Operator("vipe", "alignment", T+"alignment.camera_pose_estimate:estimate", "gpu", limitation="ViPE camera pose estimation"),
+    Operator("analysis", "processing", "video2data.core.stages.analysis:prepare_analysis"),
+    Operator("vipe", "alignment", "video2data.core.stages.vipe:estimate", "gpu", limitation="ViPE camera pose estimation"),
     Operator("caption", "annotation", T+"annotation.vlm_caption:annotate", "model_service"),
     Operator("semantic_gate", "annotation", T+"evaluation.multimodal_consistency:screen_rows", limitation="review suggestions, not collision truth"),
     Operator("visual_criteria", "annotation", T+"annotation.vlm_caption.visual_criteria:inspect", "model_service", limitation="observations separate from physical anomalies; manual confirmation required"),
@@ -24,9 +24,9 @@ REGISTRY = OperatorRegistry([
     Operator("prompt_video_parse", "annotation", T+"annotation.vlm_caption.prompt_video_screening:parse", "model_service", limitation="strict prompt/frame references; independent model responses are not human truth"),
     Operator("prompt_video_summary", "evaluation", T+"evaluation.dataset_statistics.prompt_video_screening:summarize", limitation="reject/review/retain-candidate separate from incomplete execution; human confirmation required"),
     Operator("segments", "segmentation", T+"segmentation.fixed_clip:segmentation", limitation="analysis windows, not action boundaries"),
-    Operator("publish", "conversion", T+"conversion.dataset_export:publish", limitation="review only"),
-    Operator("sequence_export", "conversion", T+"conversion.dataset_export.sequence_bundle:export_sequence_dataset"),
-    Operator("verify", "evaluation", T+"evaluation.manifest_validate.video:verify"),
+    Operator("publish", "conversion", "video2data.core.stages.export:publish", limitation="review only"),
+    Operator("sequence_export", "conversion", "video2data.core.stages.export.sequence_bundle:export_sequence_dataset"),
+    Operator("verify", "evaluation", "video2data.core.verify.video:verify"),
     Operator("rosbag_ingest", "acquisition", T+"acquisition.real.rosbag_ingest:acquire"),
     Operator("rosbag_prepare", "processing", T+"processing.standardize.sensor_standardize.rosbag:prepare"),
     Operator("rosbag_to_bev", "conversion", T+"conversion.rosbag_to_bev:render_chunk"),

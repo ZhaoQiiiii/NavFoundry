@@ -236,7 +236,7 @@ def bounded_frame_range(pts, max_seconds, max_frames=None):
 def model_command(vipe, clip, output):
     args = ["infer", str(clip), "-p", "pose_only", "-o", str(output)]
     if vipe.get("python"):
-        entry = Path(__file__).resolve().parents[4] / "pipelines/video2data/tasks/alignment/camera_pose_estimate/vipe_entry.py"
+        entry = Path(__file__).resolve().parents[4] / "pipelines/video2data/core/stages/vipe/vipe_entry.py"
         return [vipe["python"], str(entry), *args]
     return [vipe["executable"], *args]
 

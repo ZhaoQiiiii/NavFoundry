@@ -17,7 +17,7 @@ CODE_FILES = [
     'video2data/tasks/processing/filter/prompt_video_evidence.py',
     'video2data/tasks/annotation/vlm_caption/prompt_video_screening.py',
     'video2data/tasks/evaluation/dataset_statistics/prompt_video_screening.py',
-    'video2data/workflows/web_video_to_dataset/prompt_video_screening.py',
+    'video2data/workflows/screening/prompt_video_screening.py',
 ]
 LABEL_KEYS = {'human', 'human_status', 'reviewer', 'feedback', 'ground_truth',
               'original_reasons', 'retained_reason_codes', 'prior_results'}

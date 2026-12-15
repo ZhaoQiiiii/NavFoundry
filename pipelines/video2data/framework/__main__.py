@@ -90,13 +90,13 @@ def main(argv=None):
             identity_path = run_dir/"identity.json"
             if identity_path.is_file() \
                     and read_json(identity_path).get("publication_mode") == "sequence":
-                from video2data.workflows.web_video_to_dataset.dataset_bundle import _rows_from_run
-                from video2data.workflows.web_video_to_dataset.workflow import sequence_run_verification
+                from video2data.core.dataset_bundle import _rows_from_run
+                from video2data.core.workflow import sequence_run_verification
                 verification = sequence_run_verification(
                     run_dir, _rows_from_run(run_dir),
                     read_json(run_dir/"config.json"))
                 return 0 if verification.get("processing_complete") is True else 2
-        from video2data.video_curation.workflow import verify
+        from video2data.core.workflow import verify
         return 0 if verify(runtime["root"],rid,live=True)["full_plan_complete"] else 2
     return code
 

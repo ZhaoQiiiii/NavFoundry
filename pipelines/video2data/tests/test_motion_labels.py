@@ -4,8 +4,8 @@ import pytest
 from scipy.spatial.transform import Rotation
 
 from video2data.common.storage.local import sha256
-from video2data.tasks.alignment.camera_pose_estimate.geometry_quality import check_geometry
-from video2data.tasks.alignment.camera_pose_estimate.motion_labels import build_motion_labels
+from video2data.core.stages.vipe.geometry_quality import check_geometry
+from video2data.core.stages.vipe.motion_labels import build_motion_labels
 
 
 def media(tmp_path):

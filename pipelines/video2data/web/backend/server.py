@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from video2data.common.storage.local import read_json, safe_child
-from video2data.workflows.web_video_to_dataset.stages import LEGACY_STAGES
+from video2data.core.stage_labels import LEGACY_STAGES
 from .resources import asset_path, page_path
 from video2data.publication import load_publication, trace, review, publish_revision
 
@@ -100,21 +100,21 @@ def handler(root, run_id):
                     return self.send_file(page_path('results.html'))
                 if url.path == '/api/stages':
                     import sys
-                    from video2data.workflows.web_video_to_dataset.manual import status
+                    from video2data.core.manual import status
                     result=status(root,run_id)
                     result['runtime_config']=str(root/'runs'/run_id/'config.json')
                     result['python']=sys.executable
                     result['working_directory']=str(Path(__file__).resolve().parents[4] / 'pipelines')
                     return self.reply(200,result)
                 if url.path == '/api/stage-result':
-                    from video2data.workflows.web_video_to_dataset.manual import result, stage_name
+                    from video2data.core.manual import result, stage_name
                     try:
                         stage_name(q['stage'][0])
                     except ValueError:
                         return self.reply(404, {'error':'unknown_stage'})
                     return self.reply(200,result(root,run_id,q['stage'][0],q.get('sample',[None])[0]))
                 if url.path == '/api/stage-preview':
-                    from video2data.workflows.web_video_to_dataset.manual import stage_name
+                    from video2data.core.manual import stage_name
                     from .manual_preview import preview
                     try:
                         stage_name(q['stage'][0])
@@ -122,7 +122,7 @@ def handler(root, run_id):
                         return self.reply(404, {'error':'unknown_stage'})
                     return self.reply(200,preview(root,run_id,q['stage'][0]))
                 if url.path == '/stage-media':
-                    from video2data.workflows.web_video_to_dataset.manual import stage_name
+                    from video2data.core.manual import stage_name
                     from .manual_preview import preview_file
                     try:
                         stage_name(q['stage'][0])

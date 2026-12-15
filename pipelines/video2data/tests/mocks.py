@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import Any
 
 from video2data.common import DataSaver
-from video2data.core.base_task import BaseTask
-from video2data.core.base_workflow import BaseWorkflow
+from video2data.common.base.base_task import BaseTask
+from video2data.common.base.base_workflow import BaseWorkflow
 
 
 # ═════════════════════════════════════════════════════════════════════════════

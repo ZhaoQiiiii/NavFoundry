@@ -3,7 +3,7 @@ import pytest
 import yaml
 from video2data.common.storage.local import atomic_json
 from video2data.tasks.evaluation.dataset_statistics.batch_report import summarize
-from video2data.workflows.web_video_to_dataset import batch
+from video2data.workflows.screening import batch
 from video2data.tests.test_run_config import with_sections, valid_config
 
 
@@ -45,7 +45,7 @@ def test_cached_tartan_source_crc_checked_without_network(tmp_path):
 
 def test_failed_verification_receipt_does_not_skip_stage_retry(
         tmp_path, monkeypatch):
-    from video2data.workflows.web_video_to_dataset import workflow
+    from video2data.core import workflow
     from video2data.common.storage.local import sha256
     cfg=tmp_path/'config.json';atomic_json(cfg,{})
     run=tmp_path/'runs/test'
@@ -70,7 +70,7 @@ def test_failed_verification_receipt_does_not_skip_stage_retry(
 
 
 def test_failed_sequence_verification_is_not_success(tmp_path, monkeypatch):
-    from video2data.workflows.web_video_to_dataset import workflow
+    from video2data.core import workflow
     from video2data.common.storage.local import sha256
     cfg=tmp_path/'config.json';atomic_json(cfg,{})
     run=tmp_path/'runs/test'

@@ -28,7 +28,7 @@ from video2data.deploy.models import gpu_runtime
 from video2data.tasks.annotation.task_annotate.semantic_gate import assess, requirements
 
 
-from video2data.tasks.alignment.camera_pose_estimate.shared import *
+from video2data.core.stages.vipe.shared import *
 from . import visual_audit
 
 CAPTION_VERSION = "video-observation-paragraph-v1"

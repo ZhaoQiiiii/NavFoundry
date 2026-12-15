@@ -9,7 +9,7 @@ from video2data.common.storage.local import atomic_json,sha256
 from video2data.tasks.annotation.vlm_caption import local_screening as model
 from video2data.tasks.processing.filter import local_evidence as media
 from video2data.tasks.evaluation.dataset_statistics import local_screening as ev
-from video2data.workflows.web_video_to_dataset import local_screening as wf
+from video2data.workflows.screening import local_screening as wf
 
 class LocalEvidenceTests(unittest.TestCase):
     def test_regions_fixed_union_and_clamped(self):

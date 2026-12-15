@@ -21,7 +21,7 @@ from video2data.tasks.acquisition import acquire
 from video2data.tasks.base import DataError
 from video2data.tasks.processing import xyz_from_cloud
 from video2data.tasks.evaluation import verify_files
-from video2data.workflows.mine_rosbag_to_review import MineReviewWorkflow
+from video2data.workflows.mine_rosbag_to_dataset.workflow import MineReviewWorkflow
 
 
 def cloud(index=0, invalid=False, frame_id="world", header_ns=None):

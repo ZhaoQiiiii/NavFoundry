@@ -1,5 +1,5 @@
 from video2data.common.storage.local import atomic_json, read_json
-from video2data.workflows.web_video_to_dataset import full_replay as replay
+from video2data.workflows.screening import full_replay as replay
 
 
 def test_specialists_only_select_generated_sources(tmp_path):

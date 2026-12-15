@@ -13,13 +13,13 @@ from video2data.configs.run_config import (
     run_paths,
     validate_sequence_export_policy,
 )
-from video2data.tasks.conversion.dataset_export.sequence_bundle import (
+from video2data.core.stages.export.sequence_bundle import (
     export_sequence_dataset,
 )
-from video2data.tasks.evaluation.manifest_validate.sequence_bundle import (
+from video2data.core.verify.sequence_bundle import (
     verify_sequence_dataset,
 )
-from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+from video2data.core.dataset_bundle import (
     managed_exit_code,
     managed_run_snapshot,
     sequence_verification_complete,
@@ -39,10 +39,10 @@ def review_resources():
 
 def _recomputed_sequence_verification(run, runtime_config):
     """Recompute verification from current artifacts for managed sequence runs."""
-    from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+    from video2data.core.dataset_bundle import (
         _rows_from_run,
     )
-    from video2data.workflows.web_video_to_dataset.workflow import (
+    from video2data.core.workflow import (
         sequence_run_verification,
     )
     return sequence_run_verification(

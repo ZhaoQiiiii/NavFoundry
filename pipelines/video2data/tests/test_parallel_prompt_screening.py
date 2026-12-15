@@ -6,7 +6,7 @@ import threading
 import time
 import unittest
 
-from video2data.workflows.web_video_to_dataset.parallel_prompt_screening import process_sample
+from video2data.workflows.screening.parallel_prompt_screening import process_sample
 
 
 class ParallelPromptTests(unittest.TestCase):

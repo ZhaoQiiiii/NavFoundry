@@ -2,7 +2,7 @@ import unittest
 import json
 from video2data.tasks.processing.filter.temporal_evidence import windows
 from video2data.tasks.annotation.vlm_caption import feedback_temporal,feedback_criteria
-from video2data.workflows.web_video_to_dataset.feedback_regression import status
+from video2data.workflows.screening.feedback_regression import status
 
 
 class TemporalReviewTests(unittest.TestCase):

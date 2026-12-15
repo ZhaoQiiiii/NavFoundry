@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 from video2data.common.storage.local import atomic_json,read_json,check_files
 from video2data.common.lineage.client import utc_now
-from video2data.workflows.mine_rosbag_to_review import environment_report
+from video2data.workflows.mine_rosbag_to_dataset.workflow import environment_report
 
 
 def command(args):

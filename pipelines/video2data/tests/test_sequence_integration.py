@@ -7,13 +7,13 @@ import numpy as np
 
 from shared.sequence_data import load_sequence, read_depth_m, validate_sequence
 from video2data.common.storage.local import atomic_json, sha256
-from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
+from video2data.core.stages.vipe.vipe_depth_entry import (
     write_prediction,
 )
-from video2data.tasks.conversion.dataset_export.sequence_data import (
+from video2data.core.stages.export.sequence_data import (
     write_sequence_data,
 )
-from video2data.workflows.web_video_to_dataset.dataset_bundle import (
+from video2data.core.dataset_bundle import (
     managed_run_snapshot,
 )
 

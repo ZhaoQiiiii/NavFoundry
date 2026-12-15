@@ -29,7 +29,7 @@ def selected_cases(root, plan):
 
 
 def assess(root):
-    from video2data.tasks.processing.filter.media_quality_filter import quality
+    from video2data.core.stages.quality import quality
     root = Path(root).resolve()
     plan = read_json(root / 'plan.json')
     assessed = []

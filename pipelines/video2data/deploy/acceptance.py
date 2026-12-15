@@ -19,7 +19,7 @@ from video2data.common.storage.local import atomic_json, read_json, inventory, s
 from video2data.common.lineage.client import query_run, Outbox, utc_now, make_event
 from video2data.config import Config
 from video2data.tasks.evaluation import verify_run, verify_lineage, require
-from video2data.workflows.mine_rosbag_to_review import MineReviewWorkflow
+from video2data.workflows.mine_rosbag_to_dataset.workflow import MineReviewWorkflow
 
 
 def wait_api(endpoint):
@@ -97,7 +97,7 @@ def main():
     marker=Path(args.report).parent/("crash-run-"+crash_id+".json")
     code="""import os,sys
 from video2data.config import Config
-from video2data.workflows.mine_rosbag_to_review import MineReviewWorkflow
+from video2data.workflows.mine_rosbag_to_dataset.workflow import MineReviewWorkflow
 from video2data.common.storage.local import atomic_json
 w=MineReviewWorkflow(Config.load(sys.argv[1]),batch_id='acceptance-hard-exit')
 atomic_json(sys.argv[2],{'run_id':w.run_id})

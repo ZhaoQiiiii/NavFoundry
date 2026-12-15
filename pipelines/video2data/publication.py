@@ -22,10 +22,10 @@ from video2data.common.lineage.naming import dataset_name, job_name
 from video2data.common.storage.local import atomic_json, locked, read_json, sha256
 
 
-from video2data.tasks.alignment.camera_pose_estimate import shared as models
+from video2data.core.stages.vipe import shared as models
 
 
-from video2data.tasks.conversion.dataset_export import publish
+from video2data.core.stages.export import publish
 
 def load_publication(root,run_id,version=None):
     root=Path(root); run_id=str(uuid.UUID(run_id))
@@ -99,7 +99,7 @@ def publish_revision(root,run_id):
         result=publish(root,run_id)
         if result["dataset_version"] != old["dataset_version"]:
             config=read_json(run/"config.json")
-            from video2data.workflows.web_video_to_dataset.workflow import Workflow
+            from video2data.core.workflow import Workflow
             worker=Workflow(config,run_id)
             state=worker.state("publish",result["publication_run_id"],old["dataset_version"])
             state.update(processing_status="succeeded",manifest_uri=result["manifest_uri"],manifest_sha256=result["manifest_sha256"])

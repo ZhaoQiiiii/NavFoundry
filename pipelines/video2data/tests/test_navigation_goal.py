@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from video2data.common.storage.local import read_json, sha256
-from video2data.tasks.alignment.camera_pose_estimate.geometry_quality import check_geometry
+from video2data.core.stages.vipe.geometry_quality import check_geometry
 from video2data.tasks.annotation.task_annotate import navigation_goal
 from video2data.tasks.annotation.task_annotate.navigation_goal import (
     annotate_navigation_tasks,

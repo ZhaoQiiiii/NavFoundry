@@ -2,7 +2,7 @@
 from video2data.common.storage.local import read_json, safe_child, sha256
 from video2data.common.utils.timing import report
 from video2data.tasks.registry import VIDEO_ORDER
-from video2data.workflows.web_video_to_dataset.manual import run_path, stage_name
+from video2data.core.manual import run_path, stage_name
 
 
 def recorded_prefix(root, run_id, stage):

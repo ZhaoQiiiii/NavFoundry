@@ -3,7 +3,7 @@ import json
 import uuid
 import pytest
 from video2data.common.contracts import TaskContext, TaskResult, reject_embedded_secrets
-from video2data.common.core import CATEGORIES, Operator, OperatorRegistry
+from video2data.common.base import CATEGORIES, Operator, OperatorRegistry
 from video2data.tasks.registry import REGISTRY, VIDEO_ORDER, validate_video_order
 from video2data.framework.config import load_profile, describe
 from video2data.framework.catalog import build_catalog, validate_catalog
@@ -88,7 +88,7 @@ def test_require_complete_uses_sequence_verification(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from video2data.common.storage.local import atomic_json
     from video2data.framework import __main__ as cli
-    from video2data.workflows.web_video_to_dataset import workflow
+    from video2data.core import workflow
 
     rid = "11111111-1111-1111-1111-111111111111"
     root = tmp_path / "runroot"
@@ -115,7 +115,7 @@ def test_require_complete_uses_sequence_verification(tmp_path, monkeypatch):
 def test_complete_flag_uses_independent_verifier(tmp_path, monkeypatch, complete, expected):
     from types import SimpleNamespace
     from video2data.framework import __main__ as cli
-    from video2data.video_curation import workflow
+    from video2data.core import workflow
     runtime=tmp_path/"run.json";runtime.write_text(json.dumps({"root":str(tmp_path),"gpu_enabled":False}))
     profile=tmp_path/"profile.json"
     profile.write_text(json.dumps({"schema_version":"workflow-profile-1","workflow":"video_to_review","runtime_config":"run.json"}))
@@ -159,3 +159,11 @@ def test_unified_project_plan_uses_registry_order_without_subprocess(
     assert result["workflow"] == "video_to_review"
     assert [stage["name"] for stage in result["stages"]] == list(VIDEO_ORDER)
     assert not (tmp_path / "work/framework_configs").exists()
+
+
+def test_moved_stage_targets_are_importable():
+    from importlib import import_module
+    from video2data.tasks.registry import REGISTRY
+    for name in ("register", "quality", "analysis", "vipe", "publish", "sequence_export", "verify"):
+        module, _, attribute = REGISTRY.get(name).target.partition(":")
+        assert hasattr(import_module(module), attribute), name

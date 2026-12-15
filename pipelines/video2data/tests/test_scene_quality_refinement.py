@@ -3,10 +3,10 @@ from copy import deepcopy
 
 import pytest
 
-from video2data.tasks.evaluation.manifest_validate.video import (
+from video2data.core.verify.video import (
     validate_quality_refinement,
 )
-from video2data.tasks.processing.filter.media_quality_filter.scene_refinement import (
+from video2data.core.stages.quality.scene_refinement import (
     effective_quality,
 )
 

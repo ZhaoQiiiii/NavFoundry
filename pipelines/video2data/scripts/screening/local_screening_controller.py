@@ -8,7 +8,7 @@ import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[4] / "pipelines"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from video2data.common.storage.local import atomic_json
-from video2data.workflows.web_video_to_dataset import local_screening as workflow
+from video2data.workflows.screening import local_screening as workflow
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)

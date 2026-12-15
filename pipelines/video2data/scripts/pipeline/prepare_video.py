@@ -7,7 +7,7 @@ from video2data.configs.sections import (
     load_video_source_kind,
     load_video_template,
 )
-from video2data.tasks.acquisition.web_video_ingest.video_input import (
+from video2data.core.stages.register.input import (
     prepare_video_input,
     write_input_config,
 )

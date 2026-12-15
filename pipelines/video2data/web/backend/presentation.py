@@ -2,7 +2,7 @@
 from urllib.parse import urlsplit
 from pathlib import Path
 
-from video2data.workflows.web_video_to_dataset.stages import LEGACY_STAGES
+from video2data.core.stage_labels import LEGACY_STAGES
 from video2data.common.lineage.naming import (dataset_name, wire_namespace, DISPLAY_STAGES,
                                    DISPLAY_ARTIFACTS, sample_label)
 

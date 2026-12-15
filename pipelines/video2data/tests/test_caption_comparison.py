@@ -2,7 +2,7 @@ import json
 import pytest
 from video2data.common.storage.local import atomic_json, sha256
 from video2data.tasks.annotation.vlm_caption import lingbot_caption as op
-from video2data.workflows.web_video_to_dataset.caption_comparison import screening_summary, run_one
+from video2data.workflows.screening.caption_comparison import screening_summary, run_one
 
 
 def test_prompt_uses_real_full_range_and_no_blanket_physics_approval():

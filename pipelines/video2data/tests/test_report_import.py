@@ -1,6 +1,6 @@
 import json
 import pytest
-from video2data.tasks.acquisition.synthetic.model_video_ingest.report_import import prepare
+from video2data.core.stages.register.report_import import prepare
 
 
 def source(tmp_path, rows=None):
@@ -39,7 +39,7 @@ def test_import_rejects_duplicate_ids_and_symlink_media(tmp_path):
 
 def test_batch_respects_handoff_namespace_and_keeps_old_display_fallback(tmp_path, monkeypatch):
     from video2data.common.storage.local import atomic_json, read_json
-    from video2data.workflows.web_video_to_dataset import batch
+    from video2data.workflows.screening import batch
     monkeypatch.setattr(batch,'initialize',lambda cfg:{'run_id':'isolated-test'})
     template=tmp_path/'template.json';atomic_json(template,dict(parameters={},qwen={}))
     inputs=tmp_path/'inputs.json';atomic_json(inputs,dict(inputs=[{'sample_id':'test'}]))

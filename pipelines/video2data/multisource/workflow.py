@@ -7,7 +7,7 @@ import time
 import uuid
 import zipfile
 
-from video2data.core.base_workflow import BaseWorkflow
+from video2data.common.base.base_workflow import BaseWorkflow
 from video2data.tasks.base import DroneTask
 from video2data.common.lineage.client import Outbox, make_event, query_run, utc_now
 from video2data.common.storage.local import atomic_json, atomic_bytes, canonical, digest, inventory, read_json, sha256, locked

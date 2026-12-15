@@ -157,3 +157,12 @@ def test_run_skips_inference_without_gpu(monkeypatch, tmp_path):
     assert report["mode"] == "run"
     assert report["samples"][0]["run"]["status"] == "skipped_gpu_unavailable"
     assert not marker.exists()
+
+
+def test_model_command_uses_existing_vipe_entry():
+    command = benchmark.model_command(
+        {"python": "/usr/bin/python3"}, Path("clip.mp4"), Path("out"))
+    entry = Path(command[1])
+    assert entry.is_file()
+    assert entry.as_posix().endswith(
+        "pipelines/video2data/core/stages/vipe/vipe_entry.py")
