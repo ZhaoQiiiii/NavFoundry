@@ -7,7 +7,7 @@
 每个目标点一个目录（连续任务每组一个样本）。正式布局是场景下的并列 flat 目录：
 
 ```text
-<scene>/group_<组号>_target_<目标>/
+<scene>/g<组号>_t<目标>/
 ├── depth.npy        # (N,H,W) uint16，毫米
 ├── trajectory.npz   # p/v/a/j [N,3] float32；q [N,4] float32（wxyz）
 ├── timestamps.npy   # (N,) float64，秒
@@ -17,7 +17,7 @@
 └── rgb.npy          # 可选；record_color=true 时存在
 ```
 
-组号/目标号最少三位补零、无三位上限；组号支持非负整数，目标号为正整数。连续任务 `target_index=null`，目录名为 `group_<组号>_continuous`。旧 grouped 布局 `<scene>/<group>/<target>/` 继续可读/续采，新归档只写 flat；batch attempt 内部仍使用 grouped。
+组号/目标号最少三位补零、无三位上限；组号支持非负整数，目标号为正整数。旧 grouped 布局 `<scene>/<group>/<target>/` 继续可读/续采，新归档只写 flat；batch attempt 内部仍使用 grouped。
 
 | 文件 | 形状 | 类型 | 说明 |
 |---|---|---|---|
@@ -101,7 +101,7 @@
   "scene": "0001_839920",
   "group_id": "1",
   "target_index": 1,
-  "sequence_id": "group_001_target_001",
+  "sequence_id": "g001_t001",
   "target_type": "point",
   "v_cmd_mps": 3.0,
   "config": {"path": "pipelines/scene2data/configs/zerowam_test.yaml", "sha256": "..."},
@@ -119,8 +119,8 @@
 
 - `status=ok` 是样本完成的唯一发布标记；只有目标到达、尾帧收尾完成、DataSaver 成功退出且完整契约（行数、goal、meta、相机）校验通过时才写 `ok`。
 - 由 `run_data_saver.sh` 在所有数据文件之后写 `record.json.tmp` → `os.replace` → `record.json`；DataSaver 不写 record。
-- 离散任务 `target_index` 为正整数；连续任务为 `null`。
-- `sequence_id` 为可选字段；正式 flat 样本写入 `group_<组号>_target_<目标>` 或 `group_<组号>_continuous`，必须与目录名一致。旧 grouped 记录可缺该字段，读者按路径恢复。
+- `target_index` 为正整数。
+- `sequence_id` 为可选字段；正式 flat 样本写入 `g<组号>_t<目标>`，必须与目录名一致。旧 grouped 记录可缺该字段，读者按路径恢复。
 - 失败样本可以没有 `record.json`，或写 `status=failed`；不得出现 `status=ok`。
 - 所有消费者解析 JSON 字段判定状态，不依赖空格、字段顺序或固定文本；读取时不解析临时 `.tmp` 文件。
 

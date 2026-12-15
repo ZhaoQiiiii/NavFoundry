@@ -10,7 +10,7 @@
 ## 文件组成 与 调度映射
 
 - `scene_tracker.py` — 承接 `scan`。按 `record.json` 的唯一 `group_id` 统计各场景任务组数，不数目录。
-- `data_organizer.py` — 承接 `organize`。`--layout flat`（正式场景）按 record 身份复制成 `group_<组>_target_<目标>`；`--layout grouped`（batch）保留 `任务组/<目标点>`。flat 先写同级 `.staging-*`，校验发布合同与身份后 rename，已有目标不覆盖。
+- `data_organizer.py` — 承接 `organize`。`--layout flat`（正式场景）按 record 身份复制成 `g<组>_t<目标>`；`--layout grouped`（batch）保留 `任务组/<目标点>`。flat 先写同级 `.staging-*`，校验发布合同与身份后 rename，已有目标不覆盖。
 - `records_generator.py` — 承接 `record`。生成 `zero-foundry/scene-records-v2`：每个 sample 带 `sequence_id`/`path`，同时汇总 flat 与 legacy grouped；场景结束时 `scene.sh` 也会自动刷新，它是可重建的派生视图，不作为发布依据。
 - `migrate_scene_layout.py` — 默认 dry-run 的复制迁移；`--apply` 还需 `--output-root/--expected-groups/--targets-per-group`。复制后逐文件核对 SHA-256、补齐 record 身份、重建 records/preview，源目录不删除、不改写。
 - `preview_builder.py` — 生成数据集级单文件预览 `index.html`。读取场景/样本 `record.json`、`states.json`，把场景清单与相对数据路径注入 `preview_template.html`；深度、轨迹、`rgb.npy`（可选）和 `3dgs.ply`（可选）由浏览器按需加载。不写任何其他运行时文件。

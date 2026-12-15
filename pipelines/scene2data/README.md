@@ -89,7 +89,7 @@ dataset 模式只枚举包含 `.ply` 输入的场景，不再要求预先存在 
 data/InteriorGS/0001_839920/
 ├── states.json            # 场景采集状态与不可达目标区域
 ├── records.json           # 场景级派生汇总（可重建，scene-records-v2）
-├── group_001_target_001/  # 组1目标1，一个 sequence
+├── g001_t001/  # 组1目标1，一个 sequence
 │   ├── depth.npy
 │   ├── trajectory.npz
 │   ├── timestamps.npy
@@ -97,17 +97,17 @@ data/InteriorGS/0001_839920/
 │   ├── meta.json
 │   ├── record.json
 │   └── rgb.npy            # 可选；record_color=true 时存在
-├── group_001_target_002/
-└── group_010_target_005/  # 10组×5目标 = 50个并列目录
+├── g001_t002/
+└── g010_t005/  # 10组×5目标 = 50个并列目录
 ```
 
-名称最少三位补零、不设上限（`group_000_target_001`、`group_1000_target_1001`）；组号支持非负整数，连续任务的 `target_index=null` 写作 `group_<组号>_continuous`。每个 sample 的 `record.json` 增加可选 `sequence_id`，与目录名一致；旧 grouped 布局 `<scene>/<group>/<target>/` 仍可读取和续采，`records.json` 会同时汇总两种布局，`layout` 不再参与身份。临时 `collect_data/<数字>/` 和 batch attempt 内部的 `groups/artifacts/manifests` 不属于正式布局，继续使用 grouped。
+名称最少三位补零、不设上限（`g000_t001`、`g1000_t1001`）；组号支持非负整数。每个 sample 的 `record.json` 增加可选 `sequence_id`，与目录名一致；旧 grouped 布局 `<scene>/<group>/<target>/` 仍可读取和续采，`records.json` 会同时汇总两种布局，`layout` 不再参与身份。临时 `collect_data/<数字>/` 和 batch attempt 内部的 `groups/artifacts/manifests` 不属于正式布局，继续使用 grouped。
 
-每组默认 5 个目标，即 5 个样本；单场景默认 10 组，即 50 个样本。连续任务每组只产生 1 个样本，`goal.json` 是整条轨迹的最终目标。
+每组默认 5 个目标，即 5 个样本；单场景默认 10 组，即 50 个样本。
 
 目标生成器按场景占据率动态计算相邻目标间距，但上限硬限制为 `4.5m`（`planning_horizon=5.0m` 的 90%），避免目标超出规划视野造成初始路径截断。相邻目标之间还要求直线净空；跨墙、需要绕行的目标会被拒绝，避免生成墙另一侧的目标。
 
-`<scene>/states.json` 记录该场景的采集状态（`finished` / `partial` / `failed` / `interrupted`）、退出码和不可达目标区域，按 `target_type` 分开存储；下一次采集据此跳过已完成/失败场景，并排除历史不可达区域。`scene` 模式在创建容器前读取该状态；`finished`/`failed` 场景直接以退出码 `10` 跳过，不会启动容器或 RViz。`records.json` 是可重建的派生汇总（场景结束时自动刷新，也可用 `manager.sh record` 重建），只用于统一查看，不作为发布依据。正式数据直接位于 `<output>/<dataset>/<scene>/group_<组>_target_<目标>`，没有 `progress/`、`target_failures/`、`ready/`、`staging/` 层。
+`<scene>/states.json` 记录该场景的采集状态（`finished` / `partial` / `failed` / `interrupted`）、退出码和不可达目标区域，按 `target_type` 分开存储；下一次采集据此跳过已完成/失败场景，并排除历史不可达区域。`scene` 模式在创建容器前读取该状态；`finished`/`failed` 场景直接以退出码 `10` 跳过，不会启动容器或 RViz。`records.json` 是可重建的派生汇总（场景结束时自动刷新，也可用 `manager.sh record` 重建），只用于统一查看，不作为发布依据。正式数据直接位于 `<output>/<dataset>/<scene>/g<组>_t<目标>`，没有 `progress/`、`target_failures/`、`ready/`、`staging/` 层。
 
 `partial` 场景重跑会自动续采：按 `list_scene_samples` 的 record 分组统计组内已发布样本数，剩余目标按成功数计算；起点取最后一个已发布样本的末状态（必要时吸附到最近安全点），目标编号接续记录的 `target_index`，未发布/损坏目录只占号、不提供续采姿态，并排除已发布目标附近区域。布局冲突（同一身份多个已发布副本、record 与路径矛盾）会让 CLI 非零退出，不会伪装成 0 个样本重新采集。
 

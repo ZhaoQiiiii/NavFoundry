@@ -9,7 +9,7 @@ reader。它只依赖 Python >=3.10 与 NumPy，不导入任一 pipeline、ROS�
 ### scene2data（正式 flat，兼容旧 grouped）
 
 ```text
-<scene>/group_001_target_001/     # 最低层就是一个 sequence
+<scene>/g001_t001/     # 最低层就是一个 sequence
 ├── depth.npy        # (N,H,W) uint16，毫米；0 表示无效
 ├── trajectory.npz   # p/v/a/j [N,3] float32，q [N,4] float32（wxyz）
 ├── timestamps.npy   # (N,) float64，秒
@@ -19,8 +19,7 @@ reader。它只依赖 Python >=3.10 与 NumPy，不导入任一 pipeline、ROS�
 └── rgb.npy          # 可选，uint8 [N,H,W,3]
 ```
 
-组号/目标号最少三位补零、不设上限；`group_id` 支持非负整数，连续任务
-`target_index=null` 写作 `group_<组号>_continuous`。旧布局
+组号/目标号最少三位补零、不设上限；`group_id` 支持非负整数。旧布局
 `<scene>/<group>/<target>/` 仍可读取和续采；flat 与 grouped 无重复身份时合并发现，
 同一身份多个已发布副本会报布局冲突。`record.sequence_id` 优先作为逻辑身份，
 缺失时 reader 回退为目录名。读取兼容不等于已自动迁移；迁移用
@@ -97,7 +96,7 @@ from shared.sequence_data import validate_sequence, load_sequence, read_depth_m
 
 `sequence_id` 在 sequence-v1 中来自 `record.sequence_id`；scene 样本优先使用
 `record.sequence_id`，旧记录没有该字段时回退为目录名。全局样本键必须包含来源
-（dataset、scene/源、sequence_id），不同场景的 `group_001_target_001` 不能互相合并。
+（dataset、scene/源、sequence_id），不同场景的 `g001_t001` 不能互相合并。
 reader 不依赖当前工作目录，整目录搬移后仍可读取。
 
 ## 3. 深度
