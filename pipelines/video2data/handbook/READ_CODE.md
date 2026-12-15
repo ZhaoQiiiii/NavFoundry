@@ -35,7 +35,7 @@ flowchart TD
 | ⑥ | [camera_pose_estimate](../core/stages/vipe/__init__.py) | 固定调用 ViPE，并保存实际帧映射 |
 | ⑦ | [vlm_caption](../tasks/annotation/vlm_caption/__init__.py) · `OBSERVE`、`COMPARE`、`annotate` | 模型先独立看画面写一整段 Caption，再对照参考指令；两次结果分别保存 |
 | ⑧ | [semantic_gate.py](../tasks/annotation/task_annotate/semantic_gate.py) · `assess` | 描述和结论矛盾、证据不足时为什么不能直接算“相符” |
-| ⑨ | [fixed_clip](../tasks/segmentation/fixed_clip/__init__.py) · `segmentation` | 此时才导出 MP4，原帧号、PTS、Caption 和轨迹都要对应 |
+| ⑨ | [segmentation](../core/stages/export/segmentation.py) · `segmentation` | 此时才导出 MP4，原帧号、PTS、Caption 和轨迹都要对应 |
 | ⑩ | [media_bundle.py](../core/stages/export/media_bundle.py) · `export_bundles` | 把视频、完整 Caption、轨迹及来源映射放进同一个可校验交接包 |
 | ⑪ | [lineage/client.py](../common/lineage/client.py) · `Outbox` | 事件先存本地再发送；断网后补发事件，不重新计算视频 |
 | ⑫ | [pipelines/video2data/web/backend/collection.py](../web/backend/collection.py)、[review/service.py](../review/service.py) | 多数据集页面读取哪份冻结结果，单帧如何查回源文件 |
@@ -61,7 +61,7 @@ flowchart TD
 |---|---|
 | `caption` | 阶段键；模型配置仍是 `models.qwen`，实际模型看配置及响应元数据 |
 | `vipe` | 历史轨迹阶段键，当前固定使用 ViPE |
-| `fixed_clip` | 兼容的实现目录名。实际范围由预处理和配置决定，并非统一每 N 帧硬切 |
+| `segments` | 阶段键；实现位于 `core/stages/export/segmentation.py`，实际范围由预处理和配置决定，并非统一每 N 帧硬切 |
 | `analysis` / window | 模型分析范围，包含源帧和时间范围；此时还没有最终切片文件 |
 | `Segment` | 对齐和标注后导出的片段，必须保留源帧映射 |
 | `succeeded` | 这一步执行成功，不代表内容正确、人工审核通过或可训练 |

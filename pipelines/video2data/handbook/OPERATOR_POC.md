@@ -12,7 +12,7 @@
 | 镜头边界 + 固定上限 | `PySceneDetect.ContentDetector(threshold=27)` + `partition`，`segmentation_strategy=hybrid` | 镜头候选、时间异常边界 → 各连续范围内最长 10 秒窗口 | 当前实跑策略；候选边界保守隔离，不能拿镜头变化冒充任务完成 |
 | 仅镜头切分 | ContentDetector 候选作为最终边界；长镜头内部仍需模型分析窗口 | 镜头 → 可长于 10 秒的片段 | 待实现；当前配置拒绝 `scene_only`，没有执行结果 |
 | 按事件 / 任务切分 | 预期 `segmentation.event_clip`；输入带源帧证据的“接近、绕行、通过”等事件区间 | 已确认事件起止帧 → 事件片段与标签 | 待实现。需先定义事件词表、标注样例和容许边界误差；Qwen 描述不能直接当事件真值 |
-| 实际片段导出 | `segmentation.fixed_clip.segmentation` → `common.io.video.extract_clip` | 已对齐、已标注的帧范围 → MP4、JSONL、标注引用 | FFmpeg `trim/setpts`、libx264、CRF 18、preset fast；逐片段重新核对解码帧数 |
+| 实际片段导出 | `core.stages.export.segmentation.segmentation` → `common.io.video.extract_clip` | 已对齐、已标注的帧范围 → MP4、JSONL、标注引用 | FFmpeg `trim/setpts`、libx264、CRF 18、preset fast；逐片段重新核对解码帧数 |
 
 运行配置选 `fixed` 或 `hybrid`。其他名称会明确报未实现，不自动退回默认策略。两种策略都保留源帧号和原 PTS。
 
