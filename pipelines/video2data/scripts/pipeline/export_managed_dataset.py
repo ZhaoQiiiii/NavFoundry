@@ -10,6 +10,7 @@ from video2data.configs.run_config import (
     export_config,
     load_run_config,
     read_config,
+    run_paths,
     validate_sequence_export_policy,
 )
 from video2data.tasks.conversion.dataset_export.sequence_bundle import (
@@ -142,7 +143,7 @@ def main(argv=None):
             run_config = load_run_config(args.run_config, args.config_overlays)
             config = export_config(run_config)
             output_root = (Path(args.output_root) if args.output_root
-                           else Path(run_config["run"]["output_root"]))
+                           else run_paths(run_config)["output_root"])
         else:
             if not args.output_root:
                 raise ValueError("output_root_required")

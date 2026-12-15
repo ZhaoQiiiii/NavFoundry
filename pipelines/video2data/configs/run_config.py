@@ -120,17 +120,21 @@ def resolve_layer_paths(config, base_dir):
             if field in values:
                 values[field] = resolve(values[field])
 
-    run = resolved.get("run")
-    if isinstance(run, dict):
-        resolve_fields(run, ("input_dir", "work_root", "output_root"))
-        videos = run.get("video")
-        if isinstance(videos, list):
-            run["video"] = [resolve(item) for item in videos]
+    common = resolved.get("common")
+    if isinstance(common, dict):
+        run = common.get("run")
+        if isinstance(run, dict):
+            resolve_fields(run, ("work_root", "output_root"))
+        resolve_fields(common.get("qwen"), PATH_FIELDS["qwen"])
 
-    models = resolved.get("models")
-    if isinstance(models, dict):
-        for section, fields in PATH_FIELDS.items():
-            resolve_fields(models.get(section), fields)
+    register = resolved.get("register")
+    if isinstance(register, dict):
+        resolve_fields(register, ("input_dir",))
+        videos = register.get("video")
+        if isinstance(videos, list):
+            register["video"] = [resolve(item) for item in videos]
+
+    resolve_fields(resolved.get("vipe"), PATH_FIELDS["vipe"])
 
     tasks = resolved.get("tasks")
     if isinstance(tasks, dict):
@@ -286,21 +290,19 @@ def validate_run_config(config):
 
 
 def runtime_template(config):
-    run = config.get("run") or {}
+    common = config.get("common") or {}
+    run = common.get("run") or {}
     if "gpu_enabled" not in run:
         raise ConfigError("gpu_enabled_must_be_explicit")
-    cleaning = config.get("cleaning") or {}
     parameters = {}
-    parameters.update(copy.deepcopy(cleaning.get("quality") or {}))
-    parameters.update(copy.deepcopy(cleaning.get("duplicates") or {}))
-    for key, value in (cleaning.get("segmentation") or {}).items():
+    parameters.update(copy.deepcopy(config.get("quality") or {}))
+    for key, value in (config.get("analysis") or {}).items():
         if key == "strategy":
             parameters["segmentation_strategy"] = copy.deepcopy(value)
         elif key == "detector":
             parameters["scene_detector"] = copy.deepcopy(value)
         else:
             parameters[key] = copy.deepcopy(value)
-    models = config.get("models") or {}
     template = {
         "root": run["work_root"],
         "namespace": run["namespace"],
@@ -309,8 +311,8 @@ def runtime_template(config):
         "batch_limit": run.get("batch_limit", 16),
         "annotation_workers": run.get("annotation_workers", 1),
         "parameters": parameters,
-        "vipe": copy.deepcopy(models.get("vipe") or {}),
-        "qwen": copy.deepcopy(models.get("qwen") or {}),
+        "vipe": copy.deepcopy(config.get("vipe") or {}),
+        "qwen": copy.deepcopy(common.get("qwen") or {}),
     }
     return template
 
@@ -321,7 +323,9 @@ def export_config(config):
 
 
 def run_paths(config):
-    run = config.get("run") or {}
+    common = config.get("common") or {}
+    run = common.get("run") or {}
+    register = config.get("register") or {}
 
     def absolute(value, name):
         path = Path(value)
@@ -333,11 +337,11 @@ def run_paths(config):
              "work_root": absolute(run["work_root"], "work_root"),
              "output_root": absolute(run["output_root"], "output_root")}
     inputs = []
-    if "input_dir" in run:
-        paths["input_dir"] = absolute(run["input_dir"], "input_dir")
+    if "input_dir" in register:
+        paths["input_dir"] = absolute(register["input_dir"], "input_dir")
         inputs.append(paths["input_dir"])
-    if "video" in run:
-        paths["videos"] = [absolute(video, "video_path") for video in run["video"]]
+    if "video" in register:
+        paths["videos"] = [absolute(video, "video_path") for video in register["video"]]
         inputs.extend(paths["videos"])
     work_root = paths["work_root"].resolve()
     output_root = paths["output_root"].resolve()

@@ -19,17 +19,16 @@ from video2data.framework.config import (
 from video2data.framework import __main__ as framework_cli
 from video2data.tasks.registry import VIDEO_ORDER
 from video2data.workflows.web_video_to_dataset import batch
-from video2data.tests.test_run_config import sectioned_config, valid_config
+from video2data.tests.test_run_config import with_sections, valid_config
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
 def unified_config(tmp_path, update=None):
-    config = valid_config()
-    config.update(sectioned_config())
-    config["run"]["work_root"] = str(tmp_path / "work")
-    config["run"]["output_root"] = str(tmp_path / "out")
-    config["cleaning"]["quality"] = {"blur_variance": 50}
+    config = with_sections(valid_config())
+    config["common"]["run"]["work_root"] = str(tmp_path / "work")
+    config["common"]["run"]["output_root"] = str(tmp_path / "out")
+    config["quality"] = {"blur_variance": 50}
     if update:
         update(config)
     path = tmp_path / "site.yaml"
@@ -57,8 +56,8 @@ def video_config(tmp_path, update=None):
     video = make_video(tmp_path / "clip.mp4")
 
     def use_video(config):
-        config["run"].pop("input_dir", None)
-        config["run"]["video"] = [str(video)]
+        config["register"].pop("input_dir", None)
+        config["register"]["video"] = [str(video)]
         if update:
             update(config)
 
@@ -142,7 +141,7 @@ def test_framework_refuses_changed_config_without_a_new_root(
     frozen = tmp_path / "work/framework_configs/video_to_review.json"
     before = frozen.read_bytes()
     data = yaml.safe_load(config.read_text())
-    data["models"]["qwen"]["model"] = "Qwen/Other"
+    data["common"]["qwen"]["model"] = "Qwen/Other"
     config.write_text(yaml.safe_dump(data, sort_keys=False))
     with pytest.raises(ValueError, match="framework_config_changed_use_new_root"):
         framework_cli.main(["inspect", "--config", str(config),
@@ -168,7 +167,7 @@ def test_framework_resume_uses_frozen_config_after_base_change(
     frozen = tmp_path / "work/framework_configs/video_to_review.json"
     before = frozen.read_bytes()
     data = yaml.safe_load(config.read_text())
-    data["models"]["qwen"]["model"] = "Qwen/Other"
+    data["common"]["qwen"]["model"] = "Qwen/Other"
     config.write_text(yaml.safe_dump(data, sort_keys=False))
     run_id = str(uuid.uuid4())
     assert framework_cli.main(
@@ -304,7 +303,7 @@ def test_framework_materializes_video_inputs_before_freeze(tmp_path, monkeypatch
          "--workflow", "video_to_review"]) == 0
     frozen_path = tmp_path / "work/framework_configs/video_to_review.json"
     frozen = read_json(frozen_path)
-    video = yaml.safe_load(config.read_text())["run"]["video"][0]
+    video = yaml.safe_load(config.read_text())["register"]["video"][0]
     assert frozen["inputs"][0]["path"] == video
     assert frozen["inputs"][0]["sample_id"].startswith("video_")
     assert calls[-1][calls[-1].index("--config") + 1] == str(frozen_path)
@@ -328,7 +327,7 @@ def test_framework_video_rejects_unsafe_root_before_writing(
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     config = video_config(
-        tmp_path, update=lambda c: c["run"].update(work_root=str(home)))
+        tmp_path, update=lambda c: c["common"]["run"].update(work_root=str(home)))
     real_run = subprocess.run
 
     def guarded_run(command, **kwargs):

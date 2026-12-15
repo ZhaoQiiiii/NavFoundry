@@ -138,7 +138,7 @@ def test_video_template_uses_common_defaults_and_branch_overrides():
     assert template["lineage_endpoint"] == "http://127.0.0.1:15000"
     assert template["parameters"] == {
         "blur_variance": 50, "bright_ratio": 0.8, "dark_ratio": 0.8,
-        "flicker_delta": 15, "phash_distance": 8, "time_gap_seconds": 1,
+        "flicker_delta": 15, "time_gap_seconds": 1,
         "scene_threshold": 27, "max_seconds": 10, "freeze_mae": 0.25,
         "freeze_seconds": 1, "segmentation_strategy": "scene",
         "scene_detector": "content"}

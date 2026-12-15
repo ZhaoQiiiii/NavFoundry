@@ -7,18 +7,39 @@
   "$comment": "schema_version is a legacy-only field; new configs use profile alone.",
   "required": [
     "profile",
-    "run",
-    "cleaning",
-    "models",
+    "common",
+    "quality",
+    "analysis",
     "export"
   ],
   "properties": {
     "schema_version": {"const": "zerofoundry-managed-run-v1"},
     "profile": {"enum": ["zero-foundry", "zerofoundry-managed-dataset-v1"]},
-    "run": {
+    "common": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["work_root", "output_root", "namespace", "gpu_enabled"],
+      "required": ["run", "qwen"],
+      "properties": {
+        "run": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["work_root", "output_root", "namespace", "gpu_enabled"],
+          "properties": {
+            "work_root": {"$ref": "#/$defs/absolutePath"},
+            "output_root": {"$ref": "#/$defs/absolutePath"},
+            "namespace": {"type": "string", "minLength": 1},
+            "gpu_enabled": {"type": "boolean"},
+            "lineage_endpoint": {"type": "string", "minLength": 1},
+            "batch_limit": {"type": "integer", "minimum": 1, "maximum": 64},
+            "annotation_workers": {"enum": [1, 2]}
+          }
+        },
+        "qwen": {"$ref": "#/$defs/modelService", "required": ["mode"]}
+      }
+    },
+    "register": {
+      "type": "object",
+      "additionalProperties": false,
       "not": {"required": ["input_dir", "video"]},
       "properties": {
         "input_dir": {"$ref": "#/$defs/absolutePath"},
@@ -28,55 +49,38 @@
           "uniqueItems": true,
           "items": {"$ref": "#/$defs/absolutePath"}
         },
-        "work_root": {"$ref": "#/$defs/absolutePath"},
-        "output_root": {"$ref": "#/$defs/absolutePath"},
-        "namespace": {"type": "string", "minLength": 1},
-        "gpu_enabled": {"type": "boolean"},
-        "lineage_endpoint": {"type": "string", "minLength": 1},
-        "batch_limit": {"type": "integer", "minimum": 1, "maximum": 64},
-        "annotation_workers": {"enum": [1, 2]}
+        "source_kind": {"enum": ["real", "generated", "unknown"]}
       }
     },
-    "cleaning": {
+    "quality": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "quality": {"$ref": "#/$defs/cleaningParameters"},
-        "duplicates": {"$ref": "#/$defs/cleaningParameters"},
-        "segmentation": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "strategy": {"enum": ["scene", "hybrid"]},
-            "detector": {"enum": ["content", "adaptive", "adaptive_fade"]},
-            "scene_min_frames": {"type": "integer", "minimum": 1},
-            "adaptive_threshold": {"type": "number", "minimum": 0},
-            "adaptive_window_width": {"type": "integer", "minimum": 1},
-            "adaptive_min_content": {"type": "number", "minimum": 0},
-            "fade_threshold": {"type": "number", "minimum": 0},
-            "blur_variance": {"$ref": "#/$defs/runtimeParameters/blur_variance"},
-            "bright_ratio": {"$ref": "#/$defs/runtimeParameters/bright_ratio"},
-            "dark_ratio": {"$ref": "#/$defs/runtimeParameters/dark_ratio"},
-            "flicker_delta": {"$ref": "#/$defs/runtimeParameters/flicker_delta"},
-            "freeze_mae": {"$ref": "#/$defs/runtimeParameters/freeze_mae"},
-            "freeze_seconds": {"$ref": "#/$defs/runtimeParameters/freeze_seconds"},
-            "max_seconds": {"$ref": "#/$defs/runtimeParameters/max_seconds"},
-            "phash_distance": {"$ref": "#/$defs/runtimeParameters/phash_distance"},
-            "scene_threshold": {"$ref": "#/$defs/runtimeParameters/scene_threshold"},
-            "time_gap_seconds": {"$ref": "#/$defs/runtimeParameters/time_gap_seconds"}
-          }
-        }
+        "blur_variance": {"$ref": "#/$defs/runtimeParameters/blur_variance"},
+        "bright_ratio": {"$ref": "#/$defs/runtimeParameters/bright_ratio"},
+        "dark_ratio": {"$ref": "#/$defs/runtimeParameters/dark_ratio"},
+        "flicker_delta": {"$ref": "#/$defs/runtimeParameters/flicker_delta"},
+        "freeze_mae": {"$ref": "#/$defs/runtimeParameters/freeze_mae"},
+        "freeze_seconds": {"$ref": "#/$defs/runtimeParameters/freeze_seconds"},
+        "time_gap_seconds": {"$ref": "#/$defs/runtimeParameters/time_gap_seconds"}
       }
     },
-    "models": {
+    "analysis": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["qwen"],
       "properties": {
-        "vipe": {"$ref": "#/$defs/vipeSettings"},
-        "qwen": {"$ref": "#/$defs/modelService", "required": ["mode"]}
+        "strategy": {"enum": ["scene", "hybrid"]},
+        "detector": {"enum": ["content", "adaptive", "adaptive_fade"]},
+        "scene_min_frames": {"type": "integer", "minimum": 1},
+        "adaptive_threshold": {"type": "number", "minimum": 0},
+        "adaptive_window_width": {"type": "integer", "minimum": 1},
+        "adaptive_min_content": {"type": "number", "minimum": 0},
+        "fade_threshold": {"type": "number", "minimum": 0},
+        "scene_threshold": {"$ref": "#/$defs/runtimeParameters/scene_threshold"},
+        "max_seconds": {"$ref": "#/$defs/runtimeParameters/max_seconds"}
       }
     },
+    "vipe": {"$ref": "#/$defs/vipeSettings"},
     "export": {
       "type": "object",
       "additionalProperties": false,
@@ -90,7 +94,6 @@
         "existing_splits": {"type": "object"}
       }
     },
-    "sources": {"$ref": "#/$defs/sourcesSection"},
     "tasks": {"$ref": "#/$defs/tasksSection"},
     "workflows": {"$ref": "#/$defs/workflowsSection"}
   },
@@ -120,22 +123,6 @@
       "phash_distance": {"type": "integer", "minimum": 0},
       "scene_threshold": {"type": "number"},
       "time_gap_seconds": {"type": "number", "minimum": 0}
-    },
-    "cleaningParameters": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "blur_variance": {"$ref": "#/$defs/runtimeParameters/blur_variance"},
-        "bright_ratio": {"$ref": "#/$defs/runtimeParameters/bright_ratio"},
-        "dark_ratio": {"$ref": "#/$defs/runtimeParameters/dark_ratio"},
-        "flicker_delta": {"$ref": "#/$defs/runtimeParameters/flicker_delta"},
-        "freeze_mae": {"$ref": "#/$defs/runtimeParameters/freeze_mae"},
-        "freeze_seconds": {"$ref": "#/$defs/runtimeParameters/freeze_seconds"},
-        "max_seconds": {"$ref": "#/$defs/runtimeParameters/max_seconds"},
-        "phash_distance": {"$ref": "#/$defs/runtimeParameters/phash_distance"},
-        "scene_threshold": {"$ref": "#/$defs/runtimeParameters/scene_threshold"},
-        "time_gap_seconds": {"$ref": "#/$defs/runtimeParameters/time_gap_seconds"}
-      }
     },
     "runtimeParameterMap": {
       "type": "object",
@@ -253,19 +240,6 @@
         "commit": {"type": ["string", "null"]},
         "timeout_seconds": {"type": "number", "exclusiveMinimum": 0},
         "environment": {"$ref": "#/$defs/modelEnvironment"}
-      }
-    },
-    "sourcesSection": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "video": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "source_kind": {"enum": ["real", "generated", "unknown"]}
-          }
-        }
       }
     },
     "criteriaTask": {

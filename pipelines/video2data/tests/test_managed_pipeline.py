@@ -1868,14 +1868,16 @@ def test_run_config_and_pure_export_share_dataset_identity(tmp_path):
     config_path = tmp_path / "run.yaml"
     config_path.write_text(
         "profile: zero-foundry\n"
-        f"run: {{input_dir: {tmp_path / 'input'}, "
-        f"work_root: {work}, output_root: {tmp_path / 'out'}, "
+        "common:\n"
+        f"  run: {{work_root: {work}, output_root: {tmp_path / 'out'}, "
         "namespace: test, gpu_enabled: true}\n"
-        "cleaning: {segmentation: {strategy: scene, detector: content}}\n"
-        "models: {vipe: {artifact_mode: depth_pose}, "
-        "qwen: {mode: local, endpoint: "
+        "  qwen: {mode: local, endpoint: "
         "'http://127.0.0.1:18124/v1/chat/completions', "
-        "model: 'Qwen/Qwen3.5-9B'}}\n"
+        "model: 'Qwen/Qwen3.5-9B'}\n"
+        f"register: {{input_dir: {tmp_path / 'input'}}}\n"
+        "quality: {}\n"
+        "analysis: {strategy: scene, detector: content}\n"
+        "vipe: {artifact_mode: depth_pose}\n"
         "export: {export_color: false, max_gap_factor: 1.5}\n",
         encoding="utf-8")
     policy = export_config(load_run_config(config_path))
@@ -1890,3 +1892,36 @@ def test_run_config_and_pure_export_share_dataset_identity(tmp_path):
                          {"export_color": True, "max_gap_factor": 1.5})
     assert changed["dataset_id"] != first["dataset_id"]
     assert changed["status"] == "created"
+
+
+def test_export_cli_uses_configured_output_root(tmp_path, monkeypatch):
+    from video2data.scripts.pipeline import export_managed_dataset as cli
+
+    output = tmp_path / "out"
+    config_path = tmp_path / "run.yaml"
+    config_path.write_text(
+        "profile: zero-foundry\n"
+        "common:\n"
+        f"  run: {{work_root: {tmp_path / 'work'}, output_root: {output}, "
+        "namespace: test, gpu_enabled: true}\n"
+        "  qwen: {mode: local, endpoint: "
+        "'http://127.0.0.1:18124/v1/chat/completions', "
+        "model: 'Qwen/Qwen3.5-9B'}\n"
+        f"register: {{input_dir: {tmp_path / 'input'}}}\n"
+        "quality: {}\n"
+        "analysis: {}\n"
+        "vipe: {artifact_mode: depth_pose}\n"
+        "export: {}\n",
+        encoding="utf-8")
+    captured = {}
+
+    def fake_export(processing_root, run_id, output_root, policy):
+        captured["output_root"] = output_root
+        return {"ok": True, "processing_complete": True,
+                "sequence_available": True, "counts": {"samples": 1}}
+
+    monkeypatch.setattr(cli, "export_run", fake_export)
+    assert cli.main(["export", "--processing-root", str(tmp_path),
+                     "--run-id", RUN_ID,
+                     "--run-config", str(config_path)]) == 0
+    assert captured["output_root"] == output

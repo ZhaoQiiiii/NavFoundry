@@ -33,25 +33,26 @@ def review_resources():
 
 
 def apply_cli_overrides(config, args):
-    run = config["run"]
+    register = config.setdefault("register", {})
     if args.video:
-        run["video"] = list(args.video)
-        run.pop("input_dir", None)
+        register["video"] = list(args.video)
+        register.pop("input_dir", None)
     elif args.input_dir:
-        run["input_dir"] = args.input_dir
-        run.pop("video", None)
+        register["input_dir"] = args.input_dir
+        register.pop("video", None)
+    run = config.setdefault("common", {}).setdefault("run", {})
     if args.work_root:
         run["work_root"] = args.work_root
     if args.output_root:
         run["output_root"] = args.output_root
-    return run
+    return register
 
 
-def select_videos(run):
-    if "video" in run:
-        return [Path(video) for video in run["video"]]
-    if "input_dir" in run:
-        return input_videos(run["input_dir"])
+def select_videos(register):
+    if "video" in register:
+        return [Path(video) for video in register["video"]]
+    if "input_dir" in register:
+        return input_videos(register["input_dir"])
     raise ValueError("managed_profile_requires_video_input")
 
 

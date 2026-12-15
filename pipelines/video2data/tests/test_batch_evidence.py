@@ -4,7 +4,7 @@ import yaml
 from video2data.common.storage.local import atomic_json
 from video2data.tasks.evaluation.dataset_statistics.batch_report import summarize
 from video2data.workflows.web_video_to_dataset import batch
-from video2data.tests.test_run_config import sectioned_config, valid_config
+from video2data.tests.test_run_config import with_sections, valid_config
 
 
 def test_batch_report_does_not_count_pending_as_completed(tmp_path):
@@ -16,10 +16,9 @@ def test_batch_report_does_not_count_pending_as_completed(tmp_path):
 
 
 def test_batch_report_accepts_unified_plan(tmp_path):
-    config = valid_config()
-    config.update(sectioned_config())
-    config["run"]["work_root"] = str(tmp_path / "work")
-    config["run"]["output_root"] = str(tmp_path / "out")
+    config = with_sections(valid_config())
+    config["common"]["run"]["work_root"] = str(tmp_path / "work")
+    config["common"]["run"]["output_root"] = str(tmp_path / "out")
     plan_path = tmp_path / "site.yaml"
     plan_path.write_text(yaml.safe_dump(config, sort_keys=False))
     root = tmp_path / "batch"

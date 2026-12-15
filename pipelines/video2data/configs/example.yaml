@@ -7,23 +7,11 @@
 # 下面 /absolute/... 是占位路径，必须改成真实位置。
 extends: base.yaml
 
-run:
-  input_dir: /absolute/input
-  work_root: /data/zerofoundry/work
-  output_root: /data/zerofoundry/output
-  namespace: zerofoundry_site
-
-cleaning:
-  quality:
-    blur_variance: 60
-  segmentation:
-    max_seconds: 15
-
-models:
-  vipe:
-    gpus: [0, 1]
-    min_free_memory_mb: 20480
-    inference_long_edge: 512
+common:
+  run:
+    work_root: /data/zerofoundry/work
+    output_root: /data/zerofoundry/output
+    namespace: zerofoundry_site
   # 切换到共享 Qwen 时必须成组覆盖，不能只改 mode：
   # qwen:
   #   mode: shared
@@ -39,6 +27,20 @@ models:
   #   max_retries: 0
   #   rpm: 30
   #   timeout_seconds: 300
+
+register:
+  input_dir: /absolute/input
+
+quality:
+  blur_variance: 60
+
+analysis:
+  max_seconds: 15
+
+vipe:
+  gpus: [0, 1]
+  min_free_memory_mb: 20480
+  inference_long_edge: 512
 
 workflows:
   video_to_review:

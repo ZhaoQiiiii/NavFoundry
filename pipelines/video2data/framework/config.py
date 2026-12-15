@@ -118,11 +118,11 @@ def materialize_video_inputs(config_path, runtime):
     )
 
     config = load_run_config(config_path)
-    run = config.get("run") or {}
-    if run.get("video"):
-        videos = [Path(video) for video in run["video"]]
-    elif run.get("input_dir"):
-        videos = input_videos(Path(run["input_dir"]))
+    register = config.get("register") or {}
+    if register.get("video"):
+        videos = [Path(video) for video in register["video"]]
+    elif register.get("input_dir"):
+        videos = input_videos(Path(register["input_dir"]))
     else:
         raise ValueError("managed_profile_requires_video_input")
     materialized = collect_video_inputs(videos, runtime, Path(runtime["root"]))

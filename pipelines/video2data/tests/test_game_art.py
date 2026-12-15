@@ -72,14 +72,14 @@ class GameArtTests(unittest.TestCase):
     def test_custom_unified_config_controls_sources_and_variations(self):
         import yaml
         from video2data.scripts.generation.prepare_game_art import prepare
-        from video2data.tests.test_run_config import sectioned_config, valid_config
+        from video2data.tests.test_run_config import with_sections, valid_config
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);service=root/'service.json'
             atomic_json(service,{'service':{},'caption':{},'caption_ca_file':'ca',
                 'generation':{'width':768,'height':432,'fps':24,'num_frames':73,'steps':4,'model':'h3'}})
-            config=valid_config();config.update(sectioned_config())
-            config['run']['work_root']=str(root/'work')
-            config['run']['output_root']=str(root/'out')
+            config=with_sections(valid_config())
+            config['common']['run']['work_root']=str(root/'work')
+            config['common']['run']['output_root']=str(root/'out')
             art=config['tasks']['game_art_variations']
             all_sources=[
                 {'id':'white_model','label':'白模小飞机',

@@ -25,31 +25,92 @@ def write_config(path, text):
 
 
 def valid_config():
+    return stage_layout_config()
+
+
+def stage_layout_config():
     return {
         "profile": "zero-foundry",
-        "run": {"input_dir": "/data/in", "work_root": "/data/work",
-                "output_root": "/data/out", "namespace": "test",
-                "gpu_enabled": True},
-        "cleaning": {"quality": {}, "duplicates": {},
-                     "segmentation": {"strategy": "scene", "detector": "content"}},
-        "models": {"vipe": {"artifact_mode": "depth_pose"},
-                   "qwen": {"mode": "local",
+        "common": {
+            "run": {"work_root": "/data/work", "output_root": "/data/out",
+                    "namespace": "test", "gpu_enabled": True,
+                    "batch_limit": 4, "annotation_workers": 1},
+            "qwen": {"mode": "local",
+                     "endpoint": "http://127.0.0.1:18124/v1/chat/completions",
+                     "model": "Qwen/Qwen3.5-9B"},
+        },
+        "register": {"input_dir": "/data/in", "source_kind": "real"},
+        "quality": {"blur_variance": 50, "freeze_mae": 0.25,
+                    "freeze_seconds": 1, "time_gap_seconds": 1},
+        "analysis": {"strategy": "scene", "detector": "content",
+                     "scene_threshold": 60, "max_seconds": 20},
+        "vipe": {"artifact_mode": "depth_pose", "inference_long_edge": 512,
+                 "gpus": [0, 1]},
+        "export": {},
+    }
+
+
+def test_stage_layout_compiles_to_flat_parameters():
+    template = runtime_template(stage_layout_config())
+    assert template["parameters"]["blur_variance"] == 50
+    assert template["parameters"]["freeze_mae"] == 0.25
+    assert template["parameters"]["time_gap_seconds"] == 1
+    assert template["parameters"]["segmentation_strategy"] == "scene"
+    assert template["parameters"]["scene_detector"] == "content"
+    assert template["parameters"]["max_seconds"] == 20
+    assert "phash_distance" not in template["parameters"]
+    assert template["vipe"]["inference_long_edge"] == 512
+    assert template["qwen"]["mode"] == "local"
+    assert template["root"] == "/data/work"
+
+
+def test_legacy_root_sections_are_rejected():
+    config = {
+        "profile": "zero-foundry",
+        "run": {"work_root": "/data/work", "output_root": "/data/out",
+                "namespace": "test", "gpu_enabled": True},
+        "cleaning": {"quality": {"blur_variance": 50}},
+        "models": {"qwen": {"mode": "local",
                             "endpoint": "http://127.0.0.1:18124/v1/chat/completions",
                             "model": "Qwen/Qwen3.5-9B"}},
         "export": {},
     }
+    with pytest.raises(ValueError, match="run_config_schema_invalid"):
+        validate_run_config(config)
+
+
+def test_register_rejects_two_input_sources():
+    config = stage_layout_config()
+    assert validate_run_config(config) is True
+    config["register"]["video"] = ["/data/a.mp4"]
+    with pytest.raises(ValueError, match="run_config_schema_invalid"):
+        validate_run_config(config)
+
+
+def test_optional_vipe_and_register_sections_compile_empty():
+    config = stage_layout_config()
+    config.pop("vipe")
+    config.pop("register")
+    template = runtime_template(config)
+    assert template["vipe"] == {}
+    assert "input_dir" not in run_paths(config)
+
 
 
 def full_config_yaml(input_dir="input", work_root="work", output_root="out",
                      namespace="test"):
     return (
         "profile: zero-foundry\n"
-        f"run: {{input_dir: {input_dir}, work_root: {work_root}, "
-        f"output_root: {output_root}, namespace: {namespace}, gpu_enabled: true}}\n"
-        "cleaning: {segmentation: {strategy: scene, detector: content}}\n"
-        "models: {vipe: {artifact_mode: depth_pose}, "
-        "qwen: {mode: local, endpoint: 'http://127.0.0.1:18124/v1/chat/completions', "
-        "model: 'Qwen/Qwen3.5-9B'}}\n"
+        "common:\n"
+        f"  run: {{work_root: {work_root}, output_root: {output_root}, "
+        f"namespace: {namespace}, gpu_enabled: true}}\n"
+        "  qwen: {mode: local, "
+        "endpoint: 'http://127.0.0.1:18124/v1/chat/completions', "
+        "model: 'Qwen/Qwen3.5-9B'}\n"
+        f"register: {{input_dir: {input_dir}}}\n"
+        "quality: {}\n"
+        "analysis: {strategy: scene, detector: content}\n"
+        "vipe: {artifact_mode: depth_pose, weights_manifest: weights.json}\n"
         "export: {}\n"
     )
 
@@ -101,12 +162,13 @@ def test_extends_chain_merges_and_resolves_paths_per_layer(tmp_path):
     child = write_config(
         site_dir / "site.yaml",
         "extends: ../base/base.yaml\n"
-        "run: {work_root: site-work, namespace: site}\n")
+        "common: {run: {work_root: site-work, namespace: site}}\n")
     config, sources = load_run_config_with_sources(child)
-    assert config["run"]["namespace"] == "site"
-    assert config["run"]["input_dir"] == str(base_dir / "input")
-    assert config["run"]["output_root"] == str(base_dir / "out")
-    assert config["run"]["work_root"] == str(site_dir / "site-work")
+    assert config["common"]["run"]["namespace"] == "site"
+    assert config["register"]["input_dir"] == str(base_dir / "input")
+    assert config["common"]["run"]["output_root"] == str(base_dir / "out")
+    assert config["common"]["run"]["work_root"] == str(site_dir / "site-work")
+    assert config["vipe"]["weights_manifest"] == str(base_dir / "weights.json")
     assert "extends" not in config
     assert sources == [str(base), str(child)]
 
@@ -131,7 +193,7 @@ def test_explicit_overlay_cannot_use_extends(tmp_path):
     base = write_config(tmp_path / "base.yaml", full_config_yaml())
     overlay = write_config(
         tmp_path / "overlay.yaml",
-        "extends: base.yaml\nrun: {namespace: overlay}\n")
+        "extends: base.yaml\ncommon: {run: {namespace: overlay}}\n")
     with pytest.raises(ValueError, match="config_extends_not_allowed_in_overlay"):
         load_run_config(base, [overlay])
 
@@ -201,41 +263,41 @@ def test_source_pose_stage_is_removed():
 
 def test_pi3_backend_config_is_rejected():
     config = valid_config()
-    config["models"]["trajectory_backend"] = "pi3"
+    config["common"]["qwen"]["trajectory_backend"] = "pi3"
     with pytest.raises(ValueError, match="run_config_schema_invalid"):
         validate_run_config(config)
 
 
 def test_pi3_model_config_is_rejected():
     config = valid_config()
-    config["models"]["pi3"] = {}
+    config["common"]["qwen"]["pi3"] = {}
     with pytest.raises(ValueError, match="run_config_schema_invalid"):
         validate_run_config(config)
 
 
 def test_secret_rejected():
     config = valid_config()
-    config["models"]["qwen"]["api_key"] = "not-allowed-in-config"
+    config["common"]["qwen"]["api_key"] = "not-allowed-in-config"
     with pytest.raises(ValueError):
         validate_run_config(config)
 
 
 def test_relative_path_rejected():
     config = valid_config()
-    config["run"]["input_dir"] = "relative/in"
+    config["register"]["input_dir"] = "relative/in"
     with pytest.raises(ValueError, match="run_config_schema_invalid"):
         validate_run_config(config)
 
 
 def test_vipe_gpus_require_explicit_list_and_memory_floor():
     config = valid_config()
-    config["models"]["vipe"]["gpus"] = "auto"
+    config["vipe"]["gpus"] = "auto"
     with pytest.raises(ValueError, match="run_config_schema_invalid"):
         validate_run_config(config)
     config = valid_config()
-    config["models"]["vipe"].update({"gpus": [0, 1], "min_free_memory_mb": 4096})
+    config["vipe"].update({"gpus": [0, 1], "min_free_memory_mb": 4096})
     assert validate_run_config(config) is True
-    config["models"]["vipe"]["min_free_memory_mb"] = -1
+    config["vipe"]["min_free_memory_mb"] = -1
     with pytest.raises(ValueError, match="run_config_schema_invalid"):
         validate_run_config(config)
 
@@ -281,42 +343,12 @@ def test_fixed_contract_cannot_change(tmp_path):
         load_run_config(path)
 
 
-def test_runtime_template_maps_cleaning_and_models():
-    config = {
-        "run": {"work_root": "/data/work", "namespace": "test",
-                "gpu_enabled": True, "batch_limit": 4,
-                "annotation_workers": 1},
-        "cleaning": {
-            "quality": {"blur_variance": 50},
-            "duplicates": {"phash_distance": 8},
-            "segmentation": {"strategy": "scene", "detector": "content",
-                             "scene_threshold": 60, "max_seconds": 20},
-        },
-        "models": {
-            "vipe": {"artifact_mode": "depth_pose",
-                     "inference_long_edge": 512, "gpus": [0, 1]},
-            "qwen": {"mode": "local", "endpoint": "http://127.0.0.1:18124/v1/chat/completions",
-                     "model": "Qwen/Qwen3.5-9B"},
-        },
-    }
-    template = runtime_template(config)
-    assert template["root"] == "/data/work"
-    assert template["parameters"]["blur_variance"] == 50
-    assert template["parameters"]["phash_distance"] == 8
-    assert template["parameters"]["segmentation_strategy"] == "scene"
-    assert template["parameters"]["scene_detector"] == "content"
-    assert template["parameters"]["max_seconds"] == 20
-    assert "strategy" not in template["parameters"]
-    assert "detector" not in template["parameters"]
-    assert template["vipe"]["inference_long_edge"] == 512
-    assert template["qwen"]["mode"] == "local"
-
-
 def test_export_config_and_paths():
     config = {
         "profile": "zero-foundry",
-        "run": {"input_dir": "/data/in", "work_root": "/data/work",
-                "output_root": "/data/out"},
+        "common": {"run": {"work_root": "/data/work",
+                           "output_root": "/data/out"}},
+        "register": {"input_dir": "/data/in"},
         "export": {"export_color": False, "max_gap_factor": 1.5},
     }
     assert export_config(config) == {
@@ -366,12 +398,16 @@ def test_run_cli_uses_yaml_overlay_and_cli_override(tmp_path, monkeypatch, capsy
     overlay = tmp_path / "overlay.yaml"
     base.write_text(
         "profile: zero-foundry\n"
-        "run: {input_dir: /data/in, work_root: /data/base-work, output_root: /data/base-out, namespace: test, gpu_enabled: true}\n"
-        "cleaning: {segmentation: {strategy: scene, detector: content, max_seconds: 20}}\n"
-        "models: {vipe: {artifact_mode: depth_pose, inference_long_edge: 512, gpus: [0, 1]}, qwen: {mode: local, endpoint: 'http://127.0.0.1:18124/v1/chat/completions', model: 'Qwen/Qwen3.5-9B'}}\n"
+        "common:\n"
+        "  run: {work_root: /data/base-work, output_root: /data/base-out, namespace: test, gpu_enabled: true}\n"
+        "  qwen: {mode: local, endpoint: 'http://127.0.0.1:18124/v1/chat/completions', model: 'Qwen/Qwen3.5-9B'}\n"
+        "register: {input_dir: /data/in}\n"
+        "quality: {}\n"
+        "analysis: {strategy: scene, detector: content, max_seconds: 20}\n"
+        "vipe: {artifact_mode: depth_pose, inference_long_edge: 512, gpus: [0, 1]}\n"
         "export: {export_color: false}\n"
     )
-    overlay.write_text("cleaning: {segmentation: {max_seconds: 30}}\n")
+    overlay.write_text("analysis: {max_seconds: 30}\n")
     captured = {}
 
     def fake_collect(videos, template, work_root):
@@ -404,11 +440,11 @@ def test_shipped_base_and_example_load():
     base = load_run_config(root / "base.yaml")
     assert base["profile"] == "zero-foundry"
     assert "schema_version" not in base
-    assert base["run"]["namespace"] == "zerofoundry_managed"
+    assert base["common"]["run"]["namespace"] == "zerofoundry_managed"
     example, sources = load_run_config_with_sources(root / "example.yaml")
     assert example["profile"] == "zero-foundry"
-    assert example["run"]["work_root"] == "/data/zerofoundry/work"
-    assert example["models"]["vipe"]["gpus"] == [0, 1]
+    assert example["common"]["run"]["work_root"] == "/data/zerofoundry/work"
+    assert example["vipe"]["gpus"] == [0, 1]
     assert sources == [str(root / "base.yaml"), str(root / "example.yaml")]
 
 
@@ -428,7 +464,7 @@ def test_run_cli_accepts_extends_config_and_records_sources(tmp_path, monkeypatc
 
     base = write_config(tmp_path / "base.yaml", full_config_yaml())
     child = write_config(tmp_path / "child.yaml",
-                         "extends: base.yaml\nrun: {namespace: child}\n")
+                         "extends: base.yaml\ncommon: {run: {namespace: child}}\n")
     captured = {}
 
     def fake_collect(videos, template, work_root):
@@ -459,7 +495,7 @@ def test_managed_cli_video_override_removes_input_dir_and_applies_overlay(
 
     base = write_config(tmp_path / "base.yaml", full_config_yaml())
     overlay = write_config(tmp_path / "overlay.yaml",
-                           "run: {namespace: overlay}\n")
+                           "common: {run: {namespace: overlay}}\n")
     captured = {}
 
     def fake_collect(videos, template, work_root):
@@ -480,9 +516,9 @@ def test_managed_cli_video_override_removes_input_dir_and_applies_overlay(
     assert code == 0
     assert captured["videos"] == [Path("/input/a.mp4")]
     resolved = read_json(tmp_path / "work/run_config.resolved.json")
-    assert resolved["run"]["video"] == ["/input/a.mp4"]
-    assert "input_dir" not in resolved["run"]
-    assert resolved["run"]["namespace"] == "overlay"
+    assert resolved["register"]["video"] == ["/input/a.mp4"]
+    assert "input_dir" not in resolved["register"]
+    assert resolved["common"]["run"]["namespace"] == "overlay"
 
 
 def test_unversioned_data_format_matches_yaml_and_schema():
@@ -534,7 +570,7 @@ def sectioned_config():
         "model": shared_model(),
     }
     return {
-        "sources": {"video": {"source_kind": "generated"}},
+        "register": {"source_kind": "generated"},
         "tasks": {
             "visual_criteria": {
                 **criteria, "version": "visual-criteria-v1", "max_tokens": 2300},
@@ -686,6 +722,10 @@ def sectioned_config():
     }
 
 
+def with_sections(config, sections=None):
+    return deep_merge(config, sections if sections is not None else sectioned_config())
+
+
 def dump_config(path, config, extends=None):
     data = dict(config)
     if extends is not None:
@@ -694,8 +734,7 @@ def dump_config(path, config, extends=None):
 
 
 def test_task_nested_override_preserves_other_defaults(tmp_path):
-    base_config = valid_config()
-    base_config.update(sectioned_config())
+    base_config = with_sections(valid_config())
     dump_config(tmp_path / "base.yaml", base_config)
     child = dump_config(
         tmp_path / "child.yaml",
@@ -709,8 +748,7 @@ def test_task_nested_override_preserves_other_defaults(tmp_path):
 
 
 def test_new_section_lists_replace(tmp_path):
-    base_config = valid_config()
-    base_config.update(sectioned_config())
+    base_config = with_sections(valid_config())
     dump_config(tmp_path / "base.yaml", base_config)
     child = dump_config(
         tmp_path / "child.yaml",
@@ -739,8 +777,7 @@ def test_new_section_paths_resolve_per_declaring_layer(tmp_path):
     site_dir = tmp_path / "site"
     base_dir.mkdir()
     site_dir.mkdir()
-    base_config = valid_config()
-    base_config.update(sectioned_config())
+    base_config = with_sections(valid_config())
     dump_config(base_dir / "base.yaml", base_config)
     child = dump_config(
         site_dir / "site.yaml",
@@ -774,9 +811,8 @@ def test_new_section_unknown_fields_rejected():
                 recheck_lanes=[]),
             lambda c: c["workflows"]["video_to_review"]["runtime_overrides"].update(
                 unknown=1),
-            lambda c: c["sources"]["video"].update(adapter="ffmpeg")):
-        config = valid_config()
-        config.update(sectioned_config())
+            lambda c: c["register"].update(adapter="ffmpeg")):
+        config = with_sections(valid_config())
         mutate(config)
         with pytest.raises(ValueError, match="run_config_schema_invalid"):
             validate_run_config(config)
@@ -785,30 +821,27 @@ def test_new_section_unknown_fields_rejected():
 def test_new_section_invalid_types_rejected():
     for mutate in (
             lambda c: c["tasks"]["visual_criteria"].update(workers="many"),
-            lambda c: c["sources"]["video"].update(source_kind=1),
+            lambda c: c["register"].update(source_kind=1),
             lambda c: c["workflows"]["caption_multisource"].update(datasets={}),
             lambda c: c["workflows"]["video_to_review"]["runtime_overrides"].update(
                 gpu_enabled="no"),
             lambda c: c["tasks"]["badcase_specialists"]["presets"]["v1"].update(
                 lanes=["appearance", "invented_lane"])):
-        config = valid_config()
-        config.update(sectioned_config())
+        config = with_sections(valid_config())
         mutate(config)
         with pytest.raises(ValueError, match="run_config_schema_invalid"):
             validate_run_config(config)
 
 
 def test_new_section_secret_rejected():
-    config = valid_config()
-    config.update(sectioned_config())
+    config = with_sections(valid_config())
     config["tasks"]["visual_criteria"]["model"]["api_key"] = "not-allowed-in-config"
     with pytest.raises(ValueError):
         validate_run_config(config)
 
 
 def test_unselected_workflow_missing_local_files_is_loadable(tmp_path):
-    config = valid_config()
-    config.update(sectioned_config())
+    config = with_sections(valid_config())
     generation = config["workflows"]["generated_video_to_review"]["runtime"]
     generation.update(root="/does/not/exist/generation",
                       source_csv="/does/not/exist/source.csv",

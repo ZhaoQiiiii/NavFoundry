@@ -94,11 +94,11 @@ def load_video_template(path):
 
 
 def load_video_source_kind(path):
-    """Return the unified sources.video.source_kind; legacy templates default to unknown."""
+    """Return register.source_kind; legacy templates default to unknown."""
     data, unified = _load(path)
     if not unified:
         return "unknown"
-    return _section(_section(data, "sources"), "video").get("source_kind", "unknown")
+    return _section(data, "register").get("source_kind", "unknown")
 
 
 def load_batch_plan(path):

@@ -1,47 +1,14 @@
-# managed run 基础配置：可直接使用，也可被其他 YAML 通过 `extends: base.yaml` 继承。
-# 机器相关覆盖建议放在派生配置；相对路径按声明它的 YAML 文件所在目录解析，不支持 ~。
-# 本文件只保留视频清洗主流程（4 阶段）使用的配置；其他分支的 tasks/workflows 段已移除。
 profile: zero-foundry
 
-run:
-  input_dir: /absolute/input
-  work_root: /absolute/processing
-  output_root: /absolute/output
-  namespace: zerofoundry_managed
-  gpu_enabled: true
-  lineage_endpoint: http://127.0.0.1:15000
-  batch_limit: 16
-  annotation_workers: 1
-
-cleaning:
-  quality:
-    blur_variance: 50
-    bright_ratio: 0.8
-    dark_ratio: 0.8
-    flicker_delta: 15
-  duplicates:
-    phash_distance: 8
-    time_gap_seconds: 1
-  segmentation:
-    strategy: scene
-    detector: content
-    scene_threshold: 27
-    max_seconds: 10
-    freeze_mae: 0.25
-    freeze_seconds: 1
-
-models:
-  vipe:
-    artifact_mode: depth_pose
-    inference_long_edge: 512
-    gpus: [0]
-    min_free_memory_mb: 4096
-    workers_per_gpu: 1
-    executable: /absolute/vipe/.venv/bin/vipe
-    python: /absolute/vipe/.venv/bin/python
-    weights_manifest: /absolute/vipe_weights.json
-    # commit 建议加引号，避免纯数字版本号被解析成数字
-    commit: "d48641590f1431963d7b5363b7acf7dcbea6ab4d"
+common:
+  run:
+    work_root: /absolute/processing
+    output_root: /absolute/output
+    namespace: zerofoundry_managed
+    gpu_enabled: true
+    lineage_endpoint: http://127.0.0.1:15000
+    batch_limit: 16
+    annotation_workers: 1
   qwen:
     mode: local
     endpoint: http://127.0.0.1:18124/v1/chat/completions
@@ -50,6 +17,36 @@ models:
     weights_manifest: null
     managed_service: false
 
+register:
+  input_dir: /absolute/input
+  source_kind: unknown
+
+quality:
+  blur_variance: 50
+  bright_ratio: 0.8
+  dark_ratio: 0.8
+  flicker_delta: 15
+  freeze_mae: 0.25
+  freeze_seconds: 1
+  time_gap_seconds: 1
+
+analysis:
+  strategy: scene
+  detector: content
+  scene_threshold: 27
+  max_seconds: 10
+
+vipe:
+  artifact_mode: depth_pose
+  inference_long_edge: 512
+  gpus: [0]
+  min_free_memory_mb: 4096
+  workers_per_gpu: 1
+  executable: /absolute/vipe/.venv/bin/vipe
+  python: /absolute/vipe/.venv/bin/python
+  weights_manifest: /absolute/vipe_weights.json
+  commit: "d48641590f1431963d7b5363b7acf7dcbea6ab4d"
+
 export:
   data_format: sequence
   export_color: false
@@ -57,15 +54,6 @@ export:
   max_gap_factor: 1.5
   split_seed: 0
 
-# 输入来源说明：每条视频输入记录应包含 sample_id、kind、绝对 path、SHA-256、来源及授权说明。
-# source_kind 只声明来源类型（real / generated / unknown），不代表已经编写来源适配器；
-# 新来源仍需先实现适配器和测试，再进入既有 Workflow。
-sources:
-  video:
-    source_kind: unknown
-
-# 工作流选择由 CLI 显式给出；这里的段只保存该分支的固定阶段和运行参数。
-# runtime_overrides 只叠加在 runtime_template(config) 之上，managed 入口不继承它。
 workflows:
   video_to_review:
     stages: [register, quality, analysis, vipe]

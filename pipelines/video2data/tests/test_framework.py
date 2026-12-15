@@ -145,10 +145,9 @@ def test_unified_project_plan_uses_registry_order_without_subprocess(
         tmp_path, monkeypatch, capsys):
     import yaml
     from video2data.framework import __main__ as cli
-    from video2data.tests.test_run_config import sectioned_config, valid_config
-    config = valid_config()
-    config.update(sectioned_config())
-    config["run"]["work_root"] = str(tmp_path / "work")
+    from video2data.tests.test_run_config import with_sections, valid_config
+    config = with_sections(valid_config())
+    config["common"]["run"]["work_root"] = str(tmp_path / "work")
     path = tmp_path / "site.yaml"
     path.write_text(yaml.safe_dump(config, sort_keys=False))
     monkeypatch.setattr(cli.subprocess, "run",

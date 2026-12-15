@@ -6,14 +6,13 @@ import pytest
 import yaml
 from video2data.common.storage.local import sha256
 from video2data.scripts.generation.prepare_asset_variations import prepare
-from video2data.tests.test_run_config import sectioned_config, valid_config
+from video2data.tests.test_run_config import with_sections, valid_config
 
 
 def unified_config(directory, update=None):
-    config = valid_config()
-    config.update(sectioned_config())
-    config["run"]["work_root"] = str(directory / "work")
-    config["run"]["output_root"] = str(directory / "out")
+    config = with_sections(valid_config())
+    config["common"]["run"]["work_root"] = str(directory / "work")
+    config["common"]["run"]["output_root"] = str(directory / "out")
     if update:
         update(config)
     directory.mkdir(parents=True, exist_ok=True)
