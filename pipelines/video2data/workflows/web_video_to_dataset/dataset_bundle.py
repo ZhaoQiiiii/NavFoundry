@@ -11,6 +11,7 @@ from pathlib import Path
 from video2data.common.io.video import validate_long_edge
 from video2data.common.storage.local import digest, read_json, safe_child, sha256
 from video2data.common.utils.timing import report as timing_report
+from video2data.configs.run_config import validate_sequence_export_policy
 from video2data.deploy.models.gpu_devices import DEFAULT_MIN_FREE_MEMORY_MB, validate_vipe_gpu_config
 from video2data.tasks.alignment.camera_pose_estimate.geometry_quality import (
     check_geometry,
@@ -18,13 +19,13 @@ from video2data.tasks.alignment.camera_pose_estimate.geometry_quality import (
 from video2data.tasks.conversion.dataset_export.candidate_bundle import (
     export_candidate_bundle,
 )
-from video2data.tasks.conversion.dataset_export.managed_bundle import (
-    export_managed_dataset,
-)
-from video2data.tasks.conversion.dataset_export.phase1_contract import (
+from video2data.tasks.alignment.camera_pose_estimate.prediction_contract import (
     MANAGED_PROFILE,
     load_prediction,
     validate_artifact_mode_for_profile,
+)
+from video2data.tasks.conversion.dataset_export.sequence_bundle import (
+    export_sequence_dataset,
 )
 from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
     SEQUENCE_EXPORT_RULES_VERSION,
@@ -35,10 +36,8 @@ from video2data.tasks.processing.filter.media_quality_filter.scene_refinement im
     effective_quality,
 )
 from video2data.tasks.segmentation.clip_policy import review_range_rejection
-from video2data.tasks.segmentation.phase1_windows import split_phase1_clips
+from video2data.tasks.segmentation.sequence_clips import split_sequence_clips
 from video2data.workflows.web_video_to_dataset.workflow import Workflow
-
-MANAGED_EXPORT_RULES_VERSION = "video-cleaning-export-v2"
 
 
 def required_stages_complete(verification):
@@ -136,21 +135,12 @@ def validate_managed_preflight(runtime_config):
 
 
 def managed_exit_code(result):
-    """0 complete with output, 1 processing/empty, 2 contract failure."""
+    """0 complete with sequences, 1 processing/empty, 2 contract failure."""
     if not isinstance(result, dict) or result.get("ok") is not True:
-        return 2
-    data_format = result.get("data_format", "phase1-v1")
-    if data_format == "sequence-v1":
-        if result.get("processing_complete") is not True:
-            return 1
-        if result.get("sequence_available") is not True:
-            return 1
-        return 0
-    if data_format != "phase1-v1":
         return 2
     if result.get("processing_complete") is not True:
         return 1
-    if int((result.get("counts") or {}).get("samples", 0)) == 0:
+    if result.get("sequence_available") is not True:
         return 1
     return 0
 
@@ -187,6 +177,7 @@ def _run_state(run):
 
 def _quality_metrics(quality):
     anomalies = quality.get("anomalies") or {}
+    pts = quality.get("pts") or []
     return {"readable": quality.get("readable"),
             "frame_count": quality.get("frame_count"),
             "quality_status": quality.get("status"),
@@ -194,7 +185,8 @@ def _quality_metrics(quality):
             "anomalies": anomalies,
             "raw_anomalies": quality.get("raw_anomalies"),
             "quality_refinement": quality.get("quality_refinement"),
-            "hard_boundaries": len(quality.get("hard_boundaries") or [])}
+            "hard_boundaries": len(quality.get("hard_boundaries") or []),
+            "pts_range": ([float(pts[0]), float(pts[-1])] if pts else None)}
 
 
 def _input_status(row, failed_stage=None, error_code=None):
@@ -407,10 +399,7 @@ def _elapsed_seconds(run):
 def managed_run_snapshot(workflow, verification, policy):
     """Build a snapshot from this run's verified receipts; never import old results."""
     run = Path(workflow.run)
-    data_format = (policy or {}).get("data_format", "phase1-v1")
-    rules_version = (SEQUENCE_EXPORT_RULES_VERSION
-                     if data_format == "sequence-v1"
-                     else MANAGED_EXPORT_RULES_VERSION)
+    rules_version = SEQUENCE_EXPORT_RULES_VERSION
     rows = _rows_from_run(run)
     state = _run_state(run)
     failed_stage = state.get("failed_stage")
@@ -431,7 +420,8 @@ def managed_run_snapshot(workflow, verification, policy):
         inputs.append({"sample_id": source.get("sample_id"),
                        "source": {"sha256": source.get("sha256"),
                                   "origin_name": source.get("origin_name")
-                                  or Path(source.get("path", "")).name},
+                                  or Path(source.get("path", "")).name,
+                                  "kind": source.get("kind") or "unknown"},
                        "status": status, "reasons": reasons,
                        "stages": stages,
                        "metrics": _quality_metrics(effective)})
@@ -536,7 +526,7 @@ def managed_run_snapshot(workflow, verification, policy):
                 "execution": "succeeded"})
             predictions[window_id] = prediction
         shot_by_window = {shot["analysis_window_id"]: shot for shot in shot_records}
-        for clip in split_phase1_clips(sample, {"shots": shot_records}, policy):
+        for clip in split_sequence_clips(sample, {"shots": shot_records}, policy):
             source_start, source_end = clip["source_frame_range"]
             rejection = review_range_rejection(source_start, source_end)
             if rejection:
@@ -574,6 +564,17 @@ def managed_run_snapshot(workflow, verification, policy):
     models["vipe"] = {"commit": vipe_config.get("commit"),
                       "artifact_mode": vipe_config.get("artifact_mode", "pose_only"),
                       "weights_manifest_sha256": weights_sha}
+    source_stages, source_rejections = {}, {}
+    for entry in inputs:
+        sha = (entry.get("source") or {}).get("sha256")
+        if not isinstance(sha, str):
+            continue
+        source_stages[sha] = {
+            name: {"execution": value.get("execution"),
+                   "reason": value.get("reason")}
+            for name, value in (entry.get("stages") or {}).items()
+            if isinstance(value, dict)}
+        source_rejections[sha] = list(entry.get("reasons") or [])
     return {
         "batch": {"batch_id": workflow.id,
                   "inputs_sha256": digest(workflow.config.get("inputs") or []),
@@ -584,12 +585,14 @@ def managed_run_snapshot(workflow, verification, policy):
         "sources": sources,
         "clips": clips,
         "processing_complete": processing_complete,
-        "training_candidate_available": bool(clips),
+        "sequence_available": bool(clips),
         "reports": {"run_id": workflow.id,
                     "elapsed_seconds": _elapsed_seconds(run),
                     "inputs": inputs,
                     "stages": _stage_aggregates(run, rows, failed_stage, error_code,
                                                 vipe_results),
+                    "source_stages": source_stages,
+                    "source_rejections": source_rejections,
                     "sampling": {}, "evidence": evidence,
                     "segment_rejections": segment_rejections,
                     "geometry_rejections": geometry_rejections},
@@ -599,6 +602,7 @@ def managed_run_snapshot(workflow, verification, policy):
 def prepare_managed_dataset(runtime_config, export_config, output_root,
                             review_resources, run_id=None):
     """Run the current workflow and export the managed package from its own receipts."""
+    export_config = validate_sequence_export_policy(export_config)
     runtime_config = apply_managed_vipe_defaults(runtime_config)
     vipe = runtime_config["vipe"]
     vipe["inference_long_edge"] = validate_long_edge(vipe["inference_long_edge"])
@@ -617,8 +621,8 @@ def prepare_managed_dataset(runtime_config, export_config, output_root,
         verification = None
         failure = type(error).__name__
     snapshot = managed_run_snapshot(workflow, verification, export_config or {})
-    result = export_managed_dataset(snapshot, output_root, export_config or {},
-                                    review_resources)
+    result = export_sequence_dataset(snapshot, output_root, export_config or {},
+                                     review_resources)
     if failure:
         result["processing_error"] = failure
     return result

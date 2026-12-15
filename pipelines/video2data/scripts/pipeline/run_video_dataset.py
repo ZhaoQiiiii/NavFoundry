@@ -15,7 +15,7 @@ from video2data.tasks.acquisition.web_video_ingest.video_input import (
     collect_video_inputs,
     input_videos,
 )
-from video2data.tasks.conversion.dataset_export.phase1_contract import (
+from video2data.tasks.alignment.camera_pose_estimate.prediction_contract import (
     MANAGED_PROFILES,
 )
 from video2data.workflows.web_video_to_dataset.dataset_bundle import (
@@ -28,9 +28,13 @@ from video2data.workflows.web_video_to_dataset.dataset_bundle import (
 
 def review_resources():
     from video2data.web.backend.resources import asset_path, page_path
-    return {"review/index.html": page_path("dataset_review.html"),
-            "review/assets/dataset_review.js": asset_path("dataset_review.js"),
-            "review/assets/dataset_review.css": asset_path("dataset_review.css")}
+    return {"index_template": page_path("dataset_index.html"),
+            "review_template": page_path("dataset_review.html"),
+            "assets": {
+                "dataset_index.js": asset_path("dataset_index.js"),
+                "dataset_review.js": asset_path("dataset_review.js"),
+                "dataset_review.css": asset_path("dataset_review.css"),
+            }}
 
 
 def build_managed_runtime_config(template, args):

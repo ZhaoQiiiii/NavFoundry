@@ -23,12 +23,10 @@ from video2data.common.storage.local import atomic_json, read_json, sha256
 CONFIG_PROFILE = "zero-foundry"
 LEGACY_CONFIG_PROFILE = "zerofoundry-managed-dataset-v1"
 CONFIG_PROFILES = frozenset({CONFIG_PROFILE, LEGACY_CONFIG_PROFILE})
-CONTRACT = {"depth_shape": [96, 160], "depth_normalization_meters": 20,
-            "state_goal_dim": 25,
-            "frame_offsets_seconds": [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6],
-            "training_eligible": False}
-DEFAULT_DATA_FORMAT = "phase1-v1"
-DATA_FORMATS = ("phase1-v1", "sequence-v1")
+DEFAULT_DATA_FORMAT = "sequence-v1"
+DATA_FORMATS = ("sequence-v1",)
+TRAINING_EXPORT_OPTIONS = ("history_seconds", "history_min_points",
+                           "pts_tolerance_seconds", "frame_offsets_seconds")
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "run_config.schema.json"
 IDENTITY_FIELDS = ("profile",)
 PATH_FIELDS = {
@@ -176,6 +174,25 @@ def resolve_layer_paths(config, base_dir):
     return resolved
 
 
+def validate_sequence_export_policy(policy):
+    """Return a copy of the only supported export policy (sequence-v1)."""
+    if policy is None:
+        policy = {}
+    if not isinstance(policy, dict):
+        raise ConfigError("sequence_export_policy_must_be_mapping")
+    for option in TRAINING_EXPORT_OPTIONS:
+        if option in policy:
+            raise ConfigError("training_export_options_removed: " + option)
+    data_format = policy.get("data_format", DEFAULT_DATA_FORMAT)
+    if data_format not in DATA_FORMATS:
+        raise ConfigError(
+            "unsupported_data_format: %r; only sequence-v1 is supported"
+            % (data_format,))
+    validated = dict(policy)
+    validated["data_format"] = DEFAULT_DATA_FORMAT
+    return validated
+
+
 def check_identity(config):
     missing = [key for key in IDENTITY_FIELDS if key not in config]
     if missing:
@@ -212,8 +229,8 @@ def load_config_chain(path, seen=None):
     extends = data.pop("extends", None)
     layer = resolve_layer_paths(data, os.path.dirname(absolute))
     if not extends:
-        if "contract" in layer and layer["contract"] != CONTRACT:
-            raise ConfigError("fixed_contract_not_configurable")
+        if "contract" in layer:
+            raise ConfigError("training_contract_removed")
         check_identity(layer)
         identity = {key: layer.get(key) for key in IDENTITY_FIELDS}
         return layer, [absolute], identity
@@ -253,14 +270,12 @@ def load_run_config(base_path, overlay_paths=None):
 
 
 def validate_run_config(config):
-    if "contract" in config and config["contract"] != CONTRACT:
-        raise ConfigError("fixed_contract_not_configurable")
+    if "contract" in config:
+        raise ConfigError("training_contract_removed")
     check_identity(config)
     export = config.get("export")
     if isinstance(export, dict):
-        value = export.get("data_format", DEFAULT_DATA_FORMAT)
-        if value not in DATA_FORMATS:
-            raise ConfigError("unknown_data_format: %r" % (value,))
+        validate_sequence_export_policy(export)
     validator = jsonschema.Draft202012Validator(read_json(SCHEMA_PATH))
     error = next(validator.iter_errors(config), None)
     if error is not None:
@@ -305,12 +320,8 @@ def runtime_template(config):
 
 
 def export_config(config):
-    policy = config.get("export") or {}
-    data_format = policy.get("data_format", DEFAULT_DATA_FORMAT)
-    if data_format not in DATA_FORMATS:
-        raise ConfigError("unknown_data_format: %r" % (data_format,))
-    return {"output_profile": config["profile"],
-            "data_format": data_format, **policy}
+    policy = validate_sequence_export_policy(config.get("export") or {})
+    return {"output_profile": config["profile"], **policy}
 
 
 def run_paths(config):

@@ -10,12 +10,13 @@ from video2data.configs.run_config import (
     export_config,
     load_run_config,
     read_config,
+    validate_sequence_export_policy,
 )
-from video2data.tasks.conversion.dataset_export.managed_bundle import (
-    export_managed_dataset,
+from video2data.tasks.conversion.dataset_export.sequence_bundle import (
+    export_sequence_dataset,
 )
-from video2data.tasks.evaluation.manifest_validate.managed_bundle import (
-    verify_managed_dataset,
+from video2data.tasks.evaluation.manifest_validate.sequence_bundle import (
+    verify_sequence_dataset,
 )
 from video2data.workflows.web_video_to_dataset.dataset_bundle import (
     managed_exit_code,
@@ -25,12 +26,17 @@ from video2data.workflows.web_video_to_dataset.dataset_bundle import (
 
 def review_resources():
     from video2data.web.backend.resources import asset_path, page_path
-    return {"review/index.html": page_path("dataset_review.html"),
-            "review/assets/dataset_review.js": asset_path("dataset_review.js"),
-            "review/assets/dataset_review.css": asset_path("dataset_review.css")}
+    return {"index_template": page_path("dataset_index.html"),
+            "review_template": page_path("dataset_review.html"),
+            "assets": {
+                "dataset_index.js": asset_path("dataset_index.js"),
+                "dataset_review.js": asset_path("dataset_review.js"),
+                "dataset_review.css": asset_path("dataset_review.css"),
+            }}
 
 
 def export_run(processing_root, run_id, output_root, config):
+    config = validate_sequence_export_policy(config)
     if not re.fullmatch(r"[0-9a-fA-F-]{36}", str(run_id)):
         raise ValueError("invalid_run_id")
     runs_root = Path(processing_root) / "runs"
@@ -53,8 +59,8 @@ def export_run(processing_root, run_id, output_root, config):
     workflow = SimpleNamespace(run=run, config=runtime_config, id=str(run_id),
                                code_hash=identity["code_sha256"])
     snapshot = managed_run_snapshot(workflow, verification, config)
-    return export_managed_dataset(snapshot, Path(output_root), config,
-                                  review_resources())
+    return export_sequence_dataset(snapshot, Path(output_root), config,
+                                   review_resources())
 
 
 def main(argv=None):
@@ -73,7 +79,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "verify":
-            result = verify_managed_dataset(Path(args.dataset_dir))
+            result = verify_sequence_dataset(Path(args.dataset_dir))
             print(json.dumps(result, ensure_ascii=False, default=str))
             return 0 if result["passed"] else 2
         if args.config and args.run_config:

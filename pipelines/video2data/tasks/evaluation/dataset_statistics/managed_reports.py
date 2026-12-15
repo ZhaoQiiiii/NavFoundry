@@ -13,10 +13,9 @@ from pathlib import Path
 
 import numpy as np
 
-from video2data.common.storage.local import atomic_json, safe_child, sha256
+from video2data.common.storage.local import safe_child, sha256
 
 REPORTS_SCHEMA_VERSION = "zerofoundry-managed-reports-v1"
-REPORTS_DIRECTORY = "reports"
 STAGE_ORDER = ("register", "quality", "duplicates", "analysis", "source_pose",
                "vipe", "qwen", "semantic_gate", "segments", "publish")
 DERIVED_STAGES = ("geometry", "sampling")
@@ -73,7 +72,7 @@ def _input_stage(input_row, name):
     return "not_executed", "stage_not_in_input_snapshot"
 
 
-def _copy_evidence(staging_root, snapshot):
+def _copy_evidence(staging_root, snapshot, prefix="reports/evidence"):
     rows, seen = [], {}
     for item in snapshot.get("evidence") or []:
         video_id = _video_id(item.get("video_id"))
@@ -85,7 +84,7 @@ def _copy_evidence(staging_root, snapshot):
         source = Path(str(item.get("source_path") or ""))
         if not source.is_file() or source.is_symlink():
             raise ValueError("evidence_source_missing")
-        relative = f"reports/evidence/video_{video_id}/{range_id}/{filename}"
+        relative = f"{prefix}/video_{video_id}/{range_id}/{filename}"
         key = (video_id, range_id, filename)
         digest = sha256(source)
         if key in seen:
@@ -109,41 +108,7 @@ def _copy_evidence(staging_root, snapshot):
     return rows
 
 
-def _range_mappings(staging_root, training_manifest, evidence):
-    """Record where a training clip is a sub-range of an existing preview."""
-    added = []
-    for clip in training_manifest.get("clips") or []:
-        start, end = clip.get("source_frame_range") or [None, None]
-        if start is None or end is None:
-            continue
-        preview = next((row for row in evidence
-                        if row["video_id"] == clip["video_id"]
-                        and row["kind"] == "preview"
-                        and row.get("source_frame_range")
-                        and row["source_frame_range"][0] <= start
-                        and row["source_frame_range"][1] >= end), None)
-        if preview is None or preview["source_frame_range"] == [start, end]:
-            continue
-        relative = (preview["path"].rsplit("/", 1)[0]
-                    + "/range_mapping_" + _safe_name(clip["clip_id"], "invalid_clip_id")
-                    + ".json")
-        mapping = {"clip_id": clip["clip_id"],
-                   "clip_source_frame_range": [start, end],
-                   "preview": preview["path"],
-                   "preview_range_id": preview["range_id"],
-                   "preview_source_frame_range": preview["source_frame_range"]}
-        destination = safe_child(staging_root, relative)
-        atomic_json(destination, mapping)
-        added.append({"path": relative, "video_id": clip["video_id"],
-                      "range_id": preview["range_id"], "kind": "range_mapping",
-                      "clip_id": clip["clip_id"],
-                      "size": destination.stat().st_size,
-                      "sha256": sha256(destination), "stage": "segments",
-                      "source_frame_range": [int(start), int(end)]})
-    return added
-
-
-def _stage_report(name, snapshot, training_manifest, evidence):
+def _stage_report(name, snapshot, evidence):
     stage = (snapshot.get("stages") or {}).get(name)
     if not isinstance(stage, dict):
         execution = "not_executed"
@@ -175,55 +140,6 @@ def _stage_report(name, snapshot, training_manifest, evidence):
     if isinstance(stage, dict) and stage.get("results") is not None:
         payload["results"] = _sanitize(_redact(stage.get("results")))
     return payload
-
-
-def _geometry_report(training_manifest, snapshot):
-    clips = training_manifest.get("clips") or []
-    rows = [{"clip_id": clip["clip_id"], "video_id": clip["video_id"],
-             "source_frame_range": clip.get("source_frame_range"),
-             "coordinate_domain": clip.get("coordinate_domain"),
-             "frames": clip.get("frames"), "windows": clip.get("windows"),
-             "scale_status": clip.get("scale_status"),
-             "geometry_status": clip.get("geometry_status")} for clip in clips]
-    rejections = _sanitize(_redact(snapshot.get("geometry_rejections") or []))
-    return {"schema_version": REPORTS_SCHEMA_VERSION, "stage": "geometry",
-            "execution": "succeeded" if clips else "not_applicable",
-            "reason": None if clips else "no_training_clips",
-            "thresholds": None,
-            "metrics": {"clips": len(clips),
-                        "frames": sum(clip.get("frames") or 0 for clip in clips),
-                        "samples": sum(clip.get("windows") or 0 for clip in clips),
-                        "rejected_ranges": len(rejections)},
-            "inputs": [], "clips": rows, "rejections": rejections,
-            "evidence": []}
-
-
-def _sampling_report(snapshot, training_manifest):
-    sampling = snapshot.get("sampling") or {}
-    rows = []
-    for clip in training_manifest.get("clips") or []:
-        entry = sampling.get(clip["clip_id"])
-        row = {"clip_id": clip["clip_id"], "video_id": clip["video_id"],
-               "source_frame_range": clip.get("source_frame_range"),
-               "geometry_status": clip.get("geometry_status"),
-               "windows": clip.get("windows", 0)}
-        if isinstance(entry, dict):
-            row["counts"] = _sanitize(_redact(entry.get("counts")))
-            row["rejections"] = _sanitize(_redact(entry.get("rejections")))
-            row["reason"] = None
-        else:
-            row["counts"] = {"kept": clip.get("windows", 0), "candidates": None,
-                             "rejected": None}
-            row["rejections"] = None
-            row["reason"] = "sampling_counts_not_reported"
-        rows.append(row)
-    clips = training_manifest.get("clips") or []
-    return {"schema_version": REPORTS_SCHEMA_VERSION, "stage": "sampling",
-            "execution": "succeeded" if clips else "not_applicable",
-            "reason": None if clips else "no_training_clips",
-            "thresholds": None,
-            "metrics": {"samples": sum(row["windows"] for row in rows)},
-            "inputs": [], "clips": rows, "evidence": []}
 
 
 def input_views(snapshot):
@@ -262,89 +178,6 @@ def input_counts(inputs):
             "failed": statuses["failed"],
             "blocked": statuses["blocked"],
             "unknown": statuses["unknown"]}
-
-
-def _summary(snapshot, training_manifest, evidence):
-    inputs, quality, questions = input_views(snapshot)
-    for name in STAGE_ORDER:
-        stage = (snapshot.get("stages") or {}).get(name)
-        if isinstance(stage, dict) and stage.get("execution") in {"failed", "blocked"}:
-            questions.append(f"{name}: {stage.get('reason') or stage['execution']}")
-    counts = training_manifest.get("counts") or {}
-    clips = training_manifest.get("clips") or []
-    sampling = snapshot.get("sampling") or {}
-    rejected_windows, rejected_reason = None, "sampling_not_reported"
-    if isinstance(sampling, dict) and sampling:
-        rejected_windows, complete = 0, True
-        for entry in sampling.values():
-            value = ((entry.get("counts") or {}).get("rejected")
-                     if isinstance(entry, dict) else None)
-            if value is None:
-                complete = False
-                break
-            rejected_windows += int(value)
-        if complete:
-            rejected_reason = None
-        else:
-            rejected_windows = None
-    data_bytes = sum(int(row.get("size") or 0)
-                     for row in training_manifest.get("files") or [])
-    data_bytes += sum(int(row.get("size") or 0) for row in evidence)
-    elapsed = snapshot.get("elapsed_seconds")
-    if not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool):
-        elapsed = None
-    return {"schema_version": REPORTS_SCHEMA_VERSION,
-            "dataset_id": training_manifest.get("dataset_id"),
-            "run_id": snapshot.get("run_id"),
-            "inputs": inputs,
-            "input_counts": dict(
-                input_counts(inputs),
-                alias_inputs=sum(len(row.get("aliases") or [])
-                                 for row in training_manifest.get(
-                                     "sources") or [])),
-            "window_counts": {"clips": counts.get("clips", len(clips)),
-                              "samples": counts.get("samples", 0),
-                              "empty_clips": [clip["clip_id"] for clip in clips
-                                              if not clip.get("windows")],
-                              "rejected_windows": rejected_windows,
-                              "rejected_windows_reason": rejected_reason},
-            "segment_rejections": _sanitize(
-                _redact(snapshot.get("segment_rejections") or [])),
-            "rejection_reasons": dict(sorted(Counter(
-                reason for row in inputs for reason in row["reasons"]).items())),
-            "data_bytes": data_bytes,
-            "quality": quality,
-            "elapsed_seconds": elapsed,
-            "elapsed_seconds_reason": None if elapsed is not None else "not_reported",
-            "review_questions": questions,
-            "evidence_count": len(evidence)}
-
-
-def write_managed_reports(staging_root, run_snapshot, training_manifest, policy):
-    """Write summary, every stage report and deduplicated package-relative evidence."""
-    staging_root = Path(staging_root)
-    reports_root = staging_root / REPORTS_DIRECTORY
-    reports_root.mkdir(parents=True, exist_ok=True)
-    evidence = _copy_evidence(staging_root, run_snapshot)
-    evidence.extend(_range_mappings(staging_root, training_manifest, list(evidence)))
-    stages = {}
-    for name in STAGE_ORDER:
-        payload = _stage_report(name, run_snapshot, training_manifest, evidence)
-        path = f"reports/stages/{name}.json"
-        atomic_json(reports_root / "stages" / (name + ".json"), payload)
-        stages[name] = path
-    derived = {}
-    for name, payload in (("geometry", _geometry_report(training_manifest, run_snapshot)),
-                          ("sampling", _sampling_report(run_snapshot, training_manifest))):
-        path = f"reports/stages/{name}.json"
-        atomic_json(reports_root / "stages" / (name + ".json"), payload)
-        derived[name] = path
-    summary = _summary(run_snapshot, training_manifest, evidence)
-    atomic_json(reports_root / "summary.json", summary)
-    return {"summary": summary, "summary_path": "reports/summary.json",
-            "reports": {**stages, **derived}, "evidence": evidence,
-            "counts": {"inputs": len(summary["inputs"]),
-                       "evidence": len(evidence)}}
 
 
 def sequence_geometry_report(sequence_index, snapshot):
@@ -466,33 +299,3 @@ def sequence_summary(snapshot, sequence_index, evidence, dataset_id):
             "elapsed_seconds_reason": None if elapsed is not None else "not_reported",
             "review_questions": questions,
             "evidence_count": len(evidence)}
-
-
-def write_sequence_reports(staging_root, run_snapshot, sequence_index, policy):
-    """Write reports for sequence-v1 without constructing training windows."""
-    staging_root = Path(staging_root)
-    reports_root = staging_root / REPORTS_DIRECTORY
-    reports_root.mkdir(parents=True, exist_ok=True)
-    evidence = _copy_evidence(staging_root, run_snapshot)
-    stages = {}
-    for name in STAGE_ORDER:
-        payload = _stage_report(name, run_snapshot, {}, evidence)
-        path = f"reports/stages/{name}.json"
-        atomic_json(reports_root / "stages" / (name + ".json"), payload)
-        stages[name] = path
-    derived = {}
-    for name, payload in (
-            ("geometry", sequence_geometry_report(sequence_index, run_snapshot)),
-            ("sampling", sequence_sampling_report(sequence_index))):
-        path = f"reports/stages/{name}.json"
-        atomic_json(reports_root / "stages" / (name + ".json"), payload)
-        derived[name] = path
-    dataset_id = (sequence_index.get("dataset_id")
-                  or (policy or {}).get("dataset_id"))
-    summary = sequence_summary(run_snapshot, sequence_index, evidence,
-                               dataset_id)
-    atomic_json(reports_root / "summary.json", summary)
-    return {"summary": summary, "summary_path": "reports/summary.json",
-            "reports": {**stages, **derived}, "evidence": evidence,
-            "counts": {"inputs": len(summary["inputs"]),
-                       "evidence": len(evidence)}}

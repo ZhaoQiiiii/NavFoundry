@@ -10,8 +10,6 @@ from video2data.workflows.web_video_to_dataset.dataset_bundle import (
     validate_managed_preflight,
 )
 
-MANAGED_EXPORT_RULES_VERSION = "video-cleaning-export-v2"
-
 RUN_ID = "11111111-1111-1111-1111-111111111111"
 
 
@@ -102,18 +100,15 @@ def test_managed_preflight_rejects_invalid_vipe_runtime_config():
 def test_managed_exit_codes():
     assert managed_exit_code({"ok": False}) == 2
     assert managed_exit_code({"ok": True, "processing_complete": False,
+                              "sequence_available": True}) == 1
+    assert managed_exit_code({"ok": True, "processing_complete": True,
+                              "sequence_available": False}) == 1
+    assert managed_exit_code({"ok": True, "processing_complete": True,
+                              "sequence_available": True}) == 0
+    assert managed_exit_code({"ok": True, "processing_complete": True}) == 1
+    assert managed_exit_code({"ok": True, "data_format": "phase1-v1",
+                              "processing_complete": True,
                               "counts": {"samples": 1}}) == 1
-    assert managed_exit_code({"ok": True, "processing_complete": True,
-                              "counts": {"samples": 0}}) == 1
-    assert managed_exit_code({"ok": True, "processing_complete": True,
-                              "counts": {"samples": 1}}) == 0
-    sequence = {"ok": True, "data_format": "sequence-v1",
-                "processing_complete": True, "sequence_available": True}
-    assert managed_exit_code(sequence) == 0
-    assert managed_exit_code(dict(sequence, processing_complete=False)) == 1
-    assert managed_exit_code(dict(sequence, sequence_available=False)) == 1
-    assert managed_exit_code({"ok": False, "data_format": "sequence-v1"}) == 2
-    assert managed_exit_code({"ok": True, "data_format": "unknown"}) == 2
 
 
 def test_old_profile_and_cli_are_unchanged(tmp_path, monkeypatch, capsys):
@@ -161,7 +156,8 @@ def test_new_profile_does_not_run_old_wam_vla_derivation(tmp_path, monkeypatch, 
     def managed(config, policy, output_root, resources, run_id=None):
         managed_calls.append((config, policy, output_root))
         return {"ok": True, "processing_complete": True,
-                "counts": {"samples": 1}, "dataset_dir": str(output)}
+                "sequence_available": True, "counts": {"samples": 1},
+                "dataset_dir": str(output)}
 
     monkeypatch.setattr(cli, "prepare_managed_dataset", managed)
     code = cli.main(["--runtime-config", str(runtime),
@@ -361,12 +357,10 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
     verification = {"cpu_processing_passed": True, "blocked_stages": [],
                     "model_verification": {"passed": True}}
     snapshot = managed_run_snapshot(workflow, verification,
-                                    {"export_color": False, "history_seconds": 0.5,
-                                     "pts_tolerance_seconds": 0.04,
-                                     "max_gap_factor": 1.5})
+                                    {"export_color": False, "max_gap_factor": 1.5})
     assert snapshot["processing_complete"] is True
     assert snapshot["batch"]["failure_state"] == "none"
-    assert snapshot["batch"]["export_rules_version"] == MANAGED_EXPORT_RULES_VERSION
+    assert snapshot["batch"]["export_rules_version"] == "sequence-export-v1"
     assert snapshot["batch"]["code_sha256"] == "e" * 64
     assert snapshot["reports"]["inputs"][0]["status"] == "succeeded"
     assert len(snapshot["clips"]) == 1
@@ -375,16 +369,7 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
     assert clip["depth"].shape == (count, 4, 5)
     assert clip["scale_status"] == "predicted_metric"
     assert clip["geometry_status"] in {"needs_review", "checked"}
-
-    formatted = managed_run_snapshot(
-        workflow, verification,
-        {"export_color": False, "history_seconds": 0.5,
-         "pts_tolerance_seconds": 0.04, "max_gap_factor": 1.5,
-         "data_format": "phase1-v1"})
-    assert [row["clip_id"] for row in formatted["clips"]] == [
-        row["clip_id"] for row in snapshot["clips"]]
-    assert [row["relative_path"] for row in formatted["clips"]] == [
-        row["relative_path"] for row in snapshot["clips"]]
+    assert clip["sequence_id"].startswith("sequence_")
 
     receipt = {
         "transform": "full_image_resize",
@@ -415,16 +400,17 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
     atomic_json(run / "publication.json", {"dataset_version": "review_fixture"})
     from video2data.scripts.pipeline.export_managed_dataset import export_run
     result = export_run(tmp_path, RUN_ID, tmp_path / "output",
-                        {"export_color": False, "history_seconds": 0.5,
-                         "pts_tolerance_seconds": 0.04, "max_gap_factor": 1.5})
+                        {"export_color": False, "max_gap_factor": 1.5})
     assert result["status"] == "created"
-    assert result["counts"]["clips"] == 1
-    training = read_json(Path(result["dataset_dir"]) / "training/dataset.json")
-    assert training["clips"][0]["geometry_status"] in {"needs_review", "checked"}
-    from video2data.tasks.evaluation.manifest_validate.managed_bundle import (
-        verify_managed_dataset,
+    assert result["data_format"] == "sequence-v1"
+    assert result["counts"]["sequences"] == 1
+    index = read_json(Path(result["dataset_dir"]) / "dataset.json")
+    assert index["counts"]["sequences"] == 1
+    assert not (Path(result["dataset_dir"]) / "training").exists()
+    from video2data.tasks.evaluation.manifest_validate.sequence_bundle import (
+        verify_sequence_dataset,
     )
-    assert verify_managed_dataset(Path(result["dataset_dir"]))["passed"] is True
+    assert verify_sequence_dataset(Path(result["dataset_dir"]))["passed"] is True
 
 
 def _run_dir(tmp_path, rows=None, state=None):
@@ -710,9 +696,6 @@ def test_combined_cleaning_regressions_export_one_verified_window(tmp_path):
     from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
         write_prediction,
     )
-    from video2data.tasks.conversion.dataset_export.managed_bundle_contract import (
-        build_dataset_identity,
-    )
     from video2data.tasks.evaluation.dataset_statistics.managed_reports import (
         _copy_evidence,
     )
@@ -800,10 +783,7 @@ def test_combined_cleaning_regressions_export_one_verified_window(tmp_path):
                     "model_verification": {"passed": True}}
     snapshot = managed_run_snapshot(workflow, verification, {})
     assert [clip["source_frame_range"] for clip in snapshot["clips"]] == [[0, 14]]
-    assert snapshot["batch"]["export_rules_version"] == "video-cleaning-export-v2"
-    v1 = dict(snapshot["batch"], export_rules_version="video-cleaning-export-v1")
-    assert (build_dataset_identity(snapshot["batch"], {})["dataset_id"]
-            != build_dataset_identity(v1, {})["dataset_id"])
+    assert snapshot["batch"]["export_rules_version"] == "sequence-export-v1"
     entry = snapshot["reports"]["inputs"][0]
     assert entry["status"] == "failed"
     assert entry["reasons"] == ["pose_homogeneous_or_focal_invalid"]
@@ -1045,6 +1025,98 @@ def test_snapshot_records_weights_manifest_digest(tmp_path):
                                 "weights_manifest": str(weights)}}
     snapshot = managed_run_snapshot(workflow, None, {})
     assert snapshot["batch"]["models"]["vipe"]["weights_manifest_sha256"] == sha256(weights)
+
+
+def test_cli_default_and_pure_export_only_write_sequences(tmp_path, capsys):
+    from video2data.common.storage.local import atomic_json
+    from video2data.scripts.pipeline.export_managed_dataset import main
+
+    run = tmp_path / "runs" / RUN_ID
+    run.mkdir(parents=True)
+    atomic_json(run / "config.json", {"inputs": []})
+    atomic_json(run / "state.json", {"execution": "succeeded"})
+    atomic_json(run / "reports/verification.json",
+                {"cpu_processing_passed": True, "blocked_stages": [],
+                 "model_verification": {"passed": True}})
+    atomic_json(run / "publication.json", {})
+    atomic_json(run / "identity.json", {"code_sha256": "e" * 64})
+    atomic_json(run / "results.json", [])
+    config = tmp_path / "export.json"
+    config.write_text('{"export_color": false}')
+    output = tmp_path / "output"
+
+    code = main(["export", "--processing-root", str(tmp_path),
+                 "--run-id", RUN_ID, "--output-root", str(output),
+                 "--config", str(config)])
+    assert code == 1
+    printed = json.loads(capsys.readouterr().out.strip())
+    assert printed["data_format"] == "sequence-v1"
+    bundle = Path(printed["dataset_dir"])
+    assert (bundle / "dataset.json").is_file()
+    assert not (bundle / "training").exists()
+    assert not list(bundle.rglob("samples.npz"))
+
+
+def test_explicit_phase1_format_is_rejected_before_workflow(
+        tmp_path, monkeypatch, capsys):
+    from video2data.workflows.web_video_to_dataset import dataset_bundle as bundle
+    from video2data.scripts.pipeline import run_video_dataset as run_cli
+    from video2data.scripts.pipeline.export_managed_dataset import export_run
+    from video2data.tasks.conversion.dataset_export.sequence_bundle import (
+        export_sequence_dataset,
+    )
+
+    calls = []
+
+    class ForbiddenWorkflow:
+        def __init__(self, *args, **kwargs):
+            calls.append("workflow")
+            raise AssertionError("workflow_constructed")
+
+    def forbidden_preflight(config):
+        calls.append("preflight")
+        raise AssertionError("preflight_reached")
+
+    monkeypatch.setattr(bundle, "Workflow", ForbiddenWorkflow)
+    monkeypatch.setattr(bundle, "validate_managed_preflight", forbidden_preflight)
+
+    runtime = runtime_config()
+    runtime["root"] = str(tmp_path / "processing")
+    output = tmp_path / "output"
+    with pytest.raises(ValueError, match="unsupported_data_format"):
+        bundle.prepare_managed_dataset(
+            runtime, {"data_format": "phase1-v1"}, output, {})
+    assert calls == []
+    assert not output.exists()
+
+    runtime_json = tmp_path / "runtime.json"
+    runtime_json.write_text("{}")
+    export_json = tmp_path / "export.json"
+    export_json.write_text('{"data_format": "phase1-v1"}')
+    monkeypatch.setattr(
+        run_cli, "collect_video_inputs",
+        lambda videos, template, work_root: dict(template, inputs=[]))
+    code = run_cli.main(["--runtime-config", str(runtime_json),
+                         "--output-profile", "zero-foundry",
+                         "--export-config", str(export_json),
+                         "--work-root", str(tmp_path / "work"),
+                         "--video", "/input/a.mp4",
+                         "--output-root", str(output)])
+    assert code == 2
+    assert calls == []
+    assert "unsupported_data_format" in json.loads(
+        capsys.readouterr().out.strip())["error"]
+    assert not output.exists()
+
+    with pytest.raises(ValueError, match="unsupported_data_format"):
+        export_run(tmp_path / "processing", RUN_ID, output,
+                   {"data_format": "phase1-v1"})
+    assert calls == []
+    assert not output.exists()
+
+    with pytest.raises(ValueError, match="unsupported_data_format"):
+        export_sequence_dataset({}, output, {"data_format": "phase1-v1"}, {})
+    assert not output.exists()
 
 
 def test_export_run_rejects_unsafe_or_interrupted_run(tmp_path):

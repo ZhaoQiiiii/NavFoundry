@@ -14,6 +14,7 @@ from video2data.configs.run_config import (
     run_paths,
     runtime_template,
     validate_run_config,
+    validate_sequence_export_policy,
     write_resolved_config,
 )
 
@@ -170,9 +171,42 @@ def test_vipe_gpus_require_explicit_list_and_memory_floor():
         validate_run_config(config)
 
 
+def test_omitted_format_exports_sequence():
+    assert export_config(valid_config()) == {
+        "output_profile": "zero-foundry", "data_format": "sequence-v1"}
+    assert validate_sequence_export_policy({"export_color": False}) == {
+        "export_color": False, "data_format": "sequence-v1"}
+
+
+def test_removed_training_options_rejected_in_yaml_overlay_and_json(tmp_path):
+    from video2data.configs.run_config import ConfigError
+
+    base = write_config(tmp_path / "base.yaml", full_config_yaml())
+    overlay = write_config(
+        tmp_path / "overlay.yaml", "export: {history_seconds: 0.5}\n")
+    with pytest.raises(ValueError, match="training_export_options_removed"):
+        load_run_config(base, [overlay])
+
+    contract = write_config(
+        tmp_path / "contract.yaml",
+        "contract: {depth_shape: [96, 160], depth_normalization_meters: 20, "
+        "state_goal_dim: 25, training_eligible: false}\n" + full_config_yaml())
+    with pytest.raises(ValueError, match="training_contract_removed"):
+        load_run_config(contract)
+
+    for option in ("history_seconds", "history_min_points",
+                   "pts_tolerance_seconds", "frame_offsets_seconds"):
+        with pytest.raises(ConfigError, match="training_export_options_removed"):
+            validate_sequence_export_policy({option: 1})
+    with pytest.raises(ConfigError, match="unsupported_data_format"):
+        validate_sequence_export_policy({"data_format": "phase1-v1"})
+    with pytest.raises(ConfigError, match="unsupported_data_format"):
+        validate_sequence_export_policy({"data_format": "sequence-v2"})
+
+
 def test_fixed_contract_cannot_change(tmp_path):
     path = write_config(tmp_path / "contract.yaml", "contract:\n  depth_shape: [64, 64]\n")
-    with pytest.raises(ValueError, match="fixed_contract_not_configurable"):
+    with pytest.raises(ValueError, match="training_contract_removed"):
         load_run_config(path)
 
 
@@ -214,37 +248,35 @@ def test_export_config_and_paths():
         "profile": "zero-foundry",
         "run": {"input_dir": "/data/in", "work_root": "/data/work",
                 "output_root": "/data/out"},
-        "export": {"export_color": False, "history_seconds": 0.5},
+        "export": {"export_color": False, "max_gap_factor": 1.5},
     }
     assert export_config(config) == {
-        "output_profile": "zero-foundry", "data_format": "phase1-v1",
-        "export_color": False, "history_seconds": 0.5}
+        "output_profile": "zero-foundry", "data_format": "sequence-v1",
+        "export_color": False, "max_gap_factor": 1.5}
     assert run_paths(config)["input_dir"] == Path("/data/in")
     assert run_paths(config)["work_root"] == Path("/data/work")
     assert run_paths(config)["output_root"] == Path("/data/out")
 
 
-def test_sequence_config_accepts_inherited_phase1_contract(tmp_path):
-    from video2data.configs.run_config import CONTRACT
-
+def test_sequence_config_inherits_single_format(tmp_path):
     root = Path(__file__).resolve().parents[3] / "pipelines/video2data/configs"
     overlay = write_config(
         tmp_path / "sequence.yaml", "export: {data_format: sequence-v1}\n")
     config, _sources = load_run_config_with_sources(
         root / "base.yaml", [overlay])
     assert config["export"]["data_format"] == "sequence-v1"
-    assert config["contract"] == CONTRACT
+    assert "contract" not in config
     assert export_config(config)["data_format"] == "sequence-v1"
 
 
 def test_unknown_data_format_is_rejected():
     config = valid_config()
     config["export"] = {"data_format": "sequence-v2"}
-    with pytest.raises(ValueError, match="data_format"):
+    with pytest.raises(ValueError, match="unsupported_data_format"):
         validate_run_config(config)
 
     from video2data.configs.run_config import ConfigError
-    with pytest.raises(ConfigError, match="data_format"):
+    with pytest.raises(ConfigError, match="unsupported_data_format"):
         export_config(dict(valid_config(),
                            export={"data_format": "sequence-v2"}))
 
@@ -281,7 +313,8 @@ def test_run_cli_uses_yaml_overlay_and_cli_override(tmp_path, monkeypatch, capsy
     def fake_prepare(runtime, export, output, resources, run_id=None):
         captured["runtime"] = runtime
         captured["export"] = export
-        return {"ok": True, "processing_complete": True, "counts": {"samples": 1}}
+        return {"ok": True, "processing_complete": True,
+                "sequence_available": True, "counts": {"samples": 1}}
 
     monkeypatch.setattr(cli, "collect_video_inputs", fake_collect)
     monkeypatch.setattr(cli, "prepare_managed_dataset", fake_prepare)
@@ -335,7 +368,8 @@ def test_run_cli_accepts_extends_config_and_records_sources(tmp_path, monkeypatc
 
     def fake_prepare(runtime, export, output, resources, run_id=None):
         captured["runtime"] = runtime
-        return {"ok": True, "processing_complete": True, "counts": {"samples": 1}}
+        return {"ok": True, "processing_complete": True,
+                "sequence_available": True, "counts": {"samples": 1}}
 
     monkeypatch.setattr(cli, "collect_video_inputs", fake_collect)
     monkeypatch.setattr(cli, "prepare_managed_dataset", fake_prepare)
@@ -364,7 +398,8 @@ def test_managed_cli_video_override_removes_input_dir_and_applies_overlay(
         return dict(template, inputs=[])
 
     def fake_prepare(runtime, export, output, resources, run_id=None):
-        return {"ok": True, "processing_complete": True, "counts": {"samples": 1}}
+        return {"ok": True, "processing_complete": True,
+                "sequence_available": True, "counts": {"samples": 1}}
 
     monkeypatch.setattr(cli, "collect_video_inputs", fake_collect)
     monkeypatch.setattr(cli, "prepare_managed_dataset", fake_prepare)

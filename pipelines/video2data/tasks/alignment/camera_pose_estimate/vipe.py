@@ -35,7 +35,7 @@ from video2data.deploy.models.gpu_devices import (
 
 from video2data.tasks.alignment.camera_pose_estimate.shared import *
 from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import build_timeline
-from video2data.tasks.conversion.dataset_export.phase1_contract import artifact_mode, vipe_command
+from video2data.tasks.alignment.camera_pose_estimate.prediction_contract import artifact_mode, vipe_command
 
 
 def run_logged(command, log_path, env, timeout):

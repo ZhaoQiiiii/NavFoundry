@@ -17,7 +17,7 @@ from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
     read_native_geometry,
     write_prediction,
 )
-from video2data.tasks.conversion.dataset_export.phase1_contract import (
+from video2data.tasks.alignment.camera_pose_estimate.prediction_contract import (
     artifact_mode,
     load_prediction,
     validate_artifact_mode_for_profile,

@@ -54,11 +54,8 @@ models:
     managed_service: false
 
 export:
-  data_format: phase1-v1
+  data_format: sequence-v1
   export_color: false
-  history_seconds: 0.5
-  history_min_points: 4
-  pts_tolerance_seconds: 0.04
   color_pts_tolerance_seconds: 0.04
   max_gap_factor: 1.5
   split_seed: 0
@@ -78,11 +75,3 @@ workflows:
     runtime_overrides:
       gpu_enabled: false
       namespace: video_only_wam
-
-# 固定合同：只读，必须与代码中的冻结值完全一致，overlay 不能修改。
-contract:
-  depth_shape: [96, 160]
-  depth_normalization_meters: 20
-  state_goal_dim: 25
-  frame_offsets_seconds: [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6]
-  training_eligible: false

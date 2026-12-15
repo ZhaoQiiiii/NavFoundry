@@ -39,7 +39,7 @@ def vipe_command(model, video, output, mode):
             "-o", str(output)]
 
 
-def validate_phase1_prediction(record):
+def validate_prediction(record):
     """Validate the neutral prediction and report exportability without inventing truth."""
     depth = record.get("depth")
     valid = record.get("valid")
@@ -112,5 +112,5 @@ def load_prediction(manifest_path):
                   "scale_status": manifest.get("scale_status", "unverified"),
                   "metric_ground_truth": False,
                   "image_geometry": manifest.get("image_geometry")}
-    validate_phase1_prediction(record)
+    validate_prediction(record)
     return record

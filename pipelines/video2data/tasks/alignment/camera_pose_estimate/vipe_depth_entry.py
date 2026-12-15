@@ -22,10 +22,10 @@ def drop_adapter_shadow():
                    if Path(entry or ".").resolve() != ADAPTER_DIRECTORY]
 
 from video2data.common.storage.local import atomic_json, read_json, sha256
-from video2data.tasks.conversion.dataset_export.phase1_contract import (
+from video2data.tasks.alignment.camera_pose_estimate.prediction_contract import (
     PREDICTION_ARRAYS,
     PREDICTION_SCHEMA_VERSION,
-    validate_phase1_prediction,
+    validate_prediction,
 )
 
 
@@ -146,7 +146,7 @@ def write_prediction(directory, depth_frames, timestamps, source_frame_indices,
               "camera_to_world": poses,
               "intrinsics": None if intrinsics is None else np.asarray(intrinsics),
               "scale_status": "predicted_metric", "metric_ground_truth": False}
-    summary = validate_phase1_prediction(record)
+    summary = validate_prediction(record)
     manifest = {
         "schema_version": PREDICTION_SCHEMA_VERSION,
         "backend": backend,
