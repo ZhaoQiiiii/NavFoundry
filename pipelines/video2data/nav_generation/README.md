@@ -48,7 +48,7 @@ python -m video2data.nav_generation.pipeline verify --config /home/ubuntu/miles-
 - 取得服务任务 ID 后只查原任务，下载中断不重复提交。
 - `submit_unknown` 表示请求可能已被服务器接受；保留现场，不自动再发一次。
 - 等待或提交不明会保留本任务的生成服务，恢复时核对进程身份。若服务已丢失、原任务无法查询，停止并说明原因，不偷偷重生成。
-- `replay-lineage` 只重放本批生成端 outbox。清洗端用原有 `video_curation replay-lineage`；两者都不调用模型。
+- `replay-lineage` 只重放本批生成端 outbox。清洗端用 `python -m video2data.core replay-lineage`；两者都不调用模型。
 - 冻结的 `generation_manifest.json` 与清洗输入逐条一致。Dataset 名称为 `generated_<清单SHA256>`，不是单独画一条连线。
 
 ## 页面怎么看

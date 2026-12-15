@@ -8,7 +8,7 @@
 
 - 算子：`video2data/tasks/annotation/vlm_caption/lingbot_caption.py`
 - 同事模板及来源摘要：该目录的 `prompts/lingbot_colleague_reference.*`
-- 编排：`video2data/workflows/web_video_to_dataset/caption_comparison.py`
+- 编排：`video2data/workflows/screening/caption_comparison.py`
 - 只读页面：`pipelines/video2data/web/backend/annotation_comparison.py`、`pipelines/video2data/web/frontend/pages/annotation_comparison.html`
 - 启动：`pipelines/video2data/scripts/screening/run_caption_comparison.sh`
 

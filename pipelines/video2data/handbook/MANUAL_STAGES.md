@@ -1,8 +1,8 @@
 # 视频线：每一步独立启动
 
-> 2026-12-15 起，managed 主链只保留 `register` → `quality` → `analysis` → `vipe` 四个核心阶段，最后用 `export` 导出 sequence 包。`duplicates`、`caption`、`semantic_gate`、`segments`、`publish` 已从 managed 主链删除；旧 `video_curation` 的发布链路仍保留为独立兼容模式，不属于本手册的单步入口。
+> 2026-12-15 起，managed 主链只保留 `register` → `quality` → `analysis` → `vipe` 四个核心阶段，最后用 `export` 导出 sequence 包。`duplicates`、`caption`、`semantic_gate`、`segments`、`publish` 已从 managed 主链删除；旧 `video_curation` 包已删除；旧发布模式仍由 `core/workflow.py` 的 legacy 分支保留，不属于本手册的单步入口。
 
-保留既有架构，算法仍在 `tasks/` 下；自动流程与单步流程共用同一组算子。`workflows/web_video_to_dataset/manual.py` 只负责校验依赖和选择当前步骤，不另建处理系统。
+保留既有架构，算法仍在 `tasks/` 下；自动流程与单步流程共用同一组算子。`core/manual.py` 只负责校验依赖和选择当前步骤，不另建处理系统。
 
 一次 `step` 只处理指定阶段的整批样本，结束就停。阶段之间通过磁盘清单交接，可以退出进程、换终端，再启动下一步。缺少前置清单时明确报错，不自动补跑、不偷偷调用模型。
 
@@ -24,11 +24,11 @@
 进入源码目录并使用项目 Python 环境。下面的 `config.json` 是已有输入配置；`RUN_ID` 替换成初始化返回的 UUID。环境和配置的真实绝对路径可在 `/manual` 直接复制。
 
 ```bash
-python -m video2data.workflows.web_video_to_dataset init --config config.json
-python -m video2data.workflows.web_video_to_dataset stages --config config.json --run-id RUN_ID
-python -m video2data.workflows.web_video_to_dataset step --config config.json --run-id RUN_ID --stage register
-python -m video2data.workflows.web_video_to_dataset step --config config.json --run-id RUN_ID --stage quality
-python -m video2data.workflows.web_video_to_dataset result --config config.json --run-id RUN_ID --stage quality --sample-id video_xxx
+python -m video2data.core init --config config.json
+python -m video2data.core stages --config config.json --run-id RUN_ID
+python -m video2data.core step --config config.json --run-id RUN_ID --stage register
+python -m video2data.core step --config config.json --run-id RUN_ID --stage quality
+python -m video2data.core result --config config.json --run-id RUN_ID --stage quality --sample-id video_xxx
 ```
 
 接着依次选择 `analysis`、`vipe`，每次只启动一个。`init` 只冻结配置、代码和来源，并落盘根 Run 开始事件，不运行处理算子。只想看结果时用 `stages` / `result`，这两个操作不生成事件、不调用模型。`result` 展示记录，`stages` 额外核验产物哈希。
@@ -46,7 +46,7 @@ python -m video2data.framework step --profile video-profile.yaml --run-id RUN_ID
 ## 3. 看页面与结果
 
 ```bash
-python -m video2data.workflows.web_video_to_dataset serve --config config.json --run-id RUN_ID --port 18135
+python -m video2data.core serve --config config.json --run-id RUN_ID --port 18135
 ```
 
 通过 SSH 隧道打开 `/manual`，选择一个步骤，直接看实际画面和处理结果：画质分数曲线、镜头边界、ViPE 轨迹与证据帧。页首显示实际耗时，启动命令和原始 JSON 收进“技术记录”，不要求先读清单。

@@ -41,7 +41,7 @@ bash pipelines/video2data/scripts/review/serve_collection.sh --plan /absolute/pl
 
 批次计划包含 root、template 和 datasets（每项 name、inputs，可选 template）。单组最多 64 条，可分别运行 `--dataset NAME`。阶段进程返回状态、耗时和样本计数；续跑重新校验阶段产物，不仅看文件存在。改代码/参数要新建批次目录；已发布版本只读。当前只给共享模型开最多两个并发请求，本地轨迹任务串行，不抢占别人的服务。
 
-新增实现仍位于原框架：acquisition/web_video_ingest 负责取样；processing/prepare_analysis 负责镜头范围；annotation/vlm_caption 负责模型；conversion/dataset_export/media_bundle.py 负责输出；workflows/web_video_to_dataset/batch.py 负责调度；review 负责展示。启动脚本不复制算法。
+新增实现仍位于原框架：acquisition/web_video_ingest 负责取样；core/stages/analysis/ 负责镜头范围；annotation/vlm_caption 负责模型；core/stages/export/media_bundle.py 负责输出；workflows/screening/batch.py 负责调度；review 负责展示。启动脚本不复制算法。
 
 ## 本次批次
 

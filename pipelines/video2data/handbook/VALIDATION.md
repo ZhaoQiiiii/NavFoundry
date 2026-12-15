@@ -83,7 +83,7 @@ python -m video2data.framework trace --profile /home/ubuntu/miles-drone-data-pip
 交付后的下一步是确认共享视觉接口，并用一条隔离样例完成实际服务联调；若继续扩到新数据源，先增加来源合同与验收样例，再加入流程，不需要重搭血缘系统。
 # 2026-10-23：职责目录迁移与 Pi3 接入
 
-实际算子已从 `video_curation` 迁到 `video2data/tasks` 各职责目录，视频编排迁到 `workflows/web_video_to_dataset`，复核迁到根目录 `review`，部署迁到 `deploy`，共享基类和 I/O 迁到 `video2data/common/core`、`video2data/common/io`。旧导入保留兼容。
+实际算子已从 `video_curation` 迁到 `video2data/core/stages` 与 `video2data/tasks` 各职责目录，视频编排在 `video2data/core`，复核迁到根目录 `review`，部署迁到 `deploy`，共享基类和 I/O 迁到 `video2data/common/base`、`video2data/common/io`。旧 `video_curation` 包已删除。
 
 本次完整运行：`9cd1bc0b-bc84-4795-892b-3a5940bec36c`，版本 `review_8daae41ef3c4c56432f01a25f02adff1`，命名空间 `wfzf_layout_pi3_review_20261023`。一条既有绕行视频与一条 SpatialVID，合计 2 条、3 个片段；Pi3 64 个估计位姿，来源轨迹 82 个。3 个窗口均实际调用和解析本地 Qwen；2 个不符、1 个不确定，人工复核为 0、训练准入关闭。
 

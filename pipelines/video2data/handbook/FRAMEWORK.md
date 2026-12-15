@@ -37,28 +37,26 @@ flowchart LR
 ```text
 video2data/
   common/                    共用机制
-    core/                    BaseTask / BaseWorkflow 与算子注册表
+    base/                    BaseTask / BaseWorkflow 与算子注册表
     contracts/               TaskContext / TaskResult；状态、版本、输入输出
     inference/gateway.py     共享模型适配、限流、受限重试、调用凭证
     lineage/client.py        事件落盘、重放、指定 Run 回查
     storage/                 原子写、哈希、清单、锁及交付校验
     io/                      JSONL 读写、视频探测与按源帧截取
     utils/                   日志等通用工具
-  core/                      旧基类兼容入口（转发到 common/core）
+  core/                      managed 主链：workflow / dataset_bundle / stages / verify
   framework/                 统一入口、配置校验、Asset→Episode→Segment 目录
   configs/                   YAML 配置加载器（配置数据在仓库根目录 configs/）
-  tasks/                     实际处理实现，按七类职责存放
+  tasks/                     共享算法实现，按职责存放
     acquisition/             ROS 登记、视频导入
     processing/              完整性、画质、去重、分析窗口
-    alignment/               ViPE 相机轨迹估计
     annotation/              Qwen 描述与指令核对
     segmentation/            标注后导出片段
-    conversion/              BEV、冻结 review 包
+    conversion/              ROS 转 BEV、旧冻结 review 包
     evaluation/              语义冲突和独立验收
   nav_generation/            生成代码接入；原始交接逻辑的固定源码
-  video_curation/            旧导入路径的兼容入口；已迁出上述处理实现
   multisource/               已有数据集的来源适配
-  workflows/                 web_video_to_dataset / generated_video_to_review / mine_rosbag_to_dataset
+  workflows/                 generated_video_to_review / mine_rosbag_to_dataset / screening
   web/                       页面、展示 API 与复核服务：backend/ 与 frontend/
   deploy/                    Marquez / PG 部署及本任务模型服务生命周期
   handbook/                  操作说明、方法与历史实验报告

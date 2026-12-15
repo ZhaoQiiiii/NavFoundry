@@ -20,15 +20,15 @@
 
 | 阶段 / 实现位置 | 输入与关键参数 | 实际方法 | 输出与检查点 |
 |---|---|---|---|
-| 接入 `tasks/acquisition/synthetic/model_video_ingest` | 绝对路径、来源、预期 SHA-256、指令、sidecar | 核验文件、拷贝后再次验哈希、稳定 Asset ID | source_record、Asset / Episode；哈希不符隔离 |
-| 画质 `tasks/processing/filter/media_quality_filter` | 原视频；模糊方差 50、暗/过曝比例 0.8、冻结 1 秒、闪烁差 15 | FFmpeg 全量解码、PTS 单调检查；OpenCV Laplacian、亮度和帧差 | 逐帧指标、异常区间；损坏可隔离，其余是待校准复核提示 |
+| 接入 `core/stages/register` | 绝对路径、来源、预期 SHA-256、指令、sidecar | 核验文件、拷贝后再次验哈希、稳定 Asset ID | source_record、Asset / Episode；哈希不符隔离 |
+| 画质 `core/stages/quality` | 原视频；模糊方差 50、暗/过曝比例 0.8、冻结 1 秒、闪烁差 15 | FFmpeg 全量解码、PTS 单调检查；OpenCV Laplacian、亮度和帧差 | 逐帧指标、异常区间；损坏可隔离，其余是待校准复核提示 |
 | 去重 `tasks/processing/clean/video_deduplicate` | 原文件、最多 16 张抽帧指纹；pHash 汉明距离 8 | SHA-256 精确重复、DCT pHash 近重复候选 | 候选配对；不删除原件、不把相似视角直接剔除 |
-| 对齐 `tasks/alignment/camera_pose_estimate` | 连续范围、源帧 / PTS；后端 `vipe` 或 `pi3` | ViPE 官方 `pose_only`；或 Demo Pi3 full，interval=3、pixel_limit=200000、原生尺度 | c2w、帧映射、模型及权重记录；有限值、旋转、数量、索引检查。Pi3 未返回内参时为空 |
+| 对齐 `core/stages/vipe` | 连续范围、源帧 / PTS；后端 `vipe` 或 `pi3` | ViPE 官方 `pose_only`；或 Demo Pi3 full，interval=3、pixel_limit=200000、原生尺度 | c2w、帧映射、模型及权重记录；有限值、旋转、数量、索引检查。Pi3 未返回内参时为空 |
 | 源轨迹 `tasks/alignment/pose_align` | SpatialVID pose / intrinsics / indexes | 按源索引导入，w2c 转 c2w | 数量严格相等，缺失不截断、不外推；源估计值保持原属性 |
 | 标注 `tasks/annotation/vlm_caption` | 每秒 2 帧、最多 24 帧、首尾包含 | 本地 Qwen3.5-9B；先盲描述，再用原指令和轨迹摘要比对 | 两次请求与响应、证据帧；截断最多重试一次，失败保留原因 |
 | 语义检查 `tasks/evaluation/multimodal_consistency` | 观察、指令、比较结论及证据 | 规则核对前后矛盾、要求覆盖和不可见项 | 相符 / 不符 / 未知；“穿过实体却说绕过”进复核 |
-| 发布 `tasks/conversion/dataset_export` | 片段、模型记录、复核记录 | 五类 Manifest Schema；哈希、追加复核、不可变版本 | `review` 包；实际未人工确认的样本保持 pending |
-| 验收 `tasks/evaluation/manifest_validate` | 冻结文件、原文件、Marquez 指定 Run | 独立回读文件、解析原始模型响应、查输入输出关系 | 首中尾回查、重复导出、断点/事件重放；流程通过不等于质量全部合格 |
+| 发布 `core/stages/export` | 片段、模型记录、复核记录 | 五类 Manifest Schema；哈希、追加复核、不可变版本 | `review` 包；实际未人工确认的样本保持 pending |
+| 验收 `core/verify` | 冻结文件、原文件、Marquez 指定 Run | 独立回读文件、解析原始模型响应、查输入输出关系 | 首中尾回查、重复导出、断点/事件重放；流程通过不等于质量全部合格 |
 
 ## 三、本次已跑的 case
 
@@ -68,7 +68,7 @@ VLN 若只有指令和轨迹 JSON，只验结构、坐标和索引关系；只�
 - 交互式流程与算子总览：http://127.0.0.1:8130/overview （节点详情、实际切分时间轴、分阶段耗时）。
 - 页面（本机 SSH 隧道）：http://127.0.0.1:8130/
 - 血缘：命名空间 `wfzf_layout_pi3_review_20261023`，版本 `review_8daae41ef3c4c56432f01a25f02adff1`。
-- 代码：`video2data/workflows/web_video_to_dataset`；生成端 `nav_generation` 经 Manifest 接入；`video_curation` 保留旧导入兼容。
+- 代码：managed 主链在 `video2data/core/`，筛查实验在 `video2data/workflows/screening/`；生成端 `nav_generation` 经 Manifest 接入；旧 `video_curation` 包已删除。
 - 执行：`python -m video2data.framework run --profile <本批配置>`；验收加 `--require-complete`；选择 Pi3 的本机配置可用 `pipelines/video2data/scripts/screening/prepare_pi3_demo.py` 从既有视频清单生成。
 
 仅镜头、事件和动作切分列在待实现清单；这次没有模型训练、TOS 上传或真机动作验收。

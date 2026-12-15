@@ -221,4 +221,4 @@ datasets/evaluation/<evaluation_id>/
 - [Pi4 输出合同与资源测量](../external/3d_recon/Pi4/docs/inference.md)：原生点图、位姿与序列尺度需要一致转换；示例展示输出不是稠密预测归档。
 - [ViPE 默认配置](../external/3d_recon/vipe/configs/pipeline/default.yaml)与[深度后处理实现](../external/3d_recon/vipe/vipe/pipeline/processors.py)：A 需开启并导出深度；不使用当前 `pose_only` 的结果冒充完整方案。
 - [VDA 说明](../external/3d_recon/Video-Depth-Anything/README.md)：relative 与 metric 模型必须区分；第一轮固定 relative Small。
-- [现有 ViPE 适配](../pipelines/video2data/tasks/alignment/camera_pose_estimate/vipe.py)：当前主要读取 pose/intrinsics，需新增深度交接。
+- [现有 ViPE 适配](../pipelines/video2data/core/stages/vipe/vipe.py)：当前主要读取 pose/intrinsics，需新增深度交接。

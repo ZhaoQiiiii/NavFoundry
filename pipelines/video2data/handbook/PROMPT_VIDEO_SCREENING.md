@@ -70,7 +70,7 @@ MaaS凭据通过`DIFF_MAAS_API_KEY`环境变量提供，不写入参数文件或
 保持隔离。每个正常样本每模型2次基础调用；失败重试与疑点补证据另计。
 全量每模型720次基础调用，调用量下降不代表耗时或检出能力已经同比改善。
 
-入口：`python -m video2data.workflows.web_video_to_dataset.whole_video_screening`。
+入口：`python -m video2data.workflows.screening.whole_video_screening`。
 先用`prepare --root ... --baseline ...`冻结同源360条和scene-group不交叉的分组，
 再`run --root ... --lane luna --workers 4 --cohort development`。本轮固定63条开发集，
 含原8条重点、木架和环绕盒子；297条未用于本轮调参。开发集结束进入
@@ -140,9 +140,9 @@ MaaS凭据通过`DIFF_MAAS_API_KEY`环境变量提供，不写入参数文件或
 使用现有授权环境执行。先在源码目录准备新批次，再从批次的冻结代码目录分别启动模型。每个模型先验证一条最长样本；其后才处理该模型剩余记录。
 
 ```bash
-python -m video2data.workflows.web_video_to_dataset.dense_review prepare --root "$RUN" --config "$COMPARISON_CONFIG"
+python -m video2data.workflows.screening.dense_review prepare --root "$RUN" --config "$COMPARISON_CONFIG"
 cd "$RUN/code"
-python -m video2data.workflows.web_video_to_dataset.dense_review advance --root "$RUN" --lane terra
+python -m video2data.workflows.screening.dense_review advance --root "$RUN" --lane terra
 ```
 
 其余模型分别用 `--lane luna`、`--lane deepseek1017`、`--lane qwen38`。旧批次遇到结构错误，可在原进程退出后用 `--recover-format-failures` 恢复；单个服务窗口仍最多两次请求。独立验收使用 `python -m video2data.tasks.evaluation.dataset_statistics.verify_dense_review --root "$RUN"`，页面发布使用 `python -m video2data.web.backend.dense_review --root "$RUN" --output "$VIEWER"`，两者均从仓库源码目录运行。

@@ -76,7 +76,7 @@ flowchart LR
 | 轨迹对齐 `vipe` | 固定使用 ViPE 估计相机轨迹 | 轨迹、帧映射、坐标与尺度说明 |
 | 导出 `export` | 把通过验证的窗口写成 sequence 包 | `depth.npy`、`trajectory.npz`、`timestamps.npy`、`meta.json`、`record.json` |
 
-`duplicates`、`caption`、`semantic_gate`、`segments`、`publish` 已从 managed 主链删除；需要查重时由外部批次工具处理。`vipe` 是保留的历史阶段名，当前固定使用 ViPE；`models.qwen` 只服务旧 `video_curation` 兼容链路。估计轨迹不自动等同于真实飞控动作。
+`duplicates`、`caption`、`semantic_gate`、`segments`、`publish` 已从 managed 主链删除；需要查重时由外部批次工具处理。`vipe` 是保留的历史阶段名，当前固定使用 ViPE。旧的 `video_curation` 兼容包已删除；旧发布模式仍由 `core/workflow.py` 的 legacy 分支保留。估计轨迹不自动等同于真实飞控动作。
 
 ### 其他流程
 
@@ -153,11 +153,11 @@ bash pipelines/video2data/scripts/pipeline/run_batch.sh --help
 准备好自己的输入配置后，在项目环境里执行。`batch.local.json` 是自行准备的配置文件，`RUN_ID` 替换为初始化返回的运行编号。
 
 ```bash
-PYTHONPATH=pipelines:. python -m video2data.workflows.web_video_to_dataset init --config batch.local.json
-PYTHONPATH=pipelines:. python -m video2data.workflows.web_video_to_dataset stages --config batch.local.json --run-id RUN_ID
-PYTHONPATH=pipelines:. python -m video2data.workflows.web_video_to_dataset step --config batch.local.json --run-id RUN_ID --stage register
-PYTHONPATH=pipelines:. python -m video2data.workflows.web_video_to_dataset step --config batch.local.json --run-id RUN_ID --stage quality
-PYTHONPATH=pipelines:. python -m video2data.workflows.web_video_to_dataset result --config batch.local.json --run-id RUN_ID --stage quality
+PYTHONPATH=pipelines:. python -m video2data.core init --config batch.local.json
+PYTHONPATH=pipelines:. python -m video2data.core stages --config batch.local.json --run-id RUN_ID
+PYTHONPATH=pipelines:. python -m video2data.core step --config batch.local.json --run-id RUN_ID --stage register
+PYTHONPATH=pipelines:. python -m video2data.core step --config batch.local.json --run-id RUN_ID --stage quality
+PYTHONPATH=pipelines:. python -m video2data.core result --config batch.local.json --run-id RUN_ID --stage quality
 ```
 
 `init` 冻结输入和配置；`step` 只运行指定阶段；`stages` 和 `result` 查看已有状态。后续步骤、依赖、恢复及结果页面见[单步处理说明](pipelines/video2data/handbook/MANUAL_STAGES.md)。批量处理入口见 [pipelines/video2data/scripts/pipeline/run_batch.sh](pipelines/video2data/scripts/pipeline/run_batch.sh)。

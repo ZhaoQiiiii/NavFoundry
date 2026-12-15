@@ -25,7 +25,7 @@
 
 ```text
 tasks/annotation/vlm_caption/physical_screening.py  算法和证据检查
-workflows/web_video_to_dataset/physical_screening.py  并发、恢复、新清单、血缘
+workflows/screening/physical_screening.py  并发、恢复、新清单、血缘
 pipelines/video2data/web/frontend/pages/physical_screening.html                  按任务看案例、人工核对
 common/inference                                   共享模型接口和请求记录
 common/lineage                                     事件落盘、发送、查询

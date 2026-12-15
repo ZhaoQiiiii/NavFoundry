@@ -14,39 +14,45 @@
 drone-data-pipeline/
 ├── video2data/
 │   ├── common/                   共用机制
+│   │   ├── base/                 基类、算子注册表
 │   │   ├── contracts/            TaskContext / TaskResult、Manifest 校验
-│   │   ├── core/                 基类、算子注册表
 │   │   ├── io/、data_io/          文件和视频读写；保留旧接口
 │   │   ├── inference/            共享模型客户端、Codex 独立会话适配
 │   │   ├── storage/              哈希、原子写入、本地及对象存储接口
 │   │   ├── lineage/              OpenLineage 事件、outbox、补发与查询
 │   │   └── utils/                日志和耗时记录
-│   ├── core/                     旧基类兼容入口（转发到 common/core）
+│   ├── core/                     managed 视频主链
+│   │   ├── workflow.py           运行、恢复、checkpoint、血缘
+│   │   ├── dataset_bundle.py     managed 端到端编排与快照
+│   │   ├── stage_labels.py       阶段标签与 legacy 标签
+│   │   ├── manual.py             单步入口
+│   │   ├── review.py             包级复核状态
+│   │   ├── __main__.py           视频线 CLI
+│   │   ├── stages/               register / quality / analysis / vipe / export
+│   │   └── verify/               独立回读验收
 │   ├── framework/                主 CLI、工作流选择
 │   ├── configs/                  来源、模型参数与工作流配置
 │   ├── schemas/                  Asset / Episode / Segment / Dataset / Generation
 │   ├── nav_generation/           Prompt、生成服务、生成结果交接
 │   ├── multisource/              尚未完全收口的多来源适配
-│   ├── workflows/                编排、运行、恢复
-│   │   ├── web_video_to_dataset/ 完整视频主线及筛查实验
+│   ├── workflows/                其他编排
 │   │   ├── generated_video_to_review/
-│   │   └── mine_rosbag_to_dataset/
-│   ├── tasks/                    算法及处理规则
+│   │   ├── mine_rosbag_to_dataset/
+│   │   └── screening/            筛查与复查实验
+│   ├── tasks/                    共享算法及处理规则
 │   │   ├── acquisition/          接入、来源与原件登记
 │   │   ├── processing/           质检、去重、抽帧与证据准备
-│   │   ├── alignment/            ViPE 相机轨迹估计
 │   │   ├── annotation/           Caption、画面筛查、Prompt 核对
 │   │   ├── segmentation/         标注后导出片段
-│   │   ├── conversion/           复核包导出、ROS 转 BEV
-│   │   ├── evaluation/           汇总、人标对照、独立验收
+│   │   ├── conversion/           ROS 转 BEV
+│   │   ├── evaluation/           汇总、人标对照、ROS 验收
 │   │   └── registry.py           阶段名称、实现函数、主执行顺序
 │   ├── deploy/                   环境检查、模型服务与局域网部署辅助
 │   ├── handbook/                 操作说明、方法与历史实验报告
 │   ├── tests/                    合同、恢复、证据与页面测试
-│   ├── web/                      页面、展示 API 与复核服务
-│   │   ├── backend/              HTTP 服务、展示接口和报告导出
-│   │   └── frontend/             pages/ 与 assets/
-│   └── video_curation/           旧路径兼容入口
+│   └── web/                      页面、展示 API 与复核服务
+│       ├── backend/              HTTP 服务、展示接口和报告导出
+│       └── frontend/             pages/ 与 assets/
 ├── scripts/                      薄启动脚本和批次控制器
 └── pyproject.toml                包定义与依赖
 ```
@@ -76,7 +82,7 @@ flowchart TB
 
 ## 3. 完整视频主线：从一个视频走到复核包
 
-入口：[framework/__main__.py](../framework/__main__.py) → [framework/config.py](../framework/config.py) → [workflows/web_video_to_dataset](../workflows/web_video_to_dataset/__main__.py)。
+入口：[framework/__main__.py](../framework/__main__.py) → [framework/config.py](../framework/config.py) → [core/__main__.py](../core/__main__.py)。
 
 ```mermaid
 flowchart LR
@@ -86,24 +92,24 @@ flowchart LR
     D --> E[独立回读验收 / 人工复核]
 ```
 
-实际顺序由 [registry.py](../tasks/registry.py) 的 `VIDEO_ORDER` 和 [workflow.py](../workflows/web_video_to_dataset/workflow.py) 的 `Workflow.operations()` 共同约束。`export` 是终态操作，不是阶段。单步入口在 [manual.py](../workflows/web_video_to_dataset/manual.py)。
+实际顺序由 [registry.py](../tasks/registry.py) 的 `VIDEO_ORDER` 和 [core/workflow.py](../core/workflow.py) 的 `Workflow.operations()` 共同约束。`export` 是终态操作，不是阶段。单步入口在 [core/manual.py](../core/manual.py)。
 
-| 阶段键 | 实际处理 | 实现位置（均在 `video2data/tasks/` 下） | 主要输出 |
+| 阶段键 | 实际处理 | 实现位置（均在 `video2data/core/` 下） | 主要输出 |
 |---|---|---|---|
-| `register` | 核对原文件、生成或数据集来源 | `acquisition/synthetic/model_video_ingest/` | 原件引用、SHA-256、样本身份 |
-| `quality` | 解码、PTS 和基础画质检查 | `processing/filter/media_quality_filter/` | 指标、异常区间 |
-| `analysis` | 镜头变化候选、时间边界和分析范围 | `processing/prepare_analysis/` | 起止帧、时间；此处不导出切片 |
-| `vipe` | 固定使用 ViPE 估计相机轨迹 | `alignment/camera_pose_estimate/` | ViPE 输出及尺度说明 |
-| 导出 `export` | 按连续窗口写 sequence 包 | `conversion/dataset_export/sequence_bundle.py` | depth / trajectory / timestamps / meta / record |
-| 独立 `verify` | 回读产物、ViPE 证据和相关血缘 | `evaluation/manifest_validate/` | 验收结果及失败原因 |
+| `register` | 核对原文件、生成或数据集来源 | `stages/register/` | 原件引用、SHA-256、样本身份 |
+| `quality` | 解码、PTS 和基础画质检查 | `stages/quality/` | 指标、异常区间 |
+| `analysis` | 镜头变化候选、时间边界和分析范围 | `stages/analysis/` | 起止帧、时间；此处不导出切片 |
+| `vipe` | 固定使用 ViPE 估计相机轨迹 | `stages/vipe/` | ViPE 输出及尺度说明 |
+| 导出 `export` | 按连续窗口写 sequence 包 | `stages/export/sequence_bundle.py` | depth / trajectory / timestamps / meta / record |
+| 独立 `verify` | 回读产物、ViPE 证据和相关血缘 | `verify/` | 验收结果及失败原因 |
 
-`duplicates`、`caption`、`semantic_gate`、`segments`、`publish` 已从 managed 主链删除；它们仍存在于旧 `video_curation` 兼容链路。`vipe` 是历史阶段键，当前固定使用 ViPE。事件或动作切分还没实现。
+`duplicates`、`caption`、`semantic_gate`、`segments`、`publish` 已从 managed 主链删除；旧 `video_curation` 兼容包已删除，旧发布模式仍由 `core/workflow.py` 的 legacy 分支保留。`vipe` 是历史阶段键，当前固定使用 ViPE。事件或动作切分还没实现。
 
 已有完整视频要单独重查画面时，可以复用来源和帧证据，不必重跑轨迹或片段导出。ROS/BEV 有自己的依赖，不强套视频顺序。
 
 ## 4. 最近的筛查实验分别放在哪里
 
-编排目录统一为 `video2data/workflows/web_video_to_dataset/`，提示词与回答解析主要放在 `video2data/tasks/annotation/vlm_caption/`。下表是代码位置，不是推荐同时运行这些版本。
+managed 主链编排在 `video2data/core/`；筛查实验编排统一在 `video2data/workflows/screening/`。提示词与回答解析主要放在 `video2data/tasks/annotation/vlm_caption/`。下表是代码位置，不是推荐同时运行这些版本。
 
 | 方法 | 编排入口 | 算子或协议 | 当前用途 |
 |---|---|---|---|
@@ -123,7 +129,7 @@ flowchart LR
 
 - Codex 非交互视觉调用在 [common/inference/codex_cli.py](../common/inference/codex_cli.py)，一请求一新会话，保存回答、耗时及会话中的实际模型记录。
 - 主视频线共享模型客户端在 [common/inference/gateway.py](../common/inference/gateway.py)。Prompt 筛查仍有独立的 `prompt_video_screening.maas_call()`；不要误认为所有 MaaS 请求都已经经同一个客户端。
-- 本地轨迹服务在 `video2data/deploy/models/`，其算法适配在 `tasks/alignment/camera_pose_estimate/`。
+- 本地轨迹服务在 `video2data/deploy/models/`，其算法适配在 `video2data/core/stages/vipe/`。
 
 ## 5. 优先使用的 Terra 直接看帧版，代码收到了哪一步
 
@@ -146,7 +152,7 @@ flowchart LR
 
 [assistant_visual.py](../tasks/evaluation/dataset_statistics/assistant_visual.py) 是另一批“12 帧加疑点加密”记录的校验与导出器，不会调用 Terra，也不是混合密度复看版的自动执行器。
 
-下一步沿原职责补齐：在 `processing/filter` 固化抽帧和局部证据，在 `annotation/vlm_caption` 固化直接观察协议，在 `workflows/web_video_to_dataset` 接单条执行和恢复，在 `evaluation/dataset_statistics` 做盲测对照。先验证能复现已有有用观察，再称为可自动运行的基线。本次只整理框架，没有新启模型任务。
+下一步沿原职责补齐：在 `processing/filter` 固化抽帧和局部证据，在 `annotation/vlm_caption` 固化直接观察协议，在 `workflows/screening` 接单条执行和恢复，在 `evaluation/dataset_statistics` 做盲测对照。先验证能复现已有有用观察，再称为可自动运行的基线。本次只整理框架，没有新启模型任务。
 
 ## 6. 前端不是一套服务：看清页面由谁生成
 
@@ -222,8 +228,8 @@ bash pipelines/video2data/scripts/pipeline/run_stage.sh result --config "$VIDEO_
 | 新建 / 恢复整个视频主线 | `PYTHONPATH=pipelines python -m video2data.framework run/resume --profile …` | 是；动作选其一 |
 | 批次多数据集处理 | `bash pipelines/video2data/scripts/pipeline/run_batch.sh --help` | help 不执行；run 会执行 |
 | 已冻结 Prompt 筛查 | `bash pipelines/video2data/scripts/screening/run_prompt_video_screening.sh --help` | run / resume 会调用模型；status / verify 不推理 |
-| 整段两阶段实验 | `PYTHONPATH=pipelines python -m video2data.workflows.web_video_to_dataset.whole_video_screening --help` | run 会调用模型 |
-| 逐帧复查 | `PYTHONPATH=pipelines python -m video2data.workflows.web_video_to_dataset.dense_review --help` | run / advance 会调用模型 |
+| 整段两阶段实验 | `PYTHONPATH=pipelines python -m video2data.workflows.screening.whole_video_screening --help` | run 会调用模型 |
+| 逐帧复查 | `PYTHONPATH=pipelines python -m video2data.workflows.screening.dense_review --help` | run / advance 会调用模型 |
 | 独立核验复查文件 | `PYTHONPATH=pipelines python -m video2data.tasks.evaluation.dataset_statistics.verify_dense_review --root …` | 不调用模型，核验后写验收报告 |
 | 发布中文 Prompt / 历史版本页 | `PYTHONPATH=pipelines python -m video2data.web.backend.publish_prompt_human --help` | 不推理，读取已有翻译和归档；生成翻译是另外一步 |
 | 发布实时人标对照 | `PYTHONPATH=pipelines python -m video2data.web.backend.prompt_screening_human --config … --output … --once` | 不推理，写一次展示快照 |

@@ -7,10 +7,10 @@ Ray 只负责 CPU 分块调度；检查算子和 Marquez 解耦。不是训练�
 
 视频数据集的 sequence 交付（来源级目录、报告与复核）见
 [`pipelines/video2data/handbook/DATASET_FILE_MANAGEMENT.md`](handbook/DATASET_FILE_MANAGEMENT.md)；
-实现位于 `tasks/alignment/camera_pose_estimate/prediction_contract.py`、
-`tasks/segmentation/sequence_clips.py`、`tasks/conversion/dataset_export/sequence_*.py`、
-`tasks/evaluation/dataset_statistics/{managed_reports,source_reports}.py`、
-`managed_publication.py` 和 `pipelines/video2data/web/backend/dataset_review.py`。
+实现位于 `core/stages/vipe/prediction_contract.py`、
+`core/stages/export/sequence_clips.py`、`core/stages/export/sequence_*.py`、
+`core/stages/export/{managed_reports,source_reports}.py`、
+`core/review.py` 和 `pipelines/video2data/web/backend/dataset_review.py`。
 
 ## 本次交付记录（2026-10-13）
 
@@ -212,19 +212,19 @@ venv/bin/python -m video2data.deploy.environment \
 包根是全视频冻结总览；每个来源有 `source.json`、`reports/`、`review/` 和自己的
 `sequence_<id>/` 连续序列。
 
-- `sequence_data.py` 写出包根的 `video_<sha>/sequence_<id>/`：`depth.npy`
+- `core/stages/export/sequence_data.py` 写出包根的 `video_<sha>/sequence_<id>/`：`depth.npy`
   （float32 米）、`trajectory.npz`（float64 p/q）、`timestamps.npy`（源 PTS）、
   `meta.json`、`record.json`，可选 `rgb.npy`。不生成 `samples.npz`、
   `state_goal`、`goal.json`、`training/` 或 `sequences/` 中间层。
-- `sequence_clips.py` 按分析窗口、缺帧、时间断点和模型失败拆连续序列；
+- `core/stages/export/sequence_clips.py` 按分析窗口、缺帧、时间断点和模型失败拆连续序列；
   不生成训练窗口。训练预处理属于下游训练流程。
-- `source_reports.py` 写每来源 summary/stages/evidence 与 `source.json`；根报告只
+- `core/stages/export/source_reports.py` 写每来源 summary/stages/evidence 与 `source.json`；根报告只
   保留全输入 summary 和空的 `reports/duplicates.json` 兼容报告，
   `sampling=not_executed/deferred_to_training`。managed 主链不再执行去重。
-- `dataset_overview.py` 生成冻结的根总览；每个来源复核页引用共享 assets。
-- `managed_publication.py` 只追加所属来源的 `review/decisions.jsonl`，不修改冻结文件。
-- `sequence_bundle.py` 在 staging 组装并独立校验后整体改名；
-  `manifest_validate/sequence_bundle.py` 按唯一来源布局校验包。
+- `core/stages/export/dataset_overview.py` 生成冻结的根总览；每个来源复核页引用共享 assets。
+- `core/review.py` 只追加所属来源的 `review/decisions.jsonl`，不修改冻结文件。
+- `core/stages/export/sequence_bundle.py` 在 staging 组装并独立校验后整体改名；
+  `core/verify/sequence_bundle.py` 按唯一来源布局校验包。
 
 不再支持的旧格式包括 phase1 训练包、sequence-dataset-v1/v2 和旧
 sequence-v1 leaf：`data_format: phase1-v1` 在启动工作流前被拒绝，旧包由

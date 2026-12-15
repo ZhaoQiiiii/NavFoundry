@@ -221,7 +221,7 @@ tail -n 20 "$BADCASE_ROOT/run.log"
 |---|---|
 | `tasks/annotation/vlm_caption/badcase_specialists.py` | 五种 Prompt、实际请求、回答结构与证据校验 |
 | `pipelines/video2data/configs/base.yaml`（`tasks.badcase_specialists.presets.v1`） | 抽帧、图像大小、输出 token 上限及检查方向 |
-| `workflows/web_video_to_dataset/badcase_specialists.py` | 组织样本、全局并发、缓存与恢复、合并、发布和血缘 |
+| `workflows/screening/badcase_specialists.py` | 组织样本、全局并发、缓存与恢复、合并、发布和血缘 |
 | `tasks/evaluation/multimodal_consistency/badcase_specialists.py` | 独立读文件和服务验收 |
 | `pipelines/video2data/web/backend/specialists.py`、`pipelines/video2data/web/frontend/pages/specialists.html` | 只读结果、视频证据和五路耗时 |
 | `pipelines/video2data/scripts/screening/run_badcase_specialists.sh` | 所有阶段共用的启动脚本 |

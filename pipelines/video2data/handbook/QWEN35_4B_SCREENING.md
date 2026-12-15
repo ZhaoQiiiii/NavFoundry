@@ -28,7 +28,7 @@ python pipelines/video2data/scripts/screening/model_experiment_controller.py \
   --human-html "$ORIGINAL_HUMAN_HTML" --workers 16 --ask-key
 
 # 只做核验或刷新，不调用模型。
-PYTHONPATH=pipelines python -m video2data.workflows.web_video_to_dataset.visual_criteria verify --root "$EXPERIMENT_ROOT"
+PYTHONPATH=pipelines python -m video2data.workflows.screening.visual_criteria verify --root "$EXPERIMENT_ROOT"
 PYTHONPATH=pipelines python -m video2data.tasks.evaluation.dataset_statistics.model_experiment \
   --root "$EXPERIMENT_ROOT" --viewer "$FEEDBACK_VIEWER_ROOT" --human-html "$ORIGINAL_HUMAN_HTML"
 ```

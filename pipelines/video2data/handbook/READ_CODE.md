@@ -28,19 +28,19 @@ flowchart TD
 | 顺序 | 文件 / 函数 | 读懂什么就可以继续 |
 |---|---|---|
 | ① | [tasks/registry.py](../tasks/registry.py) · `REGISTRY`、`VIDEO_ORDER` | 阶段名对应哪个函数；为什么先对齐、标注，最后导出切片 |
-| ② | [manual.py](../workflows/web_video_to_dataset/manual.py) · `initialize`、`step` | 单步只做指定步骤；缺少上游直接报错，不偷偷跑整条线 |
-| ③ | [workflow.py](../workflows/web_video_to_dataset/workflow.py) · `Workflow.operations`、`run_operation` | 算法怎样拿到上游结果；怎样记录状态、耗时、缓存和血缘 |
-| ④ | [media_quality_filter](../tasks/processing/filter/media_quality_filter/__init__.py) · `quality` | 顺序解码，检查时间戳、模糊、亮度、冻结等；异常保留供复核 |
-| ⑤ | [prepare_analysis](../tasks/processing/prepare_analysis/__init__.py) · `prepare_analysis`、`partition` | 镜头检测如何决定候选边界，长镜头怎样受时长上限约束 |
-| ⑥ | [camera_pose_estimate](../tasks/alignment/camera_pose_estimate/__init__.py) | 固定调用 ViPE，并保存实际帧映射 |
+| ② | [manual.py](../core/manual.py) · `initialize`、`step` | 单步只做指定步骤；缺少上游直接报错，不偷偷跑整条线 |
+| ③ | [workflow.py](../core/workflow.py) · `Workflow.operations`、`run_operation` | 算法怎样拿到上游结果；怎样记录状态、耗时、缓存和血缘 |
+| ④ | [media_quality_filter](../core/stages/quality/__init__.py) · `quality` | 顺序解码，检查时间戳、模糊、亮度、冻结等；异常保留供复核 |
+| ⑤ | [prepare_analysis](../core/stages/analysis/__init__.py) · `prepare_analysis`、`partition` | 镜头检测如何决定候选边界，长镜头怎样受时长上限约束 |
+| ⑥ | [camera_pose_estimate](../core/stages/vipe/__init__.py) | 固定调用 ViPE，并保存实际帧映射 |
 | ⑦ | [vlm_caption](../tasks/annotation/vlm_caption/__init__.py) · `OBSERVE`、`COMPARE`、`annotate` | 模型先独立看画面写一整段 Caption，再对照参考指令；两次结果分别保存 |
 | ⑧ | [semantic_gate.py](../tasks/annotation/task_annotate/semantic_gate.py) · `assess` | 描述和结论矛盾、证据不足时为什么不能直接算“相符” |
 | ⑨ | [fixed_clip](../tasks/segmentation/fixed_clip/__init__.py) · `segmentation` | 此时才导出 MP4，原帧号、PTS、Caption 和轨迹都要对应 |
-| ⑩ | [media_bundle.py](../tasks/conversion/dataset_export/media_bundle.py) · `export_bundles` | 把视频、完整 Caption、轨迹及来源映射放进同一个可校验交接包 |
+| ⑩ | [media_bundle.py](../core/stages/export/media_bundle.py) · `export_bundles` | 把视频、完整 Caption、轨迹及来源映射放进同一个可校验交接包 |
 | ⑪ | [lineage/client.py](../common/lineage/client.py) · `Outbox` | 事件先存本地再发送；断网后补发事件，不重新计算视频 |
 | ⑫ | [pipelines/video2data/web/backend/collection.py](../web/backend/collection.py)、[review/service.py](../review/service.py) | 多数据集页面读取哪份冻结结果，单帧如何查回源文件 |
 
-看完一条样本，再看 [batch.py](../workflows/web_video_to_dataset/batch.py)：它把同样的步骤依次用于多个数据集，不另写一份算法。数据准备在 [sample_sets.py](../tasks/acquisition/web_video_ingest/sample_sets.py)；生成端在 [nav_generation](../nav_generation/README.md)，通过生成清单交接给接入层。
+看完一条样本，再看 [batch.py](../workflows/screening/batch.py)：它把同样的步骤依次用于多个数据集，不另写一份算法。数据准备在 [sample_sets.py](../tasks/acquisition/web_video_ingest/sample_sets.py)；生成端在 [nav_generation](../nav_generation/README.md)，通过生成清单交接给接入层。
 
 ## 3. 拿一条视频对照
 
