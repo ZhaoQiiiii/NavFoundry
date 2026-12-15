@@ -79,9 +79,9 @@ verify + managed export
 - **其他阶段**：不新增模型推理；phase 10 的完整血缘验收需要 Marquez 可用，Marquez 不是模型服务。
 - **CPU 模式**：未启用的模型步骤会记录 blocked 或 not applicable，不能算作完成全部 10 阶段。
 
-## 仅视频输入与候选包
+## 仅视频输入与 sequence 数据集
 
-单 MP4 先用 `prepare_video.py` 生成 runtime 配置，再复用 10 阶段主线。冻结后可用 `run_video_dataset.py` 执行清洗/发布、WAM/VLA 派生和候选包导出；已有结果可用 `export_dataset_bundle.py export/verify` 只整理或验包。候选包写入 `<output-root>/candidate_bundles/<bundle_id>/`，包级 `training_eligible=false`、`training_release_created=false`，不是正式训练发布；严格发布仍走 `build_wam_dataset.py --action export --require-eligible`。详见 [VIDEO_ONLY_WAM.md](../pipelines/video2data/handbook/VIDEO_ONLY_WAM.md) 和 [DATASET_BUNDLE.md](../pipelines/video2data/handbook/DATASET_BUNDLE.md)。
+单 MP4 使用统一 `--config` 入口：`run_video_dataset.py --config <yaml>` 执行 managed 主链路并直接导出 `dataset_<id>/video_<sha>/sequence_<id>/` 连续序列包，不再生成候选包、WAM/VLA 派生或旧 `published/<version>/` 发布物。已有 frozen run 可用 `export_managed_dataset.py export` 纯导出，或 `verify` 校验包；两者都不重跑模型。旧 `--runtime-config` / `--derivation-config` / `--export-config` / `--output-profile` 以及 `build_wam_dataset.py`、`export_dataset_bundle.py` 已下线；`video_curation` 的 sample-level 发布仍保留。包级 `training_eligible=false`，不是训练准入或正式训练发布。详见 [DATASET_FILE_MANAGEMENT.md](../pipelines/video2data/handbook/DATASET_FILE_MANAGEMENT.md)。
 
 ## 验证范围
 

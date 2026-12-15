@@ -32,10 +32,8 @@
 | `run_full_replay.sh` | 从原片执行全链路及五路检查 |
 | `import_video_report.sh` | 接入已有生成视频报告，输出清单交给 `run_batch.sh` |
 | `prepare_video.py` | 仅视频输入：校验 MP4，生成 run/step 使用的 runtime 配置；`--template` 可读统一 YAML 或旧 JSON 模板，`--source-kind` 未给出时使用 `sources.video.source_kind` |
-| `build_wam_dataset.py` | 复核包派生：build 候选 / annotate 指令 / export 训练发布 |
-| `run_video_dataset.py` | 端到端入口：旧候选包流程，或 managed sequence 数据集；managed 推荐 `--config`（支持 `extends:` 链）+ 可重复 `--config-overlay`，按顺序 merge 后写入 `<work_root>/run_config.resolved.json` |
+| `run_video_dataset.py` | 端到端入口：只接受 `--config`（支持 `extends:` 链）+ 可重复 `--config-overlay`，按顺序 merge 后写入 `<work_root>/run_config.resolved.json`，生成 managed sequence 数据集 |
 | `export_managed_dataset.py` | sequence 包的纯导出 / verify，不重跑模型；导出可用 `--run-config` + 可重复 `--config-overlay`（省略 `--output-root` 时使用配置中的 `output_root`） |
-| `export_dataset_bundle.py` | 已有冻结结果的候选包 export / verify，不重跑模型 |
 
 managed sequence 包（来源级目录、报告、复核服务和退出码）见
 [`pipelines/video2data/handbook/DATASET_FILE_MANAGEMENT.md`](../handbook/DATASET_FILE_MANAGEMENT.md)。

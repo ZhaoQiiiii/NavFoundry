@@ -1,11 +1,11 @@
 # 序列 / 报告 / 复核文件管理（sequence-only）
 
 本文描述 video2data 的正式交付：一个批次输出为来源级序列数据集包
-（`sequence-dataset-v2`）。包根提供全视频总览；每个 `video_<sha>/` 保存该来源的
+（`zero-foundry/sequence-dataset`）。包根提供全视频总览；每个 `video_<sha>/` 保存该来源的
 source.json、报告、复核页和连续序列。旧的 phase1 训练包（`zero-foundry` 根
-schema）不再支持读取或校验，但已存在的 sequence-v1 包仍可 verify/review/read；
-历史包不原地搬迁。内部预测缓存 `zerofoundry-phase1-prediction-v1` 保留，可用于
-纯导出，不需要重新推理。
+schema）、sequence-dataset-v1/v2 包和旧 sequence-v1 leaf 均不再支持
+verify/review/read；历史包不原地搬迁。内部预测缓存
+`zerofoundry-phase1-prediction-v1` 保留，可用于纯导出，不需要重新推理。
 
 ## 1. 目录
 
@@ -62,7 +62,7 @@ dataset_<id>/
 | `trajectory.npz` | float64 `p [T,3]`、`q [T,4]`（wxyz，reference←subject）；int64 `source_frame_indices`；可选 `intrinsics [T,3,3]` |
 | `timestamps.npy` | float64 `[T]`，原始源 PTS，不重采样、不强制 30 Hz |
 | `meta.json` | 严格 JSON；记录深度单位/无效值、时间采样、fps、坐标域、尺度与相机来源 |
-| `record.json` | `schema=zero-foundry/sequence-v1`、`status=ok`、身份字段和 `files` 逐项大小/SHA-256 |
+| `record.json` | `schema=zero-foundry/sequence`、`status=ok`、身份字段和 `files` 逐项大小/SHA-256 |
 | `rgb.npy` | 仅 `record_color=true`；uint8 `[T,H,W,3]`；必须提供已验证的 `image_geometry` receipt |
 
 `record.status=ok` 只表示序列数据完整，不代表训练准入；包级
@@ -183,8 +183,8 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ru
 - `schema_version` 和 `profile` 是身份字段，只能在 base 中定义；overlay 重复相同
   值会被剥离，改值报 `overlay_identity_mutation`。
 - 顶层 `contract` 已移除，出现时报 `training_contract_removed`。
-- `export.data_format` 可省略，唯一支持值是 `sequence-v1`；其它值（含
-  `phase1-v1`）报 `unsupported_data_format`。`export.history_seconds`、
+- `export.data_format` 可省略，唯一支持值是 `sequence`；其它值（含
+  `sequence-v1`、`phase1-v1`）报 `unsupported_data_format`。`export.history_seconds`、
   `export.history_min_points`、`export.pts_tolerance_seconds`、
   `export.frame_offsets_seconds` 已移除，出现时报
   `training_export_options_removed`。`existing_splits` 沿用 `assign_source_splits`
@@ -194,8 +194,8 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ru
 - 解析结果写入 `<work_root>/run_config.resolved.json`，源文件路径与 SHA-256 写入
   `<work_root>/run_config.sources.json`；这两个是运行证据，不要手工修改。
 - `work_root` 与 `output_root` 必须互不包含，输入不能位于 `work_root` 内。
-- 旧 `--runtime-config` + `--export-config` JSON 入口继续兼容，但不能与
-  `--config` 混用。纯导出 JSON 同样经过单格式校验，不能绕过。
+- 旧 `--runtime-config`、`--derivation-config`、`--export-config` 和
+  `--output-profile` 已下线；`run_video_dataset.py` 只接受 `--config`。
 
 ### 纯导出已有运行
 
@@ -205,31 +205,15 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ex
   --run-config pipelines/video2data/configs/base.yaml
 ```
 
-纯导出只读取已有 run 的 `results.json`、`state.json`、阶段回执、冻结 publication
-和 review 资源，不调用 `Workflow.execute()`，不产生新的 ViPE/Qwen 调用。
-`data_format: sequence-v1` 或省略时只写序列包；旧的 phase1 配置在读取 run 之前
+纯导出只读取已有 run 的 `results.json`、`state.json`、sequence 验证回执（或历史
+`reports/verification.json`）和预测产物，不要求 `publication.json`，不调用
+`Workflow.execute()`，不产生新的 ViPE/Qwen 调用。
+`data_format: sequence` 或省略时只写序列包；旧的 phase1 配置在读取 run 之前
 即被拒绝。同 run、同策略、同规则版本重复导出复用同一 `dataset_<id>`；规则版本
 变化产生新包，旧包及人工意见保持不变。
 
-旧 JSON 入口（继续兼容）：
-
-```bash
-# 运行 managed 批次（GPU/模型环境）
-PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/run_video_dataset.py \
-  --runtime-config /absolute/runtime.local.json \
-  --input-dir /absolute/input --work-root /absolute/processing \
-  --output-profile zero-foundry \
-  --export-config /absolute/sequence_policy.json \
-  --output-root /absolute/output
-
-# 纯导出已有运行
-PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/export_managed_dataset.py \
-  export --processing-root /absolute/processing --run-id RUN_ID \
-  --output-root /absolute/output --config /absolute/sequence_policy.json
-```
-
-`sequence_policy.json` 形如 `{"export_color": false}`；可显式写
-`"data_format": "sequence-v1"`，不能写 `phase1-v1`。
+扁平导出策略文件形如 `{"export_color": false}`；可显式写
+`"data_format": "sequence"`，不能写 `sequence-v1` 或 `phase1-v1`。
 
 ### 独立校验与退出码
 
@@ -241,8 +225,8 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ex
 - `0`：处理完整且至少一个有效 sequence。
 - `1`：零有效 sequence 或处理未完整；仍写出可用诊断包。
 - `2`：输入/合同/校验错误。
-- 旧 phase1 根 schema：`passed=false`、退出码 2、原因
-  `unsupported_dataset_format`，不尝试打开 training 数组。
+- 旧 phase1 根 schema 及旧 sequence-dataset-v1/v2 包：`passed=false`、退出码 2、
+  原因 `unsupported_dataset_format`，不尝试打开 training 数组。
 - 未知根 schema：`unknown_manifest_schema`。
 
 根清单分别记录：
@@ -267,8 +251,8 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ex
   不变。颜色解码核对源视频 SHA-256 与源 PTS，不按 FPS 猜测。
 - 复核服务首次读取时校验根清单、index 和序列文件哈希；之后按文件大小/mtime/inode
   缓存，文件变化会重新校验并拒绝。运行期追加意见不触发重哈希。
-- 旧 phase1 训练配置与包停止支持；已有 sequence-v1 包继续可读；历史包不自动
-  迁移、不原地改写。需要旧训练包时使用旧代码快照。
+- 旧 phase1 训练配置与包、旧 sequence-dataset-v1/v2 包和旧 sequence-v1 leaf
+  停止支持；历史包不自动迁移、不原地改写。需要旧训练包时使用旧代码快照。
 - 只有旧归一化深度时无法恢复超过 20 米的值或导出前分辨率，不声称可逆。
 - 没有 GPU/模型时只能用 fixture 验证合同和文件流，不能当作真实全链路通过。
 - 不自动删除旧 run、cache 或 review 目录，也不解决整个工作目录的存储去重。

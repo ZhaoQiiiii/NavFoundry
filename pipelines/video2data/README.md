@@ -223,14 +223,13 @@ venv/bin/python -m video2data.deploy.environment \
 - `dataset_overview.py` 生成冻结的根总览；每个来源复核页引用共享 assets。
 - `managed_publication.py` 只追加所属来源的 `review/decisions.jsonl`，不修改冻结文件。
 - `sequence_bundle.py` 在 staging 组装并独立校验后整体改名；
-  `manifest_validate/sequence_bundle.py` 按布局视图校验 v1/v2 包。
+  `manifest_validate/sequence_bundle.py` 按唯一来源布局校验包。
 
-旧的 phase1 训练配置、writer、loader、verifier、schema 与 sample UI 已停止支持：
-`data_format: phase1-v1` 在启动工作流前被拒绝，旧根清单由 verify 明确返回
-`unsupported_dataset_format`。内部预测缓存 `zerofoundry-phase1-prediction-v1`
-保留，可直接纯导出；不从截断的旧归一化深度反推完整值。旧的
-sequence-dataset-v1 包仍可读取、校验和复核；历史包不原地搬迁，历史意见不自动
-复制到新版本。
+不再支持的旧格式包括 phase1 训练包、sequence-dataset-v1/v2 和旧
+sequence-v1 leaf：`data_format: phase1-v1` 在启动工作流前被拒绝，旧包由
+verify/review/公共 reader 明确返回 `unsupported_dataset_format`。内部预测缓存
+`zerofoundry-phase1-prediction-v1` 保留，可直接纯导出；不从截断的旧归一化
+深度反推完整值。历史包不原地搬迁，历史意见不自动复制到新版本。
 
 ```bash
 PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/run_video_dataset.py \
@@ -243,16 +242,7 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ru
   --video /absolute/one_clip.mp4
 ```
 
-`pipelines/video2data/configs/base.yaml` 是基础配置，`pipelines/video2data/configs/example.yaml` 通过 `extends: base.yaml` 覆盖机器相关字段；`extends:` 相对声明它的文件解析，每一层的相对路径也按该层目录解析，最终配置写入 `<work_root>/run_config.resolved.json`，所有源文件路径与 SHA-256 写入 `<work_root>/run_config.sources.json`。旧 JSON 入口继续兼容：
-
-```bash
-PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/run_video_dataset.py \
-  --runtime-config /absolute/runtime.local.json \
-  --input-dir /absolute/input --work-root /absolute/processing \
-  --output-profile zero-foundry \
-  --export-config /absolute/sequence_policy.json \
-  --output-root /absolute/output
-```
+`pipelines/video2data/configs/base.yaml` 是基础配置，`pipelines/video2data/configs/example.yaml` 通过 `extends: base.yaml` 覆盖机器相关字段；`extends:` 相对声明它的文件解析，每一层的相对路径也按该层目录解析，最终配置写入 `<work_root>/run_config.resolved.json`，所有源文件路径与 SHA-256 写入 `<work_root>/run_config.sources.json`。`run_video_dataset.py` 只接受统一 `--config`；旧 `--runtime-config`、`--derivation-config`、`--export-config` 和 `--output-profile` 已下线。
 
 ViPE 缩放、多卡与显存检查配置：
 
@@ -264,11 +254,12 @@ ViPE 缩放、多卡与显存检查配置：
 导出策略由统一配置的 `export` 段提供，示例见 `pipelines/video2data/configs/base.yaml` 与
 `pipelines/video2data/configs/example.yaml`（extends）；完整合同、配置说明与退出码见
 [`pipelines/video2data/handbook/DATASET_FILE_MANAGEMENT.md`](handbook/DATASET_FILE_MANAGEMENT.md)。
-旧候选包路径和旧复核页保持不变。
 
-### sequence-v1（唯一导出）
+### sequence（唯一导出）
 
-`export.data_format` 可省略；省略或写 `sequence-v1` 都只导出序列。新包为
+`export.data_format` 可省略；省略或写 `sequence` 都只导出序列。包 schema 为
+`zero-foundry/sequence-dataset`，索引为 `zero-foundry/sequence-index`，视频
+record 为 `zero-foundry/sequence`。新包为
 `dataset_<id>/{index.html,manifest.json,dataset.json,assets,reports,video_<sha>}`：
 不生成 `samples.npz`、`state_goal` 或 `goal.json`，深度保留原始米制值（不截断
 20 米），时间保留源 PTS，位姿为 float64 p/q。公共 reader、纯导出/verify/review

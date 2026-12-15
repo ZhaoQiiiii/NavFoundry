@@ -53,7 +53,7 @@ dataset_<id>/
         ├── trajectory.npz   # p/q float64；可选 v/a/j、intrinsics、native_intrinsics
         ├── timestamps.npy   # (T,) float64，原始源 PTS，秒
         ├── meta.json        # 严格 JSON，不使用 NaN 数值
-        ├── record.json      # schema=zero-foundry/sequence-v1, status=ok
+        ├── record.json      # schema=zero-foundry/sequence, status=ok
         └── rgb.npy          # 仅 record_color=true，uint8 [T,H,W,3]
 ```
 
@@ -76,7 +76,7 @@ from shared.sequence_data import validate_sequence, load_sequence, read_depth_m
 
 ```python
 {
-    "schema": "zero-foundry/sample-v1" | "zero-foundry/sequence-v1",
+    "schema": "zero-foundry/sample-v1" | "zero-foundry/sequence",
     "sequence_id": str,
     "directory": Path,          # 解析后的绝对路径
     "timestamps": np.ndarray,   # float64 [T]
@@ -94,7 +94,7 @@ from shared.sequence_data import validate_sequence, load_sequence, read_depth_m
 }
 ```
 
-`sequence_id` 在 sequence-v1 中来自 `record.sequence_id`；scene 样本优先使用
+`sequence_id` 在 sequence 中来自 `record.sequence_id`；scene 样本优先使用
 `record.sequence_id`，旧记录没有该字段时回退为目录名。全局样本键必须包含来源
 （dataset、scene/源、sequence_id），不同场景的 `g001_t001` 不能互相合并。
 reader 不依赖当前工作目录，整目录搬移后仍可读取。
@@ -104,9 +104,9 @@ reader 不依赖当前工作目录，整目录搬移后仍可读取。
 | 来源 | dtype | 编码 | 无效值 |
 | --- | --- | --- | --- |
 | scene | `uint16` | 毫米，reader 乘 0.001 | 0 → NaN |
-| sequence-v1 | `float32` | 米 | NaN |
+| sequence | `float32` | 米 | NaN |
 
-两种来源的有限有效值必须大于 0；sequence-v1 额外拒绝 Inf。`read_depth_m` 按行
+两种来源的有限有效值必须大于 0；sequence 额外拒绝 Inf。`read_depth_m` 按行
 读取，不复制完整米制深度；`depth.npy` 的原始数组不被修改。
 
 ## 4. 时间与轨迹
@@ -127,7 +127,7 @@ reader 不依赖当前工作目录，整目录搬移后仍可读取。
 
 `meta` 是 reader 归一后的语义视图，原 `meta.json` 文件不变。两条来源的字段：
 
-| 字段 | scene | sequence-v1 |
+| 字段 | scene | sequence |
 | --- | --- | --- |
 | `depth_scale_m` / `depth_invalid_value` | 0.001 / `"zero"` | 1.0 / `"nan"` |
 | `timestamps_unit` | `"seconds"` | `"seconds"` |
@@ -153,7 +153,7 @@ video 的 `goal` 恒为 `None`；`camera_proxy` 不会被提升为 body state，
 - scene：要求 `depth/trajectory/timestamps/goal/meta/record` 六个文件、
   `record.status=ok`、`exit_code=0`、原有相机合同与行数/时间/fps 校验。
   scene 不要求历史 record 增加文件哈希。
-- sequence-v1：要求至少两帧；`record.files` 必须恰好列出全部数据文件
+- sequence：要求至少两帧；`record.files` 必须恰好列出全部数据文件
   （不列 `record.json` 自身），逐项核对字节数与 SHA-256；record 的
   `sequence_id/source_sha256/source_frame_range/analysis_window_id/
   coordinate_domain/frames/record_color` 参与校验。
@@ -167,17 +167,17 @@ reader 不生成窗口、`samples.npz`、`state_goal` 或动作标签；不判�
 不把视频的 clip 尾帧当作任务目标；不把相机位姿转换为机体位姿；不从被截断的旧
 归一化深度反推完整深度。训练窗口与 State–Goal 由后续训练流程决定。
 
-## 8. 生成、验证与复核 sequence-v1
+## 8. 生成、验证与复核 sequence
 
-video2data 主流程现在只导出 sequence-v1；省略 `export.data_format` 也只导出
-sequence-v1，显式 `phase1-v1` 或其他值会在启动工作流前以
+video2data 主流程现在只导出 sequence；省略 `export.data_format` 也只导出
+sequence，显式 `phase1-v1` 或其他值会在启动工作流前以
 `unsupported_data_format` 拒绝。旧的 phase1 训练包不再由当前工具读取或校验；
 保留的是内部预测缓存（wire schema `zerofoundry-phase1-prediction-v1`），它可用
 于纯导出，不需要重新推理。下面是 `export` 段：
 
 ```yaml
 export:
-  data_format: sequence-v1      # 可省略；唯一支持值
+  data_format: sequence      # 可省略；唯一支持值
   export_color: false
   color_pts_tolerance_seconds: 0.04
   max_gap_factor: 1.5
@@ -191,9 +191,8 @@ JSON 中都会以 `training_export_options_removed` 拒绝；顶层 `contract` �
 只作为冻结 provenance 被读取，不会重新当作当前用户配置校验。
 
 阶段 A 的过渡输出曾使用 `sequences/`；最终交付（本版本）是包根
-`video_<sha>/sequence_<id>/` 与来源级 reports/review。旧 sequence-dataset-v1 包
-仍可 verify/review/read，路径由 `resolve_sequence_layout` 归一到
-`sequences/dataset.json`；历史包不原地搬迁。
+`video_<sha>/sequence_<id>/` 与来源级 reports/review。旧 sequence-dataset-v1/v2
+包不再支持 verify/review/read，也不会原地迁移或改写历史文件。
 
 ### 从已完成的视频 run 纯导出
 
@@ -215,7 +214,7 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ex
 {"export_color": false}
 ```
 
-`data_format` 可写 `"sequence-v1"`，省略也是同一结果；写成 `phase1-v1` 会被
+`data_format` 可写 `"sequence"`，省略也是同一结果；写成 `phase1-v1` 会被
 拒绝。注意不要把 run 配置的嵌套 `export:` 段直接交给 `--config`；那种文件应使用
 `--run-config`。
 
@@ -235,16 +234,16 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/review/serv
   --dataset-dir /absolute/output/dataset_<id> --port 18140
 ```
 
-`verify` 直接进入 sequence verifier，按 `resolve_sequence_layout` 归一化 v1/v2，
+`verify` 直接进入 sequence verifier，按 `resolve_sequence_layout` 只支持唯一来源布局，
 逐层核对根库存、index 库存、record 文件哈希、数组合同、行数、来源范围、每来源
 source/reports/review 引用、证据 scope 与未列出文件；旧 phase1 根 schema 返回
 `unsupported_dataset_format`，未知 schema 返回 `unknown_manifest_schema`，都不会
 尝试打开 training 数组。服务根 `/` 打开冻结总览；每个来源的
 `video_<sha>/review/index.html` 固定当前视频，显示 sequences/frames、帧/RGB/轨迹/
-报告和 clip 意见，不再有 sample 选择或 State–Goal 面板。v2 API 为
+报告和 clip 意见，不再有 sample 选择或 State–Goal 面板。来源级 API 为
 `/api/videos/video_<sha>/{dataset,reports,frame,trajectory,decisions}`，根
 `/api/dataset` 返回总览；`/api/sample` 路由已移除（404 `not_found`），sample 类型
-意见返回 `unsupported_review_target`。旧 v1 包继续使用原 `/api/*` 与冻结复核页。
+意见返回 `unsupported_review_target`。旧 v1/v2 包不再支持读取、校验或复核。
 
 ### 根状态与退出码
 
