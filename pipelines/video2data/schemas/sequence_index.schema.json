@@ -17,6 +17,7 @@
     "schema_version": {"const": "zero-foundry/sequence-index-v1"},
     "dataset_id": {"type": "string", "pattern": "^dataset_[a-f0-9]{24}$"},
     "export_rules_version": {"const": "sequence-export-v1"},
+    "policy": {"type": "object"},
     "sources": {
       "type": "array",
       "items": {

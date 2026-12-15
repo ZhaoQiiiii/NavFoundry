@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sequence_data import load_sequence, read_depth_m, validate_sequence
+from shared.sequence_data import load_sequence, read_depth_m, validate_sequence
 from video2data.common.storage.local import atomic_json, sha256
 from video2data.tasks.alignment.camera_pose_estimate.vipe_depth_entry import (
     write_prediction,
@@ -121,8 +121,7 @@ def test_scene_and_video_load_with_identical_core_interface(tmp_path):
         "domain_1", "window_1")
     staging = tmp_path / "video_dataset"
     result = write_video_sequence(staging, [video_clip])
-    video_root = (staging / "sequences"
-                  / result["index"]["sequences"][0]["relative_path"])
+    video_root = (staging / result["index"]["sequences"][0]["relative_path"])
 
     scene_sequence = load_sequence(scene)
     video_sequence = load_sequence(video_root)
@@ -164,6 +163,52 @@ def test_scene_and_video_load_with_identical_core_interface(tmp_path):
         "p": "vipe_estimated", "q": "vipe_estimated"}
 
 
+def test_flat_and_grouped_scene_samples_share_identity_and_arrays(tmp_path):
+    p = [[0.0, 0.0, 1.0], [0.5, 0.0, 1.1], [1.0, -0.2, 1.2]]
+    identity = [[1.0, 0.0, 0.0, 0.0]] * 3
+    depth_mm = [[[2500, 0]], [[30000, 1000]], [[10, 20]]]
+    flat = write_scene_sample(
+        tmp_path / "flat_scene" / "group_001_target_001",
+        depth_mm=depth_mm, timestamps=[0.0, 0.1, 0.2], p=p, q=identity)
+    grouped = write_scene_sample(
+        tmp_path / "grouped_scene" / "1" / "1",
+        depth_mm=depth_mm, timestamps=[0.0, 0.1, 0.2], p=p, q=identity)
+    for directory in (flat, grouped):
+        record_path = directory / "record.json"
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        record.update({"group_id": "1", "target_index": 1,
+                       "sequence_id": "group_001_target_001"})
+        record_path.write_text(json.dumps(record), encoding="utf-8")
+
+    flat_sequence = load_sequence(flat)
+    grouped_sequence = load_sequence(grouped)
+    assert flat_sequence["sequence_id"] == "group_001_target_001"
+    assert grouped_sequence["sequence_id"] == "group_001_target_001"
+    np.testing.assert_array_equal(
+        read_depth_m(flat_sequence, [0, 1]),
+        read_depth_m(grouped_sequence, [0, 1]))
+    np.testing.assert_array_equal(flat_sequence["timestamps"],
+                                  grouped_sequence["timestamps"])
+    np.testing.assert_allclose(flat_sequence["trajectory"]["p"],
+                               grouped_sequence["trajectory"]["p"])
+    np.testing.assert_allclose(flat_sequence["trajectory"]["q"],
+                               grouped_sequence["trajectory"]["q"])
+
+    keys = {
+        ("scene_a", load_sequence(
+            write_scene_sample(
+                tmp_path / "scene_a" / "group_001_target_001",
+                depth_mm=depth_mm, timestamps=[0.0, 0.1, 0.2], p=p,
+                q=identity))["sequence_id"]),
+        ("scene_b", load_sequence(
+            write_scene_sample(
+                tmp_path / "scene_b" / "group_001_target_001",
+                depth_mm=depth_mm, timestamps=[0.0, 0.1, 0.2], p=p,
+                q=identity))["sequence_id"]),
+    }
+    assert len(keys) == 2
+
+
 def test_sequence_boundaries_survive_snapshot_export_and_reload(tmp_path):
     clips = [
         sequence_clip([0, 1, 2], [0.0, 0.1, 0.2],
@@ -190,7 +235,7 @@ def test_sequence_boundaries_survive_snapshot_export_and_reload(tmp_path):
 
     sequences = []
     for row in rows:
-        directory = staging / "sequences" / row["relative_path"]
+        directory = staging / row["relative_path"]
         report = validate_sequence(directory)
         assert report["passed"] is True
         sequences.append((row, load_sequence(directory)))
@@ -309,7 +354,7 @@ def test_snapshot_boundaries_reach_reader(tmp_path):
                                 "sequences": 3, "frames": 9}
     for index_row in result["index"]["sequences"]:
         sequence = load_sequence(
-            staging / "sequences" / index_row["relative_path"])
+            staging / index_row["relative_path"])
         assert len(sequence["timestamps"]) == 3
         assert np.all(np.diff(sequence["timestamps"]) <= 0.2)
         assert sequence["meta"]["coordinate_domain"] == \

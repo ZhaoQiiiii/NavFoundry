@@ -8,7 +8,6 @@ written last; a sequence without a record is not a complete sequence.
 
 import math
 import os
-import re
 from pathlib import Path
 
 import cv2
@@ -17,58 +16,22 @@ from scipy.spatial.transform import Rotation
 
 from video2data.common.storage.local import (
     atomic_json,
-    digest,
     inventory,
     safe_child,
     sha256,
 )
-from video2data.tasks.conversion.dataset_export.managed_bundle_contract import (
-    build_source_rows,
-)
 from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
     SEQUENCE_EXPORT_RULES_VERSION,
-    SEQUENCE_INDEX_SCHEMA_VERSION,
+    SEQUENCE_INDEX_SCHEMA_VERSION_V2,
     SEQUENCE_RECORD_SCHEMA_VERSION,
-    SEQUENCES_DIRECTORY,
+    build_sequence_identity,
+    build_source_rows,
 )
 from video2data.tasks.segmentation.wam_windows import assign_source_splits
 
 DEPTH_CHUNK_FRAMES = 32
 ROTATION_ATOL = 1e-3
 QUATERNION_ATOL = 1e-4
-
-
-def build_sequence_identity(source_sha256, source_frame_range,
-                            analysis_window_id, coordinate_domain):
-    """Content-derived identity: source, half-open range, window and domain."""
-    if not isinstance(source_sha256, str) or not re.fullmatch(
-            r"[0-9a-f]{64}", source_sha256):
-        raise ValueError("invalid_source_sha256")
-    if (not isinstance(source_frame_range, (list, tuple))
-            or len(source_frame_range) != 2
-            or any(isinstance(value, bool) or not isinstance(value, int)
-                   for value in source_frame_range)
-            or source_frame_range[0] < 0
-            or source_frame_range[1] <= source_frame_range[0]):
-        raise ValueError("invalid_clip_interval")
-    if not isinstance(analysis_window_id, str) or not analysis_window_id:
-        raise ValueError("invalid_analysis_window_id")
-    if not isinstance(coordinate_domain, str) or not coordinate_domain:
-        raise ValueError("invalid_coordinate_domain")
-    payload = {
-        "rules_version": SEQUENCE_EXPORT_RULES_VERSION,
-        "source_sha256": source_sha256,
-        "source_frame_range": [int(source_frame_range[0]),
-                               int(source_frame_range[1])],
-        "analysis_window_id": analysis_window_id,
-        "coordinate_domain": coordinate_domain,
-    }
-    short = digest(payload)[:24]
-    return {
-        "sequence_id": "sequence_" + short,
-        "relative_path": "video_%s/clip_%s" % (source_sha256, short),
-        "rules_version": SEQUENCE_EXPORT_RULES_VERSION,
-    }
 
 
 def sequence_source_rows(sources):
@@ -305,7 +268,7 @@ def write_sequence_record(folder, identity, clip, frames, record_color):
 def write_sequence_data(staging_root, sources, clips, policy):
     """Write sequence-v1 data and return the unwritten index and counts."""
     staging_root = Path(staging_root)
-    sequences_root = staging_root / SEQUENCES_DIRECTORY
+    sequences_root = staging_root
     sequences_root.mkdir(parents=True, exist_ok=True)
     policy = dict(policy or {})
     export_color = bool(policy.get("export_color"))
@@ -437,7 +400,7 @@ def write_sequence_data(staging_root, sources, clips, policy):
         "frames": sum(row["frames"] for row in written),
     }
     index = {
-        "schema_version": SEQUENCE_INDEX_SCHEMA_VERSION,
+        "schema_version": SEQUENCE_INDEX_SCHEMA_VERSION_V2,
         "export_rules_version": SEQUENCE_EXPORT_RULES_VERSION,
         "sources": [dict(row) for row in source_rows],
         "sequences": written,

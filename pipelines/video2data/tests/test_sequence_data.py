@@ -9,8 +9,10 @@ import pytest
 from scipy.spatial.transform import Rotation
 
 from video2data.common.storage.local import sha256
-from video2data.tasks.conversion.dataset_export.sequence_data import (
+from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
     build_sequence_identity,
+)
+from video2data.tasks.conversion.dataset_export.sequence_data import (
     write_sequence_data,
 )
 
@@ -89,7 +91,7 @@ def run_export(tmp_path, clips, sources=None, policy=None):
 
 def sequence_folder(staging, result, index=0):
     relative = result["index"]["sequences"][index]["relative_path"]
-    return staging / "sequences" / relative
+    return staging / relative
 
 
 def verified_receipt(depth_size=(4, 5)):
@@ -290,7 +292,7 @@ def test_final_record_is_not_written_on_failure(tmp_path):
             [{"sample_id": "video_1", "path": "/missing/source.mp4",
               "sha256": SHA_A}],
             dict(POLICY, export_color=True))
-    folders = list((tmp_path / "dataset" / "sequences").glob("video_*/*"))
+    folders = list((tmp_path / "dataset").glob("video_*/*"))
     assert folders
     folder = folders[0]
     assert (folder / "depth.npy").is_file()
@@ -303,7 +305,7 @@ def test_unverified_scale_is_rejected(tmp_path):
     assert result["counts"]["sequences"] == 0
     assert result["index"]["sequences"] == []
     assert result["rejected_sequences"][0]["reason"] == "unverified_scale"
-    assert not list((staging / "sequences").glob("video_*"))
+    assert not list(staging.glob("video_*"))
 
 
 def test_source_range_mismatch_is_rejected(tmp_path):
@@ -318,7 +320,17 @@ def test_short_sequence_is_rejected(tmp_path):
         tmp_path, [sequence_clip(source_indices=(4,))])
     assert result["counts"]["sequences"] == 0
     assert result["rejected_sequences"][0]["reason"] == "too_few_frames"
-    assert not list((staging / "sequences").glob("video_*"))
+    assert not list(staging.glob("video_*"))
+
+
+def test_sequence_export_honors_frozen_source_splits(tmp_path):
+    _, result = run_export(
+        tmp_path, [sequence_clip()],
+        policy=dict(POLICY, existing_splits={
+            "groups": {SHA_A: {"split": "validation"}}}))
+    source = result["index"]["sources"][0]
+    assert source["video_id"] == SHA_A
+    assert source["split"] == "validation"
 
 
 def test_sequence_identity_is_content_derived():
@@ -332,6 +344,6 @@ def test_sequence_identity_is_content_derived():
     assert first["rules_version"] == "sequence-export-v1"
     assert first["sequence_id"] != other_domain["sequence_id"]
     assert first["sequence_id"] != other_range["sequence_id"]
-    assert first["relative_path"].startswith(f"video_{SHA_A}/clip_")
+    assert first["relative_path"].startswith(f"video_{SHA_A}/sequence_")
     assert first["relative_path"].endswith(
         first["sequence_id"].removeprefix("sequence_"))

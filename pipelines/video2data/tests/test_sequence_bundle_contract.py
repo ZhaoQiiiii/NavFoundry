@@ -7,11 +7,11 @@ from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import 
     SEQUENCE_INDEX_SCHEMA_VERSION,
     SEQUENCE_RECORD_SCHEMA_VERSION,
     build_sequence_dataset_identity,
+    build_sequence_identity,
+    build_source_rows,
+    sequence_relative_parts,
     validate_sequence_bundle_manifest,
     validate_sequence_index,
-)
-from video2data.tasks.conversion.dataset_export.sequence_data import (
-    build_sequence_identity,
 )
 
 SHA_A = "a" * 64
@@ -196,6 +196,12 @@ def test_bundle_manifest_owns_only_reports_and_review():
     with pytest.raises(ValueError):
         validate_sequence_bundle_manifest(listed_manifest)
 
+    for path in ("review/decisions.jsonl", "review/.review.lock"):
+        mutable = bundle_manifest()
+        mutable["files"].append({"path": path, "size": 1, "sha256": "6" * 64})
+        with pytest.raises(ValueError):
+            validate_sequence_bundle_manifest(mutable)
+
     missing_reference = bundle_manifest()
     missing_reference["files"] = [
         row for row in missing_reference["files"]
@@ -230,6 +236,14 @@ def test_sequence_identity_ignores_training_window_policy():
     same = build_sequence_identity(SHA_A, [4, 6], "window_1", "domain_1")
     assert sequence == same
 
+    other_video = build_sequence_identity(
+        SHA_B, [4, 6], "window_1", "domain_1")
+    assert other_video["sequence_id"] != sequence["sequence_id"]
+
+    formatted = build_sequence_dataset_identity(
+        batch, dict(policy_a, data_format="phase1-v1"))
+    assert formatted["dataset_id"] == identity_a["dataset_id"]
+
     color = build_sequence_dataset_identity(
         batch, dict(policy_a, export_color=True))
     assert color["dataset_id"] != identity_a["dataset_id"]
@@ -249,3 +263,44 @@ def test_split_gap_policy_changes_sequence_dataset_identity():
     assert (build_sequence_dataset_identity(batch, policy)["dataset_id"]
             != build_sequence_dataset_identity(
                 batch, wider_gap)["dataset_id"])
+
+
+def test_export_rules_version_changes_sequence_dataset_identity(monkeypatch):
+    import video2data.tasks.conversion.dataset_export.sequence_bundle_contract as contract
+
+    before = build_sequence_dataset_identity({"batch_id": "batch_1"}, {})
+    monkeypatch.setattr(contract, "SEQUENCE_EXPORT_RULES_VERSION",
+                        "sequence-export-v2")
+    after = build_sequence_dataset_identity({"batch_id": "batch_1"}, {})
+    assert before["dataset_id"] != after["dataset_id"]
+
+
+def test_source_rows_group_duplicate_bytes_and_keep_aliases():
+    rows = build_source_rows([
+        {"sample_id": "video_1", "path": "/input/first.mp4", "sha256": SHA_A},
+        {"sample_id": "video_2", "path": "/duplicate/second.mp4", "sha256": SHA_A},
+        {"sample_id": "video_3", "path": "/input/other.mp4", "sha256": SHA_B},
+    ])
+    assert len(rows) == 2
+    by_video = {row["video_id"]: row for row in rows}
+    assert by_video[SHA_A]["aliases"] == ["/input/first.mp4",
+                                          "/duplicate/second.mp4"]
+    assert by_video[SHA_A]["input_ids"] == ["video_1", "video_2"]
+    assert by_video[SHA_B]["aliases"] == ["/input/other.mp4"]
+
+    aliased = build_source_rows([{"sample_id": "video_4",
+                                  "path": "/input/first.mp4",
+                                  "sha256": SHA_A,
+                                  "aliases": ["/duplicate/second.mp4"]}])
+    assert aliased[0]["aliases"] == ["/input/first.mp4",
+                                     "/duplicate/second.mp4"]
+
+
+def test_relative_parts_reject_remote_absolute_and_parent_paths():
+    for bad_path in ("/etc/passwd", "../outside.json", "a/../../outside.json",
+                     "s3://bucket/key.json", "file:///etc/passwd", "", "."):
+        with pytest.raises(ValueError):
+            sequence_relative_parts(bad_path, "sequence_index")
+    assert sequence_relative_parts(
+        "video_x/sequence_y/depth.npy", "sequence_index") == (
+            "video_x", "sequence_y", "depth.npy")

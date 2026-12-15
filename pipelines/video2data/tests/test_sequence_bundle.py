@@ -7,11 +7,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from sequence_data import load_sequence, read_depth_m
-from video2data.common.storage.local import atomic_json, read_json, sha256
-from video2data.tasks.conversion.dataset_export.managed_bundle import (
-    export_managed_dataset,
-)
+from shared.sequence_data import load_sequence, read_depth_m
+from video2data.common.storage.local import atomic_json, digest, read_json, sha256
 from video2data.tasks.conversion.dataset_export.sequence_bundle import (
     export_sequence_dataset,
 )
@@ -84,14 +81,29 @@ def snapshot(clips, sources=None, processing_complete=True):
 
 def review_resources(tmp_path):
     resources = {}
-    for relative, content in (
-            ("review/index.html", "<!doctype html><title>review</title>"),
-            ("review/assets/dataset_review.js", "// js"),
-            ("review/assets/dataset_review.css", "/* css */")):
-        path = tmp_path / relative.replace("/", "_")
+    paths = {
+        "index_template": ("dataset_index.html",
+                           "<!doctype html><script type=\"application/json\" "
+                           "id=\"overview-data\">__OVERVIEW__</script>"),
+        "review_template": ("dataset_review.html",
+                            "<!doctype html><body data-api-prefix=\""
+                            "__API_PREFIX__\"><script src=\"../../assets/"
+                            "dataset_review.js\"></script>"),
+    }
+    for key, (name, content) in paths.items():
+        path = tmp_path / "resources" / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content)
-        resources[relative] = path
+        path.write_text(content, encoding="utf-8")
+        resources[key] = path
+    resources["assets"] = {}
+    for name, content in (
+            ("dataset_index.js", "// overview"),
+            ("dataset_review.js", "// review"),
+            ("dataset_review.css", "/* css */")):
+        path = tmp_path / "resources" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        resources["assets"][name] = path
     return resources
 
 
@@ -103,8 +115,8 @@ def export(tmp_path, payload, policy=None, output=None):
 
 
 def first_sequence(bundle):
-    index = read_json(bundle / "sequences/dataset.json")
-    return bundle / "sequences" / index["sequences"][0]["relative_path"]
+    index = read_json(bundle / "dataset.json")
+    return bundle / index["sequences"][0]["relative_path"]
 
 
 def test_sequence_bundle_publishes_only_after_validation(tmp_path, monkeypatch):
@@ -178,7 +190,7 @@ def test_corrupt_existing_sequence_bundle_is_rejected(tmp_path):
 def test_extra_file_or_tampered_record_is_rejected(tmp_path):
     _, first = export(tmp_path, snapshot([sequence_clip()]))
     bundle = Path(first["dataset_dir"])
-    (bundle / "sequences/stray.bin").write_bytes(b"stray")
+    (bundle / "stray.bin").write_bytes(b"stray")
     verification = verify_sequence_dataset(bundle)
     assert verification["passed"] is False
     assert any("unlisted_file" in error for error in verification["errors"])
@@ -196,6 +208,18 @@ def test_extra_file_or_tampered_record_is_rejected(tmp_path):
     assert verification["errors"]
 
 
+def test_symlink_escape_is_rejected(tmp_path):
+    _, first = export(tmp_path, snapshot([sequence_clip()]))
+    bundle = Path(first["dataset_dir"])
+    outside = tmp_path / "outside.bin"
+    outside.write_bytes(b"outside")
+    (bundle / "reports/link.bin").symlink_to(outside)
+    verification = verify_sequence_dataset(bundle)
+    assert verification["passed"] is False
+    assert any("symlink_not_allowed" in error
+               for error in verification["errors"])
+
+
 def test_zero_sequence_diagnostic_bundle_is_valid(tmp_path):
     _, result = export(
         tmp_path, snapshot([sequence_clip(scale_status="unverified")]))
@@ -208,7 +232,13 @@ def test_zero_sequence_diagnostic_bundle_is_valid(tmp_path):
     assert verification["sequence_available"] is False
     summary = read_json(bundle / "reports/summary.json")
     assert summary["sequence_counts"]["sequences"] == 0
-    sampling = read_json(bundle / "reports/stages/sampling.json")
+    index = read_json(bundle / "dataset.json")
+    source = index["sources"][0]
+    sampling = read_json(
+        bundle / source["reports"]["stages"][
+            source["reports"]["stages"].index(
+                "video_%s/reports/stages/sampling.json"
+                % source["video_id"])])
     assert sampling["execution"] == "not_executed"
     assert sampling["reason"] == "deferred_to_zerowam"
 
@@ -228,7 +258,7 @@ def test_sequence_manifest_cannot_claim_wrong_counts(tmp_path):
     _, second = export(tmp_path, snapshot([sequence_clip()]),
                        output=corrupt_index)
     second_bundle = Path(second["dataset_dir"])
-    index_path = second_bundle / "sequences/dataset.json"
+    index_path = second_bundle / "dataset.json"
     index = read_json(index_path)
     index["counts"]["frames"] += 1
     atomic_json(index_path, index)
@@ -238,91 +268,100 @@ def test_sequence_manifest_cannot_claim_wrong_counts(tmp_path):
                for error in verification["errors"])
 
 
-def test_managed_verifier_routes_sequence_bundle_and_rejects_unknown(tmp_path):
-    from video2data.tasks.evaluation.manifest_validate.managed_bundle import (
-        verify_managed_dataset,
-    )
+def test_old_training_manifest_is_explicitly_unsupported(tmp_path, capsys):
+    bundle = tmp_path / "old"
+    bundle.mkdir()
+    (bundle / "manifest.json").write_text(json.dumps({
+        "schema_version": "zero-foundry",
+        "training": {"manifest": "training/dataset.json"},
+        "files": [],
+    }), encoding="utf-8")
+    (bundle / "training").mkdir()
+    (bundle / "training/dataset.json").write_text("{}", encoding="utf-8")
 
-    _, result = export(tmp_path, snapshot([sequence_clip()]))
-    routed = verify_managed_dataset(Path(result["dataset_dir"]))
-    assert routed["passed"] is True
-    assert routed["sequence_available"] is True
-    assert routed["training_candidate_available"] is False
+    result = verify_sequence_dataset(bundle)
+    assert result["passed"] is False
+    assert any("unsupported_dataset_format" in error
+               for error in result["errors"])
+    assert all("training" not in error for error in result["errors"])
 
-    unknown = tmp_path / "unknown"
-    unknown.mkdir()
-    (unknown / "manifest.json").write_text(
+    from video2data.scripts.pipeline.export_managed_dataset import main
+    code = main(["verify", "--dataset-dir", str(bundle)])
+    assert code == 2
+    printed = json.loads(capsys.readouterr().out.strip())
+    assert printed["passed"] is False
+    assert any("unsupported_dataset_format" in error
+               for error in printed["errors"])
+
+
+def test_unknown_manifest_schema_is_rejected(tmp_path):
+    bundle = tmp_path / "unknown"
+    bundle.mkdir()
+    (bundle / "manifest.json").write_text(
         json.dumps({"schema_version": "other/schema"}), encoding="utf-8")
-    rejected = verify_managed_dataset(unknown)
-    assert rejected["passed"] is False
+    result = verify_sequence_dataset(bundle)
+    assert result["passed"] is False
     assert any("unknown_manifest_schema" in error
-               for error in rejected["errors"])
+               for error in result["errors"])
 
 
-def test_default_data_format_preserves_phase1_behavior(tmp_path):
-    from video2data.tests.test_managed_bundle import (
-        POLICY as phase1_policy,
-        make_clip,
-        review_resources as phase1_resources,
-        snapshot as phase1_snapshot,
-    )
-    from video2data.tasks.conversion.dataset_export.managed_bundle_contract import (
-        build_dataset_identity,
-    )
-
-    payload = phase1_snapshot([make_clip()])
-    output = tmp_path / "phase1"
-    default = export_managed_dataset(
-        payload, output, phase1_policy, phase1_resources(tmp_path))
-    assert default["data_format"] == "phase1-v1"
-    assert default["dataset_id"] == build_dataset_identity(
-        payload["batch"], phase1_policy)["dataset_id"]
-    manifest = read_json(Path(default["dataset_dir"]) / "manifest.json")
-    assert "data_format" not in manifest
-
-    explicit = export_managed_dataset(
-        payload, output, dict(phase1_policy, data_format="phase1-v1"),
-        phase1_resources(tmp_path))
-    assert explicit["status"] == "reused"
-    assert explicit["dataset_dir"] == default["dataset_dir"]
+def test_omitted_format_exports_sequence(tmp_path):
+    _, result = export(tmp_path, snapshot([sequence_clip()]),
+                       policy={"export_color": False})
+    assert result["data_format"] == "sequence-v1"
+    bundle = Path(result["dataset_dir"])
+    assert (bundle / "dataset.json").is_file()
+    assert not (bundle / "training").exists()
+    assert not list(bundle.rglob("samples.npz"))
 
 
 def test_unknown_data_format_is_rejected(tmp_path):
-    with pytest.raises(ValueError, match="unknown_data_format"):
-        export_managed_dataset(
+    from video2data.tasks.conversion.dataset_export.sequence_bundle import (
+        export_sequence_dataset,
+    )
+
+    with pytest.raises(ValueError, match="unsupported_data_format"):
+        export_sequence_dataset(
             snapshot([sequence_clip()]), tmp_path / "output",
             dict(POLICY, data_format="sequence-v2"),
             review_resources(tmp_path))
-    assert not list((tmp_path / "output").glob("dataset_*"))
+    assert not (tmp_path / "output").exists()
 
 
-def test_sequence_pure_export_never_calls_models_or_build_phase1_samples(
+def test_sequence_pure_export_never_calls_models_or_writes_windows(
         tmp_path, monkeypatch):
     def forbidden(*args, **kwargs):
-        raise AssertionError("model or window path called")
+        raise AssertionError("model path called")
 
-    monkeypatch.setattr(
-        "video2data.tasks.segmentation.phase1_windows.build_phase1_samples",
-        forbidden)
     monkeypatch.setattr(
         "video2data.workflows.web_video_to_dataset.workflow.Workflow.execute",
         forbidden)
 
-    _, result = export(
-        tmp_path, snapshot([sequence_clip()]),
-        policy=dict(POLICY, data_format="sequence-v1"))
+    _, result = export(tmp_path, snapshot([sequence_clip()]))
     assert result["status"] == "created"
-    assert verify_sequence_dataset(
-        Path(result["dataset_dir"]))["passed"] is True
+    bundle = Path(result["dataset_dir"])
+    assert verify_sequence_dataset(bundle)["passed"] is True
+    index = read_json(bundle / "dataset.json")
+    assert "windows" not in index
+    assert "samples" not in index
+    for row in index["sequences"]:
+        assert set(row["files"]) == {"depth", "trajectory", "timestamps",
+                                     "meta", "record"}
 
 
 def test_sequence_bundle_requires_deferred_reports(tmp_path):
     _, result = export(tmp_path, snapshot([sequence_clip()]))
     bundle = Path(result["dataset_dir"])
     manifest = read_json(bundle / "manifest.json")
-    removed = ["reports/stages/geometry.json", "reports/stages/sampling.json"]
-    manifest["reports"]["stages"] = [
-        path for path in manifest["reports"]["stages"] if path not in removed]
+    index = read_json(bundle / "dataset.json")
+    source = index["sources"][0]
+    directory = "video_" + source["video_id"]
+    removed = [directory + "/reports/stages/geometry.json",
+               directory + "/reports/stages/sampling.json"]
+    source["reports"]["stages"] = [
+        path for path in source["reports"]["stages"] if path not in removed]
+    atomic_json(bundle / "dataset.json", index)
+    manifest["data"]["manifest_sha256"] = sha256(bundle / "dataset.json")
     manifest["files"] = [
         row for row in manifest["files"] if row["path"] not in removed]
     atomic_json(bundle / "manifest.json", manifest)
@@ -333,6 +372,81 @@ def test_sequence_bundle_requires_deferred_reports(tmp_path):
     assert verification["passed"] is False
     assert any("geometry" in error for error in verification["errors"])
     assert any("sampling" in error for error in verification["errors"])
+
+
+def test_v2_inventory_has_one_owner_per_file(tmp_path):
+    _, result = export(tmp_path, snapshot([sequence_clip()]))
+    bundle = Path(result["dataset_dir"])
+    manifest = read_json(bundle / "manifest.json")
+    index = read_json(bundle / "dataset.json")
+    root_paths = {row["path"] for row in manifest["files"]}
+    index_paths = {row["path"] for row in index["files"]}
+    assert root_paths.isdisjoint(index_paths)
+    assert "dataset.json" not in root_paths | index_paths
+    assert "manifest.json" not in root_paths
+    assert (bundle / "index.html").is_file()
+    assert (bundle / "assets/dataset_index.js").is_file()
+    source = index["sources"][0]
+    for path in (source["source_path"], source["review_path"],
+                 source["reports"]["summary"],
+                 *source["reports"]["stages"]):
+        assert path in root_paths
+    sequence = index["sequences"][0]
+    assert set(sequence["files"].values()) <= index_paths
+    assert (bundle / sequence["relative_path"]).is_dir()
+    assert verify_sequence_dataset(bundle)["passed"] is True
+
+
+def test_new_layout_never_reuses_old_package_directory(tmp_path):
+    from video2data.tasks.conversion.dataset_export.sequence_bundle_contract import (
+        build_sequence_dataset_identity,
+    )
+
+    payload = snapshot([sequence_clip()])
+    _, result = export(tmp_path, payload)
+    identity = build_sequence_dataset_identity(payload["batch"], POLICY)
+    legacy = dict(identity["identity"])
+    legacy.pop("source_layout_version")
+    legacy_id = "dataset_" + digest(legacy)[:24]
+    assert Path(result["dataset_dir"]).name == identity["dataset_id"]
+    assert Path(result["dataset_dir"]).name != legacy_id
+
+
+def test_old_v1_sequence_fixture_still_verifies():
+    fixture = Path(__file__).with_name("fixtures") / "sequence_v1"
+    assert verify_sequence_dataset(fixture)["passed"] is True
+
+
+def test_unknown_source_decision_file_is_not_mutable_exception(tmp_path):
+    _, result = export(tmp_path, snapshot([sequence_clip()]))
+    bundle = Path(result["dataset_dir"])
+    unknown = "f" * 64
+    review = bundle / ("video_" + unknown) / "review"
+    review.mkdir(parents=True)
+    (review / "decisions.jsonl").write_text("", encoding="utf-8")
+    verification = verify_sequence_dataset(bundle)
+    assert verification["passed"] is False
+    assert any("unlisted_file" in error and "decisions.jsonl" in error
+               for error in verification["errors"])
+
+
+def test_bad_duplicates_group_shape_is_rejected(tmp_path):
+    _, result = export(tmp_path, snapshot([sequence_clip()]))
+    bundle = Path(result["dataset_dir"])
+    duplicates_path = bundle / "reports/duplicates.json"
+    atomic_json(duplicates_path,
+                {"schema": "zero-foundry/sequence-duplicates-v1",
+                 "groups": [{"video_ids": ["not-a-video"]}]})
+    manifest = read_json(bundle / "manifest.json")
+    for row in manifest["files"]:
+        if row["path"] == "reports/duplicates.json":
+            row["size"] = duplicates_path.stat().st_size
+            row["sha256"] = sha256(duplicates_path)
+    atomic_json(bundle / "manifest.json", manifest)
+    verification = verify_sequence_dataset(bundle)
+    assert verification["passed"] is False
+    assert any("duplicates_group_invalid" in error
+               for error in verification["errors"])
 
 
 def test_sequence_exit_codes(tmp_path):
