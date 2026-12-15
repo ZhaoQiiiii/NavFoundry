@@ -1,62 +1,55 @@
-profile: zero-foundry
-
-common:
-  run:
-    work_root: /absolute/processing
-    output_root: /absolute/output
-    namespace: zerofoundry_managed
-    gpu_enabled: true
-    lineage_endpoint: http://127.0.0.1:15000
-    batch_limit: 16
-    annotation_workers: 1
-  qwen:
-    mode: local
-    endpoint: http://127.0.0.1:18124/v1/chat/completions
-    model: Qwen/Qwen3.5-9B
-    revision: null
-    weights_manifest: null
-    managed_service: false
-
-register:
-  input_dir: /absolute/input
-  source_kind: unknown
-
-quality:
-  blur_variance: 50
-  bright_ratio: 0.8
-  dark_ratio: 0.8
-  flicker_delta: 15
-  freeze_mae: 0.25
-  freeze_seconds: 1
-  time_gap_seconds: 1
-
-analysis:
-  strategy: scene
-  detector: content
-  scene_threshold: 27
-  max_seconds: 10
-
-vipe:
-  artifact_mode: depth_pose
-  inference_long_edge: 512
-  gpus: [0]
-  min_free_memory_mb: 4096
-  workers_per_gpu: 1
-  executable: /absolute/vipe/.venv/bin/vipe
-  python: /absolute/vipe/.venv/bin/python
-  weights_manifest: /absolute/vipe_weights.json
-  commit: "d48641590f1431963d7b5363b7acf7dcbea6ab4d"
-
-export:
-  data_format: sequence
-  export_color: false
-  color_pts_tolerance_seconds: 0.04
-  max_gap_factor: 1.5
-  split_seed: 0
-
-workflows:
-  video_to_review:
-    stages: [register, quality, analysis, vipe]
-    runtime_overrides:
-      gpu_enabled: false
-      namespace: video_only_wam
+profile: zero-foundry  # 配置身份，overlay 不可修改
+common:  # 不属于任何阶段的运行设置
+  run:  # 运行路径与全局开关
+    work_root: /absolute/processing  # 中间产物目录，绝对路径
+    output_root: /absolute/output  # 数据集导出目录，绝对路径
+    namespace: zerofoundry_managed  # 运行命名空间
+    gpu_enabled: true  # GPU 开关；managed ViPE 要求 true
+    lineage_endpoint: http://127.0.0.1:15000  # 血缘事件上报地址
+    batch_limit: 16  # 单批输入视频上限，1–64
+    annotation_workers: 1  # 标注并发，1–2，仅 legacy 使用
+  qwen:  # 标注模型，managed 主链不调用，保留兼容
+    mode: local  # local 本地服务；shared 共享服务
+    endpoint: http://127.0.0.1:18124/v1/chat/completions  # 本地服务地址
+    model: Qwen/Qwen3.5-9B  # 模型名
+    revision: null  # 部署版本，可空
+    weights_manifest: null  # 权重清单路径，可空
+    managed_service: false  # 是否由托管服务提供
+register:  # 接入登记
+  input_dir: /absolute/input  # 输入目录，与 video 列表二选一
+  source_kind: unknown  # 来源类型：real/generated/unknown
+quality:  # 视频质检阈值，未标定，仅提示复核
+  blur_variance: 50  # 模糊阈值：Laplacian 方差低于此值判模糊
+  bright_ratio: 0.8  # 过曝像素比例上限
+  dark_ratio: 0.8  # 欠曝像素比例上限
+  flicker_delta: 15  # 平均亮度跳变阈值
+  freeze_mae: 0.25  # 相邻帧差低于此值视为静止
+  freeze_seconds: 1  # 静止持续超过此秒数才计异常
+  time_gap_seconds: 1  # PTS 间隔超过此值切时间边界
+analysis:  # 分析范围划分
+  strategy: scene  # scene/hybrid；hybrid 用镜头候选切开窗口
+  detector: content  # 镜头检测器：content/adaptive/adaptive_fade
+  scene_threshold: 27  # ContentDetector 阈值，越小越敏感
+  max_seconds: 10  # 单个分析窗口最长秒数
+vipe:  # ViPE 轨迹估计
+  artifact_mode: depth_pose  # depth_pose 导出深度+位姿；pose_only 只位姿
+  inference_long_edge: 512  # 推理输入长边像素，0 表示不缩放
+  gpus: [0]  # 使用的物理 GPU 列表，不支持 auto
+  min_free_memory_mb: 4096  # 每个 worker 的最低空闲显存（MiB）
+  workers_per_gpu: 1  # 每张 GPU 的并发 worker 数，1–2
+  executable: /absolute/vipe/.venv/bin/vipe  # ViPE 可执行文件绝对路径
+  python: /absolute/vipe/.venv/bin/python  # 能 import ViPE 的 Python 绝对路径
+  weights_manifest: /absolute/vipe_weights.json  # ViPE 权重清单绝对路径
+  commit: "d48641590f1431963d7b5363b7acf7dcbea6ab4d"  # ViPE 提交版本
+export:  # sequence 导出策略
+  data_format: sequence  # 唯一支持 sequence
+  export_color: false  # 是否同时导出彩色帧
+  color_pts_tolerance_seconds: 0.04  # 彩色帧与视频 PTS 的对齐容差
+  max_gap_factor: 1.5  # 允许的帧间隔上限系数
+  split_seed: 0  # 来源级 split 的随机种子
+workflows:  # 工作流元数据；managed 入口忽略，framework 读取
+  video_to_review:  # 视频分支
+    stages: [register, quality, analysis, vipe]  # 核心阶段顺序
+    runtime_overrides:  # 叠加在编译后的 runtime 上
+      gpu_enabled: false  # 覆盖编译后的 GPU 开关
+      namespace: video_only_wam  # 覆盖编译后的命名空间
