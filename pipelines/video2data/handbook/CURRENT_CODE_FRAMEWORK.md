@@ -34,7 +34,7 @@ drone-data-pipeline/
 │   ├── tasks/                    算法及处理规则
 │   │   ├── acquisition/          接入、来源与原件登记
 │   │   ├── processing/           质检、去重、抽帧与证据准备
-│   │   ├── alignment/            来源轨迹对齐、ViPE / Pi3 / Pi3X
+│   │   ├── alignment/            ViPE 相机轨迹估计
 │   │   ├── annotation/           Caption、画面筛查、Prompt 核对
 │   │   ├── segmentation/         标注后导出片段
 │   │   ├── conversion/           复核包导出、ROS 转 BEV
@@ -96,15 +96,14 @@ flowchart LR
 | `quality` | 解码、PTS 和基础画质检查 | `processing/filter/media_quality_filter/` | 指标、异常区间 |
 | `duplicates` | SHA-256、pHash 重复候选 | `processing/clean/video_deduplicate/` | 候选配对，原件保留 |
 | `analysis` | 镜头变化候选、时间边界和分析范围 | `processing/prepare_analysis/` | 起止帧、时间；此处不导出切片 |
-| `source_pose` | 导入来源轨迹并对应源帧 | `alignment/pose_align/` | Pose、内参及帧映射 |
-| `vipe` | 缺来源轨迹时按配置估计 | `alignment/camera_pose_estimate/` | ViPE / Pi3 / Pi3X 输出及尺度说明 |
-| `qwen` | 完整 Caption 与内容核对 | `annotation/vlm_caption/` | 描述、判断、原回答和证据 |
+| `vipe` | 固定使用 ViPE 估计相机轨迹 | `alignment/camera_pose_estimate/` | ViPE 输出及尺度说明 |
+| `caption` | 完整 Caption 与内容核对 | `annotation/vlm_caption/` | 描述、判断、原回答和证据 |
 | `semantic_gate` | 检查描述、结论和证据的冲突 | `annotation/task_annotate/`；注册入口经 `evaluation/multimodal_consistency/` | 独立的有效判断与限制 |
 | `segments` | 根据已标注范围导出视频 | `segmentation/fixed_clip/` | MP4、逐帧映射、轨迹与标注引用 |
 | `publish` | 冻结文件和处置记录 | `conversion/dataset_export/` | 版本化 review 包 |
 | 独立 `verify` | 回读产物、模型证据和相关血缘 | `evaluation/manifest_validate/` | 验收结果及失败原因 |
 
-`qwen`、`vipe` 是历史阶段键。实际使用的模型看配置和本次响应记录。`fixed_clip` 目录同时承载 fixed / hybrid 导出，不能仅凭目录名认定按固定帧数切分。事件或动作切分还没实现。
+`vipe` 是历史阶段键，当前固定使用 ViPE；`caption` 是阶段键，模型配置仍是 `models.qwen`，实际模型看配置和本次响应记录。`fixed_clip` 目录同时承载 fixed / hybrid 导出，不能仅凭目录名认定按固定帧数切分。事件或动作切分还没实现。
 
 已有完整视频要单独重查画面时，可以复用来源和帧证据，不必重跑轨迹、Caption 或片段导出。ROS/BEV 有自己的依赖，不强套视频顺序。
 

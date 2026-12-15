@@ -65,7 +65,6 @@ managed YAML 的 ViPE GPU 配置：`models.vipe.gpus` 只接受显式物理 GPU 
 | `run_physical_screening.sh` | 已发布视频补做生成画面筛选 |
 | `run_prompt_video_screening.sh` | 已冻结 Prompt 筛查 |
 | `run_badcase_specialists.sh` | 五路专项检查；`--preset v1/v2/v4` 选择检查配置 |
-| `prepare_pi3_demo.py` | 从已有视频运行冻结 Pi3 Demo 验证配置 |
 
 ### feedback
 
@@ -109,7 +108,7 @@ managed YAML 的 ViPE GPU 配置：`models.vipe.gpus` 只接受显式物理 GPU 
 
 | 入口 | 做什么 |
 | --- | --- |
-| `manual_stage_smoke.py` | SpatialVID 单样本 CPU 六阶段冒烟，不调用标注模型 |
+| `manual_stage_smoke.py` | 视频单样本 CPU 四阶段冒烟，不调用 ViPE 或标注模型 |
 
 ### backup
 

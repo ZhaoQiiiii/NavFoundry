@@ -1,3 +1,5 @@
+> 历史记录：本文描述 2026-12-15 之前的运行；`source_pose` 与 Pi3/Pi3X 已从当前代码删除，保留内容仅用于追溯。
+
 # 完整 Caption 与多来源视频批次
 
 > 取样修正：下文 200 条是旧批次记录，其中 120 条短图片拼接样本已移出当前主展示，不再作为连续视频处理效果。当前改法见 [视频和轨迹取样修正](SAMPLING_POLICY.md)。历史文件和血缘不删除。
@@ -25,7 +27,7 @@ bash pipelines/video2data/scripts/pipeline/prepare_samples.sh --help
 bash pipelines/video2data/scripts/pipeline/run_stage.sh init --config /absolute/batch.json
 # 任意阶段只读取已完成的上游，不自动启动前后步骤
 bash pipelines/video2data/scripts/pipeline/run_stage.sh step --config /absolute/batch.json --run-id UUID --stage annotation
-# 可选阶段：register quality duplicates analysis source_pose trajectory annotation semantic_gate segmentation publish
+# 可选阶段：register quality duplicates analysis trajectory caption semantic_gate segmentation publish
 bash pipelines/video2data/scripts/pipeline/run_stage.sh stages --config /absolute/batch.json --run-id UUID
 bash pipelines/video2data/scripts/pipeline/run_stage.sh result --config /absolute/batch.json --run-id UUID --stage annotation
 bash pipelines/video2data/scripts/review/serve_results.sh --config /absolute/batch.json --run-id UUID --port 18139

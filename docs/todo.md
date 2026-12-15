@@ -4,7 +4,7 @@
 
 ## 1. 调度与计算
 
-- [ ] **Airflow DAG**：把现有 10 阶段和批次入口封装为 DAG；先确定 Executor（建议 LocalExecutor）、重试/超时、并发池和运行身份，保持 `pipelines/video2data/` 的输入输出合同不变。
+- [ ] **Airflow DAG**：把现有 9 阶段和批次入口封装为 DAG；先确定 Executor（建议 LocalExecutor）、重试/超时、并发池和运行身份，保持 `pipelines/video2data/` 的输入输出合同不变。
 - [ ] **Spark 作业**：接入跨样本清洗与统计（重复候选、质量汇总、数据集索引）；明确 driver/executor、分区方式和 Airflow–Spark 父子血缘。
 
 ## 2. 存储
@@ -36,7 +36,7 @@
 
 ## 建议验收顺序
 
-1. 单机闭环（当前已完成：10 阶段、发布包、Marquez 血缘、人工复核页面）。
+1. 单机闭环（当前已完成：9 阶段、发布包、Marquez 血缘、人工复核页面）。
 2. 对象存储 S3 + 业务 PostgreSQL + 版本化交接。
 3. Airflow 接入。
 4. Spark 作业。

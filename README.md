@@ -74,13 +74,13 @@ flowchart LR
 | 画质检查 `quality` | 检查解码、时间戳、模糊、亮暗和画面冻结等 | 逐帧指标、质量结果 |
 | 重复检测 `duplicates` | 用文件哈希和画面 pHash 找重复候选 | 候选配对；不删除原件 |
 | 镜头检测 `analysis` | 用 PySceneDetect 检测画面变化，结合时间断点划分析范围 | 起止帧、时间和边界证据 |
-| 轨迹对齐 `source_pose` / `vipe` | 优先使用可用来源轨迹；缺失时可配置 ViPE、Pi3 或 Pi3X 估计 | 轨迹、帧映射、坐标与尺度说明 |
-| 描述与筛查 `qwen` / `semantic_gate` | 生成完整 Caption，检查内容和证据是否一致 | 模型原回答、描述、证据和筛查意见 |
+| 轨迹对齐 `vipe` | 固定使用 ViPE 估计相机轨迹 | 轨迹、帧映射、坐标与尺度说明 |
+| 描述与筛查 `caption` / `semantic_gate` | 生成完整 Caption，检查内容和证据是否一致；模型配置仍为 `models.qwen` | 模型原回答、描述、证据和筛查意见 |
 | 视频切分 `segments` | 根据已标注的分析范围导出片段 | MP4、逐帧映射、标注与轨迹引用 |
 | 冻结发布 `publish` | 固定本次结果和文件哈希 | 版本化复核包、Manifest |
 | 复核与验收 `review` / `verify` | 查看视频和模型结果，回查源文件、映射和血缘 | 人工意见、验收报告 |
 
-`qwen` 和 `vipe` 是保留的历史阶段名，实际模型以运行配置和回执为准。来源轨迹和估计轨迹都不自动等同于真实飞控动作。
+`vipe` 是保留的历史阶段名，当前固定使用 ViPE；`caption` 是阶段名，模型配置仍是 `models.qwen`，实际模型以运行配置和回执为准。估计轨迹不自动等同于真实飞控动作。
 
 ### 其他流程
 
@@ -138,7 +138,7 @@ source .venv/bin/activate
 python -m pip install -r pipelines/video2data/requirements.txt
 ```
 
-这里安装的是管线 CPU 依赖，不包含完整的 ViPE / Pi3X 模型权重和 GPU 运行环境。模型凭据放在运行环境中，不写入仓库或配置样例。
+这里安装的是管线 CPU 依赖，不包含完整的 ViPE 模型权重和 GPU 运行环境。模型凭据放在运行环境中，不写入仓库或配置样例。
 
 #### 先检查代码和入口
 

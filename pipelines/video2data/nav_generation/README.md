@@ -59,7 +59,7 @@ python -m video2data.nav_generation.pipeline verify --config /home/ubuntu/miles-
 
 测试里的合成视频、模拟 HTTP 和复核记录不计入六条真实生成结果。验收以真实生成、轨迹、Qwen 原始响应、文件哈希和 Marquez 指定 Run 的查询为准。
 
-本轮不执行风格扩增、镜像／时间反转、Pi3、模型训练、真机部署或 TOS 上云。
+本轮不执行风格扩增、镜像／时间反转、模型训练、真机部署或 TOS 上云。
 
 ## 2026-10-22 实跑结果
 

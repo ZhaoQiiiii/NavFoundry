@@ -11,7 +11,7 @@ flowchart TD
     S[来源适配：视频 / 连续图像 / 生成清单] --> I[输入清单：路径、哈希、来源]
     I --> W[工作流：单步或批量启动]
     W --> P[预处理：画质、重复、镜头候选与分析范围]
-    P --> A[对齐：导入源轨迹 / Pi3X 或 ViPE 估计]
+    P --> A[对齐：ViPE 估计相机轨迹]
     A --> N[标注：完整 Caption、指令比对、冲突检查]
     N --> C[切分：按已标注范围导出视频]
     C --> D[复核包：视频 + Caption + 轨迹 + 帧映射]
@@ -32,7 +32,7 @@ flowchart TD
 | ③ | [workflow.py](../workflows/web_video_to_dataset/workflow.py) · `Workflow.operations`、`run_operation` | 算法怎样拿到上游结果；怎样记录状态、耗时、缓存和血缘 |
 | ④ | [media_quality_filter](../tasks/processing/filter/media_quality_filter/__init__.py) · `quality` | 顺序解码，检查时间戳、模糊、亮度、冻结等；异常保留供复核 |
 | ⑤ | [prepare_analysis](../tasks/processing/prepare_analysis/__init__.py) · `prepare_analysis`、`partition` | 镜头检测如何决定候选边界，长镜头怎样受时长上限约束 |
-| ⑥ | [pose_align](../tasks/alignment/pose_align/__init__.py) / [pi3.py](../tasks/alignment/camera_pose_estimate/pi3.py) | 有源轨迹就核对帧索引；没有则调用估计模型，并保存实际帧映射 |
+| ⑥ | [camera_pose_estimate](../tasks/alignment/camera_pose_estimate/__init__.py) | 固定调用 ViPE，并保存实际帧映射 |
 | ⑦ | [vlm_caption](../tasks/annotation/vlm_caption/__init__.py) · `OBSERVE`、`COMPARE`、`annotate` | 模型先独立看画面写一整段 Caption，再对照参考指令；两次结果分别保存 |
 | ⑧ | [semantic_gate.py](../tasks/annotation/task_annotate/semantic_gate.py) · `assess` | 描述和结论矛盾、证据不足时为什么不能直接算“相符” |
 | ⑨ | [fixed_clip](../tasks/segmentation/fixed_clip/__init__.py) · `segmentation` | 此时才导出 MP4，原帧号、PTS、Caption 和轨迹都要对应 |
@@ -48,7 +48,7 @@ flowchart TD
 
 1. **登记**：视频路径、SHA-256、生成来源和参考指令形成输入记录。指令表达希望它绕过，不代表画面真的绕过。
 2. **预处理**：检查是否能解码、有无模糊或异常时间戳；用 SHA-256 和 pHash 找重复候选；镜头算法提出边界，再划定模型看的范围。这里只划范围。
-3. **对齐**：无源轨迹时使用配置指定的 Pi3X 等模型估计相机运动。轨迹每个点要能找到对应原帧；它不是飞控真值。
+3. **对齐**：固定使用 ViPE 估计相机运动。轨迹每个点要能找到对应原帧；它不是飞控真值。
 4. **标注**：DeepSeek1017 根据抽帧直接输出完整一段描述。第二次才提供参考指令，检查是否支持“绕过”。语义冲突检查单独记录，不能改写观察来迎合指令。
 5. **切分与发布**：按已标注范围导出视频，把同段的 Caption、轨迹和映射放在一起，冻结成复核包。人工未看过就保持待复核。
 6. **回查**：页面选中某帧，沿帧映射找到原视频帧号、PTS，再找到文件哈希、生成记录、算子参数和模型版本。Marquez 展示阶段关系；逐帧细节存在文件清单里。
@@ -59,8 +59,8 @@ flowchart TD
 
 | 代码里的名称 | 应该怎样理解 |
 |---|---|
-| `qwen` | 历史阶段键。实际模型看配置及响应元数据；本批使用共享 DeepSeek1017 |
-| `vipe` | 历史轨迹阶段键。可选择 ViPE、Pi3、Pi3X；不能只看目录名推断模型 |
+| `caption` | 阶段键；模型配置仍是 `models.qwen`，实际模型看配置及响应元数据 |
+| `vipe` | 历史轨迹阶段键，当前固定使用 ViPE |
 | `fixed_clip` | 兼容的实现目录名。实际范围由预处理和配置决定，并非统一每 N 帧硬切 |
 | `analysis` / window | 模型分析范围，包含源帧和时间范围；此时还没有最终切片文件 |
 | `Segment` | 对齐和标注后导出的片段，必须保留源帧映射 |

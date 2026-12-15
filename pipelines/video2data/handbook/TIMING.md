@@ -1,3 +1,5 @@
+> 历史记录：本文描述 2026-12-15 之前的运行；`source_pose` 与 Pi3/Pi3X 已从当前代码删除，保留内容仅用于追溯。
+
 # 阶段与子步骤计时
 
 位置没有改变：通用计时器在 `video2data/common/utils/timing.py`，算法仍在原来的七类 `tasks` 目录，页面在 `pipelines/video2data/web/frontend/pages/timing.html`。固定顺序仍为接入、预处理、对齐、标注、切分、复核发布。

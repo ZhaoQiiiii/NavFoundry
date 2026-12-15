@@ -15,7 +15,7 @@ flowchart LR
   B --> C[MiniMax 生成视频]
   D[已有视频 / SpatialVID] --> E[登记与预处理]
   C -->|generation_manifest| E
-  E --> F[时间轴 / 源轨迹 / ViPE 或 Pi3]
+  E --> F[时间轴 / ViPE 相机轨迹]
   F --> G[Qwen 观察与指令比对]
   G --> H[语义冲突检查]
   H --> I[标注后切分]
@@ -50,7 +50,7 @@ video2data/
   tasks/                     实际处理实现，按七类职责存放
     acquisition/             ROS 登记、视频导入
     processing/              完整性、画质、去重、分析窗口
-    alignment/               源轨迹、ViPE、Pi3 / Pi3X
+    alignment/               ViPE 相机轨迹估计
     annotation/              Qwen 描述与指令核对
     segmentation/            标注后导出片段
     conversion/              BEV、冻结 review 包
@@ -71,13 +71,9 @@ review/                      展示数据发布、复核、回查服务与新版
 
 注册表直接调用各职责目录里的实现。新增数据源先转换成输入合同，再选择工作流；新增算子在对应职责目录实现并登记，由工作流连接依赖与血缘。尚未实现的动作对齐、安全事件、业务事件切分仍显示未实现。
 
-轨迹通过 `trajectory.backend` 选择 `vipe`、`pi3` 或 `pi3x`。ViPE 调用官方 `pose_only`；Pi3 复用 Demo 的 `infer_traj` worker；Pi3X 使用 `video2data/deploy/models/pi3x_worker.py` 的任务自有回环服务，接口 `/v1/reconstruct`。显式返回解码帧索引，禁止从输出数量猜测帧间隔。内参缺失时输出空值，保留模型原生尺度，不重复应用尺度系数。小批实跑和边界见 [单步教程](MANUAL_STAGES.md)。
+轨迹阶段固定使用 ViPE，调用官方 `pose_only`。显式返回解码帧索引，禁止从输出数量猜测帧间隔。内参缺失时输出空值，保留模型原生尺度，不重复应用尺度系数。小批实跑和边界见 [单步教程](MANUAL_STAGES.md)。
 
-Pi3X 的 `local_path` 请求只接受运行目录内文件，或配置 `allowed_inputs` 中路径与 SHA-256 都吻合的原文件。源码逐文件哈希、权重清单、运行环境、抽帧间隔和上限随配置冻结；模型完整加载并严格匹配权重。每个分析窗口独立推理，首尾帧纳入明确索引；不跨窗口拼接或补造缺帧。接口保留模型推理耗时、预处理尺寸与 PyTorch 峰值分配显存，后者不是整机 GPU 占用。模型内部计算几何输出，但本产线只交付相机位姿，不宣称已导出稠密深度产品。
-
-模型方法参考 [Pi3X 官方仓库](https://github.com/yyfz/Pi3)。当前复用已有本地源码与权重，以本地 SHA-256 固定，不声称校验到了官方仓库发布 commit。官方权重标注非商业研究许可；本批仅研究/复核，商业使用须另行确认。
-
-为了读取历史发布物，JSON 中的 `vipe` 阶段键继续兼容使用；每条结果的 `backend`、页面标题和 OpenLineage Job 名写明实际模型。下游统一读取相机位姿、源帧号和 PTS。两种模型是可选后端，不串联估计。
+为了读取历史产物，JSON 中的 `vipe` 阶段键继续使用；新运行固定记录 `backend=vipe`。下游统一读取相机位姿、源帧号和 PTS。
 
 ## 3. 每一步做什么
 
