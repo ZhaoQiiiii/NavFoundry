@@ -3,20 +3,6 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../config.sh"
 
-KEEP_ALIVE=false
-
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --keep-alive)
-            KEEP_ALIVE=true
-            shift
-            ;;
-        *)
-            break
-            ;;
-    esac
-done
-
 normalize_capture_flag() {
     case "${1:-True}" in
         1|true|True|TRUE|yes|Yes|YES|on|On|ON) printf '1' ;;
@@ -62,14 +48,7 @@ echo "输出目录: $OUTPUT_DIR"
 echo "等待目标点触发..."
 echo "=========================================="
 
-KEEP_ALIVE_FLAG=""
-if [ "$KEEP_ALIVE" = true ]; then
-    KEEP_ALIVE_FLAG="--keep-alive"
-    echo "连续记录模式 (--keep-alive)"
-fi
-
-python3 "$COLLECTION_ROOT/tools/data_collection/data_saver.py" \
-    $KEEP_ALIVE_FLAG "$OUTPUT_DIR"
+python3 "$COLLECTION_ROOT/tools/data_collection/data_saver.py" "$OUTPUT_DIR"
 SAVER_RC=$?
 
 FRAMES=0
@@ -124,13 +103,10 @@ from pathlib import Path
 
 output_dir = Path(sys.argv[1])
 target_raw = os.environ.get("COLLECTION_TARGET_INDEX", "")
-if target_raw in ("", "null"):
-    target_index = None
-else:
-    target_index = int(target_raw)
-    if target_index < 1:
-        raise SystemExit(
-            "invalid COLLECTION_TARGET_INDEX: %s" % target_raw)
+if not target_raw.isdigit() or int(target_raw) < 1:
+    raise SystemExit(
+        "invalid COLLECTION_TARGET_INDEX: %s" % target_raw)
+target_index = int(target_raw)
 
 config_path = os.environ.get("COLLECTION_CONFIG", "")
 digest = ""
@@ -163,9 +139,7 @@ payload = {
 group_raw = os.environ.get("COLLECTION_GROUP_ID", "")
 if group_raw.isdigit():
     group = int(group_raw)
-    payload["sequence_id"] = (
-        "group_%03d_continuous" % group if target_index is None
-        else "group_%03d_target_%03d" % (group, target_index))
+    payload["sequence_id"] = "g%03d_t%03d" % (group, target_index)
 
 tmp = output_dir / "record.json.tmp"
 with tmp.open("w", encoding="utf-8") as handle:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Archive collected samples into flat formal sequences or legacy groups.
 
-Formal scenes use one flat directory per sequence (``group_001_target_001``);
+Formal scenes use one flat directory per sequence (``g001_t001``);
 batch attempts keep their numeric ``<group>/<target>`` layout. Flat archives
 copy into a sibling staging directory, validate the sample and its identity,
 then rename; an existing target is never overwritten.

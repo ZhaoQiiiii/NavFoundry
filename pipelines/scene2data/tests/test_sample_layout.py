@@ -28,18 +28,19 @@ def write_record(directory, identity=None, status="ok", exit_code=0):
 
 class SampleLayoutTests(unittest.TestCase):
     def test_names_allow_group_zero_and_large_indices(self):
-        self.assertEqual(scene_sequence_name("0", 1), "group_000_target_001")
+        self.assertEqual(scene_sequence_name("0", 1), "g000_t001")
         self.assertEqual(
-            scene_sequence_name("1000", 1001), "group_1000_target_1001")
-        self.assertEqual(scene_sequence_name("5", None), "group_005_continuous")
+            scene_sequence_name("1000", 1001), "g1000_t1001")
+        with self.assertRaises(SceneLayoutError):
+            scene_sequence_name("5", None)
 
     def test_flat_and_grouped_discovery_share_identity(self):
         identity = {"group_id": "1", "target_index": 1,
-                    "sequence_id": "group_001_target_001"}
+                    "sequence_id": "g001_t001"}
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             flat_scene = root / "flat_scene"
-            write_record(flat_scene / "group_001_target_001", identity)
+            write_record(flat_scene / "g001_t001", identity)
             grouped_scene = root / "grouped_scene"
             write_record(grouped_scene / "1" / "1", identity)
 
@@ -58,9 +59,9 @@ class SampleLayoutTests(unittest.TestCase):
     def test_record_identity_conflict_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             scene = Path(tmp) / "scene"
-            write_record(scene / "group_001_target_002", {
+            write_record(scene / "g001_t002", {
                 "group_id": "1", "target_index": 1,
-                "sequence_id": "group_001_target_001"})
+                "sequence_id": "g001_t001"})
             with self.assertRaises(SceneLayoutError):
                 list_scene_samples(scene)
 
@@ -68,7 +69,7 @@ class SampleLayoutTests(unittest.TestCase):
             scene = Path(tmp) / "scene"
             write_record(scene / "1" / "2", {
                 "group_id": "2", "target_index": 2,
-                "sequence_id": "group_002_target_002"})
+                "sequence_id": "g002_t002"})
             with self.assertRaises(SceneLayoutError):
                 list_scene_samples(scene)
 
@@ -76,7 +77,7 @@ class SampleLayoutTests(unittest.TestCase):
     def test_missing_record_reserves_index_but_is_unpublished(self):
         with tempfile.TemporaryDirectory() as tmp:
             scene = Path(tmp) / "scene"
-            (scene / "group_001_target_003").mkdir(parents=True)
+            (scene / "g001_t003").mkdir(parents=True)
             rows = list_scene_samples(scene)
             self.assertEqual(len(rows), 1)
             row = rows[0]
@@ -88,10 +89,10 @@ class SampleLayoutTests(unittest.TestCase):
 
     def test_duplicate_published_identity_is_not_counted_twice(self):
         identity = {"group_id": "1", "target_index": 1,
-                    "sequence_id": "group_001_target_001"}
+                    "sequence_id": "g001_t001"}
         with tempfile.TemporaryDirectory() as tmp:
             scene = Path(tmp) / "scene"
-            write_record(scene / "group_001_target_001", identity)
+            write_record(scene / "g001_t001", identity)
             write_record(scene / "1" / "1", identity)
             with self.assertRaises(SceneLayoutError):
                 list_scene_samples(scene)
@@ -121,35 +122,22 @@ class SampleLayoutTests(unittest.TestCase):
             scene = root / "scene"
             outside = root / "outside"
             write_record(outside, {"group_id": "1", "target_index": 1,
-                                   "sequence_id": "group_001_target_001"})
+                                   "sequence_id": "g001_t001"})
             scene.mkdir()
-            (scene / "group_001_target_001").symlink_to(outside)
+            (scene / "g001_t001").symlink_to(outside)
             with self.assertRaises(SceneLayoutError):
                 list_scene_samples(scene)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             scene = root / "scene"
-            sample = scene / "group_001_target_002"
+            sample = scene / "g001_t002"
             sample.mkdir(parents=True)
             outside = root / "outside.json"
             outside.write_text("{}")
             (sample / "record.json").symlink_to(outside)
             with self.assertRaises(SceneLayoutError):
                 list_scene_samples(scene)
-
-    def test_continuous_null_target_has_one_sequence(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            scene = Path(tmp) / "scene"
-            write_record(scene / "group_000_continuous", {
-                "group_id": "0", "target_index": None,
-                "sequence_id": "group_000_continuous"})
-            rows = list_scene_samples(scene)
-            self.assertEqual(len(rows), 1)
-            self.assertEqual(rows[0]["group_id"], "0")
-            self.assertIsNone(rows[0]["target_index"])
-            self.assertEqual(rows[0]["sequence_id"], "group_000_continuous")
-            self.assertTrue(rows[0]["published"])
 
 
 if __name__ == "__main__":

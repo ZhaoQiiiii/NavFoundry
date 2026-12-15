@@ -142,11 +142,9 @@ class DataSaverMemoryTests(unittest.TestCase):
         saver.goal_stamp_ns = None
         saver.goal_frozen = False
         saver.capture_complete = False
-        saver.completed_recordings = 0
         saver.interrupted_while_recording = False
         saver._camera_info = {}
         saver.lock = threading.RLock()
-        saver.keep_alive = False
         saver.capture_period = 1.0 / 30
         saver.max_extra_frames = 5
         saver.reached_delay = 0.5
@@ -387,7 +385,6 @@ class DataSaverMemoryTests(unittest.TestCase):
 
     def test_new_waypoint_replaces_previous_goal(self):
         saver = self.new_saver()
-        saver.keep_alive = True
         saver.raw_goal_callback(self.goal_msg(1_000_000_000, x=1.0))
         saver.adjusted_goal_callback(self.goal_msg(1_100_000_000, x=1.5))
         saver.raw_goal_callback(self.goal_msg(2_000_000_000, x=2.0))
@@ -422,29 +419,8 @@ class DataSaverMemoryTests(unittest.TestCase):
         self.assertFalse(saver.reached_target)
         self.assertFalse(saver.capture_complete)
 
-    def test_continuous_shutdown_after_completion_succeeds(self):
-        saver = self.new_saver()
-        saver.keep_alive = True
-        saver.max_extra_frames = 1
-        saver.reached_delay = 0.0
-        self.prepare_camera(saver)
-        saver.raw_goal_callback(self.goal_msg(1_000_000_000, x=1.0))
-        self.append_frame(saver, 0.0)
-        saver.reached_callback(self.reached_msg(True))
-        self.append_frame(saver, 1.0 / 30)
-        saver.extra_frame_tick(None)
-        self.assertTrue(saver.capture_complete)
-        saver.shutdown()
-        self.assertTrue(saver.sample_finalized)
-        self.assertEqual(saver.exit_status, 0)
-        with np.load(self.root / "trajectory.npz") as data:
-            self.assertEqual(data["p"].shape, (2, 3))
-        self.assertTrue((self.root / "goal.json").is_file())
-        self.assertTrue((self.root / "meta.json").is_file())
-
     def test_timer_without_tail_frames_cannot_complete(self):
         saver = self.new_saver()
-        saver.keep_alive = True
         saver.max_extra_frames = 1
         saver.reached_delay = 0.0
         saver.raw_goal_callback(self.goal_msg(1_000_000_000, x=1.0))
@@ -536,37 +512,6 @@ class DataSaverMemoryTests(unittest.TestCase):
                 self.assertFalse(saver.sample_finalized)
                 self.assertNotEqual(saver.exit_status, 0)
                 self.assertFalse((self.root / "record.json").exists())
-
-    def test_multiple_continuous_cycles_keep_one_sample(self):
-        saver = self.new_saver()
-        saver.output_dir = str(self.root / "sample")
-        Path(saver.output_dir).mkdir()
-        saver.keep_alive = True
-        saver.max_extra_frames = 1
-        saver.reached_delay = 0.0
-        self.prepare_camera(saver)
-
-        saver.raw_goal_callback(self.goal_msg(1_000_000_000, x=1.0))
-        self.append_frame(saver, 0.0)
-        saver.reached_callback(self.reached_msg(True))
-        self.append_frame(saver, 1.0 / 30)
-        saver.extra_frame_tick(None)
-        self.assertTrue(saver.capture_complete)
-        self.assertTrue((self.root / "sample.cycle_done").is_file())
-
-        saver.raw_goal_callback(self.goal_msg(2_000_000_000, x=2.0))
-        self.assertFalse(saver.capture_complete)
-        self.append_frame(saver, 2.0)
-        saver.reached_callback(self.reached_msg(True))
-        self.append_frame(saver, 2.0 + 1.0 / 30)
-        saver.extra_frame_tick(None)
-        self.assertTrue(saver.capture_complete)
-
-        saver.shutdown()
-        self.assertTrue(saver.sample_finalized)
-        self.assertEqual(saver.exit_status, 0)
-        with np.load(Path(saver.output_dir) / "trajectory.npz") as data:
-            self.assertEqual(data["p"].shape, (4, 3))
 
     def test_late_frame_after_finalize_does_not_fail_shutdown(self):
         saver = self.new_saver()

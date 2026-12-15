@@ -165,7 +165,7 @@ class SceneStateTests(unittest.TestCase):
     def test_partial_flat_resume_uses_last_published_state(self):
         write_flat_sample(self.scene, 1, 1, (1.0, 2.0, 3.0))
         write_flat_sample(self.scene, 1, 2, (4.0, 5.0, 6.0))
-        (self.scene / "group_001_target_003").mkdir()
+        (self.scene / "g001_t003").mkdir()
         info = resume_info(self.scene, "point", 5)
         self.assertEqual(info["group_id"], "1")
         self.assertEqual(info["existing"], 2)
@@ -176,7 +176,7 @@ class SceneStateTests(unittest.TestCase):
 
     def test_corrupt_target_reserves_number_not_resume_pose(self):
         write_flat_sample(self.scene, 1, 1, (1.0, 2.0, 3.0))
-        corrupt = self.scene / "group_001_target_002"
+        corrupt = self.scene / "g001_t002"
         corrupt.mkdir()
         (corrupt / "record.json").write_text("{bad", encoding="utf-8")
         info = resume_info(self.scene, "point", 5)

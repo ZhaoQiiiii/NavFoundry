@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Formal scene sample layout: naming, discovery and identity checks.
 
-A scene may contain flat formal sequences (``group_001_target_001`` or
-``group_000_continuous``) and legacy numeric groups (``<group>/<target>``).
+A scene may contain flat formal sequences (``g001_t001``) and legacy
+numeric groups (``<group>/<target>``).
 Discovery never mutates files and raises ``SceneLayoutError`` for identity
 conflicts or symlinks instead of letting a caller treat the scene as empty.
 """
@@ -12,8 +12,7 @@ import re
 from pathlib import Path
 
 SAMPLE_SCHEMA = "zero-foundry/sample-v1"
-FLAT_TARGET_PATTERN = re.compile(r"^group_(\d{3,})_target_(\d{3,})$")
-FLAT_CONTINUOUS_PATTERN = re.compile(r"^group_(\d{3,})_continuous$")
+FLAT_TARGET_PATTERN = re.compile(r"^g(\d{3,})_t(\d{3,})$")
 DIGITS_PATTERN = re.compile(r"^\d+$")
 IDENTITY_FIELDS = ("group_id", "target_index", "sequence_id")
 
@@ -38,15 +37,13 @@ def canonical_group_id(group_id):
 
 
 def scene_sequence_name(group_id, target_index):
-    """Encode a scene sequence as ``group_<g>_target_<t>`` or ``_continuous``."""
+    """Encode a scene sequence as ``g<g>_t<t>``."""
     group = canonical_group_id(group_id)
-    if target_index is None:
-        return "group_%03d_continuous" % int(group)
     if (isinstance(target_index, bool)
             or not isinstance(target_index, int)
             or target_index <= 0):
         raise SceneLayoutError("invalid_target_index")
-    return "group_%03d_target_%03d" % (int(group), target_index)
+    return "g%03d_t%03d" % (int(group), target_index)
 
 
 def read_record(directory):
@@ -156,17 +153,13 @@ def grouped_row(directory, group_id, target_index, record, problem):
 
 
 def is_formal_flat_name(name):
-    return bool(FLAT_TARGET_PATTERN.fullmatch(name)
-                or FLAT_CONTINUOUS_PATTERN.fullmatch(name))
+    return bool(FLAT_TARGET_PATTERN.fullmatch(name))
 
 
 def parse_flat_name(name):
     match = FLAT_TARGET_PATTERN.fullmatch(name)
     if match:
         return canonical_group_id(match.group(1)), int(match.group(2))
-    match = FLAT_CONTINUOUS_PATTERN.fullmatch(name)
-    if match:
-        return canonical_group_id(match.group(1)), None
     return None
 
 
@@ -234,9 +227,7 @@ def select_rows(rows, group_id):
             selected[key] = row
     return sorted(
         selected.values(),
-        key=lambda row: (int(row["group_id"]),
-                         0 if row["target_index"] is not None else 1,
-                         row["target_index"] or 0))
+        key=lambda row: (int(row["group_id"]), row["target_index"]))
 
 
 def list_scene_samples(scene_dir, *, published_only=False, group_id=None):

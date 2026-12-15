@@ -103,7 +103,6 @@ def resize_camera(camera, width, height):
 
 class DataSaver:
     def __init__(self, output_dir):
-        self.keep_alive = "--keep-alive" in sys.argv
         self.record_color, self.record_depth = load_capture_flags()
         if not self.record_depth:
             raise RuntimeError(
@@ -163,7 +162,6 @@ class DataSaver:
         self.depth_encoding = "Image"
 
         self._shutting_down = False
-        self.completed_recordings = 0
         self.interrupted_while_recording = False
         self.exit_status = 0
         signal.signal(signal.SIGTERM, self.sigterm_handler)
@@ -333,7 +331,6 @@ class DataSaver:
                 self._fail_finalize(exc)
                 return False
             self.sample_finalized = True
-            self.completed_recordings = max(1, self.completed_recordings)
             return True
 
     def _write_meta(self, counts):
@@ -582,26 +579,10 @@ class DataSaver:
 
         with self.lock:
             self.capture_complete = True
-        if self.keep_alive:
-            print("[OK] 已完成额外记录 %d 帧! 等待下一个目标点..."
-                  % self.max_extra_frames)
-            self.completed_recordings += 1
-            cycle_marker = str(Path(self.output_dir).with_name(
-                Path(self.output_dir).name + ".cycle_done"))
-            with open(cycle_marker, "w", encoding="utf-8") as handle:
-                handle.write(f"{self.completed_recordings}\n")
-            self._stop_accepting_frames()
-            with self.lock:
-                self.reached_target = False
-                self.reached_frame_count = self.sample.frame_count
-            if self.extra_frame_timer:
-                self.extra_frame_timer.shutdown()
-                self.extra_frame_timer = None
-        else:
-            print("[OK] 已完成额外记录 %d 帧! 将停止记录..."
-                  % self.max_extra_frames)
-            self.stop_recording(
-                "已到达目标点并完成额外记录%d帧" % self.max_extra_frames)
+        print("[OK] 已完成额外记录 %d 帧! 将停止记录..."
+              % self.max_extra_frames)
+        self.stop_recording(
+            "已到达目标点并完成额外记录%d帧" % self.max_extra_frames)
 
     def stop_recording(self, reason):
         if self.sample_finalized:
@@ -727,7 +708,7 @@ if __name__ == "__main__":
     pos_args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if len(pos_args) < 1:
         print("参数错误！")
-        print("使用方法: python3 data_saver.py [--keep-alive] <output_dir>")
+        print("使用方法: python3 data_saver.py <output_dir>")
         sys.exit(1)
 
     rospy.init_node("position_image_recorder")

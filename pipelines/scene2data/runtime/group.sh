@@ -8,8 +8,7 @@ source "$RUNTIME_ROOT/utils/sample_retention.sh"
 export LIDAR_RENDER_ENABLED VISUALIZATION_MODE RECORD_COLOR RECORD_DEPTH CAPTURE_FPS DEPTH_WIDTH DEPTH_HEIGHT
 PROJECT_ROOT="$COLLECTION_ROOT"
 TEMP_DIR="${TEMP_DIR:-$PROJECT_ROOT/temp}"
-COLLECT_MODE="${1:-discrete}"  # 任务类型
-YAW_MODE="${2:-LOOK_FORWARD}"  # Yaw 模式
+YAW_MODE="${1:-LOOK_FORWARD}"  # Yaw 模式
 
 max_timeout="${GROUP_TIMEOUT:-60}"  # 超时时间 (s)
 SESSION_NAME="zero-foundry" # tmux 会话名
@@ -420,7 +419,7 @@ fi
 
 # 清空可能残留的旧窗口（保留会话，宿主机终端不需要重新 attach）
 reset_session_to_idle
-lifecycle_event group_start "mode=$COLLECT_MODE;yaw_mode=$YAW_MODE;group_timeout=$max_timeout"
+lifecycle_event group_start "yaw_mode=$YAW_MODE;group_timeout=$max_timeout"
 
 
 
@@ -516,7 +515,7 @@ lifecycle_event map_load_begin "component=super"
 echo "[$(date)] 启动 SUPER"
 launch_tmux_window "SUPER" \
     "echo '=== SUPER 启动 (\$(date)) ===';
-     script -q -c 'bash $RUNTIME_ROOT/utils/run_super.sh $COLLECT_MODE 2>&1' /dev/null | tee -a $LOG_DIR/super.log;
+     script -q -c 'bash $RUNTIME_ROOT/utils/run_super.sh 2>&1' /dev/null | tee -a $LOG_DIR/super.log;
      echo '=== SUPER 结束 (\$(date)) ===';"
 
 lifecycle_event map_load_begin "component=gsplat"
@@ -536,119 +535,8 @@ DATA_SAVER_TITLE="Data Saver"
 GOAL_SENDER_TITLE="Goal Sender"
 
 
-# --- 连续任务 --- 
-if [ "$COLLECT_MODE" = "continuous" ]; then
-
-    lifecycle_event data_saver_start "cycle=continuous"
-    export COLLECTION_GROUP_ID="${GROUP_ID:-continuous}"
-    export COLLECTION_TARGET_INDEX=""
-    echo "[$(date)] 启动 Data Saver"
-    launch_tmux_window "$DATA_SAVER_TITLE" \
-        "echo '=== $DATA_SAVER_TITLE 启动 (\$(date)) ===';
-         { $RUNTIME_ROOT/utils/run_data_saver.sh --keep-alive $TEMP_DIR/collect_data && touch $SAVE_DONE_FILE; } 2>&1 | tee -a $LOG_DIR/data_saver.log;
-         echo '=== $DATA_SAVER_TITLE 完成 (\$(date)) ===';
-         sleep 1;"
-    sleep 0.5
-
-    lifecycle_event goal_sender_start "cycle=continuous"
-    echo "[$(date)] 启动 Goal Sender"
-    launch_tmux_window "$GOAL_SENDER_TITLE" \
-        "echo '=== $GOAL_SENDER_TITLE 启动 (\$(date)) ===';
-         tail -n +$((DATA_OFFSET + 1)) $TASK_FILE | $RUNTIME_ROOT/utils/run_goal_sender.sh --multi $FACE_CENTER_ARGS && touch $PUB_GOAL_DONE_FILE || echo \$? > $GOAL_FAILED_FILE;
-         echo '=== $GOAL_SENDER_TITLE 完成 (\$(date)) ===';
-         sleep 2;"
-    sleep 0.5
-
-    timeout_counter=0
-    task_stuck=false
-    super_liveness_failures=0
-
-    # 等待 Goal Sender 完成
-    while [ ! -f $PUB_GOAL_DONE_FILE ]; do
-        sleep 1
-        timeout_counter=$((timeout_counter + 1))
-        echo -e "[$(date)] $GOAL_SENDER_TITLE ⏳ (${timeout_counter}/${max_timeout}s)"
-
-        if [ -f "$GOAL_FAILED_FILE" ]; then
-            echo "[$(date)] Goal Sender 失败 (exit $(cat "$GOAL_FAILED_FILE" 2>/dev/null))，提前终止！"
-            task_stuck=true
-            break
-        fi
-
-        super_liveness_state
-        if [ $? -eq 2 ]; then
-            echo "[$(date)] SUPER 规划器/仿真器已崩溃或未注册，提前终止！"
-            task_stuck=true
-            break
-        fi
-        if renderer_service_failure_state; then
-            exit 5
-        fi
-
-        if [ $timeout_counter -ge $max_timeout ]; then
-            echo "[$(date)] 警告：运行超过 ${max_timeout} 秒，判定为卡住状态！"
-            task_stuck=true
-            break
-        fi
-    done
-
-    if [ "$task_stuck" = true ]; then
-        lifecycle_event group_timeout "cycle=continuous;elapsed=${timeout_counter}"
-        echo "[$(date)] 因 timeout/crash 终止！"
-        DATA_SAVER_PID=$(pgrep -f "data_saver.py" 2>/dev/null || true)
-        [ -n "$DATA_SAVER_PID" ] && kill -TERM $DATA_SAVER_PID 2>/dev/null || true
-        exit 1
-    fi
-
-    # Goal Sender 完成 → 等本组记录周期收尾，再通知 Data Saver 关闭
-    lifecycle_event goal_sender_done "cycle=continuous"
-    echo "[$(date)] Goal Sender 已完成，等待本组记录周期收尾..."
-    for _ in $(seq 1 100); do
-        compgen -G "$TEMP_DIR/collect_data/*.cycle_done" >/dev/null 2>&1 && break
-        sleep 0.1
-    done
-    DATA_SAVER_PID=$(pgrep -f "data_saver.py" 2>/dev/null || true)
-    if [ -n "$DATA_SAVER_PID" ]; then
-        kill -TERM $DATA_SAVER_PID 2>/dev/null || true
-        for _ in $(seq 1 30); do
-            if ! kill -0 $DATA_SAVER_PID 2>/dev/null; then
-                echo "[$(date)] Data Saver 已安全退出！"
-                break
-            fi
-            sleep 0.5
-        done
-    fi
-
-    # wrapper 在 data_saver 退出后才写 record.json；等发布标记落盘再归档。
-    RECORD_FILE=""
-    for _ in $(seq 1 100); do
-        RECORD_FILE=$(find "$TEMP_DIR/collect_data" -maxdepth 2 \
-            -name record.json 2>/dev/null | head -n 1)
-        [ -n "$RECORD_FILE" ] && break
-        sleep 0.1
-    done
-    RECORD_OK=0
-    if record_is_ok "$RECORD_FILE"; then
-        RECORD_OK=1
-    fi
-    if [ "$RECORD_OK" -ne 1 ]; then
-        lifecycle_event data_saver_failed "cycle=continuous;record=${RECORD_FILE:-none}"
-        echo "[$(date)] Data Saver 未成功完成记录，任务组判失败！"
-        rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE
-        exit 1
-    fi
-    rm -f "$TEMP_DIR/collect_data/"*.cycle_done
-
-    lifecycle_event data_saver_done "cycle=continuous"
-    touch $SAVE_DONE_FILE 2>/dev/null || true
-    rm -f $SAVE_DONE_FILE $PUB_GOAL_DONE_FILE
-
-    renderer_service_failure_state && exit 5
-    echo "[$(date)] 当前任务组已采集完成！"
-    exit 0
-
 # --- 离散任务 ---
-elif [ $TASK_COUNT -gt 1 ]; then
+if [ $TASK_COUNT -gt 1 ]; then
 
   for cycle in $(seq 1 $((TASK_COUNT-1))); do
 

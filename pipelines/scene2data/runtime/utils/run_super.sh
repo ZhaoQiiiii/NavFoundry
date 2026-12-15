@@ -6,8 +6,6 @@ source "$SCRIPT_DIR/../../config.sh"
 TEMP_DIR="${TEMP_DIR:-$COLLECTION_ROOT/temp}"
 SUPER_WS="$REPO_ROOT/pipelines/scene2data/vendor/SUPER"
 
-COLLECT_MODE=${1:-"discrete"}
-
 # ---- 初始位姿：temp/task.txt ----
 TASK_FILE="$TEMP_DIR/task.txt"
 if [ ! -f "$TASK_FILE" ]; then
@@ -28,18 +26,6 @@ INIT_Z=$(echo "$INIT_LINE" | awk '{print $3}')
 INIT_YAW=$(echo "$INIT_LINE" | awk '{print $6}')
 
 echo "初始姿态: x=$INIT_X, y=$INIT_Y, z=$INIT_Z, yaw=$INIT_YAW"
-
-# 连续任务：统一偏移同时作用于起点
-OFFSET_FILE="${OFFSET_FILE:-$TEMP_DIR/offset.txt}"
-if [ "$COLLECT_MODE" = "continuous" ] && [ -f "$OFFSET_FILE" ]; then
-    OFF_X=$(awk '{print $1}' "$OFFSET_FILE")
-    OFF_Y=$(awk '{print $2}' "$OFFSET_FILE")
-    OFF_Z=$(awk '{print $3}' "$OFFSET_FILE")
-    INIT_X=$(python3 -c "print(round($INIT_X + $OFF_X, 3))")
-    INIT_Y=$(python3 -c "print(round($INIT_Y + $OFF_Y, 3))")
-    INIT_Z=$(python3 -c "print(round($INIT_Z + $OFF_Z, 3))")
-    echo "统一偏移: ($OFF_X, $OFF_Y, $OFF_Z), 扰动后起点=($INIT_X, $INIT_Y, $INIT_Z)"
-fi
 
 # ---- 场景与 PCD ----
 SCENE_DIR=$(head -n 1 "$TEMP_DIR/scene.txt" 2>/dev/null || echo "")

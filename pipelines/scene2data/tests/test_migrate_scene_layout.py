@@ -73,7 +73,7 @@ class MigrateSceneLayoutTests(unittest.TestCase):
         self.assertEqual(len(result["planned"]), 2)
         self.assertEqual(len(result["skipped"]), 1)
         self.assertEqual(result["array_hashes_verified"], 0)
-        self.assertIn("group_001_target_001", [
+        self.assertIn("g001_t001", [
             Path(item["destination"]).name for item in result["planned"]])
         self.assertEqual(file_hashes(self.scene), before)
 
@@ -103,13 +103,13 @@ class MigrateSceneLayoutTests(unittest.TestCase):
         self.assertEqual(
             sorted(path.name for path in target.iterdir()
                    if path.is_dir()),
-            ["group_001_target_001", "group_001_target_002"])
+            ["g001_t001", "g001_t002"])
         record = json.loads(
-            (target / "group_001_target_001" / "record.json").read_text(
+            (target / "g001_t001" / "record.json").read_text(
                 encoding="utf-8"))
         self.assertEqual(record["group_id"], "1")
         self.assertEqual(record["target_index"], 1)
-        self.assertEqual(record["sequence_id"], "group_001_target_001")
+        self.assertEqual(record["sequence_id"], "g001_t001")
         records = json.loads(
             (target / "records.json").read_text(encoding="utf-8"))
         self.assertEqual(records["schema"], "zero-foundry/scene-records-v2")
@@ -212,7 +212,7 @@ class MigrateSceneLayoutTests(unittest.TestCase):
         finally:
             migration.write_preview = original
         target = output / "InteriorGS" / "scene_a"
-        self.assertTrue((target / "group_001_target_001").is_dir())
+        self.assertTrue((target / "g001_t001").is_dir())
         self.assertIn("preview_error", result)
         self.assertIn("preview", result["preview_error"])
 

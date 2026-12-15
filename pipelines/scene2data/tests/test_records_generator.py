@@ -94,7 +94,7 @@ class RecordsGeneratorTests(unittest.TestCase):
         self.assertEqual(
             payload["samples"][1]["record"], "1/2/record.json")
         self.assertEqual(
-            payload["samples"][1]["sequence_id"], "group_001_target_002")
+            payload["samples"][1]["sequence_id"], "g001_t002")
         self.assertEqual(payload["samples"][1]["path"], "1/2")
 
     def test_flat_and_grouped_samples_mix_without_merging(self):
@@ -107,14 +107,14 @@ class RecordsGeneratorTests(unittest.TestCase):
         self.assertEqual(
             [(entry["group_id"], entry["target_index"], entry["path"])
              for entry in payload["samples"]],
-            [("1", 1, "group_001_target_001"),
-             ("1", 2, "group_001_target_002"),
+            [("1", 1, "g001_t001"),
+             ("1", 2, "g001_t002"),
              ("2", 3, "2/3")],
         )
         self.assertEqual(
             [entry["sequence_id"] for entry in payload["samples"]],
-            ["group_001_target_001", "group_001_target_002",
-             "group_002_target_003"])
+            ["g001_t001", "g001_t002",
+             "g002_t003"])
 
     def test_missing_record_is_reported_unpublished(self):
         write_trajectory_sample(self.scene / "1" / "1", frames=2)

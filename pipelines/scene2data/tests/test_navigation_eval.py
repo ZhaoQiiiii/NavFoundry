@@ -840,8 +840,8 @@ class CollectionSceneDiscoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             sample = self.write_sample(
-                root / "scene" / "group_001_target_001", "1", 1,
-                "group_001_target_001")
+                root / "scene" / "g001_t001", "1", 1,
+                "g001_t001")
             run_dir = root / "run"
             run_dir.mkdir()
             identity = {"group_id": "1", "target_index": 1}

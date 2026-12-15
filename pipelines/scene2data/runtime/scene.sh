@@ -357,16 +357,9 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
         # 读取当前任务组数据（根据相邻 Group header 间距自动推断行数）
         DATA_LINES=$((${GROUP_HEADERS[$CURRENT_GROUP]} - CURRENT_LINE - 1))
 
-        # 计算目标文件数量；批量模式以冻结计划为准
-        if IS_DISCRETE_TASK; then
-            TARGETS_IN_GROUP=$((DATA_LINES - 1))
-            TARGET_FILES=$TARGETS_IN_GROUP
-            COLLECT_MODE="discrete"
-        else
-            TARGET_FILES=1
-            TARGETS_IN_GROUP=$((DATA_LINES - 1))
-            COLLECT_MODE="continuous"
-        fi
+        # 离散任务：每个目标点一个样本
+        TARGETS_IN_GROUP=$((DATA_LINES - 1))
+        TARGET_FILES=$TARGETS_IN_GROUP
         if PLAN_META=$(plan_group_meta "$GROUP_ID"); then
             TARGETS_IN_GROUP=$(awk '{print $1}' <<<"$PLAN_META")
             TARGET_FILES=$(awk '{print $2}' <<<"$PLAN_META")
@@ -432,7 +425,7 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
             # 启动 group.sh
             (
                 cd "$SRC_DIR" || exit 404
-                "$SCRIPT_DIR/group.sh" "$COLLECT_MODE" "$YAW_MODE"
+                "$SCRIPT_DIR/group.sh" "$YAW_MODE"
             )
 
             # 处理 group.sh 退出码

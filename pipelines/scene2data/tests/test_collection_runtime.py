@@ -527,7 +527,7 @@ class CollectionRuntimeTests(unittest.TestCase):
                 "\"depth_frames\":10,\"record_color\":0,"
                 "\"record_depth\":1,\"exit_code\":0,"
                 "\"group_id\":\"1\",\"target_index\":1,"
-                "\"sequence_id\":\"group_001_target_001\"}' "
+                "\"sequence_id\":\"g001_t001\"}' "
                 '> "$temp/collect_data/1/record.json"\n'
                 "echo '{\"status\":\"failed\",\"frames\":3}' "
                 '> "$temp/collect_data/2/record.json"\n'
@@ -578,9 +578,9 @@ class CollectionRuntimeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1,
                              result.stdout + result.stderr)
             sample_root = output / "InteriorGS/scene_a"
-            first = sample_root / "group_001_target_001"
+            first = sample_root / "g001_t001"
             self.assertTrue((first / "record.json").is_file())
-            self.assertFalse((sample_root / "group_001_target_002").exists())
+            self.assertFalse((sample_root / "g001_t002").exists())
             group_result = group_results / "group_1.json"
             self.assertTrue(group_result.is_file())
             payload = json.loads(
@@ -607,7 +607,7 @@ class CollectionRuntimeTests(unittest.TestCase):
             self.assertEqual(records["target_count"], 1)
             self.assertEqual(records["published_count"], 1)
             self.assertEqual(records["samples"][0]["path"],
-                             "group_001_target_001")
+                             "g001_t001")
 
     def test_collect_scene_counts_published_samples(self):
         text = COLLECT_SCENE.read_text(encoding="utf-8")
@@ -659,22 +659,17 @@ class CollectionRuntimeTests(unittest.TestCase):
         path = COLLECTION / "tools/batch_collection/scheduler.py"
         self.assertNotIn("wam_export", path.read_text(encoding="utf-8"))
 
-    def test_group_uses_record_and_sibling_cycle_done(self):
+    def test_group_runs_data_saver(self):
         text = COLLECT_GROUP.read_text(encoding="utf-8")
         self.assertNotIn("saver_result.json", text)
-        self.assertIn("collect_data/*.cycle_done", text)
-        self.assertIn("record.json", text)
-        self.assertIn('record_is_ok "$RECORD_FILE"', text)
+        self.assertIn("run_data_saver.sh", text)
 
     def test_group_exports_collection_identity(self):
         text = COLLECT_GROUP.read_text(encoding="utf-8")
         self.assertIn('export COLLECTION_GROUP_ID="$GROUP_ID"', text)
-        self.assertIn('export COLLECTION_GROUP_ID="${GROUP_ID:-continuous}"',
-                      text)
         self.assertIn(
             'TARGET_INDEX=$((cycle + TARGET_INDEX_OFFSET))', text)
         self.assertIn('export COLLECTION_TARGET_INDEX="$TARGET_INDEX"', text)
-        self.assertIn('export COLLECTION_TARGET_INDEX=""', text)
         self.assertIn("NAV_TARGET_INDEX=$TARGET_INDEX", text)
         self.assertIn('export TARGET_SCENE_NAME="$SCENE_NAME"', text)
         self.assertIn("COLLECTION_RENDERER", text)
@@ -790,7 +785,7 @@ class CollectionRuntimeTests(unittest.TestCase):
         scene_data = output / "InteriorGS" / "scene_a"
         for index, position in ((1, (1.0, 2.0, 3.0)),
                                 (2, (4.0, 5.0, 6.0))):
-            target = scene_data / f"group_001_target_{index:03d}"
+            target = scene_data / f"g001_t{index:03d}"
             target.mkdir(parents=True)
             (target / "record.json").write_text(json.dumps({
                 "schema": "zero-foundry/sample-v1",

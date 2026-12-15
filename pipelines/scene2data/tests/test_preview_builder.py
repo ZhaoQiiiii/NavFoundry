@@ -67,23 +67,23 @@ class PreviewManifestTests(unittest.TestCase):
         self.dataset.mkdir(parents=True)
 
     def test_flat_and_grouped_paths_are_used_directly(self):
-        write_record(self.dataset / "scene_a" / "group_001_target_001",
+        write_record(self.dataset / "scene_a" / "g001_t001",
                      group_id="1", target_index=1,
-                     sequence_id="group_001_target_001")
+                     sequence_id="g001_t001")
         write_record(self.dataset / "scene_a" / "1" / "2")
         manifest = build_manifest(self.dataset)
         samples = manifest["scenes"][0]["samples"]
         self.assertEqual(
             [sample["path"] for sample in samples],
-            ["group_001_target_001", "1/2"])
+            ["g001_t001", "1/2"])
         self.assertEqual(
             [sample["group_id"] for sample in samples], ["1", "1"])
 
     def test_same_sequence_name_in_two_scenes_stays_separate(self):
         for scene in ("scene_a", "scene_b"):
-            write_record(self.dataset / scene / "group_001_target_001",
+            write_record(self.dataset / scene / "g001_t001",
                          group_id="1", target_index=1,
-                         sequence_id="group_001_target_001")
+                         sequence_id="g001_t001")
         manifest = build_manifest(self.dataset)
         self.assertEqual(
             [scene["name"] for scene in manifest["scenes"]],
@@ -91,7 +91,7 @@ class PreviewManifestTests(unittest.TestCase):
         for scene in manifest["scenes"]:
             self.assertEqual(len(scene["samples"]), 1)
             self.assertEqual(scene["samples"][0]["path"],
-                             "group_001_target_001")
+                             "g001_t001")
 
     def tearDown(self):
         self.tmp.cleanup()

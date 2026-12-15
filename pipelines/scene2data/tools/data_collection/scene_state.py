@@ -113,11 +113,9 @@ def resume_info(scene_dir, target_type, targets_num):
         published = [row for row in rows if row["published"]]
         if not published or len(published) >= int(targets_num):
             continue
-        occupied = [row["target_index"] for row in rows
-                    if row["target_index"] is not None]
+        occupied = [row["target_index"] for row in rows]
         max_index = max(occupied, default=0)
-        last = max(published, key=lambda row: (
-            row["target_index"] if row["target_index"] is not None else -1))
+        last = max(published, key=lambda row: row["target_index"])
         try:
             with np.load(last["directory"] / "trajectory.npz",
                          allow_pickle=False) as data:

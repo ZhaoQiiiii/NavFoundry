@@ -168,7 +168,7 @@ def test_flat_and_grouped_scene_samples_share_identity_and_arrays(tmp_path):
     identity = [[1.0, 0.0, 0.0, 0.0]] * 3
     depth_mm = [[[2500, 0]], [[30000, 1000]], [[10, 20]]]
     flat = write_scene_sample(
-        tmp_path / "flat_scene" / "group_001_target_001",
+        tmp_path / "flat_scene" / "g001_t001",
         depth_mm=depth_mm, timestamps=[0.0, 0.1, 0.2], p=p, q=identity)
     grouped = write_scene_sample(
         tmp_path / "grouped_scene" / "1" / "1",
@@ -177,13 +177,13 @@ def test_flat_and_grouped_scene_samples_share_identity_and_arrays(tmp_path):
         record_path = directory / "record.json"
         record = json.loads(record_path.read_text(encoding="utf-8"))
         record.update({"group_id": "1", "target_index": 1,
-                       "sequence_id": "group_001_target_001"})
+                       "sequence_id": "g001_t001"})
         record_path.write_text(json.dumps(record), encoding="utf-8")
 
     flat_sequence = load_sequence(flat)
     grouped_sequence = load_sequence(grouped)
-    assert flat_sequence["sequence_id"] == "group_001_target_001"
-    assert grouped_sequence["sequence_id"] == "group_001_target_001"
+    assert flat_sequence["sequence_id"] == "g001_t001"
+    assert grouped_sequence["sequence_id"] == "g001_t001"
     np.testing.assert_array_equal(
         read_depth_m(flat_sequence, [0, 1]),
         read_depth_m(grouped_sequence, [0, 1]))
@@ -197,12 +197,12 @@ def test_flat_and_grouped_scene_samples_share_identity_and_arrays(tmp_path):
     keys = {
         ("scene_a", load_sequence(
             write_scene_sample(
-                tmp_path / "scene_a" / "group_001_target_001",
+                tmp_path / "scene_a" / "g001_t001",
                 depth_mm=depth_mm, timestamps=[0.0, 0.1, 0.2], p=p,
                 q=identity))["sequence_id"]),
         ("scene_b", load_sequence(
             write_scene_sample(
-                tmp_path / "scene_b" / "group_001_target_001",
+                tmp_path / "scene_b" / "g001_t001",
                 depth_mm=depth_mm, timestamps=[0.0, 0.1, 0.2], p=p,
                 q=identity))["sequence_id"]),
     }
