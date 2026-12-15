@@ -31,7 +31,7 @@
 | `prepare_samples.sh` | 按计划有界取样，保存来源和哈希，不触发标注 |
 | `run_full_replay.sh` | 从原片执行全链路及五路检查 |
 | `import_video_report.sh` | 接入已有生成视频报告，输出清单交给 `run_batch.sh` |
-| `prepare_video.py` | 仅视频输入：校验 MP4，生成 run/step 使用的 runtime 配置；`--template` 可读统一 YAML 或旧 JSON 模板，`--source-kind` 未给出时使用 `sources.video.source_kind` |
+| `prepare_video.py` | 仅视频输入：校验 MP4，生成 run/step 使用的 runtime 配置；`--template` 可读统一 YAML 或旧 JSON 模板，`--source-kind` 未给出时使用 `register.source_kind` |
 | `run_video_dataset.py` | 端到端入口：只接受 `--config`（支持 `extends:` 链）+ 可重复 `--config-overlay`，按顺序 merge 后写入 `<work_root>/run_config.resolved.json`，生成 managed sequence 数据集 |
 | `export_managed_dataset.py` | sequence 包的纯导出 / verify，不重跑模型；导出可用 `--run-config` + 可重复 `--config-overlay`（省略 `--output-root` 时使用配置中的 `output_root`） |
 
@@ -40,7 +40,7 @@ managed sequence 包（来源级目录、报告、复核服务和退出码）见
 
 用户配置入口是 `pipelines/video2data/configs/base.yaml`；参照 `pipelines/video2data/configs/example.yaml` 派生自己的覆盖 YAML（`extends: base.yaml`），只写需要覆盖的字段。字典深合并，列表整体替换，相对路径按声明它的 YAML 所在目录解析。
 
-managed YAML 的 ViPE GPU 配置：`models.vipe.gpus` 只接受显式物理 GPU 列表（如 `[0, 1]`），不支持 `"auto"`；旧 `vipe.gpu: N` 仍可用，两者都未设置时默认 `[0]`。`models.vipe.min_free_memory_mb` 指定每个 worker 需要的最小空闲显存（MiB，默认 4096，显式 `0` 关闭检查）；启动任何 ViPE 窗口前会通过 `nvidia-smi` 检查每个指定 GPU，要求 `free_mb >= min_free_memory_mb * workers_per_gpu`，GPU 不可见、不存在、显存不足或检测失败会分别以 `gpu_not_visible`、`gpu_not_found`、`insufficient_gpu_memory`、`gpu_detection_failed` 快速失败。站点示例（2a100，2×A100-PCIE-40GB）使用 `gpus: [0, 1]` 和 `min_free_memory_mb: 20480`。
+managed YAML 的 ViPE GPU 配置：`vipe.gpus` 只接受显式物理 GPU 列表（如 `[0, 1]`），不支持 `"auto"`；旧 `vipe.gpu: N` 仍可用，两者都未设置时默认 `[0]`。`vipe.min_free_memory_mb` 指定每个 worker 需要的最小空闲显存（MiB，默认 4096，显式 `0` 关闭检查）；启动任何 ViPE 窗口前会通过 `nvidia-smi` 检查每个指定 GPU，要求 `free_mb >= min_free_memory_mb * workers_per_gpu`，GPU 不可见、不存在、显存不足或检测失败会分别以 `gpu_not_visible`、`gpu_not_found`、`insufficient_gpu_memory`、`gpu_detection_failed` 快速失败。站点示例（2a100，2×A100-PCIE-40GB）使用 `gpus: [0, 1]` 和 `min_free_memory_mb: 20480`。
 
 ### generation
 
