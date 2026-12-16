@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from video2data.common.storage.local import read_json, safe_child
+from video2data.shared.storage.local import read_json, safe_child
 from video2data.core.review import append_managed_review, load_managed_dataset
 from video2data.core.stages.export.managed_reports import (
     DERIVED_STAGES,

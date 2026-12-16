@@ -1,7 +1,7 @@
 """防止把抽帧标注或固定 32 张图片重新当成连续视频输入。"""
 from argparse import Namespace
 import pytest
-from video2data.tasks.acquisition.web_video_ingest.sample_sets import continuous_sequences,validate_source_policy
+from video2data.shared.tasks.acquisition.web_video_ingest.sample_sets import continuous_sequences,validate_source_policy
 
 
 def names(start,end,trajectory='P000'):

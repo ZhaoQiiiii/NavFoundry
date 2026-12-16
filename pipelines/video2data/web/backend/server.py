@@ -6,19 +6,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from video2data.common.storage.local import read_json, safe_child
+from video2data.shared.storage.local import read_json, safe_child
 from video2data.core.stage_labels import LEGACY_STAGES
 from .resources import asset_path, page_path
-from video2data.publication import load_publication, trace, review, publish_revision
-
-
-def generation_stage_labels(history):
-    from video2data.nav_generation.pipeline import STAGES as GENERATION_STAGES
-    labels=dict(GENERATION_STAGES)
-    if any(x.get('stage')=='objects' and x.get('execution_mode')=='verified_result_import' for x in history):
-        labels['objects']=['沿用物体筛选结果', '原批次固定候选与已完成的 Qwen 筛选',
-            '核对输入、模型及结果哈希后导入；本批未重新调用筛选模型', '9 条已核验物体及原始筛选记录']
-    return labels
+from video2data.core.publication import load_publication, trace, review, publish_revision
 
 
 def curation_stage_labels(history, rows):
@@ -149,22 +140,15 @@ def handler(root, run_id):
                     if verified and verified.get("dataset_version")!=active_manifest["dataset_version"]:verified=None
                     stages=curation_stage_labels(history,active_rows)
                     from .recipes import operator_recipes
-                    from video2data.tasks.evaluation.dataset_statistics import benchmark_report
+                    from video2data.shared.tasks.evaluation.dataset_statistics import benchmark_report
                     cfg=read_json(active_folder/'parameters.json')
                     recipes=operator_recipes(cfg)
                     benchmark=benchmark_report(root,run_id,active_folder,active_manifest,active_rows)
                     from .presentation import presentation
                     display=presentation(active_manifest, active_rows, history, benchmark, cfg,
                                          read_json(active_folder/'duplicates.json'))
-                    generation=None
-                    origin=active_folder/'artifacts/generation_origin'
-                    if (origin/'generation_manifest.json').exists():
-                        generation_history=read_json(origin/'history.json')
-                        generation=dict(manifest=read_json(origin/'generation_manifest.json'),
-                            history=generation_history,stages=generation_stage_labels(generation_history))
                     self.reply(200,dict(manifest=active_manifest,rows=active_rows,history=history,stages=stages,reviews=reviews,versions=versions,
                         operator_recipes=recipes,benchmark=benchmark,presentation=display,
-                        generation=generation,
                         processing_order="align_annotate_segment_v2" if any("analysis" in r for r in active_rows) else "legacy_segment_first",
                         duplicates=read_json(active_folder/"duplicates.json"),verification=verified,
                         verification_note="上次验收快照，非实时服务健康状态"))
@@ -197,53 +181,3 @@ def handler(root, run_id):
 
 def serve(root,run_id,port):
     ThreadingHTTPServer(("127.0.0.1",port),handler(root,run_id)).serve_forever()
-
-
-def serve_generation(root,port):
-    """The same review page shows honest pre-publication status, then real results."""
-    root=Path(root)
-    Base=handler(root/'curation','not-published')
-    class Handler(Base):
-        def active(self):
-            rid=read_json(root/'latest_generation.json')['run_id']
-            run=root/'generation/runs'/rid
-            if (run/'curation.json').exists():
-                cid=read_json(run/'curation.json')['run_id']
-                try:
-                    load_publication(root/'curation',cid)
-                    return run,handler(root/'curation',cid)
-                except (FileNotFoundError,ValueError,KeyError):pass
-            return run,None
-
-        def do_GET(self):
-            run,ready=self.active()
-            if ready:return ready.do_GET(self)
-            route=urlsplit(self.path).path
-            if route=='/':return self.send_file(page_path('index.html'))
-            if route!='/api/catalog':return self.reply(404,{'error':'not_published'})
-            work=run/'work'
-            def lines(name):
-                path=work/name
-                return [json.loads(x) for x in path.read_text().splitlines() if x.strip()] if path.exists() else []
-            history=[read_json(p) for p in sorted((run/'stages').glob('*.json'))]
-            curation_history=[]
-            if (run/'curation.json').exists():
-                cid=read_json(run/'curation.json')['run_id']
-                curation_run=root/'curation/runs'/cid
-                curation_history=[read_json(p) for p in sorted((curation_run/'stages').glob('*.state.json'))]
-            reason='生成和清洗尚未全部完成。此处展示实际阶段记录，不展示旧视频冒充本批结果。'
-            log=run/'logs/tasks.log'
-            if log.exists() and 'No eligible object for bypassing_objects/indoor' in log.read_text():
-                reason='现有 24 个候选中，没有通过筛选的室内绕行物体；任务规划已停止，等待确认是否将左右绕行都放在户外。没有提交视频生成请求。'
-            self.reply(200,dict(generation_only=True,run_id=run.name,stages=generation_stage_labels(history),history=history,
-                blocked=any(x.get('execution')=='failed' for x in history+curation_history),
-                curation_history=curation_history,curation_stages=LEGACY_STAGES,
-                candidates=sum(1 for x in (run/'candidates.jsonl').read_text().splitlines() if x.strip()),
-                accepted_objects=lines('objects.jsonl'),tasks=lines('tasks.jsonl'),prompts=lines('prompts.jsonl'),
-                videos=lines('videos.jsonl'),reason=reason,training_eligible=False))
-
-        def do_POST(self):
-            _,ready=self.active()
-            if ready:return ready.do_POST(self)
-            self.reply(405,{'error':'no_review_publication'})
-    ThreadingHTTPServer(('127.0.0.1',port),Handler).serve_forever()

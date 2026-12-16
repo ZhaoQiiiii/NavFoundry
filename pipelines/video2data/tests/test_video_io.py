@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from video2data.common.io.video import extract_clip, probe, scale_filter, validate_long_edge
+from video2data.shared.io.video import extract_clip, probe, scale_filter, validate_long_edge
 
 
 def test_scale_filter_landscape_and_even_rounding():

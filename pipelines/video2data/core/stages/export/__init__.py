@@ -16,15 +16,15 @@ import uuid
 from pathlib import Path
 
 
-from video2data.common.storage.local import atomic_bytes, atomic_json, canonical, check_files, digest, inventory, read_json, sha256
+from video2data.shared.storage.local import atomic_bytes, atomic_json, canonical, check_files, digest, inventory, read_json, sha256
 
-from video2data.common.version import VERSION
+from video2data.shared.version import VERSION
 
 from video2data.core.stages.quality.scene_refinement import (
     effective_quality,
 )
 from video2data.core.stages.vipe import shared as models
-from video2data.tasks.annotation.vlm_caption import local_endpoint, parse_annotation
+from video2data.shared.tasks.annotation.vlm_caption import local_endpoint, parse_annotation
 models.local_endpoint = local_endpoint
 models.parse_annotation = parse_annotation
 
@@ -85,7 +85,7 @@ def publish(root, run_id, rows=None, config=None, history=None, code_hash=None):
             {"episode_id":r["episode_id"],"asset_id":r["asset_id"],"sample_id":r["sample_id"],"type":"video_observation_not_physical_flight"} for r in rows]})
         atomic_json(stage / "segment_manifest.json",{"schema_version":VERSION,"segments":[
             s | {"episode_id":r["episode_id"],"sample_id":r["sample_id"]} for r in rows for s in r["segments"].get("segments",[])]})
-        from video2data.framework.catalog import build_catalog
+        from video2data.core.framework.catalog import build_catalog
         atomic_json(stage / "catalog_manifest.json", build_catalog(frozen, version, run_id))
         atomic_json(stage / "dataset_manifest.json",dict(schema_version=VERSION,dataset_version=version,
             run_id=run_id,namespace=config["namespace"],sample_ids=sorted(r["sample_id"] for r in rows),
@@ -93,7 +93,7 @@ def publish(root, run_id, rows=None, config=None, history=None, code_hash=None):
             execution_mode=config.get("execution_mode","full_pipeline"),upstream=config.get("upstream"),
             human_reviewed=sum(d["decision"] in {"keep","reject"} for d in decisions.values()),
             sample_manifest_sha256=sha256(stage/"samples.jsonl"),files=inventory(stage)))
-        from video2data.common.contracts.manifest import validate_manifest
+        from video2data.shared.contracts.manifest import validate_manifest
         for contract in ('asset','episode','segment','dataset'):
             validate_manifest(contract,read_json(stage/(contract+'_manifest.json')))
         final.parent.mkdir(parents=True,exist_ok=True)

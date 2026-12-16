@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from video2data.common import DataSaver
+from video2data.shared import DataSaver
 
 
 # ═══════════════════════════════════════════════════════════════════════════

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import requests
 
-from video2data.common.storage.local import atomic_json, read_json
+from video2data.shared.storage.local import atomic_json, read_json
 from video2data.tests.fixtures.video_config import config
 from video2data.core import manual
 from video2data.web.backend.manual_preview import preview, preview_file
@@ -15,7 +15,7 @@ from video2data.web.backend.server import handler
 
 @pytest.fixture(autouse=True)
 def offline_lineage(monkeypatch):
-    monkeypatch.setattr('video2data.common.lineage.client.Outbox.drain', lambda *a, **k: {'pending': 1, 'sent': 0})
+    monkeypatch.setattr('video2data.shared.lineage.client.Outbox.drain', lambda *a, **k: {'pending': 1, 'sent': 0})
 
 
 def test_unpublished_visuals_read_only_and_no_future_results(config, monkeypatch):
@@ -24,7 +24,7 @@ def test_unpublished_visuals_read_only_and_no_future_results(config, monkeypatch
     manual.step(config, rid, 'quality')
     run = Path(config['root'])/'runs'/rid
     before = {str(p): p.stat().st_mtime_ns for p in run.rglob('*') if p.is_file()}
-    monkeypatch.setattr('video2data.tasks.registry.REGISTRY.invoke', lambda *a, **k: pytest.fail('preview invoked an operator'))
+    monkeypatch.setattr('video2data.shared.tasks.registry.REGISTRY.invoke', lambda *a, **k: pytest.fail('preview invoked an operator'))
     first = preview(config['root'], rid, 'register')
     assert 'quality' not in first['rows'][0]
     shown = preview(config['root'], rid, 'quality')

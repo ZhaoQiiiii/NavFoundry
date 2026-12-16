@@ -8,8 +8,8 @@
 .toolbar>div{min-width:0;max-width:100%}.io-card{min-width:0}@media(max-width:900px){.toolbar>div{display:grid;grid-template-columns:48px minmax(0,1fr);width:100%;gap:8px;align-items:center}.toolbar select{width:100%;min-width:0}}
 </style></head><body><main>
 <header><div><div class="eyebrow">数据处理结果</div><h1>输入是什么，最后得到了什么</h1><p class="muted">先看输入和输出，再往下看视频、完整描述和轨迹。切换数据集，这里的说明也会跟着变。</p></div><a id="process" class="button" href="/manual">查看处理过程 →</a></header>
-<div class="toolbar"><div><label for="dataset">数据集 </label><select id="dataset" hidden></select> <label for="sample">样本 </label><select id="sample"></select> <label for="clip">片段 </label><select id="clip"></select></div><span class="badge" id="status">正在读取结果</span></div>
-<p id="batchSummary" class="muted"></p><div id="historyNotice" class="note" hidden></div><p id="error" role="alert"></p>
+<div class="toolbar"><div><label for="sample">样本 </label><select id="sample"></select> <label for="clip">片段 </label><select id="clip"></select></div><span class="badge" id="status">正在读取结果</span></div>
+<p id="error" role="alert"></p>
 <section id="io" hidden aria-label="本条数据的输入与输出">
   <div class="io-heading"><h2>这条数据进来前，和处理完之后</h2><span id="ioScope" class="muted"></span></div>
   <div class="io-grid">
@@ -134,19 +134,4 @@ $('sample').onchange=chooseSample;$('clip').onchange=chooseClip;$('seek').oninpu
 $('plot').onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY};$('plot').setPointerCapture(e.pointerId)};$('plot').onpointermove=e=>{if(drag){yaw+=(e.clientX-drag.x)*.01;pitch+=(e.clientY-drag.y)*.01;drag.x=e.clientX;drag.y=e.clientY;draw()}};$('plot').onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<5){const b=$('plot').getBoundingClientRect();let best=-1,dist=18;projected.forEach(([x,y],i)=>{const d=Math.hypot(x-e.clientX+b.left,y-e.clientY+b.top);if(d<dist){best=i;dist=d}});if(best>=0){const i=mapping.findIndex(m=>m.source_frame_index===points[best].source_frame_index);if(i>=0)seekIndex(i)}}drag=null};$('plot').onpointercancel=()=>{drag=null};$('plot').addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.2,Math.min(5,zoom*Math.exp(-e.deltaY*.001)));draw()},{passive:false});window.addEventListener('resize',draw);
 const legacyCaption=()=>download(segment.segment_id+'_caption.json',{...provenance(),display_caption:{text:annotations.map(a=>captionParagraph(a.observation)).filter(Boolean).join('\n\n')||null,status:annotations.some(a=>captionParagraph(a.observation))?'available':'missing',method:'model_generated_paragraph_from_frozen_observation'},annotations:annotations.map(a=>({analysis_window_id:a.analysis_window_id,source_frame_range:[a.start_frame,a.end_frame_exclusive],model:a.model?.model,revision:a.model?.revision,observation:a.observation,comparison:a.comparison})),semantic_checks:gate});const legacyPose=()=>download(segment.segment_id+'_trajectory.json',{...provenance(),pose_format:'c2w_4x4',coordinate_units:'source_model_units_not_field_calibrated',interpolated:false,rows:points});$('captionFile').onclick=()=>downloadFrozen('caption',legacyCaption);$('poseFile').onclick=()=>downloadFrozen('trajectory',legacyPose);$('trace').onclick=async()=>{const f=mapping[current]?.source_frame_index;if(f==null)return;const sid=row.sample_id,id=ticket;$('traceBox').hidden=false;$('traceBox').open=true;$('traceResult').textContent='正在回查…';try{const value=await get('/api/trace?sample='+encodeURIComponent(sid)+'&frame='+f+vquery);if(id===ticket)$('traceResult').textContent=JSON.stringify(value,null,2)}catch(e){if(id===ticket)$('traceResult').textContent=e.message}};
 get('/api/catalog?view=review'+vquery).then(c=>{catalog=c;for(const r of c.rows){$('sample').add(new Option(c.presentation?.sample_labels?.[r.sample_id]||r.sample_id,r.sample_id))}if(c.rows.some(r=>r.sample_id===params.get('sample')))$('sample').value=params.get('sample');if(!c.rows.length)throw Error('本批没有发布样本。');chooseSample()}).catch(e=>{$('error').textContent=e.message;$('status').textContent='暂无可读结果'});
-
-(async()=>{try{
- const r=await fetch('/api/collections');if(!r.ok)return;const info=await r.json();
- const visible=info.datasets.filter(x=>x.visible!==false),names=new Set(visible.map(x=>x.name));
- const gs=(info.report?.datasets||[]).filter(x=>names.has(x.name)&&x.name!=='showcase');
- const total=gs.reduce((n,x)=>n+x.input_samples,0),native=gs.reduce((n,x)=>n+(x.native_sequence_count||0),0);
- $('batchSummary').textContent='主展示：'+(total-native)+' 条原视频'+(native?'、'+native+' 组图片序列':'')+'。'+(info.hidden_datasets?.length?'旧批次已移出主展示，历史结果保留。':'');
- $('dataset').hidden=false;for(const d of visible)$('dataset').add(new Option((d.display_name||d.name)+' · '+d.input_count+' 条'+(d.published?'':' · 处理中'),d.name));
- const active=params.get('dataset')||info.datasets[0].name;
- if(!names.has(active)){
-  $('dataset').add(new Option('历史批次 · '+(info.datasets.find(x=>x.name===active)?.display_name||active),active));
-  $('historyNotice').hidden=false;$('historyNotice').textContent=['auair','tartanair'].includes(active)?'这是旧的短图片拼接批次，已移出主展示。这种取法不适合展示连续运动。请切换到 SpatialVID 或内部生成视频。':'这是旧版本，保留供对比。请切换数据集查看当前版本。';
- }
- $('dataset').value=active;$('dataset').onchange=()=>{location.href='/results?dataset='+encodeURIComponent($('dataset').value)};
-}catch(e){}})();
 </script></body></html>

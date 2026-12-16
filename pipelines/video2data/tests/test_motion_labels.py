@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
-from video2data.common.storage.local import sha256
+from video2data.shared.storage.local import sha256
 from video2data.core.stages.vipe.geometry_quality import check_geometry
 from video2data.core.stages.vipe.motion_labels import build_motion_labels
 

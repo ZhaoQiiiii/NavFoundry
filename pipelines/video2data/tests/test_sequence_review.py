@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
-from video2data.common.storage.local import atomic_json, inventory, read_json, sha256
+from video2data.shared.storage.local import atomic_json, inventory, read_json, sha256
 from video2data.core.review import (
     append_managed_review,
     load_managed_dataset,

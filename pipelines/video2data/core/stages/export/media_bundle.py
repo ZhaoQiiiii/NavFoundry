@@ -7,7 +7,7 @@
 import json
 from pathlib import Path
 
-from video2data.common.storage.local import atomic_json, sha256
+from video2data.shared.storage.local import atomic_json, sha256
 
 
 def export_bundles(folder, rows, version):

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from video2data.common.storage.local import read_json
+from video2data.shared.storage.local import read_json
 from video2data.core.dataset_bundle import (
     managed_exit_code,
     validate_managed_preflight,
@@ -114,8 +114,8 @@ def test_removed_legacy_modules_are_not_importable():
             "video2data.core.stages.export.candidate_bundle_contract",
             "video2data.core.stages.export.candidate_reader",
             "video2data.core.stages.export.wam_dataset",
-            "video2data.tasks.segmentation.wam_windows",
-            "video2data.tasks.evaluation.manifest_validate.candidate_bundle"):
+            "video2data.shared.tasks.segmentation.wam_windows",
+            "video2data.shared.tasks.evaluation.manifest_validate.candidate_bundle"):
         try:
             spec = importlib.util.find_spec(name)
         except ModuleNotFoundError:
@@ -188,7 +188,7 @@ def test_managed_entrypoint_does_not_import_deleted_modules():
 
 def test_legacy_sample_publication_and_version_still_import():
     from video2data.core.stages.export import publish
-    from video2data.common.version import VERSION
+    from video2data.shared.version import VERSION
 
     assert callable(publish)
     assert VERSION == "video-curation-1.3.0"
@@ -231,8 +231,8 @@ def test_collect_video_inputs_dedupes_by_content_and_enforces_batch_limit(tmp_pa
     )
 
     template_path = (Path(__file__).resolve().parents[3]
-                     / "pipelines/video2data/configs/base.yaml")
-    from video2data.configs.sections import load_video_template
+                     / "pipelines/video2data/shared/configs/base.yaml")
+    from video2data.shared.configs.sections import load_video_template
     template = load_video_template(template_path)
     template["batch_limit"] = 2
 
@@ -271,7 +271,7 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
 
     import numpy as np
 
-    from video2data.common.storage.local import atomic_json, sha256
+    from video2data.shared.storage.local import atomic_json, sha256
     from video2data.core.stages.vipe.vipe_depth_entry import (
         write_prediction,
     )
@@ -378,7 +378,7 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
 def _run_dir(tmp_path, rows=None, state=None):
     from types import SimpleNamespace
 
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
 
     run = tmp_path / "runs" / "run_1"
     run.mkdir(parents=True)
@@ -438,7 +438,7 @@ def _windowed_vipe_workflow(tmp_path, first_mode="succeeded", first_indices=None
 
     import numpy as np
 
-    from video2data.common.storage.local import atomic_json, sha256
+    from video2data.shared.storage.local import atomic_json, sha256
     from video2data.core.stages.vipe.vipe_depth_entry import (
         write_prediction,
     )
@@ -568,7 +568,7 @@ def test_single_frame_tail_is_not_exported_or_used_as_evidence(tmp_path):
 
     import numpy as np
 
-    from video2data.common.storage.local import atomic_json, sha256
+    from video2data.shared.storage.local import atomic_json, sha256
     from video2data.core.stages.vipe.vipe_depth_entry import (
         write_prediction,
     )
@@ -629,7 +629,7 @@ def test_combined_cleaning_regressions_export_one_verified_window(tmp_path):
 
     import numpy as np
 
-    from video2data.common.storage.local import atomic_json, sha256
+    from video2data.shared.storage.local import atomic_json, sha256
     from video2data.core.stages.vipe.vipe_depth_entry import (
         write_prediction,
     )
@@ -730,7 +730,7 @@ def test_combined_cleaning_regressions_export_one_verified_window(tmp_path):
 
 
 def test_mid_run_stage_failure_still_reports_executed_stages(tmp_path):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
     from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
@@ -854,7 +854,7 @@ def test_effective_quality_drives_input_status_and_keeps_raw_metrics(tmp_path):
 
 
 def test_boundary_evidence_preserves_both_source_filenames(tmp_path):
-    from video2data.common.storage.local import sha256
+    from video2data.shared.storage.local import sha256
     from video2data.core.stages.export.managed_reports import (
         _copy_evidence,
     )
@@ -886,7 +886,7 @@ def test_boundary_evidence_preserves_both_source_filenames(tmp_path):
 
 
 def test_evidence_reuses_duplicate_reference_and_allows_shared_basename(tmp_path):
-    from video2data.common.storage.local import sha256
+    from video2data.shared.storage.local import sha256
     from video2data.core.stages.export.managed_reports import (
         _copy_evidence,
     )
@@ -926,7 +926,7 @@ def test_evidence_reuses_duplicate_reference_and_allows_shared_basename(tmp_path
 
 
 def test_snapshot_records_weights_manifest_digest(tmp_path):
-    from video2data.common.storage.local import atomic_json, sha256
+    from video2data.shared.storage.local import atomic_json, sha256
     from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
@@ -944,7 +944,7 @@ def test_snapshot_records_weights_manifest_digest(tmp_path):
 
 
 def test_cli_default_and_pure_export_only_write_sequences(tmp_path, capsys):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
     from video2data.scripts.pipeline.export_managed_dataset import main
 
     run = tmp_path / "runs" / RUN_ID
@@ -1016,7 +1016,7 @@ def test_explicit_phase1_format_is_rejected_before_workflow(
 
 
 def test_export_run_rejects_unsafe_or_interrupted_run(tmp_path):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
     from video2data.scripts.pipeline.export_managed_dataset import export_run
 
     run = tmp_path / "runs" / RUN_ID
@@ -1032,7 +1032,7 @@ def test_export_run_rejects_unsafe_or_interrupted_run(tmp_path):
 
 
 def _sequence_workflow(tmp_path, publish_legacy=False):
-    from video2data.common.lineage.client import Outbox
+    from video2data.shared.lineage.client import Outbox
     from video2data.core.workflow import Workflow
 
     workflow = object.__new__(Workflow)
@@ -1073,7 +1073,7 @@ def _sequence_verification(passed=True):
 def _verified_sequence_row(run):
     import numpy as np
 
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
 
     vipe_root = run / "artifacts/video_1/vipe/window_1"
     (vipe_root / "pose").mkdir(parents=True)
@@ -1213,7 +1213,7 @@ def test_sequence_workflow_does_not_call_removed_stages(
 
 def test_sequence_only_workflow_freezes_without_legacy_publication(
         tmp_path, monkeypatch):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
     from video2data.core import workflow as workflow_module
 
     workflow = _sequence_workflow(tmp_path)
@@ -1268,7 +1268,7 @@ def test_sequence_only_workflow_skips_legacy_publication(tmp_path, monkeypatch):
 
 
 def test_web_run_uses_sequence_mode(tmp_path, monkeypatch):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
     from video2data.core import __main__ as cli
 
     config_path = tmp_path / "config.json"
@@ -1290,7 +1290,7 @@ def test_web_run_uses_sequence_mode(tmp_path, monkeypatch):
 
 
 def _manual_sequence_run(tmp_path):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
 
     run = tmp_path / "runs" / RUN_ID
     run.mkdir(parents=True)
@@ -1303,7 +1303,7 @@ def _manual_sequence_run(tmp_path):
 
 
 def test_web_verify_uses_sequence_verification(tmp_path, monkeypatch, capsys):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
     from video2data.core import __main__ as cli
     from video2data.core import workflow as workflow_module
 
@@ -1339,7 +1339,7 @@ def test_export_run_recomputes_manual_sequence_verification(
 def _exportable_sequence_run(tmp_path):
     import numpy as np
 
-    from video2data.common.storage.local import atomic_json, sha256
+    from video2data.shared.storage.local import atomic_json, sha256
     from video2data.core.stages.vipe.vipe_depth_entry import (
         write_prediction,
     )
@@ -1389,7 +1389,7 @@ def test_export_run_accepts_completed_manual_sequence_with_artifacts(
 
 def test_export_run_ignores_verification_failed_on_removed_stages(
         tmp_path):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
     from video2data.scripts.pipeline import export_managed_dataset as exporter
 
     run = _exportable_sequence_run(tmp_path)
@@ -1427,7 +1427,7 @@ def test_curation_keeps_legacy_publication(tmp_path, monkeypatch):
 
 
 def test_sequence_mode_never_uses_legacy_resume(tmp_path, monkeypatch):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
     from video2data.core.workflow import Workflow
 
     workflow = _sequence_workflow(tmp_path, publish_legacy=False)
@@ -1452,7 +1452,7 @@ def test_sequence_mode_never_uses_legacy_resume(tmp_path, monkeypatch):
 
 
 def test_publication_mode_cannot_change_on_resume(tmp_path):
-    from video2data.common.storage.local import atomic_json, digest
+    from video2data.shared.storage.local import atomic_json, digest
 
     workflow = _sequence_workflow(tmp_path, publish_legacy=False)
     workflow.config_hash = digest(workflow.config)
@@ -1492,7 +1492,7 @@ def test_failed_sequence_verification_marks_processing_incomplete(tmp_path):
 
 
 def test_legacy_qwen_run_is_rejected_on_export(tmp_path):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
     from video2data.core.dataset_bundle import (
         managed_run_snapshot,
     )
@@ -1506,7 +1506,7 @@ def test_legacy_qwen_run_is_rejected_on_export(tmp_path):
 
 def test_sequence_finalize_restores_state_after_processed_rewrite(
         tmp_path, monkeypatch):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
 
     workflow = _sequence_workflow(tmp_path)
     workflow.history = [{"stage": "vipe",
@@ -1536,7 +1536,7 @@ def test_sequence_finalize_restores_state_after_processed_rewrite(
 
 
 def test_sequence_export_identity_conflict(tmp_path, monkeypatch):
-    from video2data.common.storage.local import atomic_json, sha256
+    from video2data.shared.storage.local import atomic_json, sha256
 
     workflow = _sequence_workflow(tmp_path)
     workflow.history = [{"stage": "vipe",
@@ -1626,7 +1626,7 @@ def test_prepare_managed_dataset_finalizes_only_on_success(
 
 
 def _fake_sequence_export(tmp_path):
-    from video2data.common.storage.local import atomic_json, sha256
+    from video2data.shared.storage.local import atomic_json, sha256
 
     bundle = tmp_path / "output" / "dataset_abc"
     bundle.mkdir(parents=True)
@@ -1648,13 +1648,13 @@ def _fake_sequence_export(tmp_path):
 
 
 def _outbox_events(run):
-    from video2data.common.storage.local import read_json
+    from video2data.shared.storage.local import read_json
     return [read_json(path) for folder in ("pending", "sent")
             for path in (run / "outbox" / folder).glob("*.json")]
 
 
 def test_sequence_finalize_is_idempotent(tmp_path, monkeypatch):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
     from video2data.core import workflow as workflow_module
 
     workflow = _sequence_workflow(tmp_path)
@@ -1685,7 +1685,7 @@ def test_sequence_finalize_is_idempotent(tmp_path, monkeypatch):
 
 
 def test_sequence_finalize_recovers_after_interruption(tmp_path, monkeypatch):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
 
     workflow = _sequence_workflow(tmp_path)
     workflow.history = [{"stage": "vipe",
@@ -1722,7 +1722,7 @@ def test_sequence_finalize_recovers_after_interruption(tmp_path, monkeypatch):
 def _prediction_run(tmp_path):
     import numpy as np
 
-    from video2data.common.storage.local import atomic_json, sha256
+    from video2data.shared.storage.local import atomic_json, sha256
     from video2data.core.stages.vipe.vipe_depth_entry import (
         write_prediction,
     )
@@ -1797,7 +1797,7 @@ def test_export_run_accepts_sequence_only_run(tmp_path):
 
 def test_export_run_rejects_failed_sequence_verification(
         tmp_path):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
     from video2data.scripts.pipeline.export_managed_dataset import export_run
 
     run = tmp_path / "runs" / RUN_ID
@@ -1822,7 +1822,7 @@ def test_export_run_rejects_failed_sequence_verification(
     {"execution": "succeeded", "failed_stage": "vipe"},
 ])
 def test_export_run_rejects_non_success_states(tmp_path, state):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
     from video2data.scripts.pipeline.export_managed_dataset import export_run
 
     run = tmp_path / "runs" / RUN_ID
@@ -1837,7 +1837,7 @@ def test_export_run_rejects_non_success_states(tmp_path, state):
 
 
 def test_export_run_accepts_legacy_run_without_publication(tmp_path):
-    from video2data.common.storage.local import atomic_json
+    from video2data.shared.storage.local import atomic_json
     from video2data.scripts.pipeline.export_managed_dataset import export_run
 
     run = tmp_path / "runs" / RUN_ID
@@ -1856,8 +1856,8 @@ def test_export_run_accepts_legacy_run_without_publication(tmp_path):
 
 
 def test_run_config_and_pure_export_share_dataset_identity(tmp_path):
-    from video2data.common.storage.local import atomic_json
-    from video2data.configs.run_config import export_config, load_run_config
+    from video2data.shared.storage.local import atomic_json
+    from video2data.shared.configs.run_config import export_config, load_run_config
     from video2data.scripts.pipeline.export_managed_dataset import export_run
 
     run = tmp_path / "runs" / RUN_ID

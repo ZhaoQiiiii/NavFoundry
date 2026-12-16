@@ -1,0 +1,14 @@
+[Unit]
+Description=Read-only drone lineage review (loopback)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ubuntu/miles-drone-lineage-repro
+ExecStart=/home/ubuntu/miles-drone-lineage-repro/venv/bin/python -m video2data.web.review_server --root /diff/workspace/miles-drone-lineage-repro --port 8097
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

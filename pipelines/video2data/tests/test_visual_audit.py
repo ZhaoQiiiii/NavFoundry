@@ -1,9 +1,9 @@
 """生成异常检查的边界：证据不能越界，局部正常不能洗掉总览疑点。"""
 import json
 import pytest
-from video2data.tasks.annotation.vlm_caption.visual_audit import (
+from video2data.shared.tasks.annotation.vlm_caption.visual_audit import (
     CHECKS,parse,schema,dense_ranges,summarize,task_requirements)
-from video2data.tasks.annotation.task_annotate.semantic_gate import assess
+from video2data.shared.tasks.annotation.task_annotate.semantic_gate import assess
 
 
 def output():
@@ -82,8 +82,8 @@ def test_unknown_cannot_be_relabelled_as_clean():
 
 
 def test_dense_frame_trace_includes_actual_audit_response(monkeypatch,tmp_path):
-    from video2data import publication as service
-    from video2data.common.storage.local import atomic_json
+    from video2data.core import publication as service
+    from video2data.shared.storage.local import atomic_json
     source={'kind':'generated','path':'source.mp4','sha256':'abc'}
     row=dict(sample_id='sample',asset_id='asset',source=source,quality={'pts':[0,.1]},segments={'segments':[]},
         caption={'artifact_dir':'artifacts/sample/qwen/id','results':[dict(analysis_window_id='win',execution='succeeded',

@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 import pytest
 
-from video2data.common.storage.local import atomic_json, inventory, read_json, sha256
+from video2data.shared.storage.local import atomic_json, inventory, read_json, sha256
 from video2data.core.stages.vipe.shared import restore_part
 from video2data.core.stages.vipe.vipe import run_logged, vipe_pose
 from video2data.core.stages.vipe.vipe_depth_entry import (
@@ -227,7 +227,7 @@ def test_prediction_entry_passes_native_vipe_output_root(tmp_path, monkeypatch):
 def test_depth_pose_shot_end_to_end_with_fake_vipe(tmp_path):
     import json
 
-    from video2data.common.storage.local import atomic_json, sha256
+    from video2data.shared.storage.local import atomic_json, sha256
     from video2data.core.stages.vipe.vipe import vipe_pose
 
     fake = tmp_path / "fake_vipe.py"
@@ -310,7 +310,7 @@ def test_read_native_depth_prefers_official_package_over_adapter(tmp_path):
 
 def test_inference_video_scales_full_source(tmp_path):
     from video2data.core.stages.vipe.shared import inference_video
-    from video2data.common.io.video import probe
+    from video2data.shared.io.video import probe
 
     video = tmp_path / "source.mp4"
     write_test_video(video)  # 64x48, 10 frames
@@ -454,9 +454,9 @@ def test_vipe_pose_rejects_auto_gpus(tmp_path):
 def test_vipe_pose_fails_before_running_when_gpu_memory_low(tmp_path, monkeypatch):
     source, windows, qc, config, folder = make_vipe_gpu_case(tmp_path)
     config["vipe"].update({"gpus": [0, 1], "min_free_memory_mb": 6000})
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.detect_gpu_ids",
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.detect_gpu_ids",
                         lambda environment=None: [0, 1])
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.detect_gpu_memory",
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.detect_gpu_memory",
                         lambda environment=None: {
                             0: {"total_mb": 8192, "free_mb": 1000},
                             1: {"total_mb": 40960, "free_mb": 26105}})
@@ -471,9 +471,9 @@ def test_vipe_pose_records_gpu_memory_when_check_enabled(tmp_path, monkeypatch):
     config["vipe"]["min_free_memory_mb"] = 4096
     memory = {0: {"total_mb": 8192, "free_mb": 7000},
               1: {"total_mb": 40960, "free_mb": 26105}}
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.detect_gpu_ids",
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.detect_gpu_ids",
                         lambda environment=None: [0, 1])
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.detect_gpu_memory",
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.detect_gpu_memory",
                         lambda environment=None: memory)
     result = vipe_pose(source, windows, qc, tmp_path, folder, config)
     assert result["execution"] == "succeeded"

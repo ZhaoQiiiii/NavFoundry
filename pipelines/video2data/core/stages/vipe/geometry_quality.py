@@ -11,7 +11,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from video2data.common.storage.local import digest, read_json, sha256
+from video2data.shared.storage.local import digest, read_json, sha256
 
 SCHEMA_VERSION = "geometry-quality-v1"
 INTRINSICS_UNITS = {"pixels", "normalized_by_source_width_height"}

@@ -6,7 +6,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from video2data.common.storage.local import read_json
+from video2data.shared.storage.local import read_json
 from video2data.core.stages.export.sequence_bundle import (
     export_sequence_dataset,
 )

@@ -1,6 +1,6 @@
 import json
 import pytest
-from video2data.common.utils.timing import Recorder, span, report, timed
+from video2data.shared.utils.timing import Recorder, span, report, timed
 
 
 def test_nested_spans_and_failure_are_not_double_counted(tmp_path):

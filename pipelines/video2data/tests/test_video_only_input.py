@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from video2data.common.storage.local import read_json, sha256
-from video2data.configs.sections import load_video_template
+from video2data.shared.storage.local import read_json, sha256
+from video2data.shared.configs.sections import load_video_template
 from video2data.core.stages.register.input import prepare_video_input
 from video2data.tests.fixtures.video_config import config  # noqa: F401  (pytest fixture)
 from video2data.core.workflow import validate_config
 
-TEMPLATE = Path(__file__).resolve().parents[3] / "pipelines/video2data/configs/base.yaml"
+TEMPLATE = Path(__file__).resolve().parents[3] / "pipelines/video2data/shared/configs/base.yaml"
 
 
 def make_video(path, duration=0.4):
@@ -125,12 +125,12 @@ def test_cli_writes_config_and_reuses_identical_input(tmp_path):
 
 
 def test_annotation_without_reference_keeps_uncertain_and_observation(config, tmp_path, monkeypatch):
-    from video2data.tasks.annotation.vlm_caption import annotate
-    from video2data.tasks.annotation.vlm_caption.vlm_client import VLMClient
+    from video2data.shared.tasks.annotation.vlm_caption import annotate
+    from video2data.shared.tasks.annotation.vlm_caption.vlm_client import VLMClient
 
     config["gpu_enabled"] = True
     config["qwen"].update(revision="test-only", weights_manifest="test-only")
-    monkeypatch.setattr("video2data.deploy.models.gpu_runtime.verify_weights", lambda path: "test-only")
+    monkeypatch.setattr("video2data.shared.runtime.gpu_runtime.verify_weights", lambda path: "test-only")
     observation = dict(caption="测试视频中画面保持不变，没有观察到明显的相机运动或物体运动。",
                        short_caption="test", scene="test", objects=[], visible_actions=[],
                        completion="unknown", anomalies=[], evidence_frames=[0, 1])

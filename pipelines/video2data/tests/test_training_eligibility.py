@@ -1,5 +1,5 @@
 """按用途判定的训练准入：父复核、派生复核、尺度与外参证据。"""
-from video2data.tasks.evaluation.manifest_validate.training_eligibility import (
+from video2data.shared.tasks.evaluation.manifest_validate.training_eligibility import (
     candidate_identity,
     evaluate_training_eligibility,
 )

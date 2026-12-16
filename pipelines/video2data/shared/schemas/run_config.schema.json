@@ -1,0 +1,1304 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zerofoundry.invalid/schemas/run_config.schema.json",
+  "title": "managed_run_config",
+  "type": "object",
+  "additionalProperties": false,
+  "$comment": "schema_version is a legacy-only field; new configs use profile alone.",
+  "required": [
+    "profile",
+    "common",
+    "quality",
+    "analysis",
+    "export"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "zerofoundry-managed-run-v1"
+    },
+    "profile": {
+      "enum": [
+        "zero-foundry",
+        "zerofoundry-managed-dataset-v1"
+      ]
+    },
+    "common": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run",
+        "qwen"
+      ],
+      "properties": {
+        "run": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "work_root",
+            "output_root",
+            "namespace",
+            "gpu_enabled"
+          ],
+          "properties": {
+            "work_root": {
+              "$ref": "#/$defs/absolutePath"
+            },
+            "output_root": {
+              "$ref": "#/$defs/absolutePath"
+            },
+            "namespace": {
+              "type": "string",
+              "minLength": 1
+            },
+            "gpu_enabled": {
+              "type": "boolean"
+            },
+            "lineage_endpoint": {
+              "type": "string",
+              "minLength": 1
+            },
+            "batch_limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "annotation_workers": {
+              "enum": [
+                1,
+                2
+              ]
+            }
+          }
+        },
+        "qwen": {
+          "$ref": "#/$defs/modelService",
+          "required": [
+            "mode"
+          ]
+        }
+      }
+    },
+    "register": {
+      "type": "object",
+      "additionalProperties": false,
+      "not": {
+        "required": [
+          "input_dir",
+          "video"
+        ]
+      },
+      "properties": {
+        "input_dir": {
+          "$ref": "#/$defs/absolutePath"
+        },
+        "video": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/absolutePath"
+          }
+        },
+        "source_kind": {
+          "enum": [
+            "real",
+            "generated",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "blur_variance": {
+          "$ref": "#/$defs/runtimeParameters/blur_variance"
+        },
+        "bright_ratio": {
+          "$ref": "#/$defs/runtimeParameters/bright_ratio"
+        },
+        "dark_ratio": {
+          "$ref": "#/$defs/runtimeParameters/dark_ratio"
+        },
+        "flicker_delta": {
+          "$ref": "#/$defs/runtimeParameters/flicker_delta"
+        },
+        "freeze_mae": {
+          "$ref": "#/$defs/runtimeParameters/freeze_mae"
+        },
+        "freeze_seconds": {
+          "$ref": "#/$defs/runtimeParameters/freeze_seconds"
+        },
+        "time_gap_seconds": {
+          "$ref": "#/$defs/runtimeParameters/time_gap_seconds"
+        }
+      }
+    },
+    "analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "strategy": {
+          "enum": [
+            "scene",
+            "hybrid"
+          ]
+        },
+        "detector": {
+          "enum": [
+            "content",
+            "adaptive",
+            "adaptive_fade"
+          ]
+        },
+        "scene_min_frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "adaptive_threshold": {
+          "type": "number",
+          "minimum": 0
+        },
+        "adaptive_window_width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "adaptive_min_content": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fade_threshold": {
+          "type": "number",
+          "minimum": 0
+        },
+        "scene_threshold": {
+          "$ref": "#/$defs/runtimeParameters/scene_threshold"
+        },
+        "max_seconds": {
+          "$ref": "#/$defs/runtimeParameters/max_seconds"
+        }
+      }
+    },
+    "vipe": {
+      "$ref": "#/$defs/vipeSettings"
+    },
+    "export": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "output_profile": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data_format": {
+          "enum": [
+            "sequence"
+          ]
+        },
+        "export_color": {
+          "type": "boolean"
+        },
+        "color_pts_tolerance_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max_gap_factor": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "split_seed": {
+          "type": "integer"
+        },
+        "existing_splits": {
+          "type": "object"
+        }
+      }
+    },
+    "tasks": {
+      "$ref": "#/$defs/tasksSection"
+    },
+    "workflows": {
+      "$ref": "#/$defs/workflowsSection"
+    }
+  },
+  "$defs": {
+    "absolutePath": {
+      "type": "string",
+      "pattern": "^/"
+    },
+    "modelEnvironment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "HF_HOME": {
+          "type": "string"
+        },
+        "TORCH_HOME": {
+          "type": "string"
+        },
+        "XDG_CACHE_HOME": {
+          "type": "string"
+        },
+        "HF_HUB_OFFLINE": {
+          "type": "string"
+        },
+        "TRANSFORMERS_OFFLINE": {
+          "type": "string"
+        },
+        "CUDA_HOME": {
+          "type": "string"
+        },
+        "HF_ENDPOINT": {
+          "type": "string"
+        }
+      }
+    },
+    "runtimeParameters": {
+      "blur_variance": {
+        "type": "number",
+        "minimum": 0
+      },
+      "bright_ratio": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "dark_ratio": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "flicker_delta": {
+        "type": "number",
+        "minimum": 0
+      },
+      "freeze_mae": {
+        "type": "number",
+        "minimum": 0
+      },
+      "freeze_seconds": {
+        "type": "number",
+        "minimum": 0
+      },
+      "max_seconds": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      },
+      "phash_distance": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "scene_threshold": {
+        "type": "number"
+      },
+      "time_gap_seconds": {
+        "type": "number",
+        "minimum": 0
+      }
+    },
+    "runtimeParameterMap": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "blur_variance": {
+          "$ref": "#/$defs/runtimeParameters/blur_variance"
+        },
+        "bright_ratio": {
+          "$ref": "#/$defs/runtimeParameters/bright_ratio"
+        },
+        "dark_ratio": {
+          "$ref": "#/$defs/runtimeParameters/dark_ratio"
+        },
+        "flicker_delta": {
+          "$ref": "#/$defs/runtimeParameters/flicker_delta"
+        },
+        "freeze_mae": {
+          "$ref": "#/$defs/runtimeParameters/freeze_mae"
+        },
+        "freeze_seconds": {
+          "$ref": "#/$defs/runtimeParameters/freeze_seconds"
+        },
+        "max_seconds": {
+          "$ref": "#/$defs/runtimeParameters/max_seconds"
+        },
+        "phash_distance": {
+          "$ref": "#/$defs/runtimeParameters/phash_distance"
+        },
+        "scene_threshold": {
+          "$ref": "#/$defs/runtimeParameters/scene_threshold"
+        },
+        "time_gap_seconds": {
+          "$ref": "#/$defs/runtimeParameters/time_gap_seconds"
+        },
+        "scene_min_frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "adaptive_threshold": {
+          "type": "number",
+          "minimum": 0
+        },
+        "adaptive_window_width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "adaptive_min_content": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fade_threshold": {
+          "type": "number",
+          "minimum": 0
+        },
+        "segmentation_strategy": {
+          "enum": [
+            "scene",
+            "hybrid"
+          ]
+        },
+        "scene_detector": {
+          "enum": [
+            "content",
+            "adaptive",
+            "adaptive_fade"
+          ]
+        }
+      }
+    },
+    "modelService": {
+      "type": "object",
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "local"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "endpoint",
+          "model"
+        ]
+      },
+      "properties": {
+        "mode": {
+          "enum": [
+            "local",
+            "shared"
+          ]
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "weights_manifest": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^/"
+        },
+        "managed_service": {
+          "type": "boolean"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "python": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "gpu": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "environment": {
+          "$ref": "#/$defs/modelEnvironment"
+        },
+        "backend": {
+          "enum": [
+            "vllm",
+            "transformers_local"
+          ]
+        },
+        "gpu_memory_utilization": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "startup_timeout": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "allowed_endpoints": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "allow_insecure_http": {
+          "type": "boolean"
+        },
+        "allow_no_auth": {
+          "type": "boolean"
+        },
+        "supports_vision": {
+          "type": "boolean"
+        },
+        "supports_json_schema": {
+          "type": "boolean"
+        },
+        "supports_chat_template_kwargs": {
+          "type": "boolean"
+        },
+        "api_key_env": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{1,100}$"
+        },
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "max_retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "rpm": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6000
+        },
+        "timeout_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "queue_timeout_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "accepted_response_models": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "sample_fps": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 8
+        },
+        "max_frames": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 24
+        },
+        "max_image_side": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_output_tokens": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 8192
+        },
+        "truncation_retry_tokens": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 8192
+        },
+        "reasoning_effort": {
+          "type": "string"
+        },
+        "visual_audit": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            }
+          }
+        },
+        "comparison_enabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "vipeSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "not": {
+        "required": [
+          "gpu",
+          "gpus"
+        ]
+      },
+      "properties": {
+        "gpu": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gpus": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "min_free_memory_mb": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "workers_per_gpu": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "inference_long_edge": {
+          "anyOf": [
+            {
+              "const": 0
+            },
+            {
+              "type": "integer",
+              "minimum": 64
+            }
+          ]
+        },
+        "artifact_mode": {
+          "enum": [
+            "pose_only",
+            "depth_pose"
+          ]
+        },
+        "executable": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "python": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "weights_manifest": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^/"
+        },
+        "commit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timeout_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "environment": {
+          "$ref": "#/$defs/modelEnvironment"
+        }
+      }
+    },
+    "criteriaTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "overview_fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "overview_max_frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "burst_frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "burst_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_image_side": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "workers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "lineage_endpoint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "$ref": "#/$defs/modelService"
+        },
+        "operator": {
+          "enum": [
+            "visual_criteria",
+            "feedback_criteria"
+          ]
+        },
+        "job_name": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "badcasePreset": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence_protocol": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lanes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "appearance",
+              "static_drift",
+              "scene_change",
+              "deformation",
+              "penetration"
+            ]
+          }
+        },
+        "sample_fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 48
+        },
+        "max_image_side": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "workers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "initial_workers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "verification_fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "verification_max_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "normal_policy": {
+          "type": "string",
+          "minLength": 1
+        },
+        "task_completion_included": {
+          "type": "boolean"
+        },
+        "independent_recheck_lanes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "appearance",
+              "static_drift",
+              "scene_change",
+              "deformation",
+              "penetration"
+            ]
+          }
+        },
+        "always_verify_lanes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "appearance",
+              "static_drift",
+              "scene_change",
+              "deformation",
+              "penetration"
+            ]
+          }
+        }
+      }
+    },
+    "variationChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "zh": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "generationParameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "num_frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    "assetSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "$ref": "#/$defs/absolutePath"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "preserve": {
+          "type": "string",
+          "minLength": 1
+        },
+        "preserve_zh": {
+          "type": "string",
+          "minLength": 1
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "reference_times_s": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 9,
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "assetPreset": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/assetSource"
+          }
+        },
+        "generation": {
+          "$ref": "#/$defs/generationParameters"
+        },
+        "motion_instruction": {
+          "type": "string",
+          "minLength": 1
+        },
+        "material": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variationChange"
+          }
+        },
+        "background": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variationChange"
+          }
+        },
+        "lighting": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variationChange"
+          }
+        },
+        "imaging": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variationChange"
+          }
+        }
+      }
+    },
+    "gameArtSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "style": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      }
+    },
+    "gameArtVariations": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1
+        },
+        "preserve": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/gameArtSource"
+          }
+        },
+        "material": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variationChange"
+          }
+        },
+        "background": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variationChange"
+          }
+        },
+        "lighting": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variationChange"
+          }
+        },
+        "imaging": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variationChange"
+          }
+        }
+      }
+    },
+    "backgroundStudio": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolutePath"
+        },
+        "public": {
+          "$ref": "#/$defs/absolutePath"
+        },
+        "service": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "origin": {
+              "type": "string",
+              "minLength": 1
+            },
+            "login_origin": {
+              "type": "string",
+              "minLength": 1
+            },
+            "preview_port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "ca_file": {
+              "$ref": "#/$defs/absolutePath"
+            }
+          }
+        },
+        "listen_host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "allowed_hosts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "max_pending": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "vlm": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "observer": {
+              "$ref": "#/$defs/modelService"
+            },
+            "rewriter": {
+              "$ref": "#/$defs/modelService"
+            }
+          }
+        }
+      }
+    },
+    "tasksSection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "visual_criteria": {
+          "$ref": "#/$defs/criteriaTask",
+          "properties": {
+            "operator": {
+              "const": "visual_criteria"
+            }
+          }
+        },
+        "feedback_criteria": {
+          "$ref": "#/$defs/criteriaTask",
+          "properties": {
+            "operator": {
+              "const": "feedback_criteria"
+            }
+          }
+        },
+        "badcase_specialists": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "default_preset": {
+              "enum": [
+                "v1",
+                "v2",
+                "v4"
+              ]
+            },
+            "presets": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "v1": {
+                  "$ref": "#/$defs/badcasePreset"
+                },
+                "v2": {
+                  "$ref": "#/$defs/badcasePreset"
+                },
+                "v4": {
+                  "$ref": "#/$defs/badcasePreset"
+                }
+              }
+            }
+          }
+        },
+        "asset_variations": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "default_preset": {
+              "enum": [
+                "asset",
+                "civilian_flight"
+              ]
+            },
+            "presets": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "asset": {
+                  "$ref": "#/$defs/assetPreset"
+                },
+                "civilian_flight": {
+                  "$ref": "#/$defs/assetPreset"
+                }
+              }
+            }
+          }
+        },
+        "game_art_variations": {
+          "$ref": "#/$defs/gameArtVariations"
+        },
+        "background_studio": {
+          "$ref": "#/$defs/backgroundStudio"
+        }
+      }
+    },
+    "videoRuntime": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolutePath"
+        },
+        "namespace": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gpu_enabled": {
+          "type": "boolean"
+        },
+        "lineage_endpoint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "batch_limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "annotation_workers": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "parameters": {
+          "$ref": "#/$defs/runtimeParameterMap"
+        },
+        "vipe": {
+          "$ref": "#/$defs/vipeSettings"
+        },
+        "qwen": {
+          "$ref": "#/$defs/modelService"
+        }
+      }
+    },
+    "generationVideo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "denoise_steps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "flow_shift": {
+          "type": "number"
+        },
+        "audio_flow_shift": {
+          "type": "number"
+        },
+        "rope_enabled": {
+          "type": "boolean"
+        },
+        "poll_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "timeout": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_wait": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "generationMinimax": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "python": {
+          "$ref": "#/$defs/absolutePath"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "gpus": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "model": {
+          "$ref": "#/$defs/absolutePath"
+        },
+        "lora": {
+          "$ref": "#/$defs/absolutePath"
+        },
+        "weights_manifest": {
+          "$ref": "#/$defs/absolutePath"
+        },
+        "quality_debug_root": {
+          "$ref": "#/$defs/absolutePath"
+        }
+      }
+    },
+    "workflowsSection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "video_to_review": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "stages": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "register",
+                  "quality",
+                  "analysis",
+                  "vipe"
+                ]
+              }
+            },
+            "runtime_overrides": {
+              "$ref": "#/$defs/videoRuntime"
+            }
+          }
+        }
+      }
+    }
+  }
+}

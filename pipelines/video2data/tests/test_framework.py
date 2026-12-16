@@ -2,15 +2,15 @@ import copy
 import json
 import uuid
 import pytest
-from video2data.common.contracts import TaskContext, TaskResult, reject_embedded_secrets
-from video2data.common.base import CATEGORIES, Operator, OperatorRegistry
-from video2data.tasks.registry import REGISTRY, VIDEO_ORDER, validate_video_order
-from video2data.framework.config import load_profile, describe
-from video2data.framework.catalog import build_catalog, validate_catalog
+from video2data.shared.contracts import TaskContext, TaskResult, reject_embedded_secrets
+from video2data.shared.base import CATEGORIES, Operator, OperatorRegistry
+from video2data.shared.tasks.registry import REGISTRY, VIDEO_ORDER, validate_video_order
+from video2data.core.framework.config import load_profile, describe
+from video2data.core.framework.catalog import build_catalog, validate_catalog
 
 
 def test_video_framework_validates_core_order():
-    from video2data.tasks.registry import VIDEO_ORDER, validate_video_order
+    from video2data.shared.tasks.registry import VIDEO_ORDER, validate_video_order
 
     validate_video_order(VIDEO_ORDER)
     with pytest.raises(ValueError):
@@ -72,7 +72,7 @@ def test_catalog_integrity_and_order():
 
 
 def test_complete_flag_rejects_before_side_effects(tmp_path, monkeypatch):
-    from video2data.framework import __main__ as cli
+    from video2data.core.framework import __main__ as cli
     runtime=tmp_path/"run.json";runtime.write_text('{"gpu_enabled":false}')
     profile=tmp_path/"profile.json"
     profile.write_text(json.dumps({"schema_version":"workflow-profile-1","workflow":"video_to_review","runtime_config":"run.json"}))
@@ -86,8 +86,8 @@ def test_complete_flag_rejects_before_side_effects(tmp_path, monkeypatch):
 
 def test_require_complete_uses_sequence_verification(tmp_path, monkeypatch):
     from types import SimpleNamespace
-    from video2data.common.storage.local import atomic_json
-    from video2data.framework import __main__ as cli
+    from video2data.shared.storage.local import atomic_json
+    from video2data.core.framework import __main__ as cli
     from video2data.core import workflow
 
     rid = "11111111-1111-1111-1111-111111111111"
@@ -114,7 +114,7 @@ def test_require_complete_uses_sequence_verification(tmp_path, monkeypatch):
 @pytest.mark.parametrize("complete, expected", [(True,0),(False,2)])
 def test_complete_flag_uses_independent_verifier(tmp_path, monkeypatch, complete, expected):
     from types import SimpleNamespace
-    from video2data.framework import __main__ as cli
+    from video2data.core.framework import __main__ as cli
     from video2data.core import workflow
     runtime=tmp_path/"run.json";runtime.write_text(json.dumps({"root":str(tmp_path),"gpu_enabled":False}))
     profile=tmp_path/"profile.json"
@@ -130,7 +130,7 @@ def test_complete_flag_uses_independent_verifier(tmp_path, monkeypatch, complete
 
 
 def test_project_config_requires_matching_workflow_flags():
-    from video2data.framework import __main__ as cli
+    from video2data.core.framework import __main__ as cli
     for argv in (
             ["plan", "--profile", "p", "--config", "c",
              "--workflow", "video_to_review"],
@@ -144,7 +144,7 @@ def test_project_config_requires_matching_workflow_flags():
 def test_unified_project_plan_uses_registry_order_without_subprocess(
         tmp_path, monkeypatch, capsys):
     import yaml
-    from video2data.framework import __main__ as cli
+    from video2data.core.framework import __main__ as cli
     from video2data.tests.test_run_config import with_sections, valid_config
     config = with_sections(valid_config())
     config["common"]["run"]["work_root"] = str(tmp_path / "work")
@@ -163,7 +163,7 @@ def test_unified_project_plan_uses_registry_order_without_subprocess(
 
 def test_moved_stage_targets_are_importable():
     from importlib import import_module
-    from video2data.tasks.registry import REGISTRY
+    from video2data.shared.tasks.registry import REGISTRY
     for name in ("register", "quality", "analysis", "vipe", "publish", "sequence_export", "verify"):
         module, _, attribute = REGISTRY.get(name).target.partition(":")
         assert hasattr(import_module(module), attribute), name

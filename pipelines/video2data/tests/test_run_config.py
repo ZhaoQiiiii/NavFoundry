@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from video2data.common.storage.local import read_json, sha256
-from video2data.configs.run_config import (
+from video2data.shared.storage.local import read_json, sha256
+from video2data.shared.configs.run_config import (
     deep_merge,
     export_config,
     load_run_config,
@@ -208,14 +208,14 @@ def test_unknown_key_rejected():
 def test_operators_resolve_to_responsibility_implementations():
     from importlib import import_module
 
-    from video2data.tasks.registry import REGISTRY
+    from video2data.shared.tasks.registry import REGISTRY
 
     for name in ("register", "quality", "analysis", "vipe", "caption",
                  "semantic_gate", "segments", "publish", "verify"):
         operator = REGISTRY.get(name)
         module, attr = operator.target.split(":")
         function = getattr(import_module(module), attr)
-        prefix = "video2data.core." if name in {"register", "quality", "analysis", "vipe", "segments", "publish", "verify"} else "video2data.tasks."
+        prefix = "video2data.core." if name in {"register", "quality", "analysis", "vipe", "segments", "publish", "verify"} else "video2data.shared.tasks."
         assert function.__module__.startswith(prefix)
 
 
@@ -225,7 +225,7 @@ def test_qwen_model_config_survives_caption_rename():
 
 
 def test_managed_stage_order_is_core_only():
-    from video2data.tasks.registry import (
+    from video2data.shared.tasks.registry import (
         LEGACY_VIDEO_ORDER, VIDEO_ORDER,
     )
     from video2data.core.stages.export.managed_reports import (
@@ -240,7 +240,7 @@ def test_managed_stage_order_is_core_only():
 
 
 def test_removed_stages_are_absent_from_managed_order():
-    from video2data.tasks.registry import VIDEO_ORDER
+    from video2data.shared.tasks.registry import VIDEO_ORDER
     from video2data.core.stages.export.managed_reports import (
         STAGE_ORDER,
     )
@@ -252,7 +252,7 @@ def test_removed_stages_are_absent_from_managed_order():
 
 
 def test_source_pose_stage_is_removed():
-    from video2data.tasks.registry import REGISTRY, VIDEO_ORDER
+    from video2data.shared.tasks.registry import REGISTRY, VIDEO_ORDER
     from video2data.core.stages.export.managed_reports import (
         STAGE_ORDER,
     )
@@ -311,7 +311,7 @@ def test_omitted_format_exports_sequence():
 
 
 def test_removed_training_options_rejected_in_yaml_overlay_and_json(tmp_path):
-    from video2data.configs.run_config import ConfigError
+    from video2data.shared.configs.run_config import ConfigError
 
     base = write_config(tmp_path / "base.yaml", full_config_yaml())
     overlay = write_config(
@@ -361,7 +361,7 @@ def test_export_config_and_paths():
 
 
 def test_sequence_config_inherits_single_format(tmp_path):
-    root = Path(__file__).resolve().parents[3] / "pipelines/video2data/configs"
+    root = Path(__file__).resolve().parents[3] / "pipelines/video2data/shared/configs"
     overlay = write_config(
         tmp_path / "sequence.yaml", "export: {data_format: sequence}\n")
     config, _sources = load_run_config_with_sources(
@@ -377,7 +377,7 @@ def test_unknown_data_format_is_rejected():
     with pytest.raises(ValueError, match="unsupported_data_format"):
         validate_run_config(config)
 
-    from video2data.configs.run_config import ConfigError
+    from video2data.shared.configs.run_config import ConfigError
     with pytest.raises(ConfigError, match="unsupported_data_format"):
         export_config(dict(valid_config(),
                            export={"data_format": "sequence-v2"}))
@@ -437,7 +437,7 @@ def test_run_cli_uses_yaml_overlay_and_cli_override(tmp_path, monkeypatch, capsy
 
 
 def test_shipped_base_and_example_load():
-    root = Path(__file__).resolve().parents[3] / "pipelines/video2data/configs"
+    root = Path(__file__).resolve().parents[3] / "pipelines/video2data/shared/configs"
     base = load_run_config(root / "base.yaml")
     assert base["profile"] == "zero-foundry"
     assert "schema_version" not in base
@@ -523,17 +523,17 @@ def test_managed_cli_video_override_removes_input_dir_and_applies_overlay(
 
 
 def test_unversioned_data_format_matches_yaml_and_schema():
-    from video2data.configs.run_config import DATA_FORMATS, DEFAULT_DATA_FORMAT
+    from video2data.shared.configs.run_config import DATA_FORMATS, DEFAULT_DATA_FORMAT
 
     root = Path(__file__).resolve().parents[3]
-    configs = root / "pipelines/video2data/configs"
+    configs = root / "pipelines/video2data/shared/configs"
     base = load_run_config(configs / "base.yaml")
     example = load_run_config(configs / "example.yaml")
     assert DEFAULT_DATA_FORMAT == "sequence"
     assert DATA_FORMATS == ("sequence",)
     assert base["export"]["data_format"] == "sequence"
     assert example["export"]["data_format"] == "sequence"
-    schema = read_json(root / "pipelines/video2data/schemas/run_config.schema.json")
+    schema = read_json(root / "pipelines/video2data/shared/schemas/run_config.schema.json")
     assert schema["properties"]["export"]["properties"]["data_format"][
         "enum"] == ["sequence"]
 
@@ -596,76 +596,9 @@ def sectioned_config():
                            "always_verify_lanes": ["appearance", "deformation"]},
                 },
             },
-            "asset_variations": {
-                "default_preset": "asset",
-                "presets": {
-                    "asset": {
-                        "title": "普通素材变化 · 配置模板",
-                        "sources": [{
-                            "id": "my_asset", "label": "我的素材",
-                            "path": "clips/asset.mp4",
-                            "description": "the ordinary visual-art subject in the reference images",
-                            "preserve": "the same subject structure and source rendering style",
-                            "preserve_zh": "主体结构、构图及原画风"}],
-                        "generation": {
-                            "model": "minimax-h3-pro5000-1-dynamic", "seed": 2026110610,
-                            "num_frames": 73, "fps": 24, "width": 768, "height": 432,
-                            "steps": 4},
-                        "motion_instruction": "Keep the camera fixed. ",
-                        "material": [{"id": "dark_gray", "label": "深灰哑光涂装",
-                                      "text": "paint the aircraft dark grey"}],
-                        "background": [{"id": "sea", "label": "海面",
-                                        "text": "replace the backdrop with a calm sea"}],
-                        "lighting": [{"id": "soft_rain", "label": "阴天柔光",
-                                      "text": "use soft overcast daylight"}],
-                        "imaging": [{"id": "blur", "label": "轻度模糊"}],
-                    },
-                    "civilian_flight": {
-                        "title": "地面飞行参考 · 背景和天气变化",
-                        "sources": [{
-                            "id": "my_flight", "label": "我的民用飞行素材",
-                            "path": "clips/flight.mp4",
-                            "description": "a small civilian quadcopter flying outdoors",
-                            "preserve": "one quadcopter with rigid proportions",
-                            "reference_times_s": [0, 9, 12]}],
-                        "generation": {
-                            "model": "minimax-h3-pro5000-1-dynamic", "seed": 2026110680,
-                            "num_frames": 362, "fps": 24, "width": 768, "height": 432,
-                            "steps": 4},
-                        "motion_instruction": "The camera is operated from the ground. ",
-                        "background": [
-                            {"id": "coast_overcast", "label": "阴天海边",
-                             "text": "a quiet coastal path beside a calm sea"},
-                            {"id": "hills_dusk", "label": "黄昏山地",
-                             "text": "grassy foothills at dusk"}],
-                    },
-                },
-            },
-            "game_art_variations": {
-                "version": "game-art-showcase-1",
-                "subject": "one fictional civilian propeller toy aeroplane",
-                "preserve": "同一架虚构飞机道具、机翼与尾翼结构",
-                "sources": [{"id": "white_model", "label": "白模小飞机",
-                             "style": "a clean untextured matte-white 3D clay render",
-                             "seed": 2026110691}],
-                "material": [{"id": "orange", "zh": "机身改为橙色",
-                              "text": "paint the fuselage vivid orange"}],
-                "background": [{"id": "coast", "zh": "海岸背景",
-                                "text": "replace the backdrop with a calm coast"}],
-                "lighting": [{"id": "sunny", "zh": "晴天暖光",
-                              "text": "use warm clear daytime illumination"}],
-                "imaging": [{"id": "blur", "zh": "轻度模糊"}],
-            },
-            "background_studio": {
-                "root": "studio", "public": "studio-public",
-                "service": {
-                    "origin": "https://YOUR_MAAS_HOST:8143",
-                    "login_origin": "https://YOUR_MAAS_HOST:8142",
-                    "preview_port": 3020, "ca_file": "certs/ca.pem"},
-                "listen_host": "127.0.0.1", "allowed_hosts": [], "max_pending": 12,
-                "vlm": {"enabled": False, "observer": shared_model(),
-                        "rewriter": shared_model()},
-            },
+
+
+
         },
         "workflows": {
             "video_to_review": {
@@ -675,50 +608,9 @@ def sectioned_config():
                                       "namespace": "video_only_wam",
                                       "batch_limit": 8},
             },
-            "generated_video_to_review": {
-                "description": "物体筛选、任务规划、Prompt、生成 → 统一视频复核流程",
-                "stages": ["register", "quality", "analysis", "vipe"],
-                "runtime": {
-                    "root": "generation-root", "namespace": "wfzf_navgen",
-                    "lineage_endpoint": "http://127.0.0.1:15000",
-                    "vendor_cache": "vendor", "source_csv": "inputs/source.csv",
-                    "source_csv_sha256": "a" * 64,
-                    "curation_base_config": "configs/curation.json",
-                    "cpu_python": "env/bin/python",
-                    "qwen": {"endpoint": "http://127.0.0.1:18124/v1/chat/completions",
-                             "model": "Qwen/Qwen3.5-9B", "revision": None},
-                    "minimax": {
-                        "python": "minimax-env/bin/python", "port": 18128,
-                        "gpus": [0, 1], "model": "models/MiniMax-H3",
-                        "lora": "models/lora.safetensors",
-                        "weights_manifest": "weights.json",
-                        "quality_debug_root": "evidence"},
-                    "video": {
-                        "width": 832, "height": 480, "fps": 24,
-                        "denoise_steps": 8, "flow_shift": 12,
-                        "audio_flow_shift": 3, "rope_enabled": False,
-                        "poll_seconds": 5, "timeout": 1800, "max_wait": 3600},
-                },
-            },
-            "mine_rosbag_to_review": {
-                "description": "独立矿下分支；只共享存储和血缘，不混入视频主线",
-                "runtime": {"root": "ros-root", "source": "bags/run.bag",
-                            "acquisition_complete": True,
-                            "topic": "/camera/image_raw"},
-            },
-            "caption_multisource": {
-                "root": "batch",
-                "datasets": [
-                    {"name": "spatialvid",
-                     "inputs": "batch/inputs/spatialvid/inputs.json"},
-                    {"name": "internal",
-                     "inputs": "batch/inputs/internal/inputs.json"},
-                    {"name": "sekai_game",
-                     "inputs": "batch/inputs/sekai_game/inputs.json",
-                     "parameters": {"scene_detector": "adaptive",
-                                    "max_seconds": 20.0}},
-                ],
-            },
+
+
+
         },
     }
 
@@ -756,53 +648,11 @@ def test_new_section_lists_replace(tmp_path):
         {"tasks": {
             "badcase_specialists": {
                 "presets": {"v2": {"lanes": ["appearance", "deformation"]}}},
-            "asset_variations": {
-                "presets": {"asset": {"material": [
-                    {"id": "navy", "label": "深蓝", "text": "paint navy"}]}}},
-         },
-         "workflows": {
-            "caption_multisource": {"datasets": [
-                {"name": "only", "inputs": "inputs/one.json"}]}}},
+         }},
         extends="base.yaml")
     config = load_run_config(child)
     assert config["tasks"]["badcase_specialists"]["presets"]["v2"]["lanes"] == [
         "appearance", "deformation"]
-    assert config["tasks"]["asset_variations"]["presets"]["asset"]["material"] == [
-        {"id": "navy", "label": "深蓝", "text": "paint navy"}]
-    assert config["workflows"]["caption_multisource"]["datasets"] == [
-        {"name": "only", "inputs": str(tmp_path / "inputs/one.json")}]
-
-
-def test_new_section_paths_resolve_per_declaring_layer(tmp_path):
-    base_dir = tmp_path / "base"
-    site_dir = tmp_path / "site"
-    base_dir.mkdir()
-    site_dir.mkdir()
-    base_config = with_sections(valid_config())
-    dump_config(base_dir / "base.yaml", base_config)
-    child = dump_config(
-        site_dir / "site.yaml",
-        {"tasks": {"background_studio": {
-            "service": {"ca_file": "certs/site.pem"}}},
-         "workflows": {"caption_multisource": {"datasets": [
-             {"name": "two", "inputs": "inputs/two.json"}]}}},
-        extends="../base/base.yaml")
-    config = load_run_config(child)
-
-    asset = config["tasks"]["asset_variations"]["presets"]["asset"]
-    assert asset["sources"][0]["path"] == str(base_dir / "clips/asset.mp4")
-    studio = config["tasks"]["background_studio"]
-    assert studio["root"] == str(base_dir / "studio")
-    assert studio["public"] == str(base_dir / "studio-public")
-    assert studio["service"]["ca_file"] == str(site_dir / "certs/site.pem")
-    batch = config["workflows"]["caption_multisource"]
-    assert batch["root"] == str(base_dir / "batch")
-    assert batch["datasets"][0]["inputs"] == str(site_dir / "inputs/two.json")
-    assert studio["service"]["origin"] == "https://YOUR_MAAS_HOST:8143"
-    model = config["tasks"]["visual_criteria"]["model"]
-    assert model["endpoint"] == "https://models.example.internal/v1/chat/completions"
-    assert model["model"] == "replace-with-verified-vision-model"
-    assert asset["material"][0]["text"] == "paint the aircraft dark grey"
 
 
 def test_new_section_unknown_fields_rejected():
@@ -823,7 +673,6 @@ def test_new_section_invalid_types_rejected():
     for mutate in (
             lambda c: c["tasks"]["visual_criteria"].update(workers="many"),
             lambda c: c["register"].update(source_kind=1),
-            lambda c: c["workflows"]["caption_multisource"].update(datasets={}),
             lambda c: c["workflows"]["video_to_review"]["runtime_overrides"].update(
                 gpu_enabled="no"),
             lambda c: c["tasks"]["badcase_specialists"]["presets"]["v1"].update(
@@ -839,20 +688,3 @@ def test_new_section_secret_rejected():
     config["tasks"]["visual_criteria"]["model"]["api_key"] = "not-allowed-in-config"
     with pytest.raises(ValueError):
         validate_run_config(config)
-
-
-def test_unselected_workflow_missing_local_files_is_loadable(tmp_path):
-    config = with_sections(valid_config())
-    generation = config["workflows"]["generated_video_to_review"]["runtime"]
-    generation.update(root="/does/not/exist/generation",
-                      source_csv="/does/not/exist/source.csv",
-                      vendor_cache="/does/not/exist/vendor",
-                      curation_base_config="/does/not/exist/curation.json")
-    config["workflows"]["mine_rosbag_to_review"]["runtime"].update(
-        root="/does/not/exist/ros", source="/does/not/exist/run.bag")
-    path = dump_config(tmp_path / "base.yaml", config)
-    loaded = load_run_config(path)
-    assert loaded["workflows"]["generated_video_to_review"]["runtime"]["root"] == (
-        "/does/not/exist/generation")
-    assert loaded["workflows"]["mine_rosbag_to_review"]["runtime"]["source"] == (
-        "/does/not/exist/run.bag")

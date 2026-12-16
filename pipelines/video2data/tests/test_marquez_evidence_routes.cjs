@@ -1,8 +1,8 @@
 // Unit test of routing with a fake DOM; no browser and no network/model calls.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const script=fs.readFileSync(path.join(root,'deploy/marquez-evidence-view.js'),'utf8');
-const config=JSON.parse(fs.readFileSync(path.join(root,'deploy/marquez-evidence-routes.json'),'utf8'));
+const script=fs.readFileSync(path.join(root,'scripts/deploy/marquez-evidence-view.js'),'utf8');
+const config=JSON.parse(fs.readFileSync(path.join(root,'scripts/deploy/marquez-evidence-routes.json'),'utf8'));
 async function route(ns,search='',cfg=config){
   const children=[];let calls=0;
   const element=tag=>({tag,style:{},children:[],append(...items){this.children.push(...items)}});

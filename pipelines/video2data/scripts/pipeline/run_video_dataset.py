@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from video2data.configs.run_config import (
+from video2data.shared.configs.run_config import (
     export_config,
     load_run_config_with_sources,
     run_paths,

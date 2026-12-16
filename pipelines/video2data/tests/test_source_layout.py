@@ -2,7 +2,7 @@
 
 import pytest
 
-from video2data.common.storage.local import digest
+from video2data.shared.storage.local import digest
 from video2data.core.stages.export.sequence_bundle_contract import (
     SEQUENCE_BUNDLE_SCHEMA_VERSION,
     SEQUENCE_INDEX_SCHEMA_VERSION,

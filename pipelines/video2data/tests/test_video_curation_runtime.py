@@ -1,17 +1,17 @@
 """Runtime failure tests. All media and responses are isolated synthetic fixtures."""
 import requests
 
-from video2data.common.storage.local import atomic_json,read_json
-from video2data.tasks.annotation import vlm_caption as models
+from video2data.shared.storage.local import atomic_json,read_json
+from video2data.shared.tasks.annotation import vlm_caption as models
 from video2data.tests.fixtures.video_config import config
-from video2data.tasks.annotation.vlm_caption.vlm_client import VLMClient
+from video2data.shared.tasks.annotation.vlm_caption.vlm_client import VLMClient
 
 
 def test_model_timeout_keeps_failed_record(config,tmp_path,monkeypatch):
     config['gpu_enabled']=True
     lock=tmp_path/'weights.json';atomic_json(lock,{'synthetic_test_only':True})
     config['qwen'].update(revision='test-only',weights_manifest=str(lock))
-    monkeypatch.setattr('video2data.deploy.models.gpu_runtime.verify_weights',lambda p:'test-only')
+    monkeypatch.setattr('video2data.shared.runtime.gpu_runtime.verify_weights',lambda p:'test-only')
     monkeypatch.setattr(models.time,'sleep',lambda n:None)
     calls=[]
     def timeout(self,payload):
@@ -31,7 +31,7 @@ def test_model_timeout_keeps_failed_record(config,tmp_path,monkeypatch):
 def test_illegal_model_json_keeps_raw_response(config,tmp_path,monkeypatch):
     config['gpu_enabled']=True
     config['qwen'].update(revision='test-only',weights_manifest='test-only')
-    monkeypatch.setattr('video2data.deploy.models.gpu_runtime.verify_weights',lambda p:'test-only')
+    monkeypatch.setattr('video2data.shared.runtime.gpu_runtime.verify_weights',lambda p:'test-only')
     monkeypatch.setattr(VLMClient,'_post',lambda self,payload:{'model':'Qwen/Qwen3.5-9B','choices':[{'message':{'content':'not JSON'}}]})
     folder=tmp_path/'run/artifacts/test/qwen/attempt';folder.mkdir(parents=True)
     result=models.annotate(config['inputs'][0],dict(readable=True,pts=[0,.1]),{'segments':[dict(segment_id='s1',start_frame=0,end_frame_exclusive=2)]},folder,config)
@@ -56,7 +56,7 @@ def test_truncated_output_retries_once_and_preserves_both_responses(config,tmp_p
     import json
     config['gpu_enabled']=True
     config['qwen'].update(revision='test-only',weights_manifest='test-only')
-    monkeypatch.setattr('video2data.deploy.models.gpu_runtime.verify_weights',lambda p:'test-only')
+    monkeypatch.setattr('video2data.shared.runtime.gpu_runtime.verify_weights',lambda p:'test-only')
     budgets=[]
     observation=dict(caption='测试视频中画面保持不变，没有观察到明显的相机运动或物体运动。',short_caption='test',scene='test',objects=[],visible_actions=[],completion='unknown',anomalies=[],evidence_frames=[0])
     def post(self,payload):

@@ -5,8 +5,8 @@ import logging
 import sys
 from pathlib import Path
 
-from video2data.common.lineage.client import Outbox
-from video2data.common.storage.local import read_json
+from video2data.shared.lineage.client import Outbox
+from video2data.shared.storage.local import read_json
 from .workflow import Workflow, review, trace, verify
 
 
@@ -26,11 +26,9 @@ def diagnostics_to_stderr():
 
 def main(argv=None):
     p = argparse.ArgumentParser(description="视频复核管线；默认不调用 GPU")
-    p.add_argument("action", choices=["init", "stages", "step", "result", "inspect", "run", "resume", "rescreen", "review", "publish", "verify", "trace", "lineage", "replay-lineage", "serve", "serve-generation"])
+    p.add_argument("action", choices=["init", "stages", "step", "result", "inspect", "run", "resume", "review", "publish", "verify", "trace", "lineage", "replay-lineage", "serve"])
     p.add_argument("--config", required=True)
     p.add_argument("--run-id")
-    p.add_argument("--source-run-id")
-    p.add_argument("--inspection-json")
     p.add_argument("--sample-id")
     p.add_argument("--frame", type=int, default=0)
     p.add_argument("--decision", choices=["keep", "reject", "pending"])
@@ -63,21 +61,13 @@ def main(argv=None):
             return 2
         print(json.dumps(output,ensure_ascii=False,indent=2))
         return 2 if output.get('execution') in {'partial','blocked','failed'} else 0
-    if args.action=='serve-generation':
-        from video2data.web.backend.server import serve_generation
-        serve_generation(root,args.port)
-        return
     run = args.run_id
-    if not run and args.action not in {"inspect", "run", "rescreen"}:
+    if not run and args.action not in {"inspect", "run"}:
         run = read_json(root / "latest.json")["run_id"]
     if args.action == "inspect":
-        from video2data.common.storage.local import sha256
+        from video2data.shared.storage.local import sha256
         output = dict(gpu_enabled=config["gpu_enabled"], inputs=[dict(sample_id=r["sample_id"],
             exists=Path(r["path"]).is_file(), hash_matches=sha256(r["path"])==r["sha256"]) for r in config["inputs"]])
-    elif args.action == "rescreen":
-        if not args.source_run_id:p.error("rescreen requires --source-run-id")
-        from .rescreen import rescreen
-        output = rescreen(config,args.source_run_id,run,args.inspection_json)
     elif args.action in {"run", "resume"}:
         output = Workflow(config, run, publish_legacy=False).execute(args.stop_after)
     elif args.action in {"verify", "lineage"}:

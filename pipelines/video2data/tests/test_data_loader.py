@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from video2data.common import DataLoader
+from video2data.shared import DataLoader
 
 
 def _write_source(items: list[dict], path: Path) -> Path:

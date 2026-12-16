@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from video2data.common.storage.local import atomic_json, sha256
+from video2data.shared.storage.local import atomic_json, sha256
 from video2data.core.stages.vipe import geometry_quality
 from video2data.core.stages.vipe.geometry_quality import (
     check_geometry,

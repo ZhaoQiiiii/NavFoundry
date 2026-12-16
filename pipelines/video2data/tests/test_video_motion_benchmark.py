@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from video2data.common.storage.local import atomic_json, sha256
+from video2data.shared.storage.local import atomic_json, sha256
 from video2data.scripts.validation import benchmark_video_motion as benchmark
 
 

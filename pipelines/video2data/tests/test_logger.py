@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-import video2data.common.utils.logger as L
-from video2data.common.utils.logger import get_logger, set_log_dir, set_log_file_name
+import video2data.shared.utils.logger as L
+from video2data.shared.utils.logger import get_logger, set_log_dir, set_log_file_name
 
 
 @pytest.fixture

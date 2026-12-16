@@ -8,11 +8,11 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-from video2data.common.io.video import validate_long_edge
-from video2data.common.storage.local import digest, read_json, safe_child, sha256
-from video2data.common.utils.timing import report as timing_report
-from video2data.configs.run_config import validate_sequence_export_policy
-from video2data.deploy.models.gpu_devices import DEFAULT_MIN_FREE_MEMORY_MB, validate_vipe_gpu_config
+from video2data.shared.io.video import validate_long_edge
+from video2data.shared.storage.local import digest, read_json, safe_child, sha256
+from video2data.shared.utils.timing import report as timing_report
+from video2data.shared.configs.run_config import validate_sequence_export_policy
+from video2data.shared.runtime.gpu_devices import DEFAULT_MIN_FREE_MEMORY_MB, validate_vipe_gpu_config
 from video2data.core.stages.vipe.geometry_quality import (
     check_geometry,
 )

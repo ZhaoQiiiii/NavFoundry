@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from shared.sequence_data import load_sequence, read_depth_m, validate_sequence
-from video2data.common.storage.local import atomic_json, sha256
+from video2data.shared.storage.local import atomic_json, sha256
 from video2data.core.stages.vipe.vipe_depth_entry import (
     write_prediction,
 )

@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from video2data.common.storage.local import (
+from video2data.shared.storage.local import (
     atomic_json,
     inventory,
     safe_child,

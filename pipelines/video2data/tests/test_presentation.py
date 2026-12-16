@@ -68,7 +68,7 @@ def test_names_are_stable_across_models_states_and_batch_order():
 
 
 def test_spatialvid_sample_names_use_the_same_prefix_everywhere():
-    from video2data.common.lineage.naming import sample_label
+    from video2data.shared.lineage.naming import sample_label
     row={'sample_id':'spatialvid_a5303d8f-4bfb-5360-bb29-bd9663a73a65', 'source':{'kind':'spatialvid'}}
     assert sample_label(row)=='SpatialVID · 视频 a5303d8f'
     assert row['sample_id'].endswith('a73a65')

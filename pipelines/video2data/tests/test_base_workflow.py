@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 from video2data.tests.mocks import MockData, MockWorkflow
-from video2data.common import DataLoader
+from video2data.shared import DataLoader
 
 # ── 可配置的输入输出路径 ──────────────────────────────────────────────────────
 DEFAULT_INPUT_PATH = Path("/manifold-obs/world_model_data/self_built/UE/test/teat.json")

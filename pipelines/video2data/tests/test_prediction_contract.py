@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from video2data.common.storage.local import read_json
+from video2data.shared.storage.local import read_json
 from video2data.core.stages.vipe.prediction_contract import (
     load_prediction,
     validate_prediction,

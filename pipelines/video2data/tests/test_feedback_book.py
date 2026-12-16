@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from video2data.tasks.evaluation.dataset_statistics.feedback_book import build, DATA
+from video2data.shared.tasks.evaluation.dataset_statistics.feedback_book import build, DATA
 
 
 class FeedbackBookTests(unittest.TestCase):

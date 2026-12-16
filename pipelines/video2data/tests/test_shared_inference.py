@@ -1,7 +1,7 @@
 import json
 import requests
 import pytest
-from video2data.common.inference import SharedModelClient, validate_shared_model
+from video2data.shared.inference import SharedModelClient, validate_shared_model
 
 
 def config():
@@ -19,7 +19,7 @@ def response(status=200,model="vision-test"):
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setenv("TEST_PIPELINE_KEY","test-credential-never-log")
-    monkeypatch.setattr("video2data.common.inference.gateway.time.sleep",lambda _:None)
+    monkeypatch.setattr("video2data.shared.inference.gateway.time.sleep",lambda _:None)
     return SharedModelClient(config())
 
 

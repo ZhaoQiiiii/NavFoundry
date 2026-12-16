@@ -13,18 +13,18 @@ import uuid
 
 from pathlib import Path
 
-from video2data.common.lineage.client import query_run, utc_now
-from video2data.common.lineage.naming import dataset_name
+from video2data.shared.lineage.client import query_run, utc_now
+from video2data.shared.lineage.naming import dataset_name
 
-from video2data.common.storage.local import canonical, check_files, digest, read_json, safe_child, sha256
+from video2data.shared.storage.local import canonical, check_files, digest, read_json, safe_child, sha256
 
 
-from video2data.common.io import video as media
+from video2data.shared.io import video as media
 from video2data.core.stages.vipe import shared as models
-from video2data.tasks.annotation.vlm_caption import parse_annotation
+from video2data.shared.tasks.annotation.vlm_caption import parse_annotation
 
 
-from video2data.publication import load_publication, trace
+from video2data.core.publication import load_publication, trace
 from video2data.core.stages.quality.scene_refinement import (
     SCENE_REFINEMENT_VERSION,
     effective_quality,
@@ -86,12 +86,12 @@ def validate_segmentation_coverage(frames, segments, skipped_ranges, analysis_wi
 def verify(root,run_id,live=False,version=None):
     root=Path(root); run=root/"runs"/str(uuid.UUID(run_id))
     folder,manifest,rows=load_publication(root,run_id,version)
-    from video2data.common.contracts.manifest import validate_manifest
+    from video2data.shared.contracts.manifest import validate_manifest
     for contract in ('asset','episode','segment','dataset'):
         validate_manifest(contract,read_json(folder/(contract+'_manifest.json')))
     check_files(folder,manifest["files"])
     if (folder / "catalog_manifest.json").exists():
-        from video2data.framework.catalog import validate_catalog
+        from video2data.core.framework.catalog import validate_catalog
         validate_catalog(read_json(folder / "catalog_manifest.json"))
     if sha256(folder/"samples.jsonl") != manifest["sample_manifest_sha256"]:
         raise ValueError("sample_manifest_hash_mismatch")
@@ -173,7 +173,7 @@ def verify(root,run_id,live=False,version=None):
     model_check = independent_model_check(folder, rows)
     semantic_check=None
     if any("semantic_gate" in r for r in rows):
-        from video2data.tasks.evaluation.multimodal_consistency import verify_screening
+        from video2data.shared.tasks.evaluation.multimodal_consistency import verify_screening
         semantic_check=verify_screening(folder,rows,config)
     derived=config.get("execution_mode")=="derived_semantic_rescreen"
     if derived:model_check["scope"]="reused_upstream_runtime_artifacts_not_new_model_calls"

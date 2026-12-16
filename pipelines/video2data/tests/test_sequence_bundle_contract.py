@@ -347,7 +347,7 @@ def test_sequence_schema_names_have_no_version_suffix():
 
 
 def test_unversioned_format_has_distinct_dataset_identity():
-    from video2data.common.storage.local import digest
+    from video2data.shared.storage.local import digest
 
     identity = build_sequence_dataset_identity({"batch_id": "batch_1"}, {})
     legacy = dict(identity["identity"])

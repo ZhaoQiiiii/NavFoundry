@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from video2data.common.storage.local import read_json
+from video2data.shared.storage.local import read_json
 from video2data.core.stages.export.managed_reports import (
     STAGE_ORDER,
 )

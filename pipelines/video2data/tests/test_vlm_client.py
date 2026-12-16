@@ -1,6 +1,6 @@
 """VLM client key rotation tests (no network or model calls)."""
 
-from video2data.tasks.annotation.vlm_caption.vlm_client import VLMClient
+from video2data.shared.tasks.annotation.vlm_caption.vlm_client import VLMClient
 
 
 def test_round_robin_keys():

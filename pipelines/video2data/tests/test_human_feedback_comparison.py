@@ -1,7 +1,7 @@
 """人标口径回归：混合原因、待确认、来源冲突均不能被统计吞掉。"""
 import copy
 import unittest
-from video2data.tasks.evaluation.dataset_statistics.human_feedback_comparison import compare, FeedbackHTML
+from video2data.shared.tasks.evaluation.dataset_statistics.human_feedback_comparison import compare, FeedbackHTML
 
 
 def fixture():
@@ -57,28 +57,5 @@ class TestHumanFeedback(unittest.TestCase):
         parser=FeedbackHTML();parser.feed('<script>alert(1)</script><script id="feedback-data" type="application/json">{"videos":[]}</script>')
         self.assertEqual(''.join(parser.parts),'{"videos":[]}')
         self.assertEqual(parser.matches,1)
-
-class TestHumanReportRoute(unittest.TestCase):
-    def test_only_matching_sources_are_exposed(self):
-        import tempfile, json
-        from unittest.mock import patch
-        from video2data.web.backend.annotation_comparison import dispatch
-        class Server:
-            def reply(self,status,payload):self.status=status;self.payload=payload
-        with tempfile.TemporaryDirectory() as tmp:
-            from pathlib import Path
-            root=Path(tmp)
-            row=dict(sample_id='s',source_sha256='hash',task='task',dataset='d',candidate=False,
-                     old_screening={},new_screening={},caption={'execution':'succeeded'})
-            (root/'index.json').write_text(json.dumps({'rows':[row]}))
-            report_path=root/'human.json';report_path.write_text(json.dumps({'rows':[{'sample_id':'s','source_sha256':'hash'}]}))
-            plan=dict(annotation_comparison=tmp,human_feedback_comparison=str(report_path));server=Server()
-            with patch('video2data.web.backend.annotation_comparison.report',return_value={}):
-                dispatch(server,'/api/annotation-comparison',{},plan)
-                self.assertEqual(server.status,200)
-                self.assertEqual(server.payload['human_comparison']['rows'][0]['sample_id'],'s')
-                report_path.write_text(json.dumps({'rows':[{'sample_id':'s','source_sha256':'changed'}]}))
-                dispatch(server,'/api/annotation-comparison',{},plan)
-                self.assertEqual(server.status,404)
 
 if __name__=='__main__':unittest.main()

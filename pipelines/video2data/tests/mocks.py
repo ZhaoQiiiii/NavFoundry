@@ -10,9 +10,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-from video2data.common import DataSaver
-from video2data.common.base.base_task import BaseTask
-from video2data.common.base.base_workflow import BaseWorkflow
+from video2data.shared import DataSaver
+from video2data.shared.base.base_task import BaseTask
+from video2data.shared.base.base_workflow import BaseWorkflow
 
 
 # ═════════════════════════════════════════════════════════════════════════════

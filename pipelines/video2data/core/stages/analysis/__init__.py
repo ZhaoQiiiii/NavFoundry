@@ -11,14 +11,14 @@
 
 from pathlib import Path
 
-from video2data.common.storage.local import atomic_json, digest
+from video2data.shared.storage.local import atomic_json, digest
 
 
 from video2data.core.stages.quality import DEFAULTS
 from video2data.core.stages.quality.scene_refinement import (
     effective_quality,
 )
-from video2data.common.utils.timing import timed, span
+from video2data.shared.utils.timing import timed, span
 
 @timed('analysis.partition_ranges')
 def partition(pts, cuts, max_seconds):

@@ -44,17 +44,18 @@ def test_asset_rejects_names_outside_assets_directory(name):
         resources.asset_path(name)
 
 
-def test_generated_page_exports_from_migrated_template(tmp_path):
-    from video2data.web.backend.dense_review import publish
-    root = tmp_path / "run"; root.mkdir()
-    output = tmp_path / "out"; output.mkdir()
-    (root / "index.json").write_text("{}")
-    (root / "execution.json").write_text("{}")
-    (output / "live_human_compare.json").write_text('{"rows": []}')
-    publish(root, output, once=True)
-    page = output / "dense_review.html"
-    assert page.is_file()
-    assert "live_execution.html" in page.read_text(encoding="utf-8")
+def test_results_page_has_no_removed_collection_ui():
+    page = resources.page_path("results.html").read_text(encoding="utf-8")
+    assert "/api/collections" not in page
+    assets = resources.asset_path("feedback_review.js").parent
+    for name in ("original_live_review.js", "prompt_human_models.js",
+                 "terra_luna_compare.js"):
+        assert not (assets / name).exists(), name
+
+
+def test_feedback_book_assets_are_served_with_the_book_module():
+    for name in ("feedback_book.js", "feedback_book.css"):
+        assert resources.asset_path(name).is_file()
 
 
 def test_server_serves_migrated_pages_and_assets(tmp_path):

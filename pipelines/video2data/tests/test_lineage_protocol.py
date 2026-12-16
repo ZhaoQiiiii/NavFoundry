@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 import requests
 
-from video2data.common.lineage.client import Outbox, clean_error, make_event, validate_event
+from video2data.shared.lineage.client import Outbox, clean_error, make_event, validate_event
 
 
 def state():
@@ -97,10 +97,10 @@ def test_offline_replay_identical_event_and_dedup(tmp_path):
     event = make_event(state(), "START")
     p = box.enqueue(event); original = p.read_bytes()
     assert box.enqueue(event) == p
-    with patch("video2data.common.lineage.client.requests.post", side_effect=requests.ConnectionError("SECRET")):
+    with patch("video2data.shared.lineage.client.requests.post", side_effect=requests.ConnectionError("SECRET")):
         assert box.drain(attempts=1)["pending"] == 1
     assert p.read_bytes() == original
-    with patch("video2data.common.lineage.client.requests.post", return_value=response(201)) as post:
+    with patch("video2data.shared.lineage.client.requests.post", return_value=response(201)) as post:
         report = box.drain(attempts=1)
         assert report["pending"] == 0 and report["last_error"] is None
         assert b"SECRET" not in (tmp_path / "delivery_audit.json").read_bytes()
@@ -112,14 +112,14 @@ def test_offline_replay_identical_event_and_dedup(tmp_path):
 @pytest.mark.parametrize("status", [429, 500])
 def test_transient_status_retries_and_recovers(tmp_path, status):
     box = Outbox(tmp_path, "http://127.0.0.1:1"); box.enqueue(make_event(state(), "START"))
-    with patch("video2data.common.lineage.client.requests.post", side_effect=[response(status), response(201)]) as post, patch("video2data.common.lineage.client.time.sleep"):
+    with patch("video2data.shared.lineage.client.requests.post", side_effect=[response(status), response(201)]) as post, patch("video2data.shared.lineage.client.time.sleep"):
         report = box.drain(attempts=2)
     assert post.call_count == 2 and report["pending"] == 0 and report["last_error"] is None
 
 
 def test_bad_request_preserved_not_retried(tmp_path):
     box = Outbox(tmp_path, "http://127.0.0.1:1"); p = box.enqueue(make_event(state(), "START"))
-    with patch("video2data.common.lineage.client.requests.post", return_value=response(400)) as post:
+    with patch("video2data.shared.lineage.client.requests.post", return_value=response(400)) as post:
         report = box.drain(attempts=3)
     assert post.call_count == 1 and p.is_file() and report["pending"] == 1
     assert report["last_error"] == {"type": "HTTPError", "status": 400}

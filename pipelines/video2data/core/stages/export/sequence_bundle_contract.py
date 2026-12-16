@@ -10,7 +10,7 @@ from pathlib import Path
 
 import jsonschema
 
-from video2data.common.storage.local import digest, read_json
+from video2data.shared.storage.local import digest, read_json
 
 SEQUENCE_RECORD_SCHEMA_VERSION = "zero-foundry/sequence"
 SEQUENCE_INDEX_SCHEMA_VERSION = "zero-foundry/sequence-index"
@@ -41,7 +41,7 @@ WINDOW_POLICY_KEYS = {
     "history_seconds", "frame_offsets_seconds", "pts_tolerance_seconds",
     "history_min_points",
 }
-SCHEMA_DIRECTORY = Path(__file__).resolve().parents[3] / "schemas"
+SCHEMA_DIRECTORY = Path(__file__).resolve().parents[3] / "shared" / "schemas"
 SEQUENCE_INDEX_SCHEMA_PATH = SCHEMA_DIRECTORY / "sequence_index.schema.json"
 SEQUENCE_BUNDLE_SCHEMA_PATH = SCHEMA_DIRECTORY / "sequence_bundle.schema.json"
 REMOTE_URI_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")

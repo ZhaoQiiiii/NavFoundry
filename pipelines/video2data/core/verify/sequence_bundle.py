@@ -10,7 +10,7 @@ or the workflow.
 import json
 from pathlib import Path
 
-from video2data.common.storage.local import (
+from video2data.shared.storage.local import (
     check_files,
     read_json,
     safe_child,

@@ -7,7 +7,7 @@ scale is exportable but is never promoted to ground truth.
 import numpy as np
 from pathlib import Path
 
-from video2data.common.storage.local import read_json, safe_child, sha256
+from video2data.shared.storage.local import read_json, safe_child, sha256
 
 PREDICTION_SCHEMA_VERSION = "zerofoundry-phase1-prediction-v1"
 ARTIFACT_MODES = ("pose_only", "depth_pose")

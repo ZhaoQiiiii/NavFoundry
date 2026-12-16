@@ -21,12 +21,12 @@ from pathlib import Path
 import numpy as np
 
 
-from video2data.common.storage.local import atomic_json, sha256
+from video2data.shared.storage.local import atomic_json, sha256
 
 
-from video2data.deploy.models.gpu_runtime import gpu_environment
-from video2data.deploy.models import gpu_runtime
-from video2data.deploy.models.gpu_devices import (
+from video2data.shared.runtime.gpu_runtime import gpu_environment
+from video2data.shared.runtime import gpu_runtime
+from video2data.shared.runtime.gpu_devices import (
     resolve_vipe_gpu_ids,
     resolve_vipe_workers,
     validate_gpu_memory,

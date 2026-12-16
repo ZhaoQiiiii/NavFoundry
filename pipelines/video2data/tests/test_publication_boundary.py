@@ -10,7 +10,7 @@ def test_publication_and_workflow_import_without_web_backend(tmp_path):
     environment['PYTHONPATH'] = str(Path(__file__).resolve().parents[2])
     result = subprocess.run([
         sys.executable, '-c',
-        'import sys; from video2data.publication import load_publication, trace, review, publish_revision; '
+        'import sys; from video2data.core.publication import load_publication, trace, review, publish_revision; '
         'from video2data.core.workflow import Workflow; '
         'assert not any(name == "web" or name.startswith("web.") for name in sys.modules)',
     ], cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=30)

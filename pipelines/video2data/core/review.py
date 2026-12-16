@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from video2data.common.storage.local import (
+from video2data.shared.storage.local import (
     check_files, digest, read_json, safe_child, sha256,
 )
 from video2data.core.stages.export.sequence_bundle_contract import (

@@ -13,12 +13,12 @@ import shutil
 from pathlib import Path
 
 
-from video2data.common.storage.local import atomic_json, digest, sha256
-from video2data.common.utils.timing import timed, span
+from video2data.shared.storage.local import atomic_json, digest, sha256
+from video2data.shared.utils.timing import timed, span
 
 
 from video2data.core.stages.vipe import shared as models
-from video2data.tasks.annotation.vlm_caption import local_endpoint, parse_annotation
+from video2data.shared.tasks.annotation.vlm_caption import local_endpoint, parse_annotation
 models.local_endpoint = local_endpoint
 models.parse_annotation = parse_annotation
 

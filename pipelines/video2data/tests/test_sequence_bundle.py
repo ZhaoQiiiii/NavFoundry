@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from shared.sequence_data import load_sequence, read_depth_m
-from video2data.common.storage.local import atomic_json, digest, read_json, sha256
+from video2data.shared.storage.local import atomic_json, digest, read_json, sha256
 from video2data.core.stages.export.sequence_bundle import (
     export_sequence_dataset,
 )

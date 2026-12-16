@@ -2,7 +2,7 @@
 
 import pytest
 
-from video2data.common.io import layout
+from video2data.shared.io import layout
 
 
 def test_returns_video_id():

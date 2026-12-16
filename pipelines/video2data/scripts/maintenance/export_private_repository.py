@@ -10,7 +10,7 @@ import zipfile
 
 TOKEN=re.compile(rb"(?:sk-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
 BANNED_SUFFIXES={".mp4",".bag",".pt",".pth",".safetensors",".ckpt",".pem",".key",".env"}
-SKIP={".gitmodules","video2data/nav_generation/vendor/nav_t2v_pipeline_snapshot_20261005.zip"}
+SKIP={".gitmodules"}
 def scan(path):
     rows=[]
     if TOKEN.search(path.read_bytes()):rows.append(path.name)

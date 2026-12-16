@@ -1,8 +1,8 @@
 import json
 import pytest
-from video2data.tasks.annotation.vlm_caption import parse_annotation, annotation_schema
+from video2data.shared.tasks.annotation.vlm_caption import parse_annotation, annotation_schema
 from video2data.core.stages.export.media_bundle import export_bundles
-from video2data.common.storage.local import read_json
+from video2data.shared.storage.local import read_json
 
 
 def observation():

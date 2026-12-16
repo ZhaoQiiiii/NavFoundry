@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from video2data.configs.sections import (
+from video2data.shared.configs.sections import (
     load_video_source_kind,
     load_video_template,
 )

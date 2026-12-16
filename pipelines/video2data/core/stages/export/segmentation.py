@@ -7,14 +7,14 @@
 
 
 
-from video2data.common.storage.local import atomic_json, atomic_bytes, canonical, digest
+from video2data.shared.storage.local import atomic_json, atomic_bytes, canonical, digest
 
 
-from video2data.common.io.video import extract_clip
+from video2data.shared.io.video import extract_clip
 from video2data.core.stages.quality import DEFAULTS
 from video2data.core.stages.analysis import prepare_analysis
 from video2data.core.stages.export.clip_policy import review_range_rejection
-from video2data.common.utils.timing import timed, span
+from video2data.shared.utils.timing import timed, span
 
 
 def pose_status_for_window(pose, window_id):

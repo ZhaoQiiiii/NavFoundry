@@ -1,4 +1,4 @@
-from video2data.common.lineage.naming import dataset_name, job_name, wire_namespace, wire_event
+from video2data.shared.lineage.naming import dataset_name, job_name, wire_namespace, wire_event
 
 
 def test_new_readable_identity_retains_full_digest_and_old_batches_unchanged():
@@ -42,10 +42,10 @@ def test_expanded_batch_is_explicit_and_bounded(tmp_path):
 
 def test_readable_names_reach_serialized_event(tmp_path):
     import uuid
-    from video2data.common.lineage.client import make_event
+    from video2data.shared.lineage.client import make_event
     cfg={'lineage_naming':'zh_v1','qwen':{'model':'deepseek-v4.1-flash-1017-h20'}}
     manifest=tmp_path/'manifest.json';manifest.write_text('{}')
-    from video2data.common.storage.local import sha256
+    from video2data.shared.storage.local import sha256
     state=dict(run_id=str(uuid.uuid4()),namespace='test-readable',job_name=job_name(cfg,'caption'),
         stage='caption',input_dataset=dataset_name(cfg,'vipe_'+'a'*64),batch_id='test',
         code_sha256='a'*64,parameters={},processing_status='succeeded',training_eligible=False,
@@ -75,8 +75,8 @@ def test_namespace_transport_is_stable_and_preserves_source_events():
 
 def test_outbox_keeps_original_and_audits_transport(tmp_path,monkeypatch):
     import uuid
-    from video2data.common.lineage.client import Outbox,make_event
-    from video2data.common.storage.local import read_json,sha256,digest
+    from video2data.shared.lineage.client import Outbox,make_event
+    from video2data.shared.storage.local import read_json,sha256,digest
     state=dict(run_id=str(uuid.uuid4()),namespace='中文批次',job_name='文件登记',stage='register',
                input_dataset='原视频',batch_id='test',code_sha256='a'*64,parameters={},processing_status='running',training_eligible=False)
     event=make_event(state,'START');box=Outbox(tmp_path/'box','http://127.0.0.1:15000')
@@ -85,7 +85,7 @@ def test_outbox_keeps_original_and_audits_transport(tmp_path,monkeypatch):
         import json
         from types import SimpleNamespace
         calls.append(json.loads(kw['data']));return SimpleNamespace(status_code=201)
-    monkeypatch.setattr('video2data.common.lineage.client.requests.post',post)
+    monkeypatch.setattr('video2data.shared.lineage.client.requests.post',post)
     assert box.drain(attempts=1)['pending']==0
     assert (box.root/'sent'/path.name).read_bytes()==original
     receipt=read_json(box.root/'transport'/path.name)

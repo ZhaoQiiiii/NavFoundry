@@ -12,8 +12,6 @@ import json
 
 import re
 
-import shutil
-
 import uuid
 
 import zipfile
@@ -28,26 +26,26 @@ import contextlib
 
 from pathlib import Path
 
-from video2data.common.lineage.client import Outbox, make_event
-from video2data.common.lineage.naming import dataset_name, job_name
+from video2data.shared.lineage.client import Outbox, make_event
+from video2data.shared.lineage.naming import dataset_name, job_name
 
-from video2data.common.storage.local import atomic_bytes, atomic_json, check_files, digest, inventory, locked, read_json, sha256
+from video2data.shared.storage.local import atomic_bytes, atomic_json, check_files, digest, inventory, locked, read_json, sha256
 
 
 from video2data.core.stages.vipe import shared as models
-from video2data.tasks.annotation.vlm_caption import local_endpoint
+from video2data.shared.tasks.annotation.vlm_caption import local_endpoint
 
-from video2data.deploy.models.gpu_runtime import qwen_service
-from video2data.common.base.base_workflow import BaseWorkflow
-from video2data.common.utils.timing import recorded_run, timed, span
+from video2data.shared.runtime.gpu_runtime import qwen_service
+from video2data.shared.base.base_workflow import BaseWorkflow
+from video2data.shared.utils.timing import recorded_run, timed, span
 
-from video2data.common.contracts import TaskContext, TaskResult, reject_embedded_secrets
+from video2data.shared.contracts import TaskContext, TaskResult, reject_embedded_secrets
 
-from video2data.tasks.registry import LEGACY_VIDEO_ORDER, REGISTRY, VIDEO_ORDER
+from video2data.shared.tasks.registry import LEGACY_VIDEO_ORDER, REGISTRY, VIDEO_ORDER
 from video2data.core.stages.export.managed_reports import (
     STAGE_ORDER,
 )
-from video2data.publication import load_publication, trace, review, publish_revision
+from video2data.core.publication import load_publication, trace, review, publish_revision
 from video2data.core.verify.video import (
     independent_model_check,
     independent_vipe_check,
@@ -61,7 +59,7 @@ from video2data.core.stages.export import publish
 from .stage_labels import LEGACY_STAGES as STAGES
 
 __all__=['Workflow','STAGES','register','publish','review','trace','verify','load_publication',
-         'publish_revision','independent_model_check','snapshot','validate_config','validate_generation_origin',
+         'publish_revision','independent_model_check','snapshot','validate_config',
          'sequence_run_verification']
 
 
@@ -156,7 +154,7 @@ def validate_config(config):
     if type(config["gpu_enabled"]) is not bool or not 1 <= len(config["inputs"]) <= limit:
         raise ValueError("invalid_scope")
     if config["qwen"].get("mode") == "shared":
-        from video2data.common.inference import validate_shared_model
+        from video2data.shared.inference import validate_shared_model
         validate_shared_model(config["qwen"])
     else:
         local_endpoint(config["qwen"]["endpoint"])
@@ -174,26 +172,7 @@ def validate_config(config):
                 raise ValueError("unsafe_input_path")
             if not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]):
                 raise ValueError("invalid_sha256")
-    validate_generation_origin(config)
     return config
-
-
-def validate_generation_origin(config):
-    upstream=config.get('upstream',{})
-    if upstream.get('kind')!='nav_generation':return None
-    path=Path(upstream['manifest_path'])
-    actual=sha256(path)
-    if actual!=upstream['manifest_sha256'] or upstream['dataset_version']!='generated_'+actual:
-        raise ValueError('generation_manifest_hash_mismatch')
-    payload=read_json(path)
-    from video2data.common.contracts.manifest import validate_manifest
-    validate_manifest('generation',payload)
-    if payload['namespace']!=config['namespace'] or upstream['namespace']!=config['namespace'] or payload['producer_run_id']!=upstream['run_id']:
-        raise ValueError('generation_namespace_or_run_mismatch')
-    if sorted(payload['inputs'],key=lambda r:r['sample_id'])!=sorted(config['inputs'],key=lambda r:r['sample_id']):
-        raise ValueError('generation_input_manifest_mismatch')
-    check_files(Path(payload['work_root']),payload['files'])
-    return payload
 
 
 class Workflow(BaseWorkflow):
@@ -389,14 +368,6 @@ class Workflow(BaseWorkflow):
                 hostname=platform.node(),gpu_used=False if not self.config["gpu_enabled"] else "not_yet_verified",
                 packages={name:importlib.metadata.version(name) for name in ("numpy","scipy","scenedetect","opencv-python-headless","openlineage-python","requests")},
                 ffmpeg=subprocess.run(["ffmpeg","-version"],capture_output=True,text=True).stdout.splitlines()[0]))
-            generation=validate_generation_origin(self.config)
-            if generation:
-                origin=self.run/'artifacts/generation_origin';origin.mkdir(parents=True,exist_ok=True)
-                atomic_json(origin/'generation_manifest.json',generation)
-                producer=Path(self.config['upstream']['manifest_path']).parent
-                for name in ('code_bundle.zip','code_manifest.json','history.json'):
-                    shutil.copyfile(producer/name,origin/name)
-                atomic_json(self.run/'upstream.json',self.config['upstream'])
         self.emit(self.state("workflow",self.id,self.input_node(),parent=False),"START")
 
     def operations(self, rows):

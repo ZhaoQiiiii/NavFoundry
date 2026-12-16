@@ -7,7 +7,7 @@ No arrays, credentials or absolute working paths enter the reports.
 """
 from collections import Counter
 
-from video2data.tasks.registry import VIDEO_ORDER
+from video2data.shared.tasks.registry import VIDEO_ORDER
 from video2data.core.stages.export.report_common import (
     REPORTS_SCHEMA_VERSION,
     SAFE_NAME,

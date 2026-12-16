@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from video2data.deploy.models.gpu_devices import (
+from video2data.shared.runtime.gpu_devices import (
     DEFAULT_MIN_FREE_MEMORY_MB,
     detect_gpu_ids,
     detect_gpu_memory,
@@ -19,7 +19,7 @@ def test_detect_gpu_ids_from_nvidia_smi(monkeypatch):
         assert command[:2] == ["nvidia-smi", "--query-gpu=index"]
         return SimpleNamespace(returncode=0, stdout="0\n1\n")
 
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.subprocess.run", fake_run)
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.subprocess.run", fake_run)
     assert detect_gpu_ids({}) == [0, 1]
 
 
@@ -27,7 +27,7 @@ def test_detect_gpu_ids_respects_visible_devices(monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("nvidia-smi must not run when CUDA_VISIBLE_DEVICES is set")
 
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.subprocess.run", forbidden)
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.subprocess.run", forbidden)
     assert detect_gpu_ids({"CUDA_VISIBLE_DEVICES": "0"}) == [0]
     assert detect_gpu_ids({"CUDA_VISIBLE_DEVICES": "1"}) == [1]
     assert detect_gpu_ids({"CUDA_VISIBLE_DEVICES": ""}) == []
@@ -39,7 +39,7 @@ def test_detect_gpu_ids_resolves_uuids(monkeypatch):
         assert "index,uuid" in command[1]
         return SimpleNamespace(returncode=0, stdout="0, GPU-aaa\n1, GPU-bbb\n")
 
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.subprocess.run", fake_run)
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.subprocess.run", fake_run)
     assert detect_gpu_ids({"CUDA_VISIBLE_DEVICES": "GPU-bbb"}) == [1]
 
 
@@ -47,7 +47,7 @@ def test_detect_gpu_ids_reports_missing_nvidia_smi(monkeypatch):
     def fake_run(*args, **kwargs):
         raise FileNotFoundError("nvidia-smi")
 
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.subprocess.run", fake_run)
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.subprocess.run", fake_run)
     with pytest.raises(ValueError, match="gpu_detection_failed"):
         detect_gpu_ids({})
 
@@ -87,7 +87,7 @@ def test_detect_gpu_memory_parses_nvidia_smi(monkeypatch):
                            "--format=csv,noheader,nounits"]
         return SimpleNamespace(returncode=0, stdout="0, 8192, 7000\n1, 40960, 26105\n")
 
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.subprocess.run", fake_run)
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.subprocess.run", fake_run)
     assert detect_gpu_memory({}) == {
         0: {"total_mb": 8192, "free_mb": 7000},
         1: {"total_mb": 40960, "free_mb": 26105},
@@ -107,15 +107,15 @@ def test_detect_gpu_memory_reports_failures(monkeypatch, failure):
             return SimpleNamespace(returncode=0, stdout="0, 8192\n")
         return SimpleNamespace(returncode=0, stdout="")
 
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.subprocess.run", fake_run)
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.subprocess.run", fake_run)
     with pytest.raises(ValueError, match="gpu_detection_failed"):
         detect_gpu_memory({})
 
 
 def fake_hardware(monkeypatch, visible, memory):
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.detect_gpu_ids",
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.detect_gpu_ids",
                         lambda environment=None: visible)
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.detect_gpu_memory",
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.detect_gpu_memory",
                         lambda environment=None: memory)
 
 
@@ -179,9 +179,9 @@ def test_validate_gpu_memory_zero_disables_detection(monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("GPU detection must not run when the check is disabled")
 
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.detect_gpu_ids", forbidden)
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.detect_gpu_memory", forbidden)
-    monkeypatch.setattr("video2data.deploy.models.gpu_devices.subprocess.run", forbidden)
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.detect_gpu_ids", forbidden)
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.detect_gpu_memory", forbidden)
+    monkeypatch.setattr("video2data.shared.runtime.gpu_devices.subprocess.run", forbidden)
     assert validate_gpu_memory({"gpus": [0, 1], "min_free_memory_mb": 0}) == {}
 
 
