@@ -1,39 +1,31 @@
-> 历史记录：本文描述 2026-12-15 之前的运行；`source_pose` 与 Pi3/Pi3X 已从当前代码删除，保留内容仅用于追溯。
-
 # 阶段与子步骤计时
 
-位置没有改变：通用计时器在 `video2data/common/utils/timing.py`，算法仍在原来的七类 `tasks` 目录，页面在 `pipelines/video2data/core/web/frontend/pages/timing.html`。固定顺序仍为接入、预处理、对齐、标注、切分、复核发布。
+通用计时器在 `shared/utils/timing.py`，阶段实现位于 `core/stages/`，导出脚本为 `scripts/reports/export_timing.py`。当前主链固定为 `register → quality → analysis → vipe`，`export` 是终态操作；旧九阶段链路与 `/timing`、`/overview` 等旧页面已退出支持。
 
 ## 怎么看
 
-运行后打开 `/timing`。页面提供阶段条形图、逐视频结果、可展开的调用层次，以及每次观察 / 比对请求的耗时与 Token 用量。点击样本返回原视频、轨迹和证据页。旧运行没有子步骤记录时明确显示缺失，不能从旧阶段总时间反推出子项。
+当前 Run 的计时写入 `runs/<run_id>/timing/spans.jsonl`。`manual_stage_smoke.py`、`/api/stage-preview` 与导出脚本读取同一份记录；页面入口只保留当前 Run 的 `/manual` 与 `/lineage`。
 
-导出：`python pipelines/video2data/scripts/reports/export_timing.py --root <数据根> --run-id <运行ID> --output <新的目录>`，生成完整 JSON、子步骤 CSV 和逐请求 CSV。CSV 的 inclusive / exclusive 两列分别是包含下级 / 自身时间，不能混加；导出目录必须不存在，避免覆盖历史。
+导出：
 
-每次执行追加 `runs/<run_id>/timing/spans.jsonl`：
+```bash
+PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/reports/export_timing.py   --root <数据根> --run-id <运行ID> --output <新的目录>
+```
+
+脚本从 Run 的 `results.json`（或阶段回退）与 `timing/spans.jsonl` 生成 `benchmark.json` 和 `substeps.csv`，不读取旧 `publication.json`、不生成请求明细 CSV。`benchmark.json` 记录 Run 身份、状态、样本数、阶段耗时、attempt 数、未配对 span 数和详细记录。没有 `spans.jsonl`（或没有可记录 span）时，`available=false` 且给出 `reason`，`total_wall_seconds` 为 `null`，不伪造 0 耗时。导出目录必须不存在，避免覆盖历史结果。
+
+每次执行追加 `timing/spans.jsonl`：
 
 - `run`：一次执行 / 恢复尝试；恢复不会覆盖原时间记录。
-- `stage`：真实工作流阶段，另列文件冻结、血缘投递、独立验收。
+- `stage`：实际工作流阶段，另列文件冻结、血缘投递、独立验收。
 - `sample`：同一阶段内的单条视频。
-- `substep`：解码、抽帧、请求、解析、转码、哈希、落盘等。
-- `accumulated`：视频逐帧循环里的解码、指标计算、pHash、预览图写入，累积后一次记录。
+- `substep`：解码、抽帧、哈希、落盘等。
+- `accumulated`：视频逐帧循环里的解码、指标计算、预览图写入，累积后一次记录。
 
-`seconds` 是包含下级的单调时钟时间，`self_seconds` 扣除直接子步骤。父子不能再相加。框架胶水、循环管理和未单独打点工作留在父节点“自身”，不会伪造为纯算法时间。完成的 START / END 配对才进入统计；进程异常退出留下的未配对记录单列。
+`seconds` 是包含下级的单调时钟时间，`self_seconds` 扣除直接子步骤。父子不能再相加。框架胶水、循环管理和未单独打点工作留在父节点“自身”，不伪造为纯算法时间。完成的 START / END 配对才进入统计；进程异常退出留下的未配对记录单列。`substeps.csv` 的 inclusive / exclusive 两列分别是包含下级 / 自身时间，不能混加。并发算子未来应分别报告资源累计时间和墙钟时间，不能直接套用串行相加口径。
 
-本版会同步写入计时日志，因此上级耗时也包含计时日志落盘开销；这不是零开销的纯算子性能测试。父节点“自身”包含这类开销。并发算子未来应分别报告资源累计时间和墙钟时间，不能直接套用串行相加口径。
+本版会同步写入计时日志，因此上级耗时也包含计时日志落盘开销；这不是零开销的纯算子性能测试。
 
-## 模型接口的边界
+## 历史说明
 
-沿用 `video2data/common/inference/gateway.py` 的共享接口适配。只记录凭据环境变量名，不写密钥；固定模型标识、明确视觉与结构化输出能力。HTTP 时间包含网络、服务端排队和推理，不能据此声称测到了单独的 GPU 推理时间。
-
-调用前要验证文字、结构化输出和两组互换内容的图片。单张图片成功不等于多帧请求一定可用：上下文上限、图片 Token、输出额度都影响是否接收。服务明确报上下文超限时记录 `shared_context_limit_exceeded`，不自动删除图片或切换模型。
-
-`max_frames`、`sample_fps`、`max_output_tokens`、`truncation_retry_tokens` 均冻结在模型配置。抽帧包含首尾；超过上限时均匀覆盖，实际帧号和 PTS 写入 request，不能再宣称每秒完整取到目标帧数。改变配置创建新运行。
-
-## 如何做模型对照
-
-固定同一组视频哈希、参考描述、抽帧参数、图像编码参数、提示词和输出额度。分别报告完整阶段时间、真实请求总时间、请求数、成功 / 解析失败数、输入输出 Token 和模型启动时间。已有在线服务和本地冷启动不是相同条件，应注明。不同模型没有人工真值时，只比较运行和响应时间，不给准确率排名。
-
-两阶段对照固定的是证据与提示词模板：第二步各自使用第一步的观察，完整请求并不逐字相同。若同一输出预算只让一个模型成功，必须报告另一个模型的截断和重试，不能宣传为质量等效的加速比。
-
-SpatialVID 使用数据集自带的估计轨迹；不为计时再跑一遍 Pi3 / ViPE。轨迹估计显示不适用，轨迹导入单独计时。文件成功、模型解析成功、语义一致、人审通过与训练准入仍然分开。
+2026-10-23 / 2026-10-26 的 Qwen、DeepSeek、标注、切分和发布阶段耗时属于旧九阶段链路的历史记录，保留在历史文档与冻结证据中，不再对应当前代码的 `export_timing.py` 输出，也不作为当前主链验收结果。

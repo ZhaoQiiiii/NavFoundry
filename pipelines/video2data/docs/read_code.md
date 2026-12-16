@@ -1,6 +1,6 @@
 # 按一个视频读懂代码
 
-先打开 `shared/tasks/registry.py`。它只有一页，列出了阶段顺序和每个算法的位置。接下来按下面的路线读，不用一开始看完整个仓库。
+先打开 `core/stages/registry.py`。它只有一页，列出了当前四阶段、终态导出/验收的地址和顺序。接下来按下面的路线读，不用一开始看完整个仓库。
 
 本批 200 条输入的来源和取样边界属于历史运行记录，见 [取样修正](sampling_policy.md)。这里讲的是后续运行可用的源码；已运行批次使用当时冻结的代码，补注释不会改写它的历史记录。
 
@@ -8,18 +8,18 @@
 
 ```mermaid
 flowchart TD
-    S[来源适配：视频 / 连续图像 / 生成清单] --> I[输入清单：路径、哈希、来源]
-    I --> W[工作流：单步或批量启动]
-    W --> P[预处理：画质、重复、镜头候选与分析范围]
-    P --> A[对齐：ViPE 估计相机轨迹]
-    A --> N[标注：完整 Caption、指令比对、冲突检查]
-    N --> C[切分：按已标注范围导出视频]
-    C --> D[复核包：视频 + Caption + 轨迹 + 帧映射]
-    D --> R[结果页面：查看、下载、回查]
+    S[来源准备：视频 / 连续图像 / 生成清单] --> I[输入清单：路径、哈希、来源]
+    I --> W[工作流：单步或批量启动，checkpoint]
+    W --> R[register：核验并登记来源]
+    R --> Q[quality：解码、PTS、画质指标]
+    Q --> A[analysis：镜头候选与分析窗口]
+    A --> V[vipe：估计相机轨迹、深度与内参]
+    V --> E[export：sequence 包与来源级报告]
+    E --> X[verify：当前 Run 与包回读验收]
     W -.每个实际阶段.-> L[OpenLineage 事件 → 本地 outbox → Marquez → PostgreSQL]
 ```
 
-`shared/tasks` 是做事的函数，`core` 决定什么时候调用，`shared` 负责共用的存储和血缘，`web` 把真实结果展示出来。生成、筛查和 ROS 旁支已删除，Scene2Data 采集模块保持独立。
+`core` 决定什么时候调用，`core/stages`、`core/export` 和 `core/verify` 做实际工作，`shared` 负责共用存储、合同、配置和血缘，`web` 把真实结果展示出来。旧九阶段链、Qwen/Caption、切分/旧发布页面、生成/筛查/ROS 旁支已退出，Scene2Data 采集模块保持独立。
 
 ## 2. 按这个顺序打开文件
 
@@ -27,43 +27,39 @@ flowchart TD
 
 | 顺序 | 文件 / 函数 | 读懂什么就可以继续 |
 |---|---|---|
-| ① | [shared/tasks/registry.py](../../shared/tasks/registry.py) · `REGISTRY`、`VIDEO_ORDER` | 主链阶段名对应哪个函数；为什么先估计轨迹、最后导出切片 |
-| ② | [manual.py](../../core/manual.py) · `initialize`、`step` | 单步只做指定步骤；缺少上游直接报错，不偷偷跑整条线 |
-| ③ | [workflow.py](../../core/workflow.py) · `Workflow.operations`、`run_operation` | 算法怎样拿到上游结果；怎样记录状态、耗时、缓存和血缘 |
-| ④ | [media_quality_filter](../../core/stages/quality/__init__.py) · `quality` | 顺序解码，检查时间戳、模糊、亮度、冻结等；异常保留供复核 |
-| ⑤ | [prepare_analysis](../../core/stages/analysis/__init__.py) · `prepare_analysis`、`partition` | 镜头检测如何决定候选边界，长镜头怎样受时长上限约束 |
-| ⑥ | [camera_pose_estimate](../../core/stages/vipe/__init__.py) | 固定调用 ViPE，并保存实际帧映射 |
-| ⑦ | [vlm_caption](../../shared/tasks/annotation/vlm_caption/__init__.py) · `OBSERVE`、`COMPARE`、`annotate` | 模型先独立看画面写一整段 Caption，再对照参考指令；两次结果分别保存 |
-| ⑧ | [semantic_gate.py](../../shared/tasks/annotation/task_annotate/semantic_gate.py) · `assess` | 描述和结论矛盾、证据不足时为什么不能直接算“相符” |
-| ⑨ | [segmentation](../../core/stages/export/segmentation.py) · `segmentation` | 此时才导出 MP4，原帧号、PTS、Caption 和轨迹都要对应 |
-| ⑩ | [media_bundle.py](../../core/stages/export/media_bundle.py) · `export_bundles` | 把视频、完整 Caption、轨迹及来源映射放进同一个可校验交接包 |
-| ⑪ | [lineage/client.py](../../shared/lineage/client.py) · `Outbox` | 事件先存本地再发送；断网后补发事件，不重新计算视频 |
-| ⑫ | [core/web/backend/dataset_review.py](../../core/web/backend/dataset_review.py) | 页面读取哪份冻结结果，单帧如何查回源文件 |
+| ① | [core/stages/registry.py](../core/stages/registry.py) · `REGISTRY`、`VIDEO_ORDER` | 主链四阶段对应哪个函数；为什么 export 是终态操作 |
+| ② | [core/manual.py](../core/manual.py) · `initialize`、`step` | 单步只做指定步骤；缺少上游直接报错，不偷偷跑整条线 |
+| ③ | [core/workflow.py](../core/workflow.py) · `Workflow.operations`、`run_operation` | 算法怎样拿到上游结果；怎样记录状态、耗时、缓存和血缘 |
+| ④ | [core/stages/quality/stage.py](../core/stages/quality/stage.py) · `quality` | 顺序解码，检查时间戳、模糊、亮度、冻结等；异常保留供复核 |
+| ⑤ | [core/stages/analysis/stage.py](../core/stages/analysis/stage.py) · `prepare_analysis`、`partition` | 镜头检测如何决定候选边界，长镜头怎样受时长上限约束 |
+| ⑥ | [core/stages/vipe/__init__.py](../core/stages/vipe/__init__.py) · `estimate`、`vipe_pose` | 固定调用 ViPE，保存深度/位姿、源帧映射和预测合同 |
+| ⑦ | [core/export/sequence_bundle.py](../core/export/sequence_bundle.py) · `export_sequence_dataset` | 原子写 sequence 包、来源级报告、复核页和根清单 |
+| ⑧ | [core/export/snapshot.py](../core/export/snapshot.py) · `managed_run_snapshot` | 只从当前 Run 的 rows、预测产物和状态构造导出输入 |
+| ⑨ | [core/verify/video.py](../core/verify/video.py) · `sequence_run_verification`、`independent_vipe_check` | 独立回读当前 Run 的 CPU 与 ViPE 证据，不照抄 succeeded 标记 |
+| ⑩ | [core/verify/sequence_bundle.py](../core/verify/sequence_bundle.py) · `verify_sequence_dataset` | 包级哈希、清单、报告和 sequence 记录回读验收 |
+| ⑪ | [shared/lineage/client.py](../shared/lineage/client.py) · `Outbox` | 事件先存本地再发送；断网后补发事件，不重新计算视频 |
+| ⑫ | [core/web/backend/dataset_review.py](../core/web/backend/dataset_review.py) | 页面读取哪份正式 sequence 包，单帧如何查回源文件 |
 
-看完一条样本，再看 [sample_sets.py](../../shared/tasks/acquisition/web_video_ingest/sample_sets.py)：它把来源整理成统一输入清单，再交给 `register`。页面只消费已发布结果，不反向启动计算。
+看完一条样本，再看 [sample_sets.py](../core/stages/register/sources/sample_sets.py)：它把来源整理成统一输入清单，再交给 `register`。页面只消费当前 Run 记录或正式 sequence 包，不反向启动计算。
 
 ## 3. 拿一条视频对照
 
-假设输入是“绕过物体”：
+1. **登记**：视频路径、SHA-256、来源和 sidecar 形成输入记录，校验哈希并保留只读副本。
+2. **质检**：检查是否能解码、帧数与 PTS、有无模糊/过暗/过曝/冻结/闪烁；只提示异常区间，不删帧。
+3. **分析范围**：镜头算法提出候选边界，结合时间断点和最长时长划出分析窗口；这里只划范围，不生成切片。
+4. **轨迹估计**：固定使用 ViPE 估计每个窗口的相机位姿、深度和内参，核对源帧索引与 PTS；窗口互不拼接，尺度未经实测标定。
+5. **导出与验收**：把通过验证的连续范围写成 `dataset_<id>/video_<sha>/sequence_<id>/`，独立回读哈希、数组与记录；人工复核单独追加在 `review/decisions.jsonl`。
+6. **回查**：页面选中某帧，沿 sequence 源帧索引找到原视频帧号、PTS，再回查来源哈希与运行记录。Marquez 展示阶段关系；逐帧细节存在文件清单和记录里。
 
-1. **登记**：视频路径、SHA-256、生成来源和参考指令形成输入记录。指令表达希望它绕过，不代表画面真的绕过。
-2. **预处理**：检查是否能解码、有无模糊或异常时间戳；用 SHA-256 和 pHash 找重复候选；镜头算法提出边界，再划定模型看的范围。这里只划范围。
-3. **对齐**：固定使用 ViPE 估计相机运动。轨迹每个点要能找到对应原帧；它不是飞控真值。
-4. **标注**：DeepSeek1017 根据抽帧直接输出完整一段描述。第二次才提供参考指令，检查是否支持“绕过”。语义冲突检查单独记录，不能改写观察来迎合指令。
-5. **切分与发布**：按已标注范围导出视频，把同段的 Caption、轨迹和映射放在一起，冻结成复核包。人工未看过就保持待复核。
-6. **回查**：页面选中某帧，沿帧映射找到原视频帧号、PTS，再找到文件哈希、生成记录、算子参数和模型版本。Marquez 展示阶段关系；逐帧细节存在文件清单里。
-
-镜头检测当前可用 ContentDetector、AdaptiveDetector 和 ThresholdDetector，按配置选择。最新批次使用 AdaptiveDetector 加暗场淡入淡出检测。它们可能把遮挡、变暗认成镜头变化，所以输出仍叫“候选”。事件 / 原子动作切分未实现。
+镜头检测当前可用 ContentDetector、AdaptiveDetector 和 ThresholdDetector，按配置选择。它们可能把遮挡、变暗认成镜头变化，所以输出仍叫“候选”。事件 / 原子动作切分未实现。
 
 ## 4. 容易看混的名称
 
 | 代码里的名称 | 应该怎样理解 |
 |---|---|
-| `caption` | 阶段键；模型配置仍是 `models.qwen`，实际模型看配置及响应元数据 |
-| `vipe` | 历史轨迹阶段键，当前固定使用 ViPE |
-| `segments` | 阶段键；实现位于 `core/stages/export/segmentation.py`，实际范围由预处理和配置决定，并非统一每 N 帧硬切 |
-| `analysis` / window | 模型分析范围，包含源帧和时间范围；此时还没有最终切片文件 |
-| `Segment` | 对齐和标注后导出的片段，必须保留源帧映射 |
+| `vipe` | 阶段键；固定使用 ViPE 估计位姿/深度/内参 |
+| `analysis` / window | 模型分析范围，包含源帧和时间范围；不是最终 sequence |
+| `sequence` | 从连续可用范围导出的数据单元，保留源帧映射、PTS 与坐标域 |
 | `succeeded` | 这一步执行成功，不代表内容正确、人工审核通过或可训练 |
 | Manifest | 带 ID、路径、参数、来源关系和哈希的清单，不是视频本体 |
 | outbox | 本地待发送事件队列，保证故障恢复后还能补报；允许重放，不承诺消息只投递一次 |
@@ -76,9 +72,9 @@ flowchart TD
 | 初始化 / 跑一步 / 查状态或结果 | `pipelines/video2data/scripts/pipeline/run_stage.sh` |
 | 跑一条视频的完整主链 | `pipelines/video2data/scripts/pipeline/run_video_dataset.py` |
 | 只导出已有运行的 sequence 数据集 | `pipelines/video2data/scripts/pipeline/export_managed_dataset.py` |
-| 打开单批次结果 | `pipelines/video2data/scripts/review/serve_results.sh` |
-| 打开已发布 dataset | `pipelines/video2data/scripts/review/serve_dataset.py` |
+| 打开当前 Run 的 manual / lineage 页面 | `pipelines/video2data/scripts/review/serve_results.sh` |
+| 打开正式 sequence dataset | `pipelines/video2data/scripts/review/serve_dataset.py` |
 
-完整调用示例见 [Video2Data README](../../README.md) 和 [序列数据集格式](../../../../docs/data_sequence_format.md)。先配置输入清单、模型位置和输出目录；密钥从环境变量取。改输入、模型、Prompt、参数或代码，应新建运行，不覆盖旧发布。GitHub 保存源码、示例和验证记录，视频、权重、密码与令牌留在部署环境。
+完整调用示例见 [Video2Data README](../README.md) 和 [序列数据集格式](../../../docs/data_sequence_format.md)。先配置输入清单、模型位置和输出目录；密钥从环境变量取。改输入、模型、Prompt、参数或代码，应新建运行，不覆盖旧发布。GitHub 保存源码、示例和验证记录，视频、权重、密码与令牌留在部署环境。
 
-想加一个算法时，只改对应职责目录，再在注册表和配置里接入。不要把算法塞进页面，也不要为了一个新数据集复制整条工作流。扩展约束见 [当前代码框架](current_code_framework.md)。
+想加一个算法时，只改 `core/stages/` 对应职责目录并在 `core/stages/registry.py` 登记，同时更新配置；不要把算法塞进页面，也不要为了一个新数据集复制整条工作流。扩展约束见 [当前代码框架](current_code_framework.md)。

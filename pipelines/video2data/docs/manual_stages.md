@@ -1,8 +1,8 @@
 # 视频线：每一步独立启动
 
-> 2026-12-15 起，managed 主链只保留 `register` → `quality` → `analysis` → `vipe` 四个核心阶段，最后用 `export` 导出 sequence 包。`duplicates`、`caption`、`semantic_gate`、`segments`、`publish` 已从 managed 主链删除；旧 `video_curation` 包已删除；旧发布模式仍由 `core/workflow.py` 的 legacy 分支保留，不属于本手册的单步入口。
+> managed 主链只保留 `register` → `quality` → `analysis` → `vipe` 四个核心阶段，最后用 `export` 导出 sequence 包。`duplicates`、`caption`、`semantic_gate`、`segments`、`publish`、旧 `video_curation` 包、旧九阶段执行/发布链和旧页面均已退出支持；历史 sequence 包继续可读，重构后使用当前代码创建新 Run。
 
-保留既有架构，算法仍在 `tasks/` 下；自动流程与单步流程共用同一组算子。`core/manual.py` 只负责校验依赖和选择当前步骤，不另建处理系统。
+保留既有架构，算法位于 `core/stages/`；自动流程与单步流程共用同一组算子。`core/manual.py` 只负责校验依赖和选择当前步骤，不另建处理系统。
 
 一次 `step` 只处理指定阶段的整批样本，结束就停。阶段之间通过磁盘清单交接，可以退出进程、换终端，再启动下一步。缺少前置清单时明确报错，不自动补跑、不偷偷调用模型。
 
@@ -15,9 +15,9 @@
 | `analysis` | 视频、PTS、质量结果 | PySceneDetect 找切镜候选，结合配置划定范围 | 起止帧与时间；不导出切片，事件切分还没做 |
 | `vipe`（别名 `trajectory`） | 视频、分析范围 | 固定调用 ViPE | 估计位姿、深度/内参产物或明确的阻塞记录 |
 
-`duplicates`、`caption`、`semantic_gate`、`segments`、`publish` 不再被 `stage_name()` 接受，请求会得到 `unknown_stage`。需要查重时使用外部批次工具；需要文字描述、语义检查或复核 MP4 时，使用独立实验入口，不要把它当作 managed 完成条件。
+`duplicates`、`caption`、`semantic_gate`、`segments`、`publish` 不再被 `stage_name()` 接受，请求会得到 `unknown_stage`。需要查重时使用外部批次工具；文字描述、语义检查或复核 MP4 不再由当前主链提供。
 
-人工复核、`verify`、`trace`、`replay-lineage` 保留独立入口。新单步功能适用于 managed 视频工作流；已删除的生成/ROS 分支不再保留入口，也不声称统一成任意 DAG。
+人工复核（正式 sequence 包 `serve_dataset.py`）、`verify`、`lineage`、`replay-lineage` 保留独立入口。旧 `trace`、`review`、`publish` 操作已退出；新单步功能适用于 managed 四阶段工作流。
 
 ## 2. 操作一次
 
@@ -41,7 +41,9 @@ python -m video2data.core result --config config.json --run-id RUN_ID --stage qu
 python -m video2data.core.framework step --profile video-profile.yaml --run-id RUN_ID --stage quality
 ```
 
-单步执行完 `vipe` 后，用 `export_managed_dataset.py export` 生成 sequence 包，或由 `run_video_dataset.py` 自动完成运行与导出。`export` 会从当前阶段产物重算 sequence 验证，不依赖手工 `publish` 回执；managed 主链没有 `publish` 单步。
+配置迁移：`common.qwen`、`common.run.annotation_workers`、`phash_distance` 和 `tasks` 已退出；带这些字段的 YAML 或显式 runtime JSON 会在创建 Run 前报 `removed_config_field: <path>`，请删除字段后新建 Run。
+
+单步执行完 `vipe` 后，用 `export_managed_dataset.py export` 生成 sequence 包，或由 `run_video_dataset.py` 自动完成运行与导出。`export` 从当前阶段产物与 `reports/sequence_verification.json` 校验，不依赖旧 `publication.json`；managed 主链没有 `publish` 单步。
 
 ## 3. 看页面与结果
 
@@ -49,11 +51,11 @@ python -m video2data.core.framework step --profile video-profile.yaml --run-id R
 python -m video2data.core serve --config config.json --run-id RUN_ID --port 18135
 ```
 
-通过 SSH 隧道打开 `/manual`，选择一个步骤，直接看实际画面和处理结果：画质分数曲线、镜头边界、ViPE 轨迹与证据帧。页首显示实际耗时，启动命令和原始 JSON 收进“技术记录”，不要求先读清单。
+通过 SSH 隧道打开 `/manual`（`/` 同页），选择当前 Run 的四个阶段之一，直接看实际画面和处理结果：画质分数曲线、镜头边界、ViPE 轨迹与证据帧。页首显示实际耗时，启动命令和原始 JSON 收进“技术记录”，不要求先读清单。`/lineage` 只展示当前 Run 的 identity/config/stage_history/sequence_export receipts 与 Marquez 原始图链接。
 
 每个核心阶段顶部有“目的与算法原理”：先说明为什么做，再用“处理环节 / 使用的算法或模型 / 原理”表逐项解释，并注明如何读结果和不能据此得出的结论。阈值、模型和抽帧参数取实际记录；没有记录时明确显示，不能把未执行算法说成已完成。轨迹估计直接画真实矩阵中的相机中心 X–Z 等比例投影；每个窗口单独展示，滑杆按真实源帧号定位原视频。原视频、估计轨迹、模型意见和人工复核分别标明，不互相冒充。
 
-未发布时也能预览已完成阶段；预览媒体仅允许读取阶段清单中登记且哈希匹配的文件，不开放整个运行目录。页面只复制命令，不远程执行，避免误点占用 GPU。展示层更新不重写原始处理结果或历史代码快照。
+已完成阶段可直接预览，页面始终读取 `/api/stages` 与 `/api/stage-preview`；预览媒体仅允许读取阶段清单中登记且哈希匹配的文件，不开放整个运行目录。页面只复制命令，不远程执行，避免误点占用 GPU。展示层更新不重写原始处理结果或历史代码快照。
 
 每一步留在 `root/runs/RUN_ID/`：
 

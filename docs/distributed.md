@@ -51,7 +51,7 @@ flowchart LR
 | `caption` | 已删除 | ❌ | 不再生成文字描述。 |
 | `semantic_gate` | 已删除 | ❌ | 不再做语义一致性检查。 |
 | `segments` | 已删除 | ❌ | 不再生成复核 MP4。 |
-| `publish` | 不保留 | ❌ | 由 `export_sequence_dataset` 和数据集索引替代。 |
+| `publish` | 已删除 | ❌ | 由 `export_sequence_dataset` 和数据集索引替代。 |
 
 video2data 的默认产出是 sequence，因此 `register`、`quality`、`analysis`、`vipe` 和导出属于主链必跑。`duplicates`、`caption`、`semantic_gate`、`segments` 和 `publish` 都不在 managed 主链。
 
@@ -100,8 +100,8 @@ Spark local 运行在 A 上，适合验证流水线、结果一致性和单机�
 ## 参考
 
 - [视频清洗流程](pipeline.md)
-- [阶段注册与执行顺序](../pipelines/video2data/shared/tasks/registry.py)
+- [阶段注册与执行顺序](../pipelines/video2data/core/stages/registry.py)
 - [工作流与 checkpoint](../pipelines/video2data/core/workflow.py)
 - [批次入口](../pipelines/video2data/scripts/pipeline/run_video_dataset.py)
-- [质检算子](../pipelines/video2data/core/stages/quality/__init__.py)
-- [sequence 导出](../pipelines/video2data/core/stages/export/sequence_bundle.py)
+- [质检算子](../pipelines/video2data/core/stages/quality/stage.py)
+- [sequence 导出](../pipelines/video2data/core/export/sequence_bundle.py)

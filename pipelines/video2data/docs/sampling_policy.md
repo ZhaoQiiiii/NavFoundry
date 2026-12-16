@@ -1,4 +1,4 @@
-> 历史记录：本文描述 2026-12-15 之前的运行；`source_pose` 与 Pi3/Pi3X 已从当前代码删除，保留内容仅用于追溯。
+> 历史记录：本文描述 2026-12-15 之前的运行；`source_pose`、Pi3/Pi3X、Qwen/Caption/切分/旧发布页面和旧九阶段链路已退出支持，保留内容仅用于追溯。
 
 # 视频和轨迹取样修正
 
@@ -42,7 +42,7 @@ bash pipelines/video2data/scripts/pipeline/prepare_samples.sh tartanair --allow-
 
 ## 页面与历史版本
 
-多数据集集合页已随筛查分支删除；单批次用 `serve_results.sh`，已发布 dataset 用 `serve_dataset.py`。旧图片批次不再计入当前展示数量，前端只读发布记录，不修改原始视频或人工复核状态。
+多数据集集合页已随筛查分支删除；当前 Run 使用 `serve_results.sh` 的 `/manual` 与 `/lineage`，正式 sequence dataset 用 `serve_dataset.py`。旧图片批次不再计入当前展示数量，前端只读当前 Run 记录或正式包，不修改原始视频或人工复核状态。
 
 参考：[TartanAir 官方模态说明](https://tartanair.org/modalities.html)、[AU-AIR 原论文](https://arxiv.org/html/2001.11737)。
 

@@ -4,12 +4,12 @@
 
 ## 1. 调度与计算
 
-- [ ] **Airflow DAG**：把现有 9 阶段和批次入口封装为 DAG；先确定 Executor（建议 LocalExecutor）、重试/超时、并发池和运行身份，保持 `pipelines/video2data/` 的输入输出合同不变。
-- [ ] **Spark 作业**：接入跨样本清洗与统计（重复候选、质量汇总、数据集索引）；明确 driver/executor、分区方式和 Airflow–Spark 父子血缘。
+- [ ] **Airflow DAG**：把现有四阶段主链（`register → quality → analysis → vipe`）、终态 `export` 和独立 `verify` 及批次入口封装为 DAG；先确定 Executor（建议 LocalExecutor）、重试/超时、并发池和运行身份，保持 `pipelines/video2data/` 的输入输出合同不变。
+- [ ] **Spark 作业**：接入跨样本清洗与统计（质量汇总、批次统计与数据集索引）；明确 driver/executor、分区方式和 Airflow–Spark 父子血缘。
 
 ## 2. 存储
 
-- [ ] **S3 适配**：`pipelines/video2data/shared/storage/objects.py` 目前只支持 `file://` 和 `tos://`；补 SeaweedFS S3（`s3://`）读写、分片上传、校验与凭据来源。
+- [ ] **S3 适配**：`pipelines/video2data/shared/storage/objects.py` 尚未接入主链，目前只支持 `file://` 和 `tos://`；补 SeaweedFS S3（`s3://`）读写、分片上传、校验与凭据来源。
 - [ ] **对象 URI 与本地工作目录映射**：消除处理、预览模块对本地绝对路径的依赖，不能只替换存储地址。
 
 ## 3. 数据库
@@ -36,7 +36,7 @@
 
 ## 建议验收顺序
 
-1. 单机闭环（当前已完成：9 阶段、发布包、Marquez 血缘、人工复核页面）。
+1. 单机闭环（当前已完成四阶段主链、sequence 导出/独立验收、Marquez 血缘与人工复核页面；旧九阶段与旧发布包已退出支持）。
 2. 对象存储 S3 + 业务 PostgreSQL + 版本化交接。
 3. Airflow 接入。
 4. Spark 作业。

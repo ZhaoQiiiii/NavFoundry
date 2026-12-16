@@ -5,12 +5,11 @@
 | 目录 | 用途 |
 | --- | --- |
 | `pipeline/` | 主链入口：`run_stage.sh`、`run_video_dataset.py`、`prepare_video.py`、`prepare_samples.sh`、`export_managed_dataset.py`、`import_video_report.sh` |
-| `review/` | 只读复核页面：`serve_results.sh`（单批次）、`serve_dataset.py`（已发布 dataset） |
+| `review/` | 只读复核页面：`serve_results.sh`（当前 Run 的 `/manual` 与 `/lineage`）、`serve_dataset.py`（正式 sequence dataset） |
 | `validation/` | `manual_stage_smoke.py`、`benchmark_video_motion.py` |
 | `reports/` | `export_timing.py` |
-| `feedback/` | `build_feedback_review.sh`、`build_feedback_book.sh`、`build_feedback_scope.sh`、`compare_human_feedback.sh` |
 | `maintenance/` | `export_private_repository.py` |
-| `deploy/` | `compose.yaml`、`nginx.conf`、Marquez 部署与证据资产 |
+| `deploy/` | `compose.yaml`、`nginx.conf`、Marquez 部署与证据资产（通用路由默认无历史批次映射） |
 
 ```bash
 PYTHONPATH=pipelines:. bash pipelines/video2data/scripts/pipeline/run_stage.sh --help

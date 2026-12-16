@@ -22,7 +22,7 @@ dataset_<id>/
     ├── source.json
     ├── reports/
     │   ├── summary.json
-    │   ├── stages/{register..publish,geometry,sampling}.json
+    │   ├── stages/{register,quality,analysis,vipe,geometry,sampling}.json
     │   └── evidence/<range_id>/<file>
     ├── review/
     │   ├── index.html
@@ -182,7 +182,9 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ru
 - 每一层的相对路径先按该层文件所在目录解析为绝对路径，再参与合并；`~` 不展开。
 - `schema_version` 和 `profile` 是身份字段，只能在 base 中定义；overlay 重复相同
   值会被剥离，改值报 `overlay_identity_mutation`。
-- 顶层 `contract` 已移除，出现时报 `training_contract_removed`。
+- 顶层 `contract` 已移除，出现时报 `training_contract_removed`。`common.qwen`、
+  `common.run.annotation_workers`、`phash_distance` 与 `tasks` 已退出，出现时报
+  `removed_config_field: <path>`；请删除字段后创建新 Run。
 - `export.data_format` 可省略，唯一支持值是 `sequence`；其它值（含
   `sequence-v1`、`phase1-v1`）报 `unsupported_data_format`。`export.history_seconds`、
   `export.history_min_points`、`export.pts_tolerance_seconds`、
@@ -205,9 +207,9 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ex
   --run-config pipelines/video2data/shared/configs/base.yaml
 ```
 
-纯导出只读取已有 run 的 `results.json`、`state.json`、sequence 验证回执（或历史
-`reports/verification.json`）和预测产物，不要求 `publication.json`，不调用
-`Workflow.execute()`，不产生新的 ViPE/Qwen 调用。
+纯导出只读取已有 run 的 `results.json`、`state.json`、`reports/sequence_verification.json`
+和预测产物，不要求 `publication.json`，不调用 `Workflow.execute()`，不产生新的
+ViPE 调用。旧九阶段发布的 `reports/verification.json` 不再作为验收回执。
 `data_format: sequence` 或省略时只写序列包；旧的 phase1 配置在读取 run 之前
 即被拒绝。同 run、同策略、同规则版本重复导出复用同一 `dataset_<id>`；规则版本
 变化产生新包，旧包及人工意见保持不变。

@@ -1,5 +1,7 @@
 # 接入内部 H3 导航视频报告
 
+> 历史记录：本文描述旧九阶段/Qwen 标注链路；该链路、旧发布页面与相关入口已退出支持，以下内容仅用于追溯。
+
 入口：`pipelines/video2data/scripts/pipeline/import_video_report.sh --report 包内video_report目录 --output 新交接目录 --process-root 新处理目录 --template 已验证的运行配置 --namespace-prefix InternalH3_日期`。
 
 接入模块在 `core/stages/register/report_import.py`。只接清单中的文件，逐文件计算 SHA-256；同目录多余视频列入审计，不补进样本数。原始清单逐行另存，任务、Prompt、seed、模型路径和原初筛均能回查。原初筛不进入本次模型的输入，更不能转成人工通过。

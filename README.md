@@ -80,8 +80,8 @@ flowchart LR
 
 ```text
 pipelines/video2data/
-  core/                  managed 主链、stages、verify、publication、framework、web 复核
-  shared/                base/io/storage/lineage/contracts/inference/tasks/configs/schemas/runtime
+  core/                  managed 主链、export、verify、framework、web 复核
+  shared/                base/io/storage/lineage/contracts/utils/configs/schemas/runtime
   scripts/               启动、复核、验证、报告、维护与部署资产
   docs/                  操作说明、方法与教程
   tests/                 主链合同、恢复、证据与页面测试
@@ -91,8 +91,8 @@ pipelines/video2data/
 
 ```bash
 # 主链运行
-PYTHONPATH=pipelines:. python -m video2data.core init --config <run.yaml>
-PYTHONPATH=pipelines:. python -m video2data.core step --config <run.yaml> --run-id <UUID> --stage register
+PYTHONPATH=pipelines:. python -m video2data.core init --config <runtime-config.json>
+PYTHONPATH=pipelines:. python -m video2data.core step --config <runtime-config.json> --run-id <UUID> --stage register
 
 # 统一入口
 PYTHONPATH=pipelines:. python -m video2data.core.framework operators
@@ -104,11 +104,11 @@ PYTHONPATH=pipelines:. python -m video2data.core.framework run --config <run.yam
 ### 复核
 
 ```bash
-bash pipelines/video2data/scripts/review/serve_results.sh --root <work-root> --run-id <UUID> --port 18113
-PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/review/serve_dataset.py --dataset-dir <published-dataset> --port 18140
+bash pipelines/video2data/scripts/review/serve_results.sh serve --config <runtime-config.json> --run-id <UUID> --port 18113
+PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/review/serve_dataset.py --dataset-dir <dataset-dir> --port 18140
 ```
 
-页面只读已发布结果，不从浏览页面启动计算。
+`serve_results.sh` 只读当前 Run 的四个核心阶段与 lineage 记录（`/manual`、`/lineage`）；`serve_dataset.py` 只读正式 sequence 数据集包。页面不从浏览页面启动计算。
 
 ### 测试
 
@@ -118,4 +118,4 @@ PYTHONPATH=pipelines:. .venv/bin/python -m pytest pipelines/video2data/tests -q
 
 完整说明见 [pipelines/video2data/README.md](pipelines/video2data/README.md) 和 [docs/pipeline.md](docs/pipeline.md)。
 
-发布物是 review 结果，不自动等于训练准入；模型、GPU 或血缘服务不可用时明确报错或标记 blocked。
+发布物是 review 结果，不自动等于训练准入；模型、GPU 或血缘服务不可用时明确报错或标记 blocked。旧九阶段执行/发布链与相关页面已退出支持；历史 sequence 包继续可读，新运行使用当前四阶段主链创建新 Run。从旧配置迁移时请删除 `common.qwen`、`common.run.annotation_workers`、`phash_distance` 与 `tasks` 字段，否则配置校验会返回 `removed_config_field: <path>`。

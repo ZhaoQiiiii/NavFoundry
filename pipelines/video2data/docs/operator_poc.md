@@ -1,4 +1,4 @@
-> 历史记录：本文描述 2026-12-15 之前的运行；`source_pose` 与 Pi3/Pi3X 已从当前代码删除，保留内容仅用于追溯。
+> 历史记录：本文描述 2026-12-15 之前的运行；`source_pose`、Pi3/Pi3X、Qwen/Caption/去重/切分/旧发布链与旧页面均已退出支持，保留内容仅用于追溯。当前主链为 `register → quality → analysis → vipe → export → verify`。
 
 # 数据处理算子与 PoC 执行清单
 
@@ -12,7 +12,6 @@
 | 镜头边界 + 固定上限 | `PySceneDetect.ContentDetector(threshold=27)` + `partition`，`segmentation_strategy=hybrid` | 镜头候选、时间异常边界 → 各连续范围内最长 10 秒窗口 | 当前实跑策略；候选边界保守隔离，不能拿镜头变化冒充任务完成 |
 | 仅镜头切分 | ContentDetector 候选作为最终边界；长镜头内部仍需模型分析窗口 | 镜头 → 可长于 10 秒的片段 | 待实现；当前配置拒绝 `scene_only`，没有执行结果 |
 | 按事件 / 任务切分 | 预期 `segmentation.event_clip`；输入带源帧证据的“接近、绕行、通过”等事件区间 | 已确认事件起止帧 → 事件片段与标签 | 待实现。需先定义事件词表、标注样例和容许边界误差；Qwen 描述不能直接当事件真值 |
-| 实际片段导出 | `core.stages.export.segmentation.segmentation` → `common.io.video.extract_clip` | 已对齐、已标注的帧范围 → MP4、JSONL、标注引用 | FFmpeg `trim/setpts`、libx264、CRF 18、preset fast；逐片段重新核对解码帧数 |
 
 运行配置选 `fixed` 或 `hybrid`。其他名称会明确报未实现，不自动退回默认策略。两种策略都保留源帧号和原 PTS。
 
@@ -22,13 +21,9 @@
 |---|---|---|---|
 | 接入 `core/stages/register` | 绝对路径、来源、预期 SHA-256、指令、sidecar | 核验文件、拷贝后再次验哈希、稳定 Asset ID | source_record、Asset / Episode；哈希不符隔离 |
 | 画质 `core/stages/quality` | 原视频；模糊方差 50、暗/过曝比例 0.8、冻结 1 秒、闪烁差 15 | FFmpeg 全量解码、PTS 单调检查；OpenCV Laplacian、亮度和帧差 | 逐帧指标、异常区间；损坏可隔离，其余是待校准复核提示 |
-| 去重 `tasks/processing/clean/video_deduplicate` | 原文件、最多 16 张抽帧指纹；pHash 汉明距离 8 | SHA-256 精确重复、DCT pHash 近重复候选 | 候选配对；不删除原件、不把相似视角直接剔除 |
 | 对齐 `core/stages/vipe` | 连续范围、源帧 / PTS；后端 `vipe` 或 `pi3` | ViPE 官方 `pose_only`；或 Demo Pi3 full，interval=3、pixel_limit=200000、原生尺度 | c2w、帧映射、模型及权重记录；有限值、旋转、数量、索引检查。Pi3 未返回内参时为空 |
-| 源轨迹 `tasks/alignment/pose_align` | SpatialVID pose / intrinsics / indexes | 按源索引导入，w2c 转 c2w | 数量严格相等，缺失不截断、不外推；源估计值保持原属性 |
-| 标注 `tasks/annotation/vlm_caption` | 每秒 2 帧、最多 24 帧、首尾包含 | 本地 Qwen3.5-9B；先盲描述，再用原指令和轨迹摘要比对 | 两次请求与响应、证据帧；截断最多重试一次，失败保留原因 |
-| 语义检查 `tasks/evaluation/multimodal_consistency` | 观察、指令、比较结论及证据 | 规则核对前后矛盾、要求覆盖和不可见项 | 相符 / 不符 / 未知；“穿过实体却说绕过”进复核 |
-| 发布 `core/stages/export` | 片段、模型记录、复核记录 | 五类 Manifest Schema；哈希、追加复核、不可变版本 | `review` 包；实际未人工确认的样本保持 pending |
-| 验收 `core/verify` | 冻结文件、原文件、Marquez 指定 Run | 独立回读文件、解析原始模型响应、查输入输出关系 | 首中尾回查、重复导出、断点/事件重放；流程通过不等于质量全部合格 |
+| 导出 `core/export` | 当前 Run 的 rows、一致预测与复核资源 | `managed_run_snapshot` → `export_sequence_dataset`，原子写 sequence 包与来源报告 | `dataset_<id>/video_<sha>/sequence_<id>/`；根清单与独立校验；`training_eligible=false` |
+| 验收 `core/verify` | 当前 Run 回执与正式 sequence 包 | `sequence_run_verification` 回读 CPU/ViPE 证据；`verify_sequence_dataset` 回读包清单、哈希与记录 | 验收结果、失败原因；结构通过不等于语义正确或人工通过 |
 
 ## 三、本次已跑的 case
 
@@ -65,10 +60,9 @@ VLN 若只有指令和轨迹 JSON，只验结构、坐标和索引关系；只�
 
 ## 五、当前入口
 
-- 交互式流程与算子总览：http://127.0.0.1:8130/overview （节点详情、实际切分时间轴、分阶段耗时）。
-- 页面（本机 SSH 隧道）：http://127.0.0.1:8130/
-- 血缘：命名空间 `wfzf_layout_pi3_review_20261023`，版本 `review_8daae41ef3c4c56432f01a25f02adff1`。
-- 代码：managed 主链在 `video2data/core/`；共用机制和算法在 `video2data/shared/`；旧 `video_curation`、筛查实验和生成端已删除。
-- 执行：`python -m video2data.core.framework run --profile <本批配置>`；验收加 `--require-complete`。
+- 当前 Run 页面（本机 SSH 隧道）：`/manual`、`/lineage`；正式 sequence 包使用 `serve_dataset.py`。旧 `/overview`、`/results`、`/timing`、`/intermediates` 页面已退出。
+- 代码：managed 主链在 `video2data/core/`；共用机制和合同在 `video2data/shared/`；旧 `video_curation`、筛查实验、生成端、Qwen/Caption 与旧发布实现已删除。
+- 执行：`python -m video2data.core.framework run --config <运行配置> --workflow video_to_review`；验收用 `python -m video2data.core verify --config <运行配置> --run-id <RUN_ID>` 或框架 `--require-complete`。
+- 历史命名空间 `wfzf_layout_pi3_review_20261023` 与版本 `review_8daae41ef3c4c56432f01a25f02adff1` 仅作历史记录保留，不再由当前代码重新导出。
 
 仅镜头、事件和动作切分列在待实现清单；这次没有模型训练、TOS 上传或真机动作验收。
