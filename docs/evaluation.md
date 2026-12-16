@@ -174,7 +174,7 @@ datasets/evaluation/<evaluation_id>/
 ### 任务 1：冻结输入和环境
 
 - [ ] 准备 10 段镜头、来源记录和按原始视频划分的校准/评估组；校验 SHA256、PTS、无转场及无跨组源视频。
-- [ ] 预检模型环境、权重和资源；只读参考现有 [benchmark_video_motion.py](../pipelines/video2data/scripts/validation/benchmark_video_motion.py) 的预检与成本记录，不把它当成已有三组精度评估器。
+- [ ] 预检模型环境、权重和资源；只读参考现有 [benchmark_video_motion.py](../pipelines/video2data/core/verify/video_motion_benchmark.py) 的预检与成本记录，不把它当成已有三组精度评估器。
 - [ ] 核验三组及其子模型的实际权重路径、SHA256 与加载配置；在资源可控的 GPU 上完成各组短视频端到端试跑，检查深度、轨迹和内参或射线是否可导出。验收：后续阶段无缺失权重，成功记录包含完整输出；此前 ViPE 的共享 GPU OOM 不视为该项通过。
 - [ ] 生成共享帧、图像变换和帧索引表。验收：三组输入身份完全一致，缺资源时明确返回阻塞原因。
 

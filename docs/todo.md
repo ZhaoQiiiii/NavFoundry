@@ -19,14 +19,13 @@
 
 ## 4. 运行与运维
 
-- [ ] **worker 容器化**：CPU/GPU worker 镜像、资源限制与模型环境分发；`pipelines/video2data/scripts/deploy/compose.yaml` 目前只有 PostgreSQL、Marquez 和 nginx。
+- [ ] **worker 容器化**：CPU/GPU worker 镜像、资源限制与模型环境分发。
 - [ ] **认证 / RBAC**：复核页面目前只绑定本机 loopback，没有身份认证、权限控制和操作审计。
 - [ ] **备份 / 恢复**：PostgreSQL、对象存储和 Filer 元数据的备份与恢复演练。
 - [ ] **监控 / 告警 / 日志汇聚**：CPU、GPU、显存、磁盘、模型延迟、失败率、血缘积压；Prometheus/Grafana 为可评估项。
 
 ## 5. 版本一致性
 
-- [ ] **Marquez 版本对齐**：`pipelines/video2data/scripts/deploy/compose.yaml` 使用 `marquezproject/marquez:0.50.0`，本地源码为 `0.51.1-6`；确定目标版本并统一镜像、客户端和配置。
 
 ## 可选 / 条件性组件
 

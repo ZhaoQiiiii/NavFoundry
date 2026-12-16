@@ -1,6 +1,6 @@
 # 统一序列数据格式
 
-`pipelines/shared/sequence_data/` 是 scene2data 样本与 video2data 连续序列的公共只读
+`pipelines/video2data/shared/sequence_data/` 是 scene2data 样本与 video2data 连续序列的公共只读
 reader。它只依赖 Python >=3.10 与 NumPy，不导入任一 pipeline、ROS、模型或 Web。
 本文件描述 reader 接受的两种落盘格式，以及它返回的统一语义视图。
 
@@ -59,7 +59,7 @@ dataset_<id>/
 ## 2. 公开 API
 
 ```python
-from shared.sequence_data import validate_sequence, load_sequence, read_depth_m
+from video2data.shared.sequence_data import validate_sequence, load_sequence, read_depth_m
 ```
 
 | 接口 | 行为 |
@@ -194,12 +194,12 @@ JSON 中都会以 `training_export_options_removed` 拒绝；顶层 `contract` �
 
 ```bash
 # 方式一：完整 run 配置（--run-config 会读取其中的 export 段）
-PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/entrypoints/export_managed_dataset.py \
+PYTHONPATH=pipelines:. .venv/bin/python -m video2data.core.export.managed_dataset \
   export --processing-root /absolute/processing --run-id <uuid> \
   --output-root /absolute/output --run-config /absolute/sequence_run_config.yaml
 
 # 方式二：扁平导出策略（--config 直接读取顶层键）
-PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/entrypoints/export_managed_dataset.py \
+PYTHONPATH=pipelines:. .venv/bin/python -m video2data.core.export.managed_dataset \
   export --processing-root /absolute/processing --run-id <uuid> \
   --output-root /absolute/output --config /absolute/sequence_policy.json
 ```
@@ -222,7 +222,7 @@ receipt 时仍可导出 depth/p/q：原 K 只写入 `native_intrinsics` 并标�
 ### 验证与复核
 
 ```bash
-PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/entrypoints/export_managed_dataset.py \
+PYTHONPATH=pipelines:. .venv/bin/python -m video2data.core.export.managed_dataset \
   verify --dataset-dir /absolute/output/dataset_<id>
 ```
 
@@ -249,7 +249,7 @@ source/reports 引用、证据 scope 与未列出文件；非当前根 schema �
 
 ```bash
 PYTHONPATH=pipelines:. .venv/bin/python - <<'PY'
-from shared.sequence_data import load_sequence, read_depth_m
+from video2data.shared.sequence_data import load_sequence, read_depth_m
 sequence = load_sequence(
     "/absolute/output/dataset_<id>/video_<sha>/sequence_<id>")
 rows = read_depth_m(sequence, [0, 1])     # float32 [B,H,W] 米，无效像素 NaN

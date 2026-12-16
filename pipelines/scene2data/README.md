@@ -249,7 +249,7 @@ bash pipelines/scene2data/scripts/setup.sh
 pipelines/scene2data/.venv/bin/python -m unittest discover -s pipelines/scene2data/tests -v
 ```
 
-根目录的 pytest 通过 `pipelines/pyproject.toml` 的 `norecursedirs` 跳过本模块；采集测试必须用上面的独立命令运行。
+视频模块与采集模块使用独立运行环境和独立测试命令；采集测试必须使用上面的命令运行。
 
 ## 与视频模块的边界
 

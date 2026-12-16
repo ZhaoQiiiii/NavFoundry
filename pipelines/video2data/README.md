@@ -15,34 +15,35 @@
 pipelines/video2data/
   core/                  managed 主链
     __main__.py          视频线 CLI
-    pipeline/            编排与运行状态
+    orch/                编排与运行状态
       workflow.py        运行、恢复、checkpoint、血缘
+      run_video_dataset.py  端到端 managed 主链 CLI
       manual.py          单步入口
       run_state.py       只读 Run rows/state
       dataset_bundle.py  managed preflight 与端到端调度
     stages/              registry（含四阶段标签）+ register / quality / analysis / vipe
-    export/              snapshot、lineage 快照、sequence 写入、报告与单文件 review_page
-    verify/              video（当前 Run 验收）与 sequence_bundle（包回读验收）
-    profiles/            统一入口、配置校验与计划
+                         register/prepare_video.py 准备单视频输入配置
+    export/              snapshot、lineage 快照、sequence 写入、报告、managed_dataset 与 timing CLI、单文件 review_page
+    verify/              video/sequence_bundle 验收、manual_stage_smoke、video_motion_benchmark
+    profiles/            统一入口、配置校验与计划、setup_env.py 环境初始化
+  configs/               运行配置模板
   shared/                共用机制与合同
     base/io/storage/lineage/contracts/utils/
-    configs/             运行配置
+    sequence_data/       公共 sample / sequence 只读合同与读取器
     schemas/             Asset / sequence / run_config / lineage 合同
     runtime/             GPU 运行时辅助
-  scripts/               启动、复核、验证、报告与部署资产
-    entrypoints/         主链运行与单阶段入口脚本
-    reports/             计时导出等报告脚本
-    validation/          手动冒烟与基准验证脚本
-    maintenance/         维护脚本
-    deploy/              部署资产
+  scripts/               宿主入口
+    setup.sh             初始化完整运行环境（CPU .venv、ViPE 与权重）
+    run.sh               启动 managed 主链
   docs/                  操作说明、方法与教程
   tests/                 按领域分组的测试
-    core/pipeline/       主链编排与 managed 流程
+    core/orch/           主链编排与 managed 流程
     core/stages/         阶段实现
     core/export/         导出、sequence 与单文件复核页
     core/profiles/       配置驱动入口
+    core/verify/         验收与运动基准
     shared/              共用机制与合同
-    scripts/             脚本入口
+    scripts/             宿主脚本入口
     browser/             浏览器验收脚本
     fixtures/            测试夹具
 ```
@@ -63,7 +64,7 @@ PYTHONPATH=pipelines:. python -m video2data.core.profiles run --config <run.yaml
 
 ## 配置与合同
 
-- 默认配置：`shared/configs/base.yaml`；派生配置用 `extends: base.yaml`。
+- 默认配置：`configs/base.yaml`；派生配置用 `extends: base.yaml`。
 - 运行配置 schema：`shared/schemas/run_config.schema.json`。
 - sequence 合同：`shared/contracts/sequence_bundle.py` 与 `shared/schemas/sequence_*.schema.json`。
 - 导出包血缘：`lineage.json` 与内嵌 `index.html` 的离线执行血缘/关系图，由 `shared/lineage/package.py` 生成并验收；不依赖在线 Marquez 或当前 Run 页面。
@@ -80,7 +81,7 @@ PYTHONPATH=pipelines:. python -m video2data.core.profiles run --config <run.yaml
 PYTHONPATH=pipelines:. .venv/bin/python -m pytest pipelines/video2data/tests -q
 ```
 
-CPU 依赖见 `requirements.txt`；ViPE、模型服务和 Marquez 需要按实际运行环境单独准备。
+完整运行环境可用 `bash pipelines/video2data/scripts/setup.sh` 初始化：创建/修复仓库根 `.venv`，在 `pipelines/video2data/.venvs/` 下构建独立 ViPE CUDA 环境并预热权重，随后自检 `configs/base.yaml` 的默认 ViPE 路径。
 
 ## 边界
 
