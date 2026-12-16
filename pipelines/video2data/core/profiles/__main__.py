@@ -21,7 +21,7 @@ from video2data.core.stages.registry import REGISTRY
 def main(argv=None):
     p = argparse.ArgumentParser(description="统一数据管线；配置计划与实际运行证据分开")
     p.add_argument("action", choices=["operators", "plan", "inspect", "run", "resume", "verify",
-        "lineage", "replay-lineage", "serve", "init", "stages", "step", "result"])
+        "lineage", "replay-lineage", "init", "stages", "step", "result"])
     source = p.add_mutually_exclusive_group()
     source.add_argument("--profile")
     source.add_argument("--config")
@@ -29,7 +29,6 @@ def main(argv=None):
     p.add_argument("--run-id")
     p.add_argument("--sample-id")
     p.add_argument("--frame", type=int)
-    p.add_argument("--port", type=int)
     p.add_argument("--stop-after")
     p.add_argument("--stage")
     p.add_argument("--require-complete", action="store_true", help="视频实跑必须通过完整模型、文件和血缘验收，否则返回非零")
@@ -57,7 +56,7 @@ def main(argv=None):
     if args.action == "resume" and not args.run_id:
         p.error("resume requires explicit --run-id")
     allowed = {
-        "video_to_review": {"init","stages","step","result","inspect","run","resume","verify","lineage","replay-lineage","serve"},
+        "video_to_review": {"init","stages","step","result","inspect","run","resume","verify","lineage","replay-lineage"},
     }
     if args.action not in allowed[family]:
         p.error("action not supported by this workflow")
@@ -72,7 +71,7 @@ def main(argv=None):
     # The video branch freezes JSON configs; reject ambiguous YAML here.
     read_json(path)
     command = [sys.executable, "-m", FAMILIES[family], args.action, "--config", str(path)]
-    for key in ("run_id","sample_id","frame","port","stop_after","stage"):
+    for key in ("run_id","sample_id","frame","stop_after","stage"):
         value = getattr(args,key)
         if value is not None:
             command += ["--"+key.replace("_","-"), str(value)]

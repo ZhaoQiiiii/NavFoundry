@@ -5,10 +5,10 @@ import pytest
 from video2data.shared.contracts import TaskContext, TaskResult, reject_embedded_secrets
 from video2data.shared.base import CATEGORIES, Operator, OperatorRegistry
 from video2data.core.stages.registry import REGISTRY, VIDEO_ORDER, validate_video_order
-from video2data.core.framework.config import load_profile, describe
+from video2data.core.profiles.config import load_profile, describe
 
 
-def test_video_framework_validates_core_order():
+def test_video_profiles_validates_core_order():
     from video2data.core.stages.registry import VIDEO_ORDER, validate_video_order
 
     validate_video_order(VIDEO_ORDER)
@@ -55,7 +55,7 @@ def test_literal_secrets_rejected(key):
 
 
 def test_complete_flag_rejects_before_side_effects(tmp_path, monkeypatch):
-    from video2data.core.framework import __main__ as cli
+    from video2data.core.profiles import __main__ as cli
     runtime=tmp_path/"run.json";runtime.write_text('{"gpu_enabled":false}')
     profile=tmp_path/"profile.json"
     profile.write_text(json.dumps({"schema_version":"workflow-profile-1","workflow":"video_to_review","runtime_config":"run.json"}))
@@ -70,7 +70,7 @@ def test_complete_flag_rejects_before_side_effects(tmp_path, monkeypatch):
 def test_require_complete_uses_sequence_verification(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from video2data.shared.storage.local import atomic_json
-    from video2data.core.framework import __main__ as cli
+    from video2data.core.profiles import __main__ as cli
     from video2data.core.verify import video as verifier
 
     rid = "11111111-1111-1111-1111-111111111111"
@@ -97,7 +97,7 @@ def test_require_complete_uses_sequence_verification(tmp_path, monkeypatch):
 @pytest.mark.parametrize("complete, expected", [(True,0),(False,2)])
 def test_complete_flag_uses_sequence_verification(tmp_path, monkeypatch, complete, expected):
     from types import SimpleNamespace
-    from video2data.core.framework import __main__ as cli
+    from video2data.core.profiles import __main__ as cli
     from video2data.core.verify import video as verifier
     runtime=tmp_path/"run.json";runtime.write_text(json.dumps({"root":str(tmp_path),"gpu_enabled":False}))
     profile=tmp_path/"profile.json"
@@ -115,7 +115,7 @@ def test_complete_flag_uses_sequence_verification(tmp_path, monkeypatch, complet
     assert len(seen)==1 and seen[0][0]==tmp_path/"runs"/rid
 
 def test_project_config_requires_matching_workflow_flags():
-    from video2data.core.framework import __main__ as cli
+    from video2data.core.profiles import __main__ as cli
     for argv in (
             ["plan", "--profile", "p", "--config", "c",
              "--workflow", "video_to_review"],
@@ -129,7 +129,7 @@ def test_project_config_requires_matching_workflow_flags():
 def test_unified_project_plan_uses_registry_order_without_subprocess(
         tmp_path, monkeypatch, capsys):
     import yaml
-    from video2data.core.framework import __main__ as cli
+    from video2data.core.profiles import __main__ as cli
     from video2data.tests.test_run_config import with_sections, valid_config
     config = with_sections(valid_config())
     config["common"]["run"]["work_root"] = str(tmp_path / "work")
@@ -143,7 +143,7 @@ def test_unified_project_plan_uses_registry_order_without_subprocess(
     result = json.loads(capsys.readouterr().out)
     assert result["workflow"] == "video_to_review"
     assert [stage["name"] for stage in result["stages"]] == list(VIDEO_ORDER)
-    assert not (tmp_path / "work/framework_configs").exists()
+    assert not (tmp_path / "work/profile_configs").exists()
 
 
 def test_moved_stage_targets_are_importable():

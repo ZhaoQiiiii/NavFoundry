@@ -87,7 +87,7 @@ def materialize_video_inputs(config_path, runtime):
 
 def frozen_runtime_path(runtime, workflow):
     root = Path(runtime["root"])
-    return root / "framework_configs" / (workflow + ".json")
+    return root / "profile_configs" / (workflow + ".json")
 
 
 def freeze_runtime(runtime, workflow):
@@ -95,7 +95,7 @@ def freeze_runtime(runtime, workflow):
     path = frozen_runtime_path(runtime, workflow)
     if path.exists():
         if read_json(path) != runtime:
-            raise ValueError("framework_config_changed_use_new_root")
+            raise ValueError("profile_config_changed_use_new_root")
         return path
     atomic_json(path, runtime)
     return path

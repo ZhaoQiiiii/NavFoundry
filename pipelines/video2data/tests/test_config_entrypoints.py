@@ -1,4 +1,4 @@
-"""统一配置在 framework、仅视频入口、批次与 managed CLI 的边界。"""
+"""统一配置在 profiles、仅视频入口、批次与 managed CLI 的边界。"""
 import json
 import os
 import subprocess
@@ -12,11 +12,11 @@ import yaml
 
 from video2data.shared.storage.local import read_json
 from video2data.shared.configs.sections import load_video_template
-from video2data.core.framework.config import (
+from video2data.core.profiles.config import (
     freeze_runtime,
     load_project_profile,
 )
-from video2data.core.framework import __main__ as framework_cli
+from video2data.core.profiles import __main__ as profiles_cli
 from video2data.core.stages.registry import VIDEO_ORDER
 from video2data.tests.test_run_config import with_sections, valid_config
 
@@ -66,7 +66,7 @@ def video_config(tmp_path, update=None):
 @pytest.mark.parametrize("workflow, root_name", [
     ("video_to_review", "work"),
 ])
-def test_framework_extracts_only_the_selected_branch(tmp_path, workflow,
+def test_profiles_extracts_only_the_selected_branch(tmp_path, workflow,
                                                      root_name):
     config = unified_config(tmp_path)
     profile, runtime = load_project_profile(config, workflow)
@@ -79,7 +79,7 @@ def test_framework_extracts_only_the_selected_branch(tmp_path, workflow,
     assert profile["stages"] == list(VIDEO_ORDER)
 
 
-def test_framework_freezes_branch_config_and_reuses_identical_content(
+def test_profiles_freezes_branch_config_and_reuses_identical_content(
         tmp_path, monkeypatch):
     config = video_config(tmp_path)
     calls = []
@@ -91,18 +91,18 @@ def test_framework_freezes_branch_config_and_reuses_identical_content(
         calls.append(command)
         return SimpleNamespace(returncode=0)
 
-    monkeypatch.setattr(framework_cli.subprocess, "run", guarded_run)
-    assert framework_cli.main(
+    monkeypatch.setattr(profiles_cli.subprocess, "run", guarded_run)
+    assert profiles_cli.main(
         ["inspect", "--config", str(config),
          "--workflow", "video_to_review"]) == 0
-    frozen = tmp_path / "work/framework_configs/video_to_review.json"
+    frozen = tmp_path / "work/profile_configs/video_to_review.json"
     assert frozen.is_file()
     frozen_config = read_json(frozen)
     assert {key: value for key, value in frozen_config.items()
             if key != "inputs"} == load_video_template(config)
     assert len(frozen_config["inputs"]) == 1
     before = frozen.read_bytes()
-    assert framework_cli.main(
+    assert profiles_cli.main(
         ["inspect", "--config", str(config),
          "--workflow", "video_to_review"]) == 0
     assert frozen.read_bytes() == before
@@ -110,7 +110,7 @@ def test_framework_freezes_branch_config_and_reuses_identical_content(
     assert calls[0][-1] == str(frozen)
 
 
-def test_framework_refuses_changed_config_without_a_new_root(
+def test_profiles_refuses_changed_config_without_a_new_root(
         tmp_path, monkeypatch):
     config = video_config(tmp_path)
     real_run = subprocess.run
@@ -120,21 +120,21 @@ def test_framework_refuses_changed_config_without_a_new_root(
             return real_run(command, **kwargs)
         return SimpleNamespace(returncode=0)
 
-    monkeypatch.setattr(framework_cli.subprocess, "run", guarded_run)
-    framework_cli.main(["inspect", "--config", str(config),
+    monkeypatch.setattr(profiles_cli.subprocess, "run", guarded_run)
+    profiles_cli.main(["inspect", "--config", str(config),
                         "--workflow", "video_to_review"])
-    frozen = tmp_path / "work/framework_configs/video_to_review.json"
+    frozen = tmp_path / "work/profile_configs/video_to_review.json"
     before = frozen.read_bytes()
     data = yaml.safe_load(config.read_text())
     data["quality"]["blur_variance"] = 99
     config.write_text(yaml.safe_dump(data, sort_keys=False))
-    with pytest.raises(ValueError, match="framework_config_changed_use_new_root"):
-        framework_cli.main(["inspect", "--config", str(config),
+    with pytest.raises(ValueError, match="profile_config_changed_use_new_root"):
+        profiles_cli.main(["inspect", "--config", str(config),
                             "--workflow", "video_to_review"])
     assert frozen.read_bytes() == before
 
 
-def test_framework_resume_uses_frozen_config_after_base_change(
+def test_profiles_resume_uses_frozen_config_after_base_change(
         tmp_path, monkeypatch):
     config = video_config(tmp_path)
     calls = []
@@ -146,16 +146,16 @@ def test_framework_resume_uses_frozen_config_after_base_change(
         calls.append(command)
         return SimpleNamespace(returncode=0)
 
-    monkeypatch.setattr(framework_cli.subprocess, "run", guarded_run)
-    framework_cli.main(["inspect", "--config", str(config),
+    monkeypatch.setattr(profiles_cli.subprocess, "run", guarded_run)
+    profiles_cli.main(["inspect", "--config", str(config),
                         "--workflow", "video_to_review"])
-    frozen = tmp_path / "work/framework_configs/video_to_review.json"
+    frozen = tmp_path / "work/profile_configs/video_to_review.json"
     before = frozen.read_bytes()
     data = yaml.safe_load(config.read_text())
     data["quality"]["blur_variance"] = 99
     config.write_text(yaml.safe_dump(data, sort_keys=False))
     run_id = str(uuid.uuid4())
-    assert framework_cli.main(
+    assert profiles_cli.main(
         ["resume", "--config", str(config), "--workflow", "video_to_review",
          "--run-id", run_id]) == 0
     assert frozen.read_bytes() == before
@@ -171,9 +171,9 @@ def test_invalid_stage_order_fails_before_writing(tmp_path):
     with pytest.raises(
             ValueError,
             match="video_workflow_requires_preprocess_align_annotate_segment_order"):
-        framework_cli.main(["run", "--config", str(config),
+        profiles_cli.main(["run", "--config", str(config),
                             "--workflow", "video_to_review"])
-    assert not (tmp_path / "work/framework_configs").exists()
+    assert not (tmp_path / "work/profile_configs").exists()
 
 
 def test_freeze_runtime_formats_match_video_branch(tmp_path):
@@ -217,7 +217,7 @@ def test_prepare_video_keeps_legacy_json_template_behavior(tmp_path):
         "source_kind"] == "unknown"
 
 
-def test_framework_materializes_video_inputs_before_freeze(tmp_path, monkeypatch):
+def test_profiles_materializes_video_inputs_before_freeze(tmp_path, monkeypatch):
     config = video_config(tmp_path)
     calls = []
     real_run = subprocess.run
@@ -228,11 +228,11 @@ def test_framework_materializes_video_inputs_before_freeze(tmp_path, monkeypatch
         calls.append(command)
         return SimpleNamespace(returncode=0)
 
-    monkeypatch.setattr(framework_cli.subprocess, "run", guarded_run)
-    assert framework_cli.main(
+    monkeypatch.setattr(profiles_cli.subprocess, "run", guarded_run)
+    assert profiles_cli.main(
         ["inspect", "--config", str(config),
          "--workflow", "video_to_review"]) == 0
-    frozen_path = tmp_path / "work/framework_configs/video_to_review.json"
+    frozen_path = tmp_path / "work/profile_configs/video_to_review.json"
     frozen = read_json(frozen_path)
     video = yaml.safe_load(config.read_text())["register"]["video"][0]
     assert frozen["inputs"][0]["path"] == video
@@ -240,10 +240,10 @@ def test_framework_materializes_video_inputs_before_freeze(tmp_path, monkeypatch
     assert calls[-1][calls[-1].index("--config") + 1] == str(frozen_path)
 
 
-def test_framework_video_inspect_consumes_the_frozen_branch_config(
+def test_profiles_video_inspect_consumes_the_frozen_branch_config(
         tmp_path, capfd):
     config = video_config(tmp_path)
-    assert framework_cli.main(
+    assert profiles_cli.main(
         ["inspect", "--config", str(config),
          "--workflow", "video_to_review"]) == 0
     output = json.loads(capfd.readouterr().out.strip())
@@ -252,7 +252,7 @@ def test_framework_video_inspect_consumes_the_frozen_branch_config(
     assert output["inputs"][0]["hash_matches"] is True
 
 
-def test_framework_video_rejects_unsafe_root_before_writing(
+def test_profiles_video_rejects_unsafe_root_before_writing(
         tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
@@ -266,8 +266,8 @@ def test_framework_video_rejects_unsafe_root_before_writing(
             return real_run(command, **kwargs)
         pytest.fail("invalid root must not start a subprocess")
 
-    monkeypatch.setattr(framework_cli.subprocess, "run", guarded_run)
+    monkeypatch.setattr(profiles_cli.subprocess, "run", guarded_run)
     with pytest.raises(ValueError, match="unsafe_processing_root"):
-        framework_cli.main(["inspect", "--config", str(config),
+        profiles_cli.main(["inspect", "--config", str(config),
                             "--workflow", "video_to_review"])
-    assert not (home / "framework_configs").exists()
+    assert not (home / "profile_configs").exists()
