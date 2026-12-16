@@ -11,7 +11,7 @@ from video2data.core.stages.export.dataset_overview import (
     render_video_overview,
     render_video_review,
 )
-from video2data.web.backend.resources import asset_path, page_path
+from video2data.core.web.backend.resources import asset_path, page_path
 
 SHA_A = "a" * 64
 SHA_B = "b" * 64

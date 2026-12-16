@@ -25,10 +25,10 @@ def _resource(directory, name):
 
 
 def page_path(name: str) -> Path:
-    """Absolute path to a page under web/frontend/pages/."""
+    """Absolute path to a page under core/web/frontend/pages/."""
     return _resource(PAGES_DIRECTORY, name)
 
 
 def asset_path(name: str) -> Path:
-    """Absolute path to a static asset under web/frontend/assets/."""
+    """Absolute path to a static asset under core/web/frontend/assets/."""
     return _resource(ASSETS_DIRECTORY, name)

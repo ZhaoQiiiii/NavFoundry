@@ -9,8 +9,8 @@ import requests
 from video2data.shared.storage.local import atomic_json, read_json
 from video2data.tests.fixtures.video_config import config
 from video2data.core import manual
-from video2data.web.backend.manual_preview import preview, preview_file
-from video2data.web.backend.server import handler
+from video2data.core.web.backend.manual_preview import preview, preview_file
+from video2data.core.web.backend.server import handler
 
 
 @pytest.fixture(autouse=True)
@@ -39,7 +39,7 @@ def test_frontend_uses_only_core_stages():
     import re
     from pathlib import Path
 
-    root = Path(__file__).resolve().parents[1] / "web/frontend"
+    root = Path(__file__).resolve().parents[1] / "core/web/frontend"
     managed = [
         root / "pages/manual.html",
         root / "assets/dataset_review.js",
@@ -99,7 +99,7 @@ def test_preview_rejects_modified_receipt(config):
 
 
 def test_manual_page_copy_command_uses_core_module():
-    page = Path(__file__).resolve().parents[1] / "web/frontend/pages/manual.html"
+    page = Path(__file__).resolve().parents[1] / "core/web/frontend/pages/manual.html"
     html = page.read_text(encoding="utf-8")
     assert "-m video2data.core step" in html
     assert "video2data.workflows.web_video_to_dataset" not in html

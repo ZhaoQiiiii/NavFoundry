@@ -1,5 +1,5 @@
 from copy import deepcopy
-from video2data.web.backend.presentation import aggregate, model_label, presentation
+from video2data.core.web.backend.presentation import aggregate, model_label, presentation
 
 
 def fixture():

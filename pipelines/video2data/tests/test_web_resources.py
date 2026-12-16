@@ -5,7 +5,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from video2data.web.backend import resources
+from video2data.core.web.backend import resources
 
 
 def test_page_and_asset_resolve_to_absolute_repository_paths():
@@ -59,7 +59,7 @@ def test_feedback_book_assets_are_served_with_the_book_module():
 
 
 def test_server_serves_migrated_pages_and_assets(tmp_path):
-    from video2data.web.backend.server import handler
+    from video2data.core.web.backend.server import handler
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler(tmp_path, "run"))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:

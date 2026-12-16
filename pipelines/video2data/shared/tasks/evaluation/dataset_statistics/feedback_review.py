@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 
 from video2data.shared.storage.local import atomic_json, atomic_bytes, sha256
-from video2data.web.backend.resources import asset_path, page_path
+from video2data.core.web.backend.resources import asset_path, page_path
 
 EXCLUDED = {'instruction_not_followed', 'incorrect_initial_image'}
 CATEGORIES = {

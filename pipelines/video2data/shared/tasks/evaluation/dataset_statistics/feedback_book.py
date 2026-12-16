@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 
 from video2data.shared.storage.local import atomic_bytes, atomic_json, sha256
-from video2data.web.backend.resources import asset_path, page_path
+from video2data.core.web.backend.resources import asset_path, page_path
 from . import feedback_review as review
 
 PAGES = [

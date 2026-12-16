@@ -92,7 +92,7 @@ def review_resources(tmp_path):
 
 
 def production_review_resources():
-    from video2data.web.backend.resources import asset_path, page_path
+    from video2data.core.web.backend.resources import asset_path, page_path
     return {"index_template": page_path("dataset_index.html"),
             "review_template": page_path("dataset_review.html"),
             "assets": {
@@ -137,7 +137,7 @@ def build_package(tmp_path):
 
 
 def start_server(root):
-    from video2data.web.backend.dataset_review import make_server
+    from video2data.core.web.backend.dataset_review import make_server
     server = make_server(root)
     from threading import Thread
     thread = Thread(target=server.serve_forever, daemon=True)

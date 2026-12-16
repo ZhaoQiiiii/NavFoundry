@@ -92,7 +92,7 @@ def main(argv=None):
     elif args.action == "replay-lineage":
         output = Outbox(root/"runs"/run/"outbox",config["lineage_endpoint"]).drain(attempts=1)
     elif args.action == "serve":
-        from video2data.web.backend.server import serve
+        from video2data.core.web.backend.server import serve
         serve(root,run,args.port)
         return
     print(json.dumps(output,ensure_ascii=False,indent=2))

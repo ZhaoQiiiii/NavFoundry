@@ -144,7 +144,7 @@ def test_manual_http_before_publication(config):
     import threading
     import requests
     from http.server import ThreadingHTTPServer
-    from video2data.web.backend.server import handler
+    from video2data.core.web.backend.server import handler
     rid=manual.initialize(config)['run_id'];manual.step(config,rid,'register')
     server=ThreadingHTTPServer(('127.0.0.1',0),handler(config['root'],rid))
     thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()

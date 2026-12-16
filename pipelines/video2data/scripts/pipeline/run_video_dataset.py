@@ -22,7 +22,7 @@ from video2data.core.dataset_bundle import (
 
 
 def review_resources():
-    from video2data.web.backend.resources import asset_path, page_path
+    from video2data.core.web.backend.resources import asset_path, page_path
     return {"index_template": page_path("dataset_index.html"),
             "review_template": page_path("dataset_review.html"),
             "assets": {

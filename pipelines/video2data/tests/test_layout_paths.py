@@ -68,6 +68,12 @@ FORBIDDEN = (
     "pipelines/video2data/publication.py",
     "pipelines/video2data/review_server.py",
     "from video2data.config import",
+    "video2data.web",
+    "video2data/web/",
+    "review_server",
+    "drone-lineage-review.service",
+    "check_marquez.cjs",
+    "check_review.cjs",
 )
 
 
@@ -88,9 +94,10 @@ def test_no_stale_module_paths_in_code_and_entrypoints():
     assert not offenders, "\n".join(offenders)
 
 
-def test_review_server_entrypoint_importable():
+def test_core_web_entrypoints_importable():
     import importlib
-    importlib.import_module("video2data.web.review_server")
+    importlib.import_module("video2data.core.web.backend.dataset_review")
+    importlib.import_module("video2data.core.web.backend.server")
 
 
 def test_removed_compat_shims_are_not_importable():
@@ -162,12 +169,16 @@ def test_mine_ros_branch_removed():
     import importlib.util
 
     for name in ("video2data.cli", "video2data.config",
-                 "video2data.workflows.mine_rosbag_to_dataset"):
+                 "video2data.workflows.mine_rosbag_to_dataset",
+                 "video2data.web", "video2data.core.web.review_server"):
         try:
             spec = importlib.util.find_spec(name)
         except ModuleNotFoundError:
             spec = None
         assert spec is None
+    for name in ("drone-lineage-review.service", "check_marquez.cjs",
+                 "check_review.cjs"):
+        assert not (ROOT / "scripts/deploy" / name).exists()
 
 
 def test_registry_targets_import():
@@ -183,14 +194,15 @@ def test_registry_targets_import():
 
 
 def test_top_level_layout_is_main_flow_only():
-    allowed = {"core", "shared", "web", "scripts", "docs", "tests"}
-    allowed_files = {"__init__.py", "README.md", "requirements.txt",
-                     "requirements.h20.lock.txt"}
+    allowed = {"core", "shared", "scripts", "docs", "tests"}
+    allowed_files = {"__init__.py", "README.md", "requirements.txt"}
     root = Path(__file__).resolve().parents[1]
     entries = {path.name for path in root.iterdir()
                if not path.name.startswith((".", "__")) and path.name != "logs"}
     assert entries - allowed - allowed_files == set()
     assert allowed <= {path.name for path in root.iterdir() if path.is_dir()}
+    assert not (root / "web").exists()
+    assert not (root / "docs/handbook").exists()
 
 
 def test_caption_physical_screening_branch_is_removed_with_the_generation_flow():
@@ -214,16 +226,16 @@ def test_current_docs_reference_existing_entrypoints():
     docs = [
         repo / "README.md",
         ROOT / "README.md",
-        ROOT / "web/README.md",
         ROOT / "scripts/README.md",
-        ROOT / "docs/handbook/READ_CODE.md",
-        ROOT / "docs/handbook/DATASET_FILE_MANAGEMENT.md",
-        ROOT / "docs/handbook/INTERNAL_REPORT_VALIDATION.md",
-        ROOT / "docs/handbook/SAMPLING_POLICY.md",
+        ROOT / "docs/read_code.md",
+        ROOT / "docs/dataset_file_management.md",
+        ROOT / "docs/internal_report_validation.md",
+        ROOT / "docs/sampling_policy.md",
     ]
     forbidden = (
         "run_batch.sh", "summarize_batch.sh", "serve_collection.sh",
         "serve_dataset.sh", "CAPTION_BATCH.md", "video2data/tasks/registry.py",
+        "video2data.web", "review_server",
     )
     offenders = []
     for path in docs:
@@ -237,7 +249,7 @@ def test_current_docs_reference_existing_entrypoints():
 def test_docs_do_not_point_at_pre_consolidation_paths():
     repo = ROOT.parents[1]
     docs = [repo / "README.md", *sorted((repo / "docs").rglob("*.md")),
-            ROOT / "README.md", ROOT / "web/README.md", ROOT / "scripts/README.md",
+            ROOT / "README.md", ROOT / "scripts/README.md",
             *sorted((ROOT / "docs").rglob("*.md"))]
     forbidden = (
         "pipelines/video2data/configs/",
@@ -248,6 +260,9 @@ def test_docs_do_not_point_at_pre_consolidation_paths():
         "pipelines/video2data/framework/",
         "pipelines/video2data/publication.py",
         "pipelines/video2data/review_server.py",
+        "pipelines/video2data/web/",
+        "video2data.web",
+        "review_server",
     )
     offenders = []
     for path in docs:
