@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from video2data.shared.storage.local import safe_child, sha256
+from video2data.core.shared.storage.local import safe_child, sha256
 
 REPORTS_SCHEMA_VERSION = "zerofoundry-managed-reports"
 SECRET_KEYS = {"api_key", "apikey", "token", "secret", "password",

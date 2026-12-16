@@ -13,8 +13,8 @@ import shutil
 from pathlib import Path
 
 
-from video2data.shared.storage.local import atomic_json, digest, sha256
-from video2data.shared.utils.timing import timed, span
+from video2data.core.shared.storage.local import atomic_json, digest, sha256
+from video2data.core.shared.utils.timing import timed, span
 
 
 @timed('register.copy_and_verify')

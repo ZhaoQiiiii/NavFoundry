@@ -4,8 +4,8 @@ import uuid
 from pathlib import Path
 from urllib.parse import quote
 
-from video2data.shared.lineage.naming import dataset_name, wire_namespace
-from video2data.shared.storage.local import read_json
+from video2data.core.shared.lineage.naming import dataset_name, wire_namespace
+from video2data.core.shared.storage.local import read_json
 from video2data.core.stages.registry import VIDEO_ORDER
 
 

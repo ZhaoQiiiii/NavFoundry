@@ -10,7 +10,7 @@ from pathlib import Path
 
 import jsonschema
 
-from video2data.shared.storage.local import digest, read_json
+from video2data.core.shared.storage.local import digest, read_json
 
 SEQUENCE_RECORD_SCHEMA_VERSION = "zero-foundry/sequence"
 SEQUENCE_INDEX_SCHEMA_VERSION = "zero-foundry/sequence-index"

@@ -6,9 +6,9 @@
 from copy import deepcopy
 from pathlib import Path
 
-from video2data.shared.io.video import validate_long_edge
+from video2data.core.shared.io.video import validate_long_edge
 from video2data.core.profiles.run_config import validate_sequence_export_policy
-from video2data.shared.runtime.gpu_devices import DEFAULT_MIN_FREE_MEMORY_MB, validate_vipe_gpu_config
+from video2data.core.shared.runtime.gpu_devices import DEFAULT_MIN_FREE_MEMORY_MB, validate_vipe_gpu_config
 from video2data.core.stages.vipe.prediction_contract import (
     MANAGED_PROFILE,
     validate_artifact_mode_for_profile,

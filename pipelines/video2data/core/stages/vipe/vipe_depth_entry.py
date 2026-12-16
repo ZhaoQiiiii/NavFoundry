@@ -21,7 +21,7 @@ def drop_adapter_shadow():
     sys.path[:] = [entry for entry in sys.path
                    if Path(entry or ".").resolve() != ADAPTER_DIRECTORY]
 
-from video2data.shared.storage.local import atomic_json, read_json, sha256
+from video2data.core.shared.storage.local import atomic_json, read_json, sha256
 from video2data.core.stages.vipe.prediction_contract import (
     PREDICTION_ARRAYS,
     PREDICTION_SCHEMA_VERSION,

@@ -14,10 +14,10 @@ from pathlib import Path
 import numpy as np
 
 
-from video2data.shared.storage.local import atomic_json, read_json, digest, inventory, check_files, sha256
+from video2data.core.shared.storage.local import atomic_json, read_json, digest, inventory, check_files, sha256
 
 
-from video2data.shared.io.video import extract_clip
+from video2data.core.shared.io.video import extract_clip
 
 
 def segment_cache(folder, source, segment, model, stage):

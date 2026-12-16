@@ -17,8 +17,8 @@ from pathlib import Path
 import jsonschema
 import yaml
 
-from video2data.shared.contracts import reject_embedded_secrets
-from video2data.shared.storage.local import atomic_json, read_json, sha256
+from video2data.core.shared.contracts import reject_embedded_secrets
+from video2data.core.shared.storage.local import atomic_json, read_json, sha256
 
 CONFIG_PROFILE = "zero-foundry"
 CONFIG_PROFILES = frozenset({CONFIG_PROFILE})
@@ -26,7 +26,7 @@ DEFAULT_DATA_FORMAT = "sequence"
 DATA_FORMATS = ("sequence",)
 TRAINING_EXPORT_OPTIONS = ("history_seconds", "history_min_points",
                            "pts_tolerance_seconds", "frame_offsets_seconds")
-SCHEMA_PATH = (Path(__file__).resolve().parents[2] / "shared" / "schemas"
+SCHEMA_PATH = (Path(__file__).resolve().parents[1] / "shared" / "schemas"
                / "run_config.schema.json")
 IDENTITY_FIELDS = ("profile",)
 PATH_FIELDS = {

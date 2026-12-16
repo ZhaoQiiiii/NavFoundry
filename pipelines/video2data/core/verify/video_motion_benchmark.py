@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from video2data.shared.storage.local import atomic_json, read_json, sha256
+from video2data.core.shared.storage.local import atomic_json, read_json, sha256
 
 SCHEMA_VERSION = "video-motion-benchmark"
 SOURCE_KINDS = {"real", "generated", "unknown"}
@@ -242,7 +242,7 @@ def model_command(vipe, clip, output):
 
 
 def run_one_sample(sample, manifest, output_dir):
-    from video2data.shared.io.video import extract_clip, probe
+    from video2data.core.shared.io.video import extract_clip, probe
     import numpy as np
     output_dir.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()

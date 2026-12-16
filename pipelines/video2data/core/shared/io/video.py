@@ -12,8 +12,8 @@ import cv2
 
 import numpy as np
 
-from video2data.shared.storage.local import atomic_json, atomic_bytes, canonical, digest
-from video2data.shared.utils.timing import timed
+from video2data.core.shared.storage.local import atomic_json, atomic_bytes, canonical, digest
+from video2data.core.shared.utils.timing import timed
 
 
 

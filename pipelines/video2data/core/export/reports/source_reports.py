@@ -7,8 +7,8 @@ source without sequences still receives reports.
 
 from pathlib import Path
 
-from video2data.shared.storage.local import atomic_json
-from video2data.shared.contracts.sequence_bundle import (
+from video2data.core.shared.storage.local import atomic_json
+from video2data.core.shared.contracts.sequence_bundle import (
     source_directory,
 )
 from video2data.core.export.reports.report_common import (

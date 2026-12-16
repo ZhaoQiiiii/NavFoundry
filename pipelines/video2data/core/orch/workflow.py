@@ -15,13 +15,13 @@ import importlib.metadata
 import subprocess
 from pathlib import Path
 
-from video2data.shared.lineage.client import Outbox, make_event
-from video2data.shared.lineage.naming import dataset_name, job_name
-from video2data.shared.storage.local import atomic_bytes, atomic_json, check_files, digest, inventory, locked, read_json, sha256
+from video2data.core.shared.lineage.client import Outbox, make_event
+from video2data.core.shared.lineage.naming import dataset_name, job_name
+from video2data.core.shared.storage.local import atomic_bytes, atomic_json, check_files, digest, inventory, locked, read_json, sha256
 from video2data.core.profiles.run_config import reject_removed_config_fields
-from video2data.shared.utils.logger import get_logger, start_run_logging
-from video2data.shared.utils.timing import recorded_run, timed, span
-from video2data.shared.contracts import TaskContext, TaskResult, reject_embedded_secrets
+from video2data.core.shared.utils.logger import get_logger, start_run_logging
+from video2data.core.shared.utils.timing import recorded_run, timed, span
+from video2data.core.shared.contracts import TaskContext, TaskResult, reject_embedded_secrets
 from video2data.core.stages.registry import REGISTRY, STAGES, VIDEO_ORDER
 from video2data.core.verify.video import sequence_run_verification
 from video2data.core.verify.sequence_bundle import verify_sequence_dataset

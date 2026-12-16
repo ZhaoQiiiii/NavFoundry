@@ -3,7 +3,7 @@
 REGISTRY 是“阶段名 → 实现函数”的地址簿，不复制算法。VIDEO_ORDER 是 managed
 主链的四个核心阶段：接入、质检、分析、ViPE；export 是终态操作，不是阶段。
 """
-from video2data.shared.base import Operator, OperatorRegistry
+from video2data.core.shared.base import Operator, OperatorRegistry
 
 REGISTRY = OperatorRegistry([
     Operator("register", "acquisition", "video2data.core.stages.register.stage:register"),

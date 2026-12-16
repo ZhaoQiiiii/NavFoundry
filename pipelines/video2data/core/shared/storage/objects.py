@@ -11,7 +11,7 @@ import shutil
 import tempfile
 from urllib.parse import urlsplit, unquote
 
-from video2data.shared.storage.local import fsync_dir, safe_child, sha256
+from video2data.core.shared.storage.local import fsync_dir, safe_child, sha256
 
 
 def split_prefix(uri):

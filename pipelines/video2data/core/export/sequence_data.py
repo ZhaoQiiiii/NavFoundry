@@ -14,13 +14,13 @@ import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from video2data.shared.storage.local import (
+from video2data.core.shared.storage.local import (
     atomic_json,
     inventory,
     safe_child,
     sha256,
 )
-from video2data.shared.contracts.sequence_bundle import (
+from video2data.core.shared.contracts.sequence_bundle import (
     SEQUENCE_EXPORT_RULES_VERSION,
     SEQUENCE_INDEX_SCHEMA_VERSION,
     SEQUENCE_RECORD_SCHEMA_VERSION,

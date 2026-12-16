@@ -7,7 +7,7 @@ this module only splits.
 """
 import numpy as np
 
-from video2data.shared.contracts.sequence_bundle import (
+from video2data.core.shared.contracts.sequence_bundle import (
     build_sequence_identity,
 )
 

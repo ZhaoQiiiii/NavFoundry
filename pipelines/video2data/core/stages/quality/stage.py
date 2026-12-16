@@ -16,11 +16,11 @@ import cv2
 
 import numpy as np
 
-from video2data.shared.storage.local import atomic_json, atomic_bytes, canonical
+from video2data.core.shared.storage.local import atomic_json, atomic_bytes, canonical
 
 
-from video2data.shared.io.video import probe
-from video2data.shared.utils.timing import timed, span, accumulated
+from video2data.core.shared.io.video import probe
+from video2data.core.shared.utils.timing import timed, span, accumulated
 DEFAULTS = dict(blur_variance=50, dark_ratio=.8, bright_ratio=.8,
                 freeze_mae=.25, freeze_seconds=1.0, flicker_delta=15,
                 time_gap_seconds=1.0)

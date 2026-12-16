@@ -11,13 +11,13 @@
 
 from pathlib import Path
 
-from video2data.shared.storage.local import atomic_json, digest
+from video2data.core.shared.storage.local import atomic_json, digest
 
 
 from video2data.core.stages.quality.scene_refinement import (
     effective_quality,
 )
-from video2data.shared.utils.timing import timed, span
+from video2data.core.shared.utils.timing import timed, span
 
 DEFAULTS = dict(scene_threshold=27.0, max_seconds=10.0,
                 segmentation_strategy="hybrid", scene_detector="content",

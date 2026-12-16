@@ -7,7 +7,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from video2data.shared.storage.local import atomic_json, read_json, sha256
+from video2data.core.shared.storage.local import atomic_json, read_json, sha256
 
 SOURCE_KINDS = {"real", "generated", "unknown"}
 

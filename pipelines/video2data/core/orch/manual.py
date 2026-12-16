@@ -8,9 +8,9 @@ from collections import Counter
 from pathlib import Path
 import uuid
 
-from video2data.shared.lineage.naming import dataset_name, DISPLAY_STAGES
-from video2data.shared.storage.local import atomic_json, check_files, digest, locked, read_json, sha256
-from video2data.shared.utils.timing import Recorder, span
+from video2data.core.shared.lineage.naming import dataset_name, DISPLAY_STAGES
+from video2data.core.shared.storage.local import atomic_json, check_files, digest, locked, read_json, sha256
+from video2data.core.shared.utils.timing import Recorder, span
 from video2data.core.stages.registry import STAGES, VIDEO_ORDER, REGISTRY
 from .workflow import Workflow
 

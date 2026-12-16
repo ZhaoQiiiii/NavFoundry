@@ -5,8 +5,8 @@ import logging
 import sys
 from pathlib import Path
 
-from video2data.shared.lineage.client import Outbox
-from video2data.shared.storage.local import read_json
+from video2data.core.shared.lineage.client import Outbox
+from video2data.core.shared.storage.local import read_json
 from .orch.workflow import Workflow
 
 
@@ -61,7 +61,7 @@ def main(argv=None):
     if not run and args.action not in {"inspect", "run"}:
         run = read_json(root / "latest.json")["run_id"]
     if args.action == "inspect":
-        from video2data.shared.storage.local import sha256
+        from video2data.core.shared.storage.local import sha256
         output = dict(gpu_enabled=config["gpu_enabled"], inputs=[dict(sample_id=r["sample_id"],
             exists=Path(r["path"]).is_file(), hash_matches=sha256(r["path"])==r["sha256"]) for r in config["inputs"]])
     elif args.action in {"run", "resume"}:

@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 import subprocess
 
-from video2data.shared.storage.local import atomic_json, sha256
+from video2data.core.shared.storage.local import atomic_json, sha256
 
 
 def source(path, dataset, origin, sidecars=(), **extra):

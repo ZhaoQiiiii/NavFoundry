@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
-from video2data.shared.storage.local import read_json, safe_child
+from video2data.core.shared.storage.local import read_json, safe_child
 from video2data.core.profiles.run_config import (
     export_config,
     load_run_config,

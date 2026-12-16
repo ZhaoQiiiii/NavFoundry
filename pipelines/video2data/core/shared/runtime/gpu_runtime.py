@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from video2data.shared.storage.local import digest, read_json, sha256
+from video2data.core.shared.storage.local import digest, read_json, sha256
 
 _verified = {}
 

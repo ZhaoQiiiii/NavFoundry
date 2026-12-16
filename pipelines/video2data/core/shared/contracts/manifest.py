@@ -1,7 +1,7 @@
 """Shared file contracts; Asset validation is the current published contract."""
 from pathlib import Path
 import jsonschema
-from video2data.shared.storage.local import read_json
+from video2data.core.shared.storage.local import read_json
 
 def validate_manifest(name, payload):
     if name != 'asset':

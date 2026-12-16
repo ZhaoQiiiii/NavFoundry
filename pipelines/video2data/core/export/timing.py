@@ -7,8 +7,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "pipelines"))
 from video2data.core.orch.run_state import load_run_rows, load_run_state
-from video2data.shared.storage.local import read_json
-from video2data.shared.utils.timing import report as timing_report
+from video2data.core.shared.storage.local import read_json
+from video2data.core.shared.utils.timing import report as timing_report
 
 
 def stage_timings(history, records):

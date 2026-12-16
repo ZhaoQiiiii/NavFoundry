@@ -16,7 +16,7 @@ import zipfile
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
-from video2data.shared.storage.local import atomic_bytes,atomic_json,sha256
+from video2data.core.shared.storage.local import atomic_bytes,atomic_json,sha256
 
 REVISION='3cf08273b01fa2f6c7019f523c9383caf0583ffc'
 BASE=f'https://huggingface.co/datasets/Lixsp11/Sekai/resolve/{REVISION}/'

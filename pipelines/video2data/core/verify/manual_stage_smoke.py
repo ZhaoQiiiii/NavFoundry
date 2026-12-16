@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "pipelines"))
 
-from video2data.shared.storage.local import atomic_json, read_json, sha256
+from video2data.core.shared.storage.local import atomic_json, read_json, sha256
 
 
 def main():

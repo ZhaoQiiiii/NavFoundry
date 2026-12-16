@@ -13,9 +13,9 @@ from urllib.parse import quote, unquote, urlsplit
 import uuid
 
 import requests
-from video2data.shared.lineage.naming import wire_event
+from video2data.core.shared.lineage.naming import wire_event
 
-from video2data.shared.storage.local import atomic_json, canonical, digest, fsync_dir, locked, read_json, sha256
+from video2data.core.shared.storage.local import atomic_json, canonical, digest, fsync_dir, locked, read_json, sha256
 
 PRODUCER = "https://github.com/OpenLineage/OpenLineage/tree/1.52.0/client/python"
 SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"

@@ -6,14 +6,14 @@ ViPE, imports Workflow, or borrows results from an old published package.
 import json
 from pathlib import Path
 
-from video2data.shared.storage.local import (
+from video2data.core.shared.storage.local import (
     digest,
     read_json,
     safe_child,
     sha256,
 )
-from video2data.shared.utils.timing import report as timing_report
-from video2data.shared.contracts.sequence_bundle import (
+from video2data.core.shared.utils.timing import report as timing_report
+from video2data.core.shared.contracts.sequence_bundle import (
     SEQUENCE_EXPORT_RULES_VERSION,
 )
 from video2data.core.stages.vipe.geometry_quality import shot_geometry

@@ -7,8 +7,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from video2data.shared.storage.local import atomic_bytes, read_json, safe_child
-from video2data.shared.lineage.package import build_package_lineage
+from video2data.core.shared.storage.local import atomic_bytes, read_json, safe_child
+from video2data.core.shared.lineage.package import build_package_lineage
 
 PREVIEW_BUDGET_BYTES = 16 * 1024 * 1024
 PREVIEW_MAX_EDGE = 256

@@ -10,7 +10,7 @@ import shutil
 import uuid
 from pathlib import Path
 
-from video2data.shared.storage.local import (
+from video2data.core.shared.storage.local import (
     atomic_json,
     digest,
     inventory,
@@ -18,7 +18,7 @@ from video2data.shared.storage.local import (
     sha256,
 )
 from video2data.core.profiles.run_config import validate_sequence_export_policy
-from video2data.shared.contracts.sequence_bundle import (
+from video2data.core.shared.contracts.sequence_bundle import (
     SEQUENCE_BUNDLE_SCHEMA_VERSION,
     SEQUENCE_DIRECTORY_PATTERN,
     SEQUENCE_INDEX_PATH,
@@ -34,7 +34,7 @@ from video2data.core.export.reports.source_reports import (
     write_source_reports,
 )
 from video2data.core.export.review_page import write_review_page
-from video2data.shared.lineage.package import build_package_lineage
+from video2data.core.shared.lineage.package import build_package_lineage
 from video2data.core.verify.sequence_bundle import (
     verify_sequence_dataset,
 )

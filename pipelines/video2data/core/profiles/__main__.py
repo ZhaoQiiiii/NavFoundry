@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from video2data.shared.storage.local import read_json
+from video2data.core.shared.storage.local import read_json
 from .config import (
     FAMILIES,
     describe,

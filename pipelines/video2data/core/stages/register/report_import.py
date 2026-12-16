@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import re
 
-from video2data.shared.storage.local import atomic_json, sha256
+from video2data.core.shared.storage.local import atomic_json, sha256
 
 
 def prepare(report, output, process_root, template, namespace_prefix):

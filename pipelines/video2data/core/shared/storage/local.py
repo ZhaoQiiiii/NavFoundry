@@ -11,7 +11,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
-from video2data.shared.utils.timing import timed
+from video2data.core.shared.utils.timing import timed
 
 
 def canonical(value):

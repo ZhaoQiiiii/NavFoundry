@@ -3,21 +3,21 @@
 The root manifest decides where the index and sequence data live. The package
 keeps one layout: package-root source and sequence directories with per-source
 reports and one root review page. Numeric contracts come from the public
-``video2data.shared.sequence_data`` reader; this module never imports the writer, models
+``video2data.core.shared.sequence_data`` reader; this module never imports the writer, models
 or the workflow.
 """
 
 import json
 from pathlib import Path
 
-from video2data.shared.lineage.package import validate_package_lineage
-from video2data.shared.storage.local import (
+from video2data.core.shared.lineage.package import validate_package_lineage
+from video2data.core.shared.storage.local import (
     check_files,
     read_json,
     safe_child,
     sha256,
 )
-from video2data.shared.contracts.sequence_bundle import (
+from video2data.core.shared.contracts.sequence_bundle import (
     SEQUENCE_BUNDLE_SCHEMA_VERSION,
     resolve_sequence_layout,
     validate_sequence_bundle_manifest,
@@ -26,7 +26,7 @@ from video2data.shared.contracts.sequence_bundle import (
 
 
 def load_sequence_validator():
-    from video2data.shared.sequence_data import validate_sequence
+    from video2data.core.shared.sequence_data import validate_sequence
     return validate_sequence
 
 

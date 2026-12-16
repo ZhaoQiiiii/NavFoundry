@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from video2data.shared.sequence_data import load_sequence, read_depth_m, validate_sequence
+from video2data.core.shared.sequence_data import load_sequence, read_depth_m, validate_sequence
 
 SAMPLE_SCHEMA = "zero-foundry/sample-v1"
 SEQUENCE_SCHEMA = "zero-foundry/sequence"

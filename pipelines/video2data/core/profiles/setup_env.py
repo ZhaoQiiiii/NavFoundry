@@ -523,7 +523,7 @@ def verify_base_config(project_root, runner=run_command):
     script = (
         "from pathlib import Path; "
         "from video2data.core.profiles.run_config import load_run_config; "
-        "from video2data.shared.runtime.gpu_runtime import verify_weights; "
+        "from video2data.core.shared.runtime.gpu_runtime import verify_weights; "
         f"config = load_run_config({str(base_config)!r}); "
         "vipe = config['vipe']; "
         "verify_weights(vipe['weights_manifest']); "
