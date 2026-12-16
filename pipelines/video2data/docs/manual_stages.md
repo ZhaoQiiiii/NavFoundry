@@ -17,7 +17,7 @@
 
 `duplicates`、`caption`、`semantic_gate`、`segments`、`publish` 不再被 `stage_name()` 接受，请求会得到 `unknown_stage`。需要查重时使用外部批次工具；需要文字描述、语义检查或复核 MP4 时，使用独立实验入口，不要把它当作 managed 完成条件。
 
-人工复核、`verify`、`trace`、`replay-lineage` 保留独立入口。新单步功能适用于 managed 视频工作流；生成系统本身与 ROS 分支仍保留各自已有入口，未声称统一成任意 DAG。
+人工复核、`verify`、`trace`、`replay-lineage` 保留独立入口。新单步功能适用于 managed 视频工作流；已删除的生成/ROS 分支不再保留入口，也不声称统一成任意 DAG。
 
 ## 2. 操作一次
 

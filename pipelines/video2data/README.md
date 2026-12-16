@@ -21,13 +21,13 @@ pipelines/video2data/
     publication.py       发布边界
     manual.py            单步入口
     review.py            包级复核状态
+    web/                 页面、展示 API 与复核服务
   shared/                共用机制与算法
     base/ io/ storage/ lineage/ contracts/ inference/ parallel/ utils/
     tasks/               共享算法与阶段地址簿
     configs/             运行配置
     schemas/             manifest / run_config 合同
     runtime/             GPU 运行时辅助
-  web/                   页面、展示 API 与复核服务
   scripts/               启动、复核、验证、报告与部署资产
   docs/                  操作说明、方法与教程
   tests/                 合同、恢复、证据与页面测试

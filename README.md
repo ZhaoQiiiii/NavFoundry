@@ -80,9 +80,8 @@ flowchart LR
 
 ```text
 pipelines/video2data/
-  core/                  managed 主链、stages、verify、publication、framework
+  core/                  managed 主链、stages、verify、publication、framework、web 复核
   shared/                base/io/storage/lineage/contracts/inference/tasks/configs/schemas/runtime
-  web/                   主链审核页面、展示 API、review_server
   scripts/               启动、复核、验证、报告、维护与部署资产
   docs/                  操作说明、方法与教程
   tests/                 主链合同、恢复、证据与页面测试

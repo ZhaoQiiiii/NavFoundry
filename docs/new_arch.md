@@ -144,7 +144,7 @@ Spark 不承担 GPU 模型推理。ViPE 由独立 worker 执行，Spark executor
 
 ```mermaid
 flowchart TB
-    UI[业务前端：web/frontend] --> API[业务后端：web/backend]
+    UI[业务前端：core/web/frontend] --> API[业务后端：core/web/backend]
     API --> AF[Airflow：批次与阶段编排]
     AF --> CPU[CPU worker：register / analysis / export]
     AF --> SP[Spark：quality / 统计]
@@ -263,8 +263,8 @@ SeaweedFS 通过 S3 API 提供文件访问。按用途划分前缀：
 
 沿用现有前后端分工：
 
-- `pipelines/video2data/web/frontend/`：视频、质量指标、轨迹、证据和人工复核页面。
-- `pipelines/video2data/web/backend/`：业务 API、媒体访问、预览和报告导出。
+- `pipelines/video2data/core/web/frontend/`：视频、质量指标、轨迹、证据和人工复核页面。
+- `pipelines/video2data/core/web/backend/`：业务 API、媒体访问、预览和报告导出。
 - `pipelines/video2data/`：处理算法、结果合同、导出和回查业务。
 
 业务页面读取 PostgreSQL 的索引和状态，并按授权访问对象存储中的媒体与结果。视频访问需要验证 Range 请求、对象访问策略和链接有效期。

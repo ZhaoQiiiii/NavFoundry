@@ -4,7 +4,7 @@
 
 ## 运行依据
 
-`pipelines/video2data/web/backend/presentation.py` 从发布清单、样本实际结果、阶段合同和计时记录生成只读视图，由 `/api/catalog` 的 `presentation` 字段提供。
+`pipelines/video2data/core/web/backend/presentation.py` 从发布清单、样本实际结果、阶段合同和计时记录生成只读视图，由 `/api/catalog` 的 `presentation` 字段提供。
 
 - `deepseek-v4.1-flash-1017-h20` 显示为 **DeepSeek1017 · 共享接口**。这是实际请求的服务标识，不代表本任务核验过后端权重或 GPU 配置。
 - 真正使用 Qwen 的历史记录仍显示 Qwen。新运行阶段键为 `caption`；旧 `qwen` 仅用于历史展示，不再作为新阶段键。
@@ -21,11 +21,11 @@
 
 ## Marquez 展示适配
 
-`video2data/deploy/marquez-evidence-view.js` 是只读显示适配器，批次入口统一在
-`video2data/deploy/marquez-evidence-routes.json` 登记，当前包括 5 条和 30 条 SpatialVID。
+`pipelines/video2data/scripts/deploy/marquez-evidence-view.js` 是只读显示适配器，批次入口统一在
+`pipelines/video2data/scripts/deploy/marquez-evidence-routes.json` 登记，当前包括 5 条和 30 条 SpatialVID。
 只匹配已登记的命名空间，不猜测批次、不改数据库、不影响其他历史记录。
 访问对应 Marquez 图时显示规范命名的证据页面；追加 `raw=1` 返回原始技术图。
-所有名称统一使用 [固定命名规范](READABLE_LINEAGE.md)，不在页面中另外起名。
+所有名称统一使用 [固定命名规范](readable_lineage.md)，不在页面中另外起名。
 
 本地演示依赖 SSH 转发：13000 为 Marquez Web，8131 为 5 条结果服务，8132 为
 30 条结果服务。这是部署配置，不是通用公网地址。中文页只允许同源与本机
@@ -40,4 +40,4 @@ script 引用；更新显示逻辑时只重启对应结果服务。新批次接�
 
 `video2data/tests/test_presentation.py` 覆盖共享模型名称、历史 Qwen 保留、未调用状态、缺失记录、部分失败，以及单样本计时不摊分和不重复累加。另结合已有计时、架构、共享接口、视频处理、SpatialVID 与血缘协议测试。
 
-最新五条 SpatialVID 的实测详情见 [SPATIALVID_BENCHMARK.md](SPATIALVID_BENCHMARK.md)。历史批次不得用本次 DeepSeek 名称重新标注。
+最新五条 SpatialVID 的实测详情见 [spatialvid_benchmark.md](spatialvid_benchmark.md)。历史批次不得用本次 DeepSeek 名称重新标注。

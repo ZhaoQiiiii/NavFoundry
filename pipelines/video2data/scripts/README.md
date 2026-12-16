@@ -10,7 +10,7 @@
 | `reports/` | `export_timing.py` |
 | `feedback/` | `build_feedback_review.sh`、`build_feedback_book.sh`、`build_feedback_scope.sh`、`compare_human_feedback.sh` |
 | `maintenance/` | `export_private_repository.py` |
-| `deploy/` | `drone-lineage-review.service`、`compose.yaml`、`nginx.conf`、Marquez 检查资产 |
+| `deploy/` | `compose.yaml`、`nginx.conf`、Marquez 部署与证据资产 |
 
 ```bash
 PYTHONPATH=pipelines:. bash pipelines/video2data/scripts/pipeline/run_stage.sh --help

@@ -1,14 +1,13 @@
 # 框架入口与分层
 
-视频主链固定为 `register → quality → analysis → vipe → export`，`verify` 是终态独立验收。完整目录与合同见 [当前代码框架](CURRENT_CODE_FRAMEWORK.md)。
+视频主链固定为 `register → quality → analysis → vipe → export`，`verify` 是终态独立验收。完整目录与合同见 [当前代码框架](current_code_framework.md)。
 
 ## 分层
 
 ```text
-core/        managed 主链：workflow、stages、verify、publication、framework
+core/        managed 主链：workflow、stages、verify、publication、framework、web（页面与复核）
 shared/      base / io / storage / lineage / contracts / inference / utils
              tasks（共享算法）、configs、schemas、runtime
-web/         页面、展示 API、review_server
 scripts/     pipeline / review / validation / reports / feedback / maintenance / deploy
 docs/        操作说明、方法与教程
 tests/       合同、恢复、证据与页面测试

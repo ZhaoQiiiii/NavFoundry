@@ -2,7 +2,7 @@
 
 先打开 `shared/tasks/registry.py`。它只有一页，列出了阶段顺序和每个算法的位置。接下来按下面的路线读，不用一开始看完整个仓库。
 
-本批 200 条输入的来源和取样边界属于历史运行记录，见 [取样修正](SAMPLING_POLICY.md)。这里讲的是后续运行可用的源码；已运行批次使用当时冻结的代码，补注释不会改写它的历史记录。
+本批 200 条输入的来源和取样边界属于历史运行记录，见 [取样修正](sampling_policy.md)。这里讲的是后续运行可用的源码；已运行批次使用当时冻结的代码，补注释不会改写它的历史记录。
 
 ## 1. 先看整体关系
 
@@ -38,7 +38,7 @@ flowchart TD
 | ⑨ | [segmentation](../../core/stages/export/segmentation.py) · `segmentation` | 此时才导出 MP4，原帧号、PTS、Caption 和轨迹都要对应 |
 | ⑩ | [media_bundle.py](../../core/stages/export/media_bundle.py) · `export_bundles` | 把视频、完整 Caption、轨迹及来源映射放进同一个可校验交接包 |
 | ⑪ | [lineage/client.py](../../shared/lineage/client.py) · `Outbox` | 事件先存本地再发送；断网后补发事件，不重新计算视频 |
-| ⑫ | [web/backend/dataset_review.py](../../web/backend/dataset_review.py)、[web/review_server.py](../../web/review_server.py) | 页面读取哪份冻结结果，单帧如何查回源文件 |
+| ⑫ | [core/web/backend/dataset_review.py](../../core/web/backend/dataset_review.py) | 页面读取哪份冻结结果，单帧如何查回源文件 |
 
 看完一条样本，再看 [sample_sets.py](../../shared/tasks/acquisition/web_video_ingest/sample_sets.py)：它把来源整理成统一输入清单，再交给 `register`。页面只消费已发布结果，不反向启动计算。
 
@@ -81,4 +81,4 @@ flowchart TD
 
 完整调用示例见 [Video2Data README](../../README.md) 和 [序列数据集格式](../../../../docs/data_sequence_format.md)。先配置输入清单、模型位置和输出目录；密钥从环境变量取。改输入、模型、Prompt、参数或代码，应新建运行，不覆盖旧发布。GitHub 保存源码、示例和验证记录，视频、权重、密码与令牌留在部署环境。
 
-想加一个算法时，只改对应职责目录，再在注册表和配置里接入。不要把算法塞进页面，也不要为了一个新数据集复制整条工作流。扩展约束见 [当前代码框架](CURRENT_CODE_FRAMEWORK.md)。
+想加一个算法时，只改对应职责目录，再在注册表和配置里接入。不要把算法塞进页面，也不要为了一个新数据集复制整条工作流。扩展约束见 [当前代码框架](current_code_framework.md)。

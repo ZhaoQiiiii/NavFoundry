@@ -23,7 +23,10 @@ pipelines/video2data/
 │   ├── __main__.py           视频线 CLI
 │   ├── framework/            统一入口、配置校验、计划
 │   ├── stages/               register / quality / analysis / vipe / export
-│   └── verify/               独立回读验收
+│   ├── verify/               独立回读验收
+│   └── web/                  页面、展示 API 与复核服务
+│       ├── backend/          HTTP 服务、展示接口
+│       └── frontend/         pages/ 与 assets/
 ├── shared/                   共用机制与算法
 │   ├── base/                 基类、算子注册表
 │   ├── contracts/            TaskContext / TaskResult、Manifest 校验
@@ -36,10 +39,6 @@ pipelines/video2data/
 │   ├── configs/              运行配置与段读取
 │   ├── schemas/              manifest / run_config 合同
 │   └── runtime/              GPU 运行时辅助
-├── web/                      页面、展示 API 与复核服务
-│   ├── backend/              HTTP 服务、展示接口和报告导出
-│   ├── frontend/             pages/ 与 assets/
-│   └── review_server.py      只读发布物复核服务
 ├── scripts/                  启动、复核、验证、报告、维护与部署资产
 ├── docs/                     操作说明、方法与教程
 └── tests/                    合同、恢复、证据与页面测试
@@ -51,9 +50,9 @@ pipelines/video2data/
 | --- | --- |
 | `python -m video2data.core` | 视频主链运行、单步、复核、验收 |
 | `python -m video2data.core.framework` | 配置驱动的统一入口、计划与冻结 |
-| `python -m video2data.web.review_server` | 只读发布物复核服务 |
 | `scripts/pipeline/run_stage.sh` | 单阶段薄启动脚本 |
 | `scripts/review/serve_results.sh` | 单批次复核页面 |
+| `scripts/review/serve_dataset.py` | 已发布 dataset 复核页面 |
 
 ## 4. 阶段与注册表
 
