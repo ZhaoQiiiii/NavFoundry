@@ -28,8 +28,8 @@ flowchart TD
 | 顺序 | 文件 / 函数 | 读懂什么就可以继续 |
 |---|---|---|
 | ① | [core/stages/registry.py](../core/stages/registry.py) · `REGISTRY`、`VIDEO_ORDER` | 主链四阶段对应哪个函数；为什么 export 是终态操作 |
-| ② | [core/manual.py](../core/manual.py) · `initialize`、`step` | 单步只做指定步骤；缺少上游直接报错，不偷偷跑整条线 |
-| ③ | [core/workflow.py](../core/workflow.py) · `Workflow.operations`、`run_operation` | 算法怎样拿到上游结果；怎样记录状态、耗时、缓存和血缘 |
+| ② | [core/pipeline/manual.py](../core/pipeline/manual.py) · `initialize`、`step` | 单步只做指定步骤；缺少上游直接报错，不偷偷跑整条线 |
+| ③ | [core/pipeline/workflow.py](../core/pipeline/workflow.py) · `Workflow.operations`、`run_operation` | 算法怎样拿到上游结果；怎样记录状态、耗时、缓存和血缘 |
 | ④ | [core/stages/quality/stage.py](../core/stages/quality/stage.py) · `quality` | 顺序解码，检查时间戳、模糊、亮度、冻结等；异常保留供复核 |
 | ⑤ | [core/stages/analysis/stage.py](../core/stages/analysis/stage.py) · `prepare_analysis`、`partition` | 镜头检测如何决定候选边界，长镜头怎样受时长上限约束 |
 | ⑥ | [core/stages/vipe/__init__.py](../core/stages/vipe/__init__.py) · `estimate`、`vipe_pose` | 固定调用 ViPE，保存深度/位姿、源帧映射和预测合同 |
@@ -69,10 +69,10 @@ flowchart TD
 
 | 想做什么 | 入口 |
 |---|---|
-| 准备不同来源样本 | `pipelines/video2data/scripts/pipeline/prepare_samples.sh` |
-| 初始化 / 跑一步 / 查状态或结果 | `pipelines/video2data/scripts/pipeline/run_stage.sh` |
-| 跑一条视频的完整主链 | `pipelines/video2data/scripts/pipeline/run_video_dataset.py` |
-| 只导出已有运行的 sequence 数据集 | `pipelines/video2data/scripts/pipeline/export_managed_dataset.py` |
+| 准备不同来源样本 | `pipelines/video2data/scripts/entrypoints/prepare_samples.sh` |
+| 初始化 / 跑一步 / 查状态或结果 | `pipelines/video2data/scripts/entrypoints/run_stage.sh` |
+| 跑一条视频的完整主链 | `pipelines/video2data/scripts/entrypoints/run_video_dataset.py` |
+| 只导出已有运行的 sequence 数据集 | `pipelines/video2data/scripts/entrypoints/export_managed_dataset.py` |
 | 复核正式 sequence dataset 与离线血缘 | 用浏览器直接打开 `dataset_<id>/index.html`，机器可读血缘见 `lineage.json` |
 
 完整调用示例见 [Video2Data README](../README.md) 和 [序列数据集格式](../../../docs/data_sequence_format.md)。先配置输入清单、模型位置和输出目录；密钥从环境变量取。改输入、模型、Prompt、参数或代码，应新建运行，不覆盖旧发布。GitHub 保存源码、示例和验证记录，视频、权重、密码与令牌留在部署环境。

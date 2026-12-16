@@ -2,7 +2,7 @@
 
 > managed 主链只保留 `register` → `quality` → `analysis` → `vipe` 四个核心阶段，最后用 `export` 导出 sequence 包。`duplicates`、`caption`、`semantic_gate`、`segments`、`publish`、旧 `video_curation` 包、旧九阶段执行/发布链和旧页面均已退出支持；旧 schema 导出包不再兼容，需要重新导出。
 
-保留既有架构，算法位于 `core/stages/`；自动流程与单步流程共用同一组算子。`core/manual.py` 只负责校验依赖和选择当前步骤，不另建处理系统。
+保留既有架构，算法位于 `core/stages/`；自动流程与单步流程共用同一组算子。`core/pipeline/manual.py` 只负责校验依赖和选择当前步骤，不另建处理系统。
 
 一次 `step` 只处理指定阶段的整批样本，结束就停。阶段之间通过磁盘清单交接，可以退出进程、换终端，再启动下一步。缺少前置清单时明确报错，不自动补跑、不偷偷调用模型。
 

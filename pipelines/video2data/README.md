@@ -14,10 +14,12 @@
 ```text
 pipelines/video2data/
   core/                  managed 主链
-    workflow.py          运行、恢复、checkpoint、血缘
-    manual.py            单步入口
-    run_state.py         只读 Run rows/state
-    dataset_bundle.py    managed preflight 与端到端调度
+    __main__.py          视频线 CLI
+    pipeline/            编排与运行状态
+      workflow.py        运行、恢复、checkpoint、血缘
+      manual.py          单步入口
+      run_state.py       只读 Run rows/state
+      dataset_bundle.py  managed preflight 与端到端调度
     stages/              registry（含四阶段标签）+ register / quality / analysis / vipe
     export/              snapshot、lineage 快照、sequence 写入、报告与单文件 review_page
     verify/              video（当前 Run 验收）与 sequence_bundle（包回读验收）
@@ -28,8 +30,21 @@ pipelines/video2data/
     schemas/             Asset / sequence / run_config / lineage 合同
     runtime/             GPU 运行时辅助
   scripts/               启动、复核、验证、报告与部署资产
+    entrypoints/         主链运行与单阶段入口脚本
+    reports/             计时导出等报告脚本
+    validation/          手动冒烟与基准验证脚本
+    maintenance/         维护脚本
+    deploy/              部署资产
   docs/                  操作说明、方法与教程
-  tests/                 合同、恢复、证据与页面测试
+  tests/                 按领域分组的测试
+    core/pipeline/       主链编排与 managed 流程
+    core/stages/         阶段实现
+    core/export/         导出、sequence 与单文件复核页
+    core/profiles/       配置驱动入口
+    shared/              共用机制与合同
+    scripts/             脚本入口
+    browser/             浏览器验收脚本
+    fixtures/            测试夹具
 ```
 
 ## 入口

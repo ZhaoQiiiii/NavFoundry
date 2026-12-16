@@ -101,7 +101,7 @@ Spark local 运行在 A 上，适合验证流水线、结果一致性和单机�
 
 - [视频清洗流程](pipeline.md)
 - [阶段注册与执行顺序](../pipelines/video2data/core/stages/registry.py)
-- [工作流与 checkpoint](../pipelines/video2data/core/workflow.py)
-- [批次入口](../pipelines/video2data/scripts/pipeline/run_video_dataset.py)
+- [工作流与 checkpoint](../pipelines/video2data/core/pipeline/workflow.py)
+- [批次入口](../pipelines/video2data/scripts/entrypoints/run_video_dataset.py)
 - [质检算子](../pipelines/video2data/core/stages/quality/stage.py)
 - [sequence 导出](../pipelines/video2data/core/export/sequence_bundle.py)

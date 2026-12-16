@@ -161,11 +161,11 @@ vipe:
 字段，可直接作为 `--config` 使用。`--config-overlay` 可重复，按出现顺序叠加：
 
 ```bash
-PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/run_video_dataset.py \
+PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/entrypoints/run_video_dataset.py \
   --config pipelines/video2data/shared/configs/base.yaml \
   --video /absolute/one_clip.mp4
 
-PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/run_video_dataset.py \
+PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/entrypoints/run_video_dataset.py \
   --config pipelines/video2data/shared/configs/example.yaml \
   --video /absolute/one_clip.mp4
 ```
@@ -198,7 +198,7 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ru
 ### 纯导出已有运行
 
 ```bash
-PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/export_managed_dataset.py \
+PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/entrypoints/export_managed_dataset.py \
   export --processing-root /absolute/processing --run-id RUN_ID \
   --run-config pipelines/video2data/shared/configs/base.yaml
 ```
@@ -216,7 +216,7 @@ ViPE 调用。旧九阶段发布的 `reports/verification.json` 不再作为验�
 ### 独立校验与退出码
 
 ```bash
-PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/export_managed_dataset.py \
+PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/entrypoints/export_managed_dataset.py \
   verify --dataset-dir /absolute/output/dataset_<id>
 ```
 

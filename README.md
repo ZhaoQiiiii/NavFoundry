@@ -80,11 +80,17 @@ flowchart LR
 
 ```text
 pipelines/video2data/
-  core/                  managed 主链、export、verify、profiles、web 复核
+  core/                  managed 主链
+    pipeline/            编排与运行状态（workflow/manual/dataset_bundle/run_state）
+    stages/              registry 与四阶段实现
+    export/              snapshot、sequence 写入、报告与单文件 review_page
+    verify/              当前 Run 与 sequence 包验收
+    profiles/            配置驱动统一入口
   shared/                base/io/storage/lineage/contracts/utils/configs/schemas/runtime
   scripts/               启动、复核、验证、报告、维护与部署资产
+    entrypoints/         主链运行与单阶段入口脚本
   docs/                  操作说明、方法与教程
-  tests/                 主链合同、恢复、证据与页面测试
+  tests/                 按 core / shared / scripts / browser 分组的测试
 ```
 
 ### 入口

@@ -14,11 +14,12 @@ managed 主链固定执行 `register`、`quality`、`analysis`、`vipe` 4 个核
 ```text
 pipelines/video2data/
 ├── core/                     managed 主链
-│   ├── workflow.py           四阶段运行、恢复、checkpoint、血缘
-│   ├── run_state.py          只读 Run rows/state
-│   ├── dataset_bundle.py     managed preflight 与端到端调度
-│   ├── manual.py             单步入口与只读状态/结果
 │   ├── __main__.py           视频线 CLI
+│   ├── pipeline/             编排与运行状态
+│   │   ├── workflow.py       四阶段运行、恢复、checkpoint、血缘
+│   │   ├── run_state.py      只读 Run rows/state
+│   │   ├── dataset_bundle.py managed preflight 与端到端调度
+│   │   └── manual.py         单步入口与只读状态/结果
 │   ├── profiles/             统一入口、配置校验、计划
 │   ├── stages/               registry + register / quality / analysis / vipe
 │   ├── export/               snapshot、lineage 快照、sequence 写入、报告与单文件 review_page
@@ -34,8 +35,21 @@ pipelines/video2data/
 │   ├── schemas/              asset / sequence / run_config / lineage 合同
 │   └── runtime/              GPU 环境与权重校验辅助
 ├── scripts/                  启动、复核、验证、报告、维护与部署资产
+│   ├── entrypoints/          主链运行与单阶段入口脚本
+│   ├── reports/              计时导出等报告脚本
+│   ├── validation/           手动冒烟与基准验证脚本
+│   ├── maintenance/          维护脚本
+│   └── deploy/               部署资产
 ├── docs/                     操作说明、方法与教程
-└── tests/                    合同、恢复、证据与页面测试
+└── tests/                    按领域分组的测试
+    ├── core/pipeline/        主链编排与 managed 流程
+    ├── core/stages/          阶段实现
+    ├── core/export/          导出、sequence 与单文件复核页
+    ├── core/profiles/        配置驱动入口
+    ├── shared/               共用机制与合同
+    ├── scripts/              脚本入口
+    ├── browser/              浏览器验收脚本
+    └── fixtures/             测试夹具
 ```
 
 ## 3. 入口
@@ -44,8 +58,8 @@ pipelines/video2data/
 | --- | --- |
 | `python -m video2data.core` | 视频主链运行、单步、验收、血缘查询 |
 | `python -m video2data.core.profiles` | 配置驱动的统一入口、计划与冻结 |
-| `scripts/pipeline/run_stage.sh` | 单阶段薄启动脚本 |
-| `scripts/pipeline/prepare_samples.sh` | 来源准备（register 之前的独立操作） |
+| `scripts/entrypoints/run_stage.sh` | 单阶段薄启动脚本 |
+| `scripts/entrypoints/prepare_samples.sh` | 来源准备（register 之前的独立操作） |
 
 `core/profiles/` 提供配置驱动的统一入口：它读取统一 YAML/JSON 配置或 workflow profile，完成配置校验、执行计划与 runtime 冻结，再交给 `video2data.core` 主链执行。当前只注册 `video_to_review` 一个 family。
 
@@ -55,7 +69,7 @@ PYTHONPATH=pipelines:. python -m video2data.core.profiles operators
 PYTHONPATH=pipelines:. python -m video2data.core.profiles run --config <run.yaml> --workflow video_to_review
 ```
 
-`core/stages/registry.py` 只保存阶段到实现函数的字符串地址；`core/workflow.py` 按注册表执行并记录状态、checkpoint、耗时和血缘。
+`core/stages/registry.py` 只保存阶段到实现函数的字符串地址；`core/pipeline/workflow.py` 按注册表执行并记录状态、checkpoint、耗时和血缘。
 
 ## 4. 阶段与注册表
 
@@ -65,7 +79,7 @@ PYTHONPATH=pipelines:. python -m video2data.core.profiles run --config <run.yaml
 - `sequence_export` 终态导出 target 指向 `core/export/sequence_bundle.py`
 - `verify` 终态验收 target 指向 `core/verify/video.py:sequence_run_verification`
 
-注册表只保存字符串 target，不复制算法。`core/workflow.py` 按注册表执行并记录阶段状态、耗时、checkpoint 和血缘。
+注册表只保存字符串 target，不复制算法。`core/pipeline/workflow.py` 按注册表执行并记录阶段状态、耗时、checkpoint 和血缘。
 
 ## 5. 数据合同
 
