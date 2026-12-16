@@ -80,7 +80,7 @@ flowchart LR
 
 ```text
 pipelines/video2data/
-  core/                  managed 主链、export、verify、framework、web 复核
+  core/                  managed 主链、export、verify、profiles、web 复核
   shared/                base/io/storage/lineage/contracts/utils/configs/schemas/runtime
   scripts/               启动、复核、验证、报告、维护与部署资产
   docs/                  操作说明、方法与教程
@@ -95,20 +95,15 @@ PYTHONPATH=pipelines:. python -m video2data.core init --config <runtime-config.j
 PYTHONPATH=pipelines:. python -m video2data.core step --config <runtime-config.json> --run-id <UUID> --stage register
 
 # 统一入口
-PYTHONPATH=pipelines:. python -m video2data.core.framework operators
-PYTHONPATH=pipelines:. python -m video2data.core.framework run --config <run.yaml> --workflow video_to_review
+PYTHONPATH=pipelines:. python -m video2data.core.profiles operators
+PYTHONPATH=pipelines:. python -m video2data.core.profiles run --config <run.yaml> --workflow video_to_review
 ```
 
 默认配置在 `pipelines/video2data/shared/configs/base.yaml`，运行配置 schema 在 `pipelines/video2data/shared/schemas/run_config.schema.json`。
 
 ### 复核
 
-```bash
-# 当前 Run 只读页面
-bash pipelines/video2data/scripts/review/serve_results.sh serve --config <runtime-config.json> --run-id <UUID> --port 18113
-```
-
-当前 Run 页面只读四个核心阶段与 lineage 记录（`/manual`、`/lineage`）。正式 sequence 数据集包根只有一个自包含 `index.html`，用浏览器直接打开即可离线复核，不需要本地服务；复核意见保存在浏览器本地并可导出/导入 JSON。
+当前 Run 不提供网页中间查看；单步状态和结果用 `python -m video2data.core init/stages/step/result` 命令行读取。正式 sequence 数据集包根只有一个自包含 `index.html`，用浏览器直接打开即可离线复核，不需要本地服务；页面内嵌执行血缘与 Marquez 风格关系图，同目录 `lineage.json` 保存机器可读副本；复核意见保存在浏览器本地并可导出/导入 JSON。
 
 ### 测试
 

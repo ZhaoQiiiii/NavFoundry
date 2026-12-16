@@ -4,7 +4,7 @@
 
 ## 怎么看
 
-当前 Run 的计时写入 `runs/<run_id>/timing/spans.jsonl`。`manual_stage_smoke.py`、`/api/stage-preview` 与导出脚本读取同一份记录；页面入口只保留当前 Run 的 `/manual` 与 `/lineage`。
+当前 Run 的计时写入 `runs/<run_id>/timing/spans.jsonl`。`manual_stage_smoke.py`、命令行结果读取与导出脚本读取同一份记录；当前 Run 不提供网页查看器，正式包页面只读冻结报告。
 
 导出：
 

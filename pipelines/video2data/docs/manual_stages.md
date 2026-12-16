@@ -21,7 +21,7 @@
 
 ## 2. 操作一次
 
-进入源码目录并使用项目 Python 环境。下面的 `config.json` 是已有输入配置；`RUN_ID` 替换成初始化返回的 UUID。环境和配置的真实绝对路径可在 `/manual` 直接复制。
+进入源码目录并使用项目 Python 环境。下面的 `config.json` 是已有输入配置；`RUN_ID` 替换成初始化返回的 UUID。环境和配置的真实绝对路径从进程环境与 `config.json` 读取。
 
 ```bash
 python -m video2data.core init --config config.json
@@ -38,24 +38,21 @@ python -m video2data.core result --config config.json --run-id RUN_ID --stage qu
 已有框架 profile 也支持：
 
 ```bash
-python -m video2data.core.framework step --profile video-profile.yaml --run-id RUN_ID --stage quality
+python -m video2data.core.profiles step --profile video-profile.yaml --run-id RUN_ID --stage quality
 ```
 
 配置迁移：`common.qwen`、`common.run.annotation_workers`、`phash_distance` 和 `tasks` 已退出；带这些字段的 YAML 或显式 runtime JSON 会在创建 Run 前报 `removed_config_field: <path>`，请删除字段后新建 Run。
 
 单步执行完 `vipe` 后，用 `export_managed_dataset.py export` 生成 sequence 包，或由 `run_video_dataset.py` 自动完成运行与导出。`export` 从当前阶段产物与 `reports/sequence_verification.json` 校验，不依赖旧 `publication.json`；managed 主链没有 `publish` 单步。
 
-## 3. 看页面与结果
+## 3. 查看结果与导出包
 
-```bash
-python -m video2data.core serve --config config.json --run-id RUN_ID --port 18135
-```
+当前 Run 不再提供 `/manual`、`/lineage` 等网页中间查看入口；使用 `stages` / `result` 命令行读取阶段状态与结果，或运行 `verify` 查看当前 Run 的独立验收。`export` 生成的正式 sequence 包根目录包含：
 
-通过 SSH 隧道打开 `/manual`（`/` 同页），选择当前 Run 的四个阶段之一，直接看实际画面和处理结果：画质分数曲线、镜头边界、ViPE 轨迹与证据帧。页首显示实际耗时，启动命令和原始 JSON 收进“技术记录”，不要求先读清单。`/lineage` 只展示当前 Run 的 identity/config/stage_history/sequence_export receipts 与 Marquez 原始图链接。
+- `index.html`：单文件离线复核页，内嵌阶段报告、缩略图、轨迹摘要、本地复核意见，以及输入/输出数据集与阶段的离线血缘和 Marquez 风格关系图；
+- `lineage.json`：与页面一致的机器可读血缘快照，参与 `manifest.json` 文件清单和独立验收。
 
-每个核心阶段顶部有“目的与算法原理”：先说明为什么做，再用“处理环节 / 使用的算法或模型 / 原理”表逐项解释，并注明如何读结果和不能据此得出的结论。阈值、模型和抽帧参数取实际记录；没有记录时明确显示，不能把未执行算法说成已完成。轨迹估计直接画真实矩阵中的相机中心 X–Z 等比例投影；每个窗口单独展示，滑杆按真实源帧号定位原视频。原视频、估计轨迹、模型意见和人工复核分别标明，不互相冒充。
-
-已完成阶段可直接预览，页面始终读取 `/api/stages` 与 `/api/stage-preview`；预览媒体仅允许读取阶段清单中登记且哈希匹配的文件，不开放整个运行目录。页面只复制命令，不远程执行，避免误点占用 GPU。展示层更新不重写原始处理结果或历史代码快照。
+页面不发起任何外部请求，不需要本地服务；血缘不依赖在线 Marquez 服务。未执行/失败/阻塞阶段按原记录显示，不伪造成功连线。
 
 每一步留在 `root/runs/RUN_ID/`：
 
@@ -78,7 +75,7 @@ outbox/                             已落盘的血缘事件，失败可独立�
 - 血缘断连：产物保留，使用 `replay-lineage` 补发，不重跑模型。
 - 同一 Run 同时启动两个步骤会被文件锁拒绝；这是单机持久化控制，不是分布式调度。
 
-`阶段已执行` 不代表所有样本合格。部分样本失败可以被后续步骤继续记录和隔离；界面另外列出样本执行状态。CPU 模式缺 GPU、未执行、未人工复核均不冒充通过；训练准入仍关闭。
+`阶段已执行` 不代表所有样本合格。部分样本失败可以被后续步骤继续记录和隔离；`stages` / `result` 列出样本执行状态。CPU 模式缺 GPU、未执行、未人工复核均不冒充通过；训练准入仍关闭。
 
 ## 5. 历史记录
 

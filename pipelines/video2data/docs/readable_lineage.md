@@ -1,6 +1,6 @@
-# 中文血缘与当前 Run 视图
+# 中文血缘与数据包离线视图
 
-历史批次映射与旧页面（`/overview`、`/intermediates`、`/results` 等）已退出支持；本页说明当前命名与 `/lineage` 视图。
+历史批次映射、当前 Run 网页查看器及旧页面（`/overview`、`/intermediates`、`/results` 等）已退出支持；本页说明当前命名与导出包内离线血缘。
 
 ## 固定显示规范
 
@@ -38,12 +38,13 @@ UUID、事件时间、输入输出名称、Manifest 及算子文件均保持不�
 未配置时继续使用旧命名。历史发布物、事件、Job 和运行记录不改写。
 新批次允许显式设置 `batch_limit`（1–64），默认仍为 16；超限拒绝，不隐式扩容。
 
-`/lineage` 通过 `/api/lineage-view` 只读当前 Run 的 `identity.json`、`config.json`、
-`stage_history.json` 与 `sequence_exports/*.json`：返回 run_id、namespace、四个阶段的记录状态、
-数据集引用和现有格式的 Marquez 原始图链接（`?depth=10&raw=1`）。未执行/失败/缺失阶段明确显示，
+导出时 `shared/lineage/package.py` 只读当前 Run 的 `identity.json`、`config.json`、
+`stage_history.json` 与 `sequence_exports/*.json`，生成包根 `lineage.json`，并嵌入根
+`index.html` 的执行血缘与 Marquez 风格离线关系图：包含 run_id、namespace/wire_namespace、
+代码哈希、四阶段记录状态、输入/输出数据集和关系图。未执行/失败/缺失阶段明确显示，
 不要求旧 `dataset_manifest.json`，不伪造连线，也不读取其他 Run 的 receipts。
-`scripts/deploy/marquez-evidence-routes.json` 的历史批次映射默认清空；只有在显式配置当前 Run
-origin 时，`marquez-evidence-view.js` 才把 Marquez 原始图转到 `/lineage`，通用路由逻辑保留。
+包内不写入 `file://`、`http://127.0.0.1:13000` 或导出机绝对路径；独立验收会校验
+`lineage.json` 在清单中、dataset_id 一致、图边端点存在且无外部引用。
 
-旧 `/intermediates` 冻结文件页面已退出；历史发布物、事件、Job 和运行记录保持只读，不原地改写。
+当前 Run 网页查看器与 Marquez 页面适配器已删除；历史发布物、事件、Job 和运行记录保持只读，不原地改写。
 阶段执行成功、验收结果、人工复核和训练准入是独立状态。

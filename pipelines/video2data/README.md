@@ -19,10 +19,9 @@ pipelines/video2data/
     run_state.py         只读 Run rows/state
     dataset_bundle.py    managed preflight 与端到端调度
     stages/              registry（含四阶段标签）+ register / quality / analysis / vipe
-    export/              snapshot、sequence 写入、报告与单文件 review_page
+    export/              snapshot、lineage 快照、sequence 写入、报告与单文件 review_page
     verify/              video（当前 Run 验收）与 sequence_bundle（包回读验收）
-    framework/           统一入口、配置校验与计划
-    web/                 manual / lineage 页面与接口
+    profiles/            统一入口、配置校验与计划
   shared/                共用机制与合同
     base/io/storage/lineage/contracts/utils/
     configs/             运行配置
@@ -41,28 +40,24 @@ PYTHONPATH=pipelines:. python -m video2data.core init --config <runtime-config.j
 PYTHONPATH=pipelines:. python -m video2data.core step --config <runtime-config.json> --run-id <UUID> --stage register
 
 # 统一入口（配置校验、计划、冻结与视频 branch）
-PYTHONPATH=pipelines:. python -m video2data.core.framework operators
-PYTHONPATH=pipelines:. python -m video2data.core.framework run --config <run.yaml> --workflow video_to_review
+PYTHONPATH=pipelines:. python -m video2data.core.profiles operators
+PYTHONPATH=pipelines:. python -m video2data.core.profiles run --config <run.yaml> --workflow video_to_review
 ```
 
-`python -m video2data.core` 是主链运行入口；`python -m video2data.core.framework` 是配置驱动的统一入口。`framework` 当前只注册 `video_to_review` 一个 family。
+`python -m video2data.core` 是主链运行入口；`python -m video2data.core.profiles` 是配置驱动的统一入口。`profiles` 当前只注册 `video_to_review` 一个 family。
 
 ## 配置与合同
 
 - 默认配置：`shared/configs/base.yaml`；派生配置用 `extends: base.yaml`。
 - 运行配置 schema：`shared/schemas/run_config.schema.json`。
 - sequence 合同：`shared/contracts/sequence_bundle.py` 与 `shared/schemas/sequence_*.schema.json`。
+- 导出包血缘：`lineage.json` 与内嵌 `index.html` 的离线执行血缘/关系图，由 `shared/lineage/package.py` 生成并验收；不依赖在线 Marquez 或当前 Run 页面。
 - 相机位姿、证据和源帧映射按 `core/stages/vipe/` 与 `core/export/` 的现有合同保存。
 - 运行配置不再接受 `common.qwen`、`common.run.annotation_workers`、`phash_distance` 与 `tasks`；旧配置删字段后再创建新 Run，校验错误为 `removed_config_field: <path>`。旧九阶段执行/发布链和旧页面已退出支持；旧 schema 导出包不再兼容，需要重新导出。
 
 ## 审核
 
-```bash
-# 当前 Run 只读页面（/manual 四阶段结果，/lineage 当前 Run 血缘）
-bash scripts/review/serve_results.sh serve --config <runtime-config.json> --run-id <UUID> --port 18113
-```
-
-当前 Run 页面只读 `/api/stages`、`/api/stage-preview`、`/api/lineage-view`，不启动模型。导出包根只有一个自包含 `index.html`：内嵌来源筛选、阶段报告、序列信息、首/中/末帧缩略图、轨迹摘要和本地复核意见（localStorage + 导出/导入 JSON），双击即可离线使用，不需要本地服务。
+当前 Run 不再提供网页中间查看；单步状态和结果使用 `python -m video2data.core init/stages/step/result` 命令行读取。导出包根只有一个自包含 `index.html`：内嵌来源筛选、阶段报告、序列信息、首/中/末帧缩略图、轨迹摘要、离线执行血缘与 Marquez 关系快照、本地复核意见（localStorage + 导出/导入 JSON），双击即可离线使用，不需要本地服务；同目录 `lineage.json` 是血缘与关系图的机器可读副本。
 
 ## 测试
 

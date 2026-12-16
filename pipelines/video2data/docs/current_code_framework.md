@@ -17,21 +17,18 @@ pipelines/video2data/
 │   ├── workflow.py           四阶段运行、恢复、checkpoint、血缘
 │   ├── run_state.py          只读 Run rows/state
 │   ├── dataset_bundle.py     managed preflight 与端到端调度
-│   ├── manual.py             单步入口、只读预览
+│   ├── manual.py             单步入口与只读状态/结果
 │   ├── __main__.py           视频线 CLI
-│   ├── framework/            统一入口、配置校验、计划
+│   ├── profiles/             统一入口、配置校验、计划
 │   ├── stages/               registry + register / quality / analysis / vipe
-│   ├── export/               snapshot、sequence 写入、报告与单文件 review_page
-│   ├── verify/               video（当前 Run 验收）与 sequence_bundle（包回读验收）
-│   └── web/                  当前 Run 只读页面与 Run/lineage API
-│       ├── backend/          HTTP 服务与页面路径解析
-│       └── frontend/         pages/（manual、lineage）
+│   ├── export/               snapshot、lineage 快照、sequence 写入、报告与单文件 review_page
+│   └── verify/               video（当前 Run 验收）与 sequence_bundle（包回读验收）
 ├── shared/                   共用机制与合同
 │   ├── base/                 通用 Operator 注册表
 │   ├── contracts/            TaskContext / TaskResult、Asset 合同、sequence 合同
 │   ├── io/                   视频探测与切片
 │   ├── storage/              哈希、原子写入、本地存储；objects.py 预留、尚未接入主链
-│   ├── lineage/              OpenLineage 事件、outbox、补发与查询
+│   ├── lineage/              OpenLineage 事件、outbox、补发与包内离线血缘快照
 │   ├── utils/                日志和耗时记录
 │   ├── configs/              运行配置与段读取
 │   ├── schemas/              asset / sequence / run_config / lineage 合同
@@ -45,11 +42,20 @@ pipelines/video2data/
 
 | 入口 | 用途 |
 | --- | --- |
-| `python -m video2data.core` | 视频主链运行、单步、验收、当前 Run 只读页面服务 |
-| `python -m video2data.core.framework` | 配置驱动的统一入口、计划与冻结 |
+| `python -m video2data.core` | 视频主链运行、单步、验收、血缘查询 |
+| `python -m video2data.core.profiles` | 配置驱动的统一入口、计划与冻结 |
 | `scripts/pipeline/run_stage.sh` | 单阶段薄启动脚本 |
 | `scripts/pipeline/prepare_samples.sh` | 来源准备（register 之前的独立操作） |
-| `scripts/review/serve_results.sh` | 当前 Run 的 `/manual` 与 `/lineage` 只读页面 |
+
+`core/profiles/` 提供配置驱动的统一入口：它读取统一 YAML/JSON 配置或 workflow profile，完成配置校验、执行计划与 runtime 冻结，再交给 `video2data.core` 主链执行。当前只注册 `video_to_review` 一个 family。
+
+```bash
+# 统一入口
+PYTHONPATH=pipelines:. python -m video2data.core.profiles operators
+PYTHONPATH=pipelines:. python -m video2data.core.profiles run --config <run.yaml> --workflow video_to_review
+```
+
+`core/stages/registry.py` 只保存阶段到实现函数的字符串地址；`core/workflow.py` 按注册表执行并记录状态、checkpoint、耗时和血缘。
 
 ## 4. 阶段与注册表
 
@@ -66,13 +72,13 @@ pipelines/video2data/
 - 当前共享文件合同只校验 Asset manifest：`shared/contracts/manifest.py` + `shared/schemas/asset_manifest.schema.json`。旧 Episode / Segment / Dataset manifest 合同与旧发布包一起退出。
 - 运行配置：`shared/configs/base.yaml` + `extends` 派生；schema 在 `shared/schemas/run_config.schema.json`。带 `common.qwen`、`common.run.annotation_workers`、`phash_distance`、`tasks` 的配置在创建 Run 前返回 `removed_config_field: <path>`。
 - sequence 导出：`shared/contracts/sequence_bundle.py` 定义身份/校验；`core/export/sequence_data.py` 写 `depth.npy`、`trajectory.npz`、`timestamps.npy`、`meta.json`、`record.json`，可选 `rgb.npy`。
-- 导出包根写一个自包含 `index.html`（`core/export/review_page.py`），内嵌数据、缩略图和本地复核 JSON 导入/导出；不保留复核服务、每来源复核页或 `decisions.jsonl`。`training_eligible=false` 始终保留。
+- 导出包根写一个自包含 `index.html`（`core/export/review_page.py`），内嵌数据、缩略图、本地复核 JSON 导入/导出、执行血缘与 Marquez 风格离线关系图；同目录 `lineage.json` 是机器可读冻结副本并由 `verify_sequence_dataset` 校验。不保留复核服务、当前 Run 网页查看器、每来源复核页或 `decisions.jsonl`。`training_eligible=false` 始终保留。
 
 ## 6. 扩展规则
 
 - 新增阶段实现：放到 `core/stages/<stage>/stage.py`，在 `core/stages/registry.py` 登记；不要塞进页面或复制整条 workflow。
 - 新来源准备：放在 `core/stages/register/sources/` 输出统一输入清单，再交给 `register`。
-- 当前 Run 页面只消费当前 Run 记录；不启动模型、不在 GET 请求中写文件、不开放任意路径读取。
+- 导出包单文件页面只消费冻结数据；不启动模型、不发起网络请求、不开放任意路径读取。
 
 ## 7. 边界
 
