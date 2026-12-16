@@ -1,10 +1,10 @@
 """统一配置段读取：视频模板。"""
 from pathlib import Path
 
-from video2data.shared.configs.sections import load_video_template
+from video2data.core.profiles.sections import load_video_template
 
 ROOT = Path(__file__).resolve().parents[4]
-BASE = ROOT / "pipelines/video2data/shared/configs/base.yaml"
+BASE = ROOT / "pipelines/video2data/configs/base.yaml"
 
 
 def test_video_template_uses_common_defaults_and_branch_overrides():

@@ -4,7 +4,7 @@ import pytest
 import yaml
 
 from video2data.shared.storage.local import read_json, sha256
-from video2data.shared.configs.run_config import (
+from video2data.core.profiles.run_config import (
     ConfigError,
     deep_merge,
     export_config,
@@ -12,6 +12,7 @@ from video2data.shared.configs.run_config import (
     load_run_config_with_sources,
     merge_configs,
     read_config,
+    resolve_layer_paths,
     run_paths,
     runtime_template,
     validate_run_config,
@@ -167,6 +168,31 @@ def test_extends_chain_merges_and_resolves_paths_per_layer(tmp_path):
     assert sources == [str(base), str(child)]
 
 
+def test_vipe_environment_paths_resolve_relative_to_config(tmp_path):
+    config = {
+        "vipe": {
+            "environment": {
+                "TORCH_HOME": "cache/torch",
+                "HF_HOME": "cache/hf",
+                "XDG_CACHE_HOME": "cache/xdg",
+                "CUDA_HOME": "toolchain",
+                "HF_HUB_OFFLINE": "1",
+                "TRANSFORMERS_OFFLINE": "1",
+                "HF_ENDPOINT": "https://hf.example",
+            },
+        },
+    }
+    resolved = resolve_layer_paths(config, str(tmp_path))
+    environment = resolved["vipe"]["environment"]
+    assert environment["TORCH_HOME"] == str(tmp_path / "cache/torch")
+    assert environment["HF_HOME"] == str(tmp_path / "cache/hf")
+    assert environment["XDG_CACHE_HOME"] == str(tmp_path / "cache/xdg")
+    assert environment["CUDA_HOME"] == str(tmp_path / "toolchain")
+    assert environment["HF_HUB_OFFLINE"] == "1"
+    assert environment["TRANSFORMERS_OFFLINE"] == "1"
+    assert environment["HF_ENDPOINT"] == "https://hf.example"
+
+
 def test_extends_cycle_is_rejected(tmp_path):
     first = write_config(tmp_path / "first.yaml", "extends: second.yaml\n")
     write_config(tmp_path / "second.yaml", "extends: first.yaml\n")
@@ -280,7 +306,7 @@ def test_omitted_format_exports_sequence():
 
 
 def test_removed_training_options_rejected_in_yaml_overlay_and_json(tmp_path):
-    from video2data.shared.configs.run_config import ConfigError
+    from video2data.core.profiles.run_config import ConfigError
 
     base = write_config(tmp_path / "base.yaml", full_config_yaml())
     overlay = write_config(
@@ -330,7 +356,7 @@ def test_export_config_and_paths():
 
 
 def test_sequence_config_inherits_single_format(tmp_path):
-    root = Path(__file__).resolve().parents[4] / "pipelines/video2data/shared/configs"
+    root = Path(__file__).resolve().parents[4] / "pipelines/video2data/configs"
     overlay = write_config(
         tmp_path / "sequence.yaml", "export: {data_format: sequence}\n")
     config, _sources = load_run_config_with_sources(
@@ -346,7 +372,7 @@ def test_unknown_data_format_is_rejected():
     with pytest.raises(ValueError, match="unsupported_data_format"):
         validate_run_config(config)
 
-    from video2data.shared.configs.run_config import ConfigError
+    from video2data.core.profiles.run_config import ConfigError
     with pytest.raises(ConfigError, match="unsupported_data_format"):
         export_config(dict(valid_config(),
                            export={"data_format": "legacy-sequence"}))
@@ -362,7 +388,7 @@ def test_resolved_config_snapshot_has_hashes(tmp_path):
 
 
 def test_run_cli_uses_yaml_overlay_and_cli_override(tmp_path, monkeypatch, capsys):
-    from video2data.scripts.entrypoints import run_video_dataset as cli
+    from video2data.core.orch import run_video_dataset as cli
 
     base = tmp_path / "base.yaml"
     overlay = tmp_path / "overlay.yaml"
@@ -405,7 +431,7 @@ def test_run_cli_uses_yaml_overlay_and_cli_override(tmp_path, monkeypatch, capsy
 
 
 def test_shipped_base_and_example_load():
-    root = Path(__file__).resolve().parents[4] / "pipelines/video2data/shared/configs"
+    root = Path(__file__).resolve().parents[4] / "pipelines/video2data/configs"
     base = load_run_config(root / "base.yaml")
     assert base["profile"] == "zero-foundry"
     assert "schema_version" not in base
@@ -436,7 +462,7 @@ def test_legacy_schema_and_profile_are_rejected(tmp_path):
 
 
 def test_run_cli_accepts_extends_config_and_records_sources(tmp_path, monkeypatch):
-    from video2data.scripts.entrypoints import run_video_dataset as cli
+    from video2data.core.orch import run_video_dataset as cli
 
     base = write_config(tmp_path / "base.yaml", full_config_yaml())
     child = write_config(tmp_path / "child.yaml",
@@ -467,7 +493,7 @@ def test_run_cli_accepts_extends_config_and_records_sources(tmp_path, monkeypatc
 
 def test_managed_cli_video_override_removes_input_dir_and_applies_overlay(
         tmp_path, monkeypatch):
-    from video2data.scripts.entrypoints import run_video_dataset as cli
+    from video2data.core.orch import run_video_dataset as cli
 
     base = write_config(tmp_path / "base.yaml", full_config_yaml())
     overlay = write_config(tmp_path / "overlay.yaml",
@@ -498,10 +524,10 @@ def test_managed_cli_video_override_removes_input_dir_and_applies_overlay(
 
 
 def test_unversioned_data_format_matches_yaml_and_schema():
-    from video2data.shared.configs.run_config import DATA_FORMATS, DEFAULT_DATA_FORMAT
+    from video2data.core.profiles.run_config import DATA_FORMATS, DEFAULT_DATA_FORMAT
 
     root = Path(__file__).resolve().parents[4]
-    configs = root / "pipelines/video2data/shared/configs"
+    configs = root / "pipelines/video2data/configs"
     base = load_run_config(configs / "base.yaml")
     example = load_run_config(configs / "example.yaml")
     assert DEFAULT_DATA_FORMAT == "sequence"
@@ -623,7 +649,7 @@ def test_registry_only_lists_current_operators():
 
 
 def test_shipped_configs_have_no_removed_fields():
-    root = Path(__file__).resolve().parents[4] / "pipelines/video2data/shared/configs"
+    root = Path(__file__).resolve().parents[4] / "pipelines/video2data/configs"
     base = load_run_config(root / "base.yaml")
     example = load_run_config(root / "example.yaml")
     for config in (base, example):

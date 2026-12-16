@@ -57,14 +57,13 @@ FORBIDDEN = (
     "core/framework/",
     "video2data.publication",
     "video2data.review_server",
-    "video2data.configs",
     "video2data.deploy",
     "handbook/",
     "tutorial_assets/",
-    "pipelines/video2data/configs/",
+    "pipelines/video2data/shared/configs/",
+    "video2data.shared.configs",
     "pipelines/video2data/schemas/",
     "pipelines/video2data/common/",
-    "pipelines/video2data/deploy/",
     "pipelines/video2data/tasks/",
     "pipelines/video2data/framework/",
     "pipelines/video2data/publication.py",
@@ -128,6 +127,23 @@ FORBIDDEN = (
     "core/dataset_bundle.py",
     "core/run_state.py",
     "scripts/pipeline",
+    "video2data.core.pipeline",
+    "core/pipeline",
+    "scripts/entrypoints",
+    "scripts/reports",
+    "scripts/validation",
+    "scripts/maintenance",
+    "scripts/deploy",
+    "scripts/common.sh",
+    "video2data.scripts.",
+    "pipelines/video2data/deploy/",
+    "deploy/compose.yaml",
+    "video2data.configs",
+    "configs/run_config.py",
+    "configs/sections.py",
+    "configs/__init__.py",
+    "pipelines/video2data/tools/",
+    "export_private_repository.py",
 )
 
 
@@ -233,7 +249,7 @@ def test_mine_ros_branch_removed():
         assert spec is None
     for name in ("drone-lineage-review.service", "check_marquez.cjs",
                  "check_review.cjs"):
-        assert not (ROOT / "scripts/deploy" / name).exists()
+        assert not (ROOT / "deploy" / name).exists()
 
 
 def test_registry_targets_import():
@@ -249,7 +265,7 @@ def test_registry_targets_import():
 
 
 def test_top_level_layout_is_main_flow_only():
-    allowed = {"core", "shared", "scripts", "docs", "tests"}
+    allowed = {"core", "shared", "scripts", "docs", "tests", "configs"}
     allowed_files = {"__init__.py", "README.md", "requirements.txt"}
     root = Path(__file__).resolve().parents[2]
     entries = {path.name for path in root.iterdir()
@@ -262,16 +278,29 @@ def test_top_level_layout_is_main_flow_only():
 
 def test_source_layout_uses_domain_packages():
     for relative in (
-        "core/pipeline/__init__.py",
-        "core/pipeline/workflow.py",
-        "core/pipeline/manual.py",
-        "core/pipeline/dataset_bundle.py",
-        "core/pipeline/run_state.py",
-        "scripts/entrypoints/run_stage.sh",
-        "tests/core/pipeline/__init__.py",
+        "configs/base.yaml",
+        "configs/example.yaml",
+        "core/profiles/run_config.py",
+        "core/profiles/sections.py",
+        "core/profiles/setup_env.py",
+        "scripts/setup.sh",
+        "scripts/run.sh",
+        "core/orch/__init__.py",
+        "core/orch/workflow.py",
+        "core/orch/manual.py",
+        "core/orch/dataset_bundle.py",
+        "core/orch/run_state.py",
+        "core/orch/run_video_dataset.py",
+        "core/export/managed_dataset.py",
+        "core/export/timing.py",
+        "core/stages/register/prepare_video.py",
+        "core/verify/manual_stage_smoke.py",
+        "core/verify/video_motion_benchmark.py",
+        "tests/core/orch/__init__.py",
         "tests/core/stages/__init__.py",
         "tests/core/export/__init__.py",
         "tests/core/profiles/__init__.py",
+        "tests/core/verify/__init__.py",
         "tests/shared/__init__.py",
         "tests/scripts/__init__.py",
         "tests/browser/review_page_browser.cjs",
@@ -283,6 +312,21 @@ def test_source_layout_uses_domain_packages():
         "core/dataset_bundle.py",
         "core/run_state.py",
         "scripts/pipeline",
+        "core/pipeline",
+        "scripts/entrypoints",
+        "scripts/reports",
+        "scripts/validation",
+        "scripts/maintenance",
+        "scripts/deploy",
+        "scripts/common.sh",
+        "shared/configs",
+        "config.sh",
+        "configs/__init__.py",
+        "configs/run_config.py",
+        "configs/sections.py",
+        "deploy",
+        "tools",
+        "tests/core/pipeline",
         "tests/test_managed_pipeline.py",
         "tests/review_page_browser.cjs",
     ):
@@ -302,7 +346,7 @@ def test_caption_annotation_branch_is_removed():
 def test_current_run_web_viewer_removed():
     assert not (ROOT / "core/web").exists()
     assert not (ROOT / "scripts/review").exists()
-    assert not (ROOT / "scripts/deploy/marquez-evidence-view.js").exists()
+    assert not (ROOT / "deploy").exists()
 
 
 def test_core_cli_has_no_rescreen_action():
@@ -315,8 +359,9 @@ def test_current_docs_reference_existing_entrypoints():
     docs = [
         repo / "README.md",
         ROOT / "README.md",
-        ROOT / "docs/read_code.md",
-        ROOT / "docs/dataset_file_management.md",
+        ROOT / "docs/arch.md",
+        ROOT / "docs/usage.md",
+        ROOT / "docs/filetree.md",
     ]
     forbidden = (
         "run_batch.sh", "summarize_batch.sh", "serve_collection.sh",
@@ -338,10 +383,9 @@ def test_docs_do_not_point_at_pre_consolidation_paths():
             ROOT / "README.md",
             *sorted((ROOT / "docs").rglob("*.md"))]
     forbidden = (
-        "pipelines/video2data/configs/",
+        "pipelines/video2data/shared/configs/",
         "pipelines/video2data/schemas/",
         "pipelines/video2data/common/",
-        "pipelines/video2data/deploy/",
         "pipelines/video2data/tasks/",
         "pipelines/video2data/framework/",
         "pipelines/video2data/publication.py",
@@ -353,7 +397,20 @@ def test_docs_do_not_point_at_pre_consolidation_paths():
         "core/manual.py",
         "core/dataset_bundle.py",
         "core/run_state.py",
+        "core/pipeline",
+        "video2data.core.pipeline",
         "tests.test_run_config",
+        "scripts/entrypoints",
+        "scripts/reports",
+        "scripts/maintenance",
+        "scripts/deploy",
+        "scripts/common.sh",
+        "scripts/validation/manual_stage_smoke.py",
+        "scripts/validation/benchmark_video_motion.py",
+        "pipelines/video2data/deploy/",
+        "deploy/compose.yaml",
+        "pipelines/video2data/tools/",
+        "export_private_repository.py",
     )
     offenders = []
     for path in docs:
@@ -367,7 +424,7 @@ def test_docs_do_not_point_at_pre_consolidation_paths():
 
 
 def test_current_schema_and_objects_note_are_in_place():
-    from video2data.shared.configs.run_config import SCHEMA_PATH
+    from video2data.core.profiles.run_config import SCHEMA_PATH
     from video2data.shared.contracts.sequence_bundle import SCHEMA_DIRECTORY
 
     assert SCHEMA_DIRECTORY == ROOT / "shared/schemas"
@@ -387,9 +444,7 @@ def test_current_docs_links_exist():
         ROOT / "README.md",
     ]
     docs += [ROOT / "docs" / name for name in (
-        "current_code_framework.md", "read_code.md", "manual_stages.md",
-        "dataset_file_management.md", "timing.md",
-        "readable_lineage.md", "validation.md")]
+        "arch.md", "usage.md", "filetree.md")]
     import re
     missing = []
     for path in docs:

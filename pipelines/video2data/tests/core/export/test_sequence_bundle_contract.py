@@ -345,7 +345,7 @@ def test_relative_parts_reject_remote_absolute_and_parent_paths():
 
 
 def test_sequence_schema_names_have_no_version_suffix():
-    from shared.sequence_data.contract import SEQUENCE_SCHEMA
+    from video2data.shared.sequence_data.contract import SEQUENCE_SCHEMA
 
     assert SEQUENCE_SCHEMA == "zero-foundry/sequence"
     assert SEQUENCE_RECORD_SCHEMA_VERSION == "zero-foundry/sequence"

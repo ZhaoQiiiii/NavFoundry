@@ -7,7 +7,7 @@ from pathlib import Path
 
 from video2data.shared.lineage.client import Outbox
 from video2data.shared.storage.local import read_json
-from .pipeline.workflow import Workflow
+from .orch.workflow import Workflow
 
 
 @contextlib.contextmanager
@@ -43,7 +43,7 @@ def main(argv=None):
     config = read_json(args.config)
     root = Path(config["root"])
     if args.action in {'init','stages','step','result'}:
-        from .pipeline import manual
+        from .orch import manual
         try:
             with diagnostics_to_stderr():
                 if args.action=='init': output=manual.initialize(config,args.run_id)
@@ -67,7 +67,7 @@ def main(argv=None):
     elif args.action in {"run", "resume"}:
         output = Workflow(config, run).execute(args.stop_after)
     elif args.action == "verify":
-        from video2data.core.pipeline.run_state import load_run_rows
+        from video2data.core.orch.run_state import load_run_rows
         from video2data.core.verify.video import sequence_run_verification
         run_dir = root/"runs"/run
         output = sequence_run_verification(

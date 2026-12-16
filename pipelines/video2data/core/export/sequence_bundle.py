@@ -17,7 +17,7 @@ from video2data.shared.storage.local import (
     read_json,
     sha256,
 )
-from video2data.shared.configs.run_config import validate_sequence_export_policy
+from video2data.core.profiles.run_config import validate_sequence_export_policy
 from video2data.shared.contracts.sequence_bundle import (
     SEQUENCE_BUNDLE_SCHEMA_VERSION,
     SEQUENCE_DIRECTORY_PATTERN,

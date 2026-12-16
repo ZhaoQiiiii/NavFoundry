@@ -6,7 +6,7 @@ import pytest
 
 from video2data.shared.storage.local import atomic_json
 from video2data.tests.fixtures.video_config import config
-from video2data.core.pipeline import manual
+from video2data.core.orch import manual
 
 
 @pytest.fixture(autouse=True)
@@ -83,7 +83,7 @@ def test_lineage_module_import_does_not_load_workflow_or_web(tmp_path):
         "import sys\n"
         "from video2data.core.export.lineage import lineage_view\n"
         "assert callable(lineage_view)\n"
-        "for prefix in ('video2data.core.pipeline.workflow', 'video2data.core.web'):\n"
+        "for prefix in ('video2data.core.orch.workflow', 'video2data.core.web'):\n"
         "    assert not any(n == prefix or n.startswith(prefix + '.') for n in sys.modules)\n"
     )
     result = subprocess.run(

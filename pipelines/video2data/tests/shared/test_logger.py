@@ -15,8 +15,8 @@ import pytest
 import video2data.shared.utils.logger as L
 from video2data.shared.utils.logger import get_logger, set_log_dir, set_log_file_name
 from video2data.tests.fixtures.video_config import config
-from video2data.core.pipeline import manual
-from video2data.core.pipeline.workflow import Workflow
+from video2data.core.orch import manual
+from video2data.core.orch.workflow import Workflow
 
 
 @pytest.fixture

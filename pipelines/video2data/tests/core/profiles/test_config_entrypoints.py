@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 from video2data.shared.storage.local import read_json
-from video2data.shared.configs.sections import load_video_template
+from video2data.core.profiles.sections import load_video_template
 from video2data.core.profiles.config import (
     freeze_runtime,
     load_project_profile,
@@ -185,7 +185,7 @@ def test_freeze_runtime_formats_match_video_branch(tmp_path):
 
 
 def test_prepare_video_uses_unified_source_kind_and_cli_override(tmp_path):
-    from video2data.scripts.entrypoints.prepare_video import main
+    from video2data.core.stages.register.prepare_video import main
     video = make_video(tmp_path / "clip.mp4")
     config = unified_config(tmp_path)
     work = tmp_path / "video-work"
@@ -202,7 +202,7 @@ def test_prepare_video_uses_unified_source_kind_and_cli_override(tmp_path):
 
 
 def test_prepare_video_keeps_legacy_json_template_behavior(tmp_path):
-    from video2data.scripts.entrypoints.prepare_video import main
+    from video2data.core.stages.register.prepare_video import main
     video = make_video(tmp_path / "clip.mp4")
     template = {
         "root": "/old", "namespace": "old", "gpu_enabled": False,

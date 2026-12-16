@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from shared.sequence_data import load_sequence, read_depth_m
+from video2data.shared.sequence_data import load_sequence, read_depth_m
 from video2data.shared.storage.local import atomic_json, digest, read_json, sha256
 from video2data.core.export.sequence_bundle import (
     export_sequence_dataset,
@@ -18,7 +18,7 @@ from video2data.core.export.reports.managed_reports import (
 from video2data.core.verify.sequence_bundle import (
     verify_sequence_dataset,
 )
-from video2data.core.pipeline.dataset_bundle import (
+from video2data.core.orch.dataset_bundle import (
     managed_exit_code,
 )
 
@@ -257,7 +257,7 @@ def test_old_training_manifest_is_explicitly_unsupported(tmp_path, capsys):
                for error in result["errors"])
     assert all("training" not in error for error in result["errors"])
 
-    from video2data.scripts.entrypoints.export_managed_dataset import main
+    from video2data.core.export.managed_dataset import main
     code = main(["verify", "--dataset-dir", str(bundle)])
     assert code == 2
     printed = json.loads(capsys.readouterr().out.strip())
@@ -305,7 +305,7 @@ def test_sequence_pure_export_never_calls_models_or_writes_windows(
         raise AssertionError("model path called")
 
     monkeypatch.setattr(
-        "video2data.core.pipeline.workflow.Workflow.execute",
+        "video2data.core.orch.workflow.Workflow.execute",
         forbidden)
 
     _, result = export(tmp_path, snapshot([sequence_clip()]))
