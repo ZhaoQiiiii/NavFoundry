@@ -567,9 +567,7 @@ def main(argv=None):
     print("示例运行命令：")
     print(
         "bash pipelines/video2data/scripts/run.sh "
-        "--config pipelines/video2data/configs/base.yaml "
-        "--video <abs.mp4> --work-root <abs-work> "
-        "--output-root <abs-output>")
+        "--video-path <abs.mp4>")
     return 0
 
 

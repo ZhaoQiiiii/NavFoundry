@@ -20,20 +20,17 @@ from video2data.core.orch.dataset_bundle import (
     prepare_managed_dataset,
 )
 
+DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "base.yaml"
+
 
 def apply_cli_overrides(config, args):
     register = config.setdefault("register", {})
-    if args.video:
-        register["video"] = list(args.video)
+    if args.video_path:
+        register["video"] = [args.video_path]
         register.pop("input_dir", None)
-    elif args.input_dir:
-        register["input_dir"] = args.input_dir
+    elif args.videos_dir:
+        register["input_dir"] = args.videos_dir
         register.pop("video", None)
-    run = config.setdefault("common", {}).setdefault("run", {})
-    if args.work_root:
-        run["work_root"] = args.work_root
-    if args.output_root:
-        run["output_root"] = args.output_root
     return register
 
 
@@ -46,8 +43,7 @@ def select_videos(register):
 
 
 def run_from_config(args):
-    config, sources = load_run_config_with_sources(
-        args.config, args.config_overlays)
+    config, sources = load_run_config_with_sources(args.config)
     run = apply_cli_overrides(config, args)
     paths = run_paths(config)
     videos = select_videos(run)
@@ -63,19 +59,13 @@ def run_from_config(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Run the video dataset pipeline and export a package.")
-    parser.add_argument("--config")
-    parser.add_argument("--config-overlay", "--overlay", dest="config_overlays",
-                        action="append", default=[])
-    parser.add_argument("--output-root")
-    parser.add_argument("--work-root")
-    parser.add_argument("--video", action="append", default=[])
-    parser.add_argument("--input-dir")
+    parser.add_argument("--config", default=str(DEFAULT_CONFIG))
+    parser.add_argument("--video-path")
+    parser.add_argument("--videos-dir")
     args = parser.parse_args(argv)
     try:
-        if not args.config:
-            raise ValueError("config_required")
-        if args.video and args.input_dir:
-            raise ValueError("video_and_input_dir_are_mutually_exclusive")
+        if args.video_path and args.videos_dir:
+            raise ValueError("video_path_and_videos_dir_are_mutually_exclusive")
         result = run_from_config(args)
         print(json.dumps(result, ensure_ascii=False, default=str))
         return managed_exit_code(result)
