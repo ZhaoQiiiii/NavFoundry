@@ -150,5 +150,5 @@
 ## 4. 公共读取
 
 本模块的落盘格式保持不变。训练侧或跨来源工具可以使用只读公共 reader
-`pipelines/video2data/shared/sequence_data/` 读取本格式；统一字段、深度解码与跨来源差异见
+`pipelines/video2data/core/shared/sequence_data/` 读取本格式；统一字段、深度解码与跨来源差异见
 [统一序列数据格式](../../../docs/data_sequence_format.md)。

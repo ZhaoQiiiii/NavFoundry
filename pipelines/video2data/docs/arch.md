@@ -91,7 +91,7 @@ dataset_<id>/
 ## 血缘
 
 - 运行期事件由 `Workflow.emit()` 写入 `runs/<run_id>/outbox/`，并尝试投递到 `common.run.lineage_endpoint`（默认 `http://127.0.0.1:15000`）；失败保留 pending，可用 `replay-lineage` 补发，不重跑模型。
-- 导出包血缘由 `shared/lineage/package.py` 的 `build_package_lineage()` 离线生成，来源是当前 Run 的 `identity.json`、`config.json`、`stage_history.json` 和 `sequence_exports/*.json`；写入 `lineage.json` 并嵌入 `index.html`。
+- 导出包血缘由 `core/shared/lineage/package.py` 的 `build_package_lineage()` 离线生成，来源是当前 Run 的 `identity.json`、`config.json`、`stage_history.json` 和 `sequence_exports/*.json`；写入 `lineage.json` 并嵌入 `index.html`。
 - 包内血缘不写入外部 URL、Marquez 地址或导出机绝对路径；验收检查 `lineage.json` 在清单中、`dataset_id` 一致、图边端点存在且无外部引用。
 - `lineage_naming: zh_v1` 可启用中文 Job/Dataset 命名；Marquez 0.50 的 namespace 仅接受 ASCII，非 ASCII 逻辑名在投递层稳定映射，原事件和 UUID 不改。
 - 展示规范：批次、处理项、产物、样本使用固定中文名；样本取稳定源 ID 前缀，不随排序重编号；失败/未执行状态明确显示，不伪造成功。
@@ -99,7 +99,7 @@ dataset_<id>/
 ## 配置与边界
 
 - 环境初始化由 `scripts/setup.sh` → `core/profiles/setup_env.py` 完成：维护仓库根 `.venv` 与 `pipelines/video2data/.venvs/vipe` 独立环境，并预热权重生成 manifest。
-- 配置模板在 `configs/base.yaml`、`configs/example.yaml`；读取、合并、校验实现在 `core/profiles/run_config.py`、`sections.py`，schema 在 `shared/schemas/run_config.schema.json`。
+- 配置模板在 `configs/base.yaml`、`configs/example.yaml`；读取、合并、校验实现在 `core/profiles/run_config.py`、`sections.py`，schema 在 `core/shared/schemas/run_config.schema.json`。
 - `configs/base.yaml` 的 ViPE 环境、缓存与 manifest 路径默认指向 `.venvs/vipe/`，按配置声明层解析为绝对路径；数据读写路径仍由 CLI 或配置提供。
 - 配置身份固定为 `profile: zero-foundry`；旧字段 `common.qwen`、`common.run.annotation_workers`、`phash_distance`、`tasks` 会被拒绝，导出格式只支持 `sequence`。
 - 产物是 review 结果，不自动等于训练准入；估计轨迹不是真实飞控动作，无独立参考时不宣称绝对精度。

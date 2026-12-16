@@ -4,7 +4,7 @@
 
 ```text
 pipelines/video2data/
-├── core/                     managed 主链
+├── core/                     主链代码、合同与运行基础设施
 │   ├── __main__.py           视频线 CLI
 │   ├── orch/                 编排与运行状态
 │   │   ├── workflow.py       四阶段运行、恢复、checkpoint、血缘
@@ -22,18 +22,18 @@ pipelines/video2data/
 │   │   ├── registry.py       阶段名 → 实现函数地址表
 │   │   └── register/prepare_video.py  准备单视频输入配置
 │   ├── export/               snapshot、lineage 快照、sequence 写入、报告、managed_dataset.py、timing.py、review_page.py
-│   └── verify/               video、sequence_bundle、manual_stage_smoke.py、video_motion_benchmark.py
+│   ├── verify/               video、sequence_bundle、manual_stage_smoke.py、video_motion_benchmark.py
+│   └── shared/               共用机制与合同
+│       ├── base/             通用 Operator 注册表
+│       ├── contracts/        TaskContext / TaskResult、Asset 合同、sequence 合同
+│       ├── io/               视频探测与切片
+│       ├── storage/          哈希、原子写入、本地存储；objects.py 预留、尚未接入主链
+│       ├── sequence_data/    sample / sequence 公共只读合同与读取器
+│       ├── lineage/          OpenLineage 事件、outbox、名称映射与离线血缘快照
+│       ├── utils/            日志和耗时记录
+│       ├── schemas/          asset / sequence / run_config / lineage 合同
+│       └── runtime/          GPU 环境与权重校验辅助
 ├── configs/                  运行配置模板（base.yaml / example.yaml）
-├── shared/                   共用机制与合同
-│   ├── base/                 通用 Operator 注册表
-│   ├── contracts/            TaskContext / TaskResult、Asset 合同、sequence 合同
-│   ├── io/                   视频探测与切片
-│   ├── storage/              哈希、原子写入、本地存储；objects.py 预留、尚未接入主链
-│   ├── sequence_data/        sample / sequence 公共只读合同与读取器
-│   ├── lineage/              OpenLineage 事件、outbox、名称映射与离线血缘快照
-│   ├── utils/                日志和耗时记录
-│   ├── schemas/              asset / sequence / run_config / lineage 合同
-│   └── runtime/              GPU 环境与权重校验辅助
 ├── scripts/                  宿主入口
 │   ├── setup.sh              调用 core/profiles/setup_env.py 初始化完整运行环境
 │   └── run.sh                启动 managed 主链
@@ -63,7 +63,7 @@ pipelines/video2data/
 4. `core/stages/<stage>/stage.py`：各阶段算子实现。
 5. `core/export/sequence_bundle.py`、`snapshot.py`、`review_page.py`：导出包如何生成。
 6. `core/verify/video.py`、`sequence_bundle.py`：当前 Run 与包回读验收。
-7. `shared/lineage/package.py`、`core/export/lineage.py`：离线血缘与关系图。
+7. `core/shared/lineage/package.py`、`core/export/lineage.py`：离线血缘与关系图。
 
 ## 术语
 

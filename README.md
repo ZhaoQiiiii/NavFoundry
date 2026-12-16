@@ -80,14 +80,14 @@ flowchart LR
 
 ```text
 pipelines/video2data/
-  core/                  managed 主链
+  core/                  managed 主链、合同与运行基础设施
     orch/                编排与运行状态（workflow/run_video_dataset/manual/dataset_bundle/run_state）
     stages/              registry 与四阶段实现（含 register/prepare_video）
     export/              snapshot、sequence 写入、报告、managed_dataset/timing CLI 与单文件 review_page
     verify/              当前 Run 与 sequence 包验收、manual_stage_smoke、video_motion_benchmark
     profiles/            配置驱动统一入口
+    shared/              共用机制与合同（base/io/storage/lineage/contracts/utils/schemas/runtime/sequence_data）
   configs/              运行配置模板（base.yaml / example.yaml）
-  shared/                base/io/storage/lineage/contracts/utils/schemas/runtime/sequence_data
   scripts/               宿主入口（setup.sh / run.sh）
   docs/                  操作说明、方法与教程
   tests/                 按 core / shared / scripts / browser 分组的测试
@@ -105,7 +105,7 @@ PYTHONPATH=pipelines:. python -m video2data.core.profiles operators
 PYTHONPATH=pipelines:. python -m video2data.core.profiles run --config <run.yaml> --workflow video_to_review
 ```
 
-默认配置在 `pipelines/video2data/configs/base.yaml`，运行配置 schema 在 `pipelines/video2data/shared/schemas/run_config.schema.json`。
+默认配置在 `pipelines/video2data/configs/base.yaml`，运行配置 schema 在 `pipelines/video2data/core/shared/schemas/run_config.schema.json`。
 
 ### 复核
 

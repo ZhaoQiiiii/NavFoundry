@@ -9,7 +9,7 @@
 
 ## 2. 存储
 
-- [ ] **S3 适配**：`pipelines/video2data/shared/storage/objects.py` 尚未接入主链，目前只支持 `file://` 和 `tos://`；补 SeaweedFS S3（`s3://`）读写、分片上传、校验与凭据来源。
+- [ ] **S3 适配**：`pipelines/video2data/core/shared/storage/objects.py` 尚未接入主链，目前只支持 `file://` 和 `tos://`；补 SeaweedFS S3（`s3://`）读写、分片上传、校验与凭据来源。
 - [ ] **对象 URI 与本地工作目录映射**：消除处理、预览模块对本地绝对路径的依赖，不能只替换存储地址。
 
 ## 3. 数据库

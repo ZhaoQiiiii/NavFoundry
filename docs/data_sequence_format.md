@@ -1,6 +1,6 @@
 # 统一序列数据格式
 
-`pipelines/video2data/shared/sequence_data/` 是 scene2data 样本与 video2data 连续序列的公共只读
+`pipelines/video2data/core/shared/sequence_data/` 是 scene2data 样本与 video2data 连续序列的公共只读
 reader。它只依赖 Python >=3.10 与 NumPy，不导入任一 pipeline、ROS、模型或 Web。
 本文件描述 reader 接受的两种落盘格式，以及它返回的统一语义视图。
 
@@ -59,7 +59,7 @@ dataset_<id>/
 ## 2. 公开 API
 
 ```python
-from video2data.shared.sequence_data import validate_sequence, load_sequence, read_depth_m
+from video2data.core.shared.sequence_data import validate_sequence, load_sequence, read_depth_m
 ```
 
 | 接口 | 行为 |
@@ -249,7 +249,7 @@ source/reports 引用、证据 scope 与未列出文件；非当前根 schema �
 
 ```bash
 PYTHONPATH=pipelines:. .venv/bin/python - <<'PY'
-from video2data.shared.sequence_data import load_sequence, read_depth_m
+from video2data.core.shared.sequence_data import load_sequence, read_depth_m
 sequence = load_sequence(
     "/absolute/output/dataset_<id>/video_<sha>/sequence_<id>")
 rows = read_depth_m(sequence, [0, 1])     # float32 [B,H,W] 米，无效像素 NaN

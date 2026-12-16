@@ -13,7 +13,7 @@
 
 ```text
 pipelines/video2data/
-  core/                  managed 主链
+  core/                  主链代码、合同与运行基础设施
     __main__.py          视频线 CLI
     orch/                编排与运行状态
       workflow.py        运行、恢复、checkpoint、血缘
@@ -26,12 +26,12 @@ pipelines/video2data/
     export/              snapshot、lineage 快照、sequence 写入、报告、managed_dataset 与 timing CLI、单文件 review_page
     verify/              video/sequence_bundle 验收、manual_stage_smoke、video_motion_benchmark
     profiles/            统一入口、配置校验与计划、setup_env.py 环境初始化
+    shared/              共用机制与合同
+      base/io/storage/lineage/contracts/utils/
+      sequence_data/     公共 sample / sequence 只读合同与读取器
+      schemas/           Asset / sequence / run_config / lineage 合同
+      runtime/           GPU 运行时辅助
   configs/               运行配置模板
-  shared/                共用机制与合同
-    base/io/storage/lineage/contracts/utils/
-    sequence_data/       公共 sample / sequence 只读合同与读取器
-    schemas/             Asset / sequence / run_config / lineage 合同
-    runtime/             GPU 运行时辅助
   scripts/               宿主入口
     setup.sh             初始化完整运行环境（CPU .venv、ViPE 与权重）
     run.sh               启动 managed 主链
@@ -65,9 +65,9 @@ PYTHONPATH=pipelines:. python -m video2data.core.profiles run --config <run.yaml
 ## 配置与合同
 
 - 默认配置：`configs/base.yaml`；派生配置用 `extends: base.yaml`。
-- 运行配置 schema：`shared/schemas/run_config.schema.json`。
-- sequence 合同：`shared/contracts/sequence_bundle.py` 与 `shared/schemas/sequence_*.schema.json`。
-- 导出包血缘：`lineage.json` 与内嵌 `index.html` 的离线执行血缘/关系图，由 `shared/lineage/package.py` 生成并验收；不依赖在线 Marquez 或当前 Run 页面。
+- 运行配置 schema：`core/shared/schemas/run_config.schema.json`。
+- sequence 合同：`core/shared/contracts/sequence_bundle.py` 与 `core/shared/schemas/sequence_*.schema.json`。
+- 导出包血缘：`lineage.json` 与内嵌 `index.html` 的离线执行血缘/关系图，由 `core/shared/lineage/package.py` 生成并验收；不依赖在线 Marquez 或当前 Run 页面。
 - 相机位姿、证据和源帧映射按 `core/stages/vipe/` 与 `core/export/` 的现有合同保存。
 - 运行配置不再接受 `common.qwen`、`common.run.annotation_workers`、`phash_distance` 与 `tasks`；旧配置删字段后再创建新 Run，校验错误为 `removed_config_field: <path>`。旧九阶段执行/发布链和旧页面已退出支持；旧 schema 导出包不再兼容，需要重新导出。
 
