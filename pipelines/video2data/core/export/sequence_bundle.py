@@ -1,14 +1,13 @@
 """Atomic source-scoped sequence dataset export (zero-foundry/sequence-dataset).
 
-Sequences, per-source reports/evidence/pages and the root overview are staged
-at package root, bound by the root manifest and the sequence index, validated
-independently, then renamed to ``dataset_<id>``. Identical verified packages
-are reused; corrupt existing packages are never overwritten.
+Sequences, per-source reports/evidence and one self-contained root review page
+are staged at package root, bound by the root manifest and the sequence index,
+validated independently, then renamed to ``dataset_<id>``. Identical verified
+packages are reused; corrupt existing packages are never overwritten.
 """
 
 import shutil
 import uuid
-from datetime import datetime, timezone
 from pathlib import Path
 
 from video2data.shared.storage.local import (
@@ -19,11 +18,6 @@ from video2data.shared.storage.local import (
     sha256,
 )
 from video2data.shared.configs.run_config import validate_sequence_export_policy
-from video2data.core.export.dataset_overview import (
-    build_video_overview,
-    render_video_overview,
-    render_video_review,
-)
 from video2data.shared.contracts.sequence_bundle import (
     SEQUENCE_BUNDLE_SCHEMA_VERSION,
     SEQUENCE_DIRECTORY_PATTERN,
@@ -39,6 +33,7 @@ from video2data.core.export.sequence_data import (
 from video2data.core.export.reports.source_reports import (
     write_source_reports,
 )
+from video2data.core.export.review_page import write_review_page
 from video2data.core.verify.sequence_bundle import (
     verify_sequence_dataset,
 )
@@ -46,56 +41,11 @@ from video2data.core.verify.sequence_bundle import (
 EXCLUDED_INVENTORY = {"manifest.json", SEQUENCE_INDEX_PATH}
 
 
-def validate_review_resources(review_resources):
-    if not isinstance(review_resources, dict):
-        raise ValueError("invalid_review_resources")
-    assets = review_resources.get("assets")
-    if not isinstance(assets, dict) or not assets:
-        raise ValueError("invalid_review_resources")
-    for name, source in assets.items():
-        if not isinstance(name, str) or name in {"", ".", ".."} \
-                or Path(name).name != name:
-            raise ValueError("invalid_review_asset_name")
-        if not Path(source).is_file():
-            raise ValueError("review_resource_missing")
-    for key in ("index_template", "review_template"):
-        if not Path(review_resources.get(key, "")).is_file():
-            raise ValueError("review_resource_missing")
-    return review_resources
-
-
-def copy_review_assets(staging_root, assets):
-    assets_root = staging_root / "assets"
-    assets_root.mkdir(parents=True, exist_ok=True)
-    for name, source in sorted(assets.items()):
-        shutil.copyfile(Path(source), assets_root / name)
-
-
-def write_review_pages(staging_root, index, review_resources):
-    generated_at = datetime.now(timezone.utc).isoformat()
-    overview = build_video_overview(index, generated_at)
-    index_template = Path(review_resources["index_template"]).read_text(
-        encoding="utf-8")
-    (staging_root / "index.html").write_text(
-        render_video_overview(overview, index_template), encoding="utf-8")
-    review_template = Path(review_resources["review_template"]).read_text(
-        encoding="utf-8")
-    for source in index["sources"]:
-        review_dir = (staging_root / ("video_" + source["video_id"])
-                      / "review")
-        review_dir.mkdir(parents=True, exist_ok=True)
-        (review_dir / "index.html").write_text(
-            render_video_review(source["video_id"], review_template),
-            encoding="utf-8")
-        (review_dir / "decisions.jsonl").write_text("", encoding="utf-8")
-
-
 def attach_source_rows(index, source_results):
     for source in index["sources"]:
         result = source_results[source["video_id"]]
         source.update({
             "source_path": result["source_path"],
-            "review_path": result["review_path"],
             "reports": result["reports"],
             "status": result["status"],
             "origin_name": result["origin_name"],
@@ -110,13 +60,9 @@ def sequence_manifest(staging_root, run_snapshot, index, index_sha256):
         path = row["path"]
         if path in EXCLUDED_INVENTORY:
             continue
-        if path.endswith("/decisions.jsonl") or path.endswith(".lock"):
-            continue
         if SEQUENCE_DIRECTORY_PATTERN.match(path):
             continue
         files.append(row)
-    asset_paths = sorted(row["path"] for row in files
-                         if row["path"].startswith("assets/"))
     counts = dict(index["counts"])
     return {
         "schema_version": SEQUENCE_BUNDLE_SCHEMA_VERSION,
@@ -132,7 +78,7 @@ def sequence_manifest(staging_root, run_snapshot, index, index_sha256):
                  "manifest_sha256": index_sha256},
         "reports": {"summary": "reports/summary.json",
                     "duplicates": "reports/duplicates.json"},
-        "review": {"index": "index.html", "assets": asset_paths},
+        "review": {"index": "index.html"},
         "counts": counts,
         "files": files,
     }
@@ -182,11 +128,9 @@ def snapshot_content_sha256(snapshot):
     })
 
 
-def export_sequence_dataset(run_snapshot, output_root, policy,
-                            review_resources):
+def export_sequence_dataset(run_snapshot, output_root, policy):
     """Publish one frozen sequence package, reusing an identical verified one."""
     policy = validate_sequence_export_policy(policy)
-    review_resources = validate_review_resources(review_resources)
     output_root = Path(output_root).resolve()
     output_root.mkdir(parents=True, exist_ok=True)
     batch = dict(run_snapshot.get("batch") or {})
@@ -223,9 +167,7 @@ def export_sequence_dataset(run_snapshot, output_root, policy,
             staging, reports_snapshot, index, sequence_policy)
         attach_source_rows(index, reports_result["sources"])
         validate_sequence_index(index)
-
-        copy_review_assets(staging, review_resources["assets"])
-        write_review_pages(staging, index, review_resources)
+        write_review_page(staging, index, run_snapshot)
 
         index_path = staging / SEQUENCE_INDEX_PATH
         atomic_json(index_path, index)

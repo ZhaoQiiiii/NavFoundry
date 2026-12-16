@@ -19,7 +19,6 @@ from video2data.shared.contracts.sequence_bundle import (
 from video2data.core.stages.vipe.geometry_quality import shot_geometry
 from video2data.core.stages.vipe.prediction_contract import load_prediction
 from video2data.core.stages.quality.scene_refinement import effective_quality
-from video2data.core.export.clip_policy import review_range_rejection
 from video2data.core.export.sequence_clips import split_sequence_clips
 from video2data.core.stages.registry import VIDEO_ORDER
 from video2data.core.run_state import load_run_rows, load_run_state
@@ -363,3 +362,9 @@ def managed_run_snapshot(workflow, verification, policy):
                     "segment_rejections": segment_rejections,
                     "geometry_rejections": geometry_rejections},
     }
+
+def review_range_rejection(start_frame, end_frame_exclusive):
+    """Return why a review/training range must be skipped, or None if usable."""
+    if end_frame_exclusive - start_frame < 2:
+        return "too_short"
+    return None

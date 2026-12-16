@@ -38,7 +38,7 @@ def test_report_helpers_are_importable_from_report_common():
     for helper in (sanitize, redact, safe_name, video_id, input_stage,
                    copy_evidence, stage_report):
         assert callable(helper)
-    assert REPORTS_SCHEMA_VERSION == "zerofoundry-managed-reports-v1"
+    assert REPORTS_SCHEMA_VERSION == "zerofoundry-managed-reports"
     assert "api_key" in SECRET_KEYS
     assert SAFE_NAME.fullmatch("safe-name")
     assert managed_reports._sanitize is sanitize
@@ -89,7 +89,7 @@ def sequence_index():
     return {
         "schema_version": "zero-foundry/sequence-index",
         "dataset_id": "dataset_" + "0" * 24,
-        "export_rules_version": "sequence-export-v1",
+        "export_rules_version": "sequence-export",
         "sources": [source_row(SHA_A, ["a1.mp4", "a2.mp4"]),
                     source_row(SHA_B, ["b.mp4"])],
         "sequences": rows,
@@ -206,7 +206,6 @@ def test_write_source_reports_scopes_reports_and_evidence(tmp_path):
 
     source_a = result["sources"][SHA_A]
     assert source_a["source_path"] == "video_%s/source.json" % SHA_A
-    assert source_a["review_path"] == "video_%s/review/index.html" % SHA_A
     assert source_a["status"] == "succeeded"
     assert source_a["counts"] == {"sequences": 2, "frames": 7}
     source_json = read_json(staging / source_a["source_path"])

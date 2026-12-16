@@ -19,7 +19,7 @@ import numpy as np
 
 from video2data.shared.storage.local import atomic_json, read_json, sha256
 
-SCHEMA_VERSION = "video-motion-benchmark-v1"
+SCHEMA_VERSION = "video-motion-benchmark"
 SOURCE_KINDS = {"real", "generated", "unknown"}
 TRUTH_KINDS = {"ground_truth", "source_estimated", "unknown", "none"}
 DEFAULT_LIMITS = {"max_seconds": 10.0, "max_frames": 300, "timeout_seconds": 1800}
@@ -318,7 +318,7 @@ def compare_reports(baseline_path, candidate_path):
             "candidate_seconds": ((cand or {}).get("run") or {}).get("seconds"),
         })
     succeeded = sum(row["candidate_status"] == "succeeded" for row in samples)
-    return {"schema_version": "video-motion-comparison-v1", "same_manifest": True,
+    return {"schema_version": "video-motion-comparison", "same_manifest": True,
             "samples": samples, "candidate_runs_succeeded": succeeded,
             "status": "observed" if succeeded else "not_evaluated",
             "note": "runtime success is not geometric accuracy; ATE/RPE requires verified ground truth"}
@@ -337,7 +337,7 @@ def summarize_derived(derived_dir):
             entry["eligible"] += int(value.get("eligible", False))
     windows = sum(len(sample.get("windows", [])) for sample in eligibility.get("samples", []))
     tasks = sum(len(sample.get("tasks", [])) for sample in eligibility.get("samples", []))
-    return {"schema_version": "wam-derived-summary-v1",
+    return {"schema_version": "wam-derived-summary",
             "samples": len(eligibility.get("samples", [])),
             "windows": windows, "tasks": tasks, "profiles": profiles,
             "human_review_burden": {"windows": windows, "tasks": tasks},

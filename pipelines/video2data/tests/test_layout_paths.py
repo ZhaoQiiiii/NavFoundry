@@ -100,6 +100,22 @@ FORBIDDEN = (
     "timing.html",
     "intermediates.html",
     "results.html",
+    "video2data.core.web.backend.dataset_review",
+    "video2data.core.review",
+    "dataset_review.py",
+    "dataset_index.html",
+    "dataset_review.html",
+    "dataset_review.js",
+    "dataset_review.css",
+    "dataset_index.js",
+    "managed_review_browser",
+    "core/export/dataset_overview.py",
+    "core/export/clip_policy.py",
+    "core/stage_labels.py",
+    "manual_preview.py",
+    "backend/resources.py",
+    "serve_dataset.py",
+    "decisions.jsonl",
 )
 
 
@@ -120,9 +136,9 @@ def test_no_stale_module_paths_in_code_and_entrypoints():
     assert not offenders, "\n".join(offenders)
 
 
-def test_core_web_entrypoints_importable():
+def test_core_entrypoints_importable():
     import importlib
-    importlib.import_module("video2data.core.web.backend.dataset_review")
+    importlib.import_module("video2data.core.export.review_page")
     importlib.import_module("video2data.core.web.backend.server")
 
 

@@ -10,7 +10,7 @@ from video2data.scripts.validation import benchmark_video_motion as benchmark
 
 
 def write_manifest(directory, samples, vipe=None, **extra):
-    payload = dict(schema_version="video-motion-benchmark-v1", samples=samples, vipe=vipe or {}, **extra)
+    payload = dict(schema_version="video-motion-benchmark", samples=samples, vipe=vipe or {}, **extra)
     path = directory / "manifest.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
     return path

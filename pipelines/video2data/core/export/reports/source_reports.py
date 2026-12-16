@@ -2,7 +2,7 @@
 
 The root reports own only the all-input summary and cross-source duplicates;
 each ``video_<sha>/`` owns its own summary, stage reports and evidence. A
-source without sequences still receives reports and review resources.
+source without sequences still receives reports.
 """
 
 from pathlib import Path
@@ -23,8 +23,8 @@ from video2data.core.export.reports.managed_reports import (
     sequence_summary,
 )
 
-SOURCE_SCHEMA = "zero-foundry/sequence-source-v1"
-DUPLICATES_SCHEMA = "zero-foundry/sequence-duplicates-v1"
+SOURCE_SCHEMA = "zero-foundry/sequence-source"
+DUPLICATES_SCHEMA = "zero-foundry/sequence-duplicates"
 
 
 def duplicate_groups(reports_snapshot):
@@ -343,7 +343,6 @@ def write_source_reports(staging_root, reports_snapshot, sequence_index,
             "source_path": directory + "/source.json",
             "reports": {"summary": directory + "/reports/summary.json",
                         "stages": stage_paths},
-            "review_path": directory + "/review/index.html",
             "status": view["status"],
             "origin_name": view["origin_name"],
             "reasons": view["reasons"],

@@ -59,12 +59,11 @@ def sequence_index(rows=None):
     return {
         "schema_version": "zero-foundry/sequence-index",
         "dataset_id": "dataset_" + "0" * 24,
-        "export_rules_version": "sequence-export-v1",
+        "export_rules_version": "sequence-export",
         "sources": [{"video_id": SHA_A, "sha256": SHA_A,
                      "aliases": ["a.mp4", "a-copy.mp4"],
                      "input_ids": ["video_1"], "split": "train",
                      "source_path": f"video_{SHA_A}/source.json",
-                     "review_path": f"video_{SHA_A}/review/index.html",
                      "reports": {
                          "summary": f"video_{SHA_A}/reports/summary.json",
                          "stages": []},
@@ -133,8 +132,6 @@ def test_reports_include_all_inputs_at_root_and_scope_sources(tmp_path):
     assert source_summary["input_counts"]["total"] == 1
     assert source_summary["sequence_counts"]["sequences"] == 1
     assert set(result["sources"]) == {SHA_A}
-    assert result["sources"][SHA_A]["review_path"] == (
-        "video_%s/review/index.html" % SHA_A)
     for name in STAGE_ORDER + DERIVED_STAGES:
         assert (source_reports / "stages" / (name + ".json")).is_file()
     for name in ("duplicates", "caption", "semantic_gate",
@@ -247,7 +244,7 @@ def test_summary_keeps_raw_and_effective_quality(tmp_path):
         "readable": True, "frame_count": 30, "quality_status": "passed",
         "quality_reasons": [], "anomalies": {"flicker": []},
         "raw_anomalies": {"flicker": [{"start_frame": 28, "end_frame": 29}]},
-        "quality_refinement": {"version": "scene-aware-flicker-v1",
+        "quality_refinement": {"version": "scene-aware-flicker",
                                "excluded_transition_frames": [29]},
         "hard_boundaries": 0}
     _, source_reports, _ = write(tmp_path, snapshot)

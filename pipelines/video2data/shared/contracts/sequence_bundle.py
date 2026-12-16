@@ -1,4 +1,4 @@
-"""Sequence-v1 dataset/index contracts, identities and payload validation.
+"""Sequence dataset/index contracts, identities and payload validation.
 
 The root manifest owns only reports/review; the sequence index owns sequence
 data and records; each record owns its own data files. Validation is payload
@@ -15,12 +15,8 @@ from video2data.shared.storage.local import digest, read_json
 SEQUENCE_RECORD_SCHEMA_VERSION = "zero-foundry/sequence"
 SEQUENCE_INDEX_SCHEMA_VERSION = "zero-foundry/sequence-index"
 SEQUENCE_BUNDLE_SCHEMA_VERSION = "zero-foundry/sequence-dataset"
-SOURCE_LAYOUT_VERSION = "source-layout-v2"
-UNSUPPORTED_BUNDLE_SCHEMAS = frozenset({
-    "zero-foundry", "zerofoundry-managed-dataset-v1",
-    "zero-foundry/sequence-dataset-v1",
-    "zero-foundry/sequence-dataset-v2"})
-SEQUENCE_EXPORT_RULES_VERSION = "sequence-export-v1"
+SOURCE_LAYOUT_VERSION = "source-layout"
+SEQUENCE_EXPORT_RULES_VERSION = "sequence-export"
 SEQUENCE_DATA_FORMAT = "sequence"
 SEQUENCE_INDEX_PATH = "dataset.json"
 SEQUENCE_DATA_ROOT = "."
@@ -212,9 +208,6 @@ def validate_sequence_index_current(payload):
         if source["source_path"] != directory + "/source.json":
             raise ValueError("sequence_index_source_path_mismatch: "
                              + video_id)
-        if source["review_path"] != directory + "/review/index.html":
-            raise ValueError("sequence_index_review_path_mismatch: "
-                             + video_id)
         reports = source["reports"]
         if reports["summary"] != directory + "/reports/summary.json":
             raise ValueError("sequence_index_source_report_path_mismatch: "
@@ -338,16 +331,15 @@ def validate_sequence_bundle_manifest_current(payload):
             raise ValueError("sequence_bundle_lists_itself")
         if path == SEQUENCE_INDEX_PATH:
             raise ValueError("sequence_bundle_lists_own_index")
-        if path.endswith("/decisions.jsonl") or path.endswith(".lock"):
-            raise ValueError("sequence_bundle_lists_mutable_file: " + path)
         if SEQUENCE_DIRECTORY_PATTERN.match(path):
             raise ValueError("sequence_bundle_duplicates_index_inventory: "
                              + path)
+    if payload["review"]["index"] != "index.html":
+        raise ValueError("sequence_bundle_review_index_invalid")
     referenced = [payload["reports"]["summary"],
                   payload["reports"]["duplicates"]]
     referenced += list(payload["reports"].get("stages") or [])
     referenced += [payload["review"]["index"]]
-    referenced += list(payload["review"]["assets"])
     for path in referenced:
         sequence_relative_parts(path, "sequence_bundle")
         if path not in seen:

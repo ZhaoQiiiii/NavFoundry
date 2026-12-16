@@ -22,10 +22,9 @@ from video2data.shared.configs.run_config import reject_removed_config_fields
 from video2data.shared.utils.logger import get_logger
 from video2data.shared.utils.timing import recorded_run, timed, span
 from video2data.shared.contracts import TaskContext, TaskResult, reject_embedded_secrets
-from video2data.core.stages.registry import REGISTRY, VIDEO_ORDER
+from video2data.core.stages.registry import REGISTRY, STAGES, VIDEO_ORDER
 from video2data.core.verify.video import sequence_run_verification
 from video2data.core.verify.sequence_bundle import verify_sequence_dataset
-from .stage_labels import STAGES
 
 __all__ = ['Workflow', 'STAGES', 'snapshot', 'validate_config']
 
@@ -108,7 +107,7 @@ class Workflow:
             execution, (inputs,), tuple(outputs), error_code=error_code).to_dict()
 
     def state(self, stage, run_id, input_dataset, parent=True):
-        return dict(run_id=run_id, batch_id="video-curation-v1", namespace=self.config["namespace"],
+        return dict(run_id=run_id, batch_id="video-curation", namespace=self.config["namespace"],
             job_name=job_name(self.config, stage), stage=stage, input_dataset=dataset_name(self.config, input_dataset),
             code_sha256=self.code_hash, parameters=self.config["parameters"] | {"models": {"vipe": self.config.get("vipe")}},
             processing_status="running", training_eligible=False,

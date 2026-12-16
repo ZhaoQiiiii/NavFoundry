@@ -14,10 +14,19 @@
     "files"
   ],
   "properties": {
-    "schema_version": {"const": "zero-foundry/sequence-index"},
-    "dataset_id": {"type": "string", "pattern": "^dataset_[a-f0-9]{24}$"},
-    "export_rules_version": {"const": "sequence-export-v1"},
-    "policy": {"type": "object"},
+    "schema_version": {
+      "const": "zero-foundry/sequence-index"
+    },
+    "dataset_id": {
+      "type": "string",
+      "pattern": "^dataset_[a-f0-9]{24}$"
+    },
+    "export_rules_version": {
+      "const": "sequence-export"
+    },
+    "policy": {
+      "type": "object"
+    },
     "sources": {
       "type": "array",
       "items": {
@@ -29,41 +38,61 @@
           "aliases",
           "split",
           "source_path",
-          "review_path",
           "reports",
           "status",
           "counts"
         ],
         "properties": {
-          "video_id": {"$ref": "#/$defs/sha256"},
-          "sha256": {"$ref": "#/$defs/sha256"},
+          "video_id": {
+            "$ref": "#/$defs/sha256"
+          },
+          "sha256": {
+            "$ref": "#/$defs/sha256"
+          },
           "aliases": {
             "type": "array",
             "minItems": 1,
-            "items": {"type": "string", "minLength": 1}
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           "input_ids": {
             "type": "array",
-            "items": {"type": "string", "minLength": 1}
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           },
-          "origin_name": {"type": "string", "minLength": 1},
+          "origin_name": {
+            "type": "string",
+            "minLength": 1
+          },
           "reasons": {
             "type": "array",
-            "items": {"type": "string", "minLength": 1}
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           },
-          "split": {"enum": ["train", "validation", "test"]},
+          "split": {
+            "enum": [
+              "train",
+              "validation",
+              "test"
+            ]
+          },
           "source_path": {
             "type": "string",
             "pattern": "^video_[0-9a-f]{64}/source\\.json$"
           },
-          "review_path": {
-            "type": "string",
-            "pattern": "^video_[0-9a-f]{64}/review/index\\.html$"
-          },
           "reports": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["summary", "stages"],
+            "required": [
+              "summary",
+              "stages"
+            ],
             "properties": {
               "summary": {
                 "type": "string",
@@ -72,21 +101,39 @@
               "stages": {
                 "type": "array",
                 "uniqueItems": true,
-                "items": {"type": "string", "minLength": 1}
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             }
           },
           "status": {
-            "enum": ["succeeded", "needs_review", "rejected", "failed",
-                     "blocked", "unknown"]
+            "enum": [
+              "succeeded",
+              "needs_review",
+              "rejected",
+              "failed",
+              "blocked",
+              "unknown"
+            ]
           },
           "counts": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["sequences", "frames"],
+            "required": [
+              "sequences",
+              "frames"
+            ],
             "properties": {
-              "sequences": {"type": "integer", "minimum": 0},
-              "frames": {"type": "integer", "minimum": 0}
+              "sequences": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "frames": {
+                "type": "integer",
+                "minimum": 0
+              }
             }
           }
         }
@@ -122,7 +169,9 @@
             "type": "string",
             "pattern": "^sequence_[a-f0-9]{24}$"
           },
-          "video_id": {"$ref": "#/$defs/sha256"},
+          "video_id": {
+            "$ref": "#/$defs/sha256"
+          },
           "relative_path": {
             "type": "string",
             "pattern": "^video_[a-f0-9]{64}/sequence_[a-f0-9]{24}$"
@@ -130,36 +179,117 @@
           "source_frame_range": {
             "type": "array",
             "prefixItems": [
-              {"type": "integer", "minimum": 0},
-              {"type": "integer", "minimum": 1}
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "integer",
+                "minimum": 1
+              }
             ],
             "minItems": 2,
             "maxItems": 2
           },
-          "analysis_window_id": {"type": "string", "minLength": 1},
-          "coordinate_domain": {"type": "string", "minLength": 1},
-          "split": {"enum": ["train", "validation", "test"]},
-          "frames": {"type": "integer", "minimum": 2},
-          "scale_status": {"const": "predicted_metric"},
-          "geometry_status": {"type": ["string", "null"]},
-          "shot_start": {"type": ["integer", "null"]},
-          "start_reason": {"type": ["string", "null"]},
-          "end_reason": {"type": ["string", "null"]},
-          "time_gap_threshold_seconds": {"type": ["number", "null"]},
-          "record_color": {"type": "boolean"},
-          "intrinsics_source": {"enum": ["trajectory", "unavailable"]},
-          "native_intrinsics": {"type": "boolean"},
+          "analysis_window_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "coordinate_domain": {
+            "type": "string",
+            "minLength": 1
+          },
+          "split": {
+            "enum": [
+              "train",
+              "validation",
+              "test"
+            ]
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 2
+          },
+          "scale_status": {
+            "const": "predicted_metric"
+          },
+          "geometry_status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shot_start": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "start_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time_gap_threshold_seconds": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "record_color": {
+            "type": "boolean"
+          },
+          "intrinsics_source": {
+            "enum": [
+              "trajectory",
+              "unavailable"
+            ]
+          },
+          "native_intrinsics": {
+            "type": "boolean"
+          },
           "files": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["depth", "trajectory", "timestamps", "meta", "record"],
+            "required": [
+              "depth",
+              "trajectory",
+              "timestamps",
+              "meta",
+              "record"
+            ],
             "properties": {
-              "depth": {"type": "string", "minLength": 1},
-              "trajectory": {"type": "string", "minLength": 1},
-              "timestamps": {"type": "string", "minLength": 1},
-              "meta": {"type": "string", "minLength": 1},
-              "record": {"type": "string", "minLength": 1},
-              "rgb": {"type": "string", "minLength": 1}
+              "depth": {
+                "type": "string",
+                "minLength": 1
+              },
+              "trajectory": {
+                "type": "string",
+                "minLength": 1
+              },
+              "timestamps": {
+                "type": "string",
+                "minLength": 1
+              },
+              "meta": {
+                "type": "string",
+                "minLength": 1
+              },
+              "record": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rgb": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         }
@@ -168,12 +298,29 @@
     "counts": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["inputs", "videos", "sequences", "frames"],
+      "required": [
+        "inputs",
+        "videos",
+        "sequences",
+        "frames"
+      ],
       "properties": {
-        "inputs": {"type": "integer", "minimum": 0},
-        "videos": {"type": "integer", "minimum": 0},
-        "sequences": {"type": "integer", "minimum": 0},
-        "frames": {"type": "integer", "minimum": 0}
+        "inputs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "videos": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sequences": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "files": {
@@ -181,16 +328,31 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["path", "size", "sha256"],
+        "required": [
+          "path",
+          "size",
+          "sha256"
+        ],
         "properties": {
-          "path": {"type": "string", "minLength": 1},
-          "size": {"type": "integer", "minimum": 0},
-          "sha256": {"$ref": "#/$defs/sha256"}
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "$ref": "#/$defs/sha256"
+          }
         }
       }
     }
   },
   "$defs": {
-    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
   }
 }

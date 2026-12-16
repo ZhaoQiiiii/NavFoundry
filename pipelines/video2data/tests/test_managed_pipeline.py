@@ -101,7 +101,7 @@ def test_managed_exit_codes():
     assert managed_exit_code({"ok": True, "processing_complete": True,
                               "sequence_available": True}) == 0
     assert managed_exit_code({"ok": True, "processing_complete": True}) == 1
-    assert managed_exit_code({"ok": True, "data_format": "phase1-v1",
+    assert managed_exit_code({"ok": True, "data_format": "legacy-format",
                               "processing_complete": True,
                               "counts": {"samples": 1}}) == 1
 
@@ -314,7 +314,7 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
                                     {"export_color": False, "max_gap_factor": 1.5})
     assert snapshot["processing_complete"] is True
     assert snapshot["batch"]["failure_state"] == "none"
-    assert snapshot["batch"]["export_rules_version"] == "sequence-export-v1"
+    assert snapshot["batch"]["export_rules_version"] == "sequence-export"
     assert snapshot["batch"]["code_sha256"] == "e" * 64
     assert snapshot["reports"]["inputs"][0]["status"] == "succeeded"
     assert len(snapshot["clips"]) == 1
@@ -342,7 +342,7 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
     sequence_snapshot = managed_run_snapshot(
         workflow, verification,
         {"export_color": False, "data_format": "sequence"})
-    assert sequence_snapshot["batch"]["export_rules_version"] == "sequence-export-v1"
+    assert sequence_snapshot["batch"]["export_rules_version"] == "sequence-export"
     assert sequence_snapshot["clips"][0]["image_geometry"] == receipt
 
     atomic_json(run / "identity.json", {"code_sha256": "e" * 64})
@@ -694,7 +694,7 @@ def test_combined_cleaning_regressions_export_one_verified_window(tmp_path):
                     "model_verification": {"passed": True}}
     snapshot = managed_run_snapshot(workflow, verification, {})
     assert [clip["source_frame_range"] for clip in snapshot["clips"]] == [[0, 14]]
-    assert snapshot["batch"]["export_rules_version"] == "sequence-export-v1"
+    assert snapshot["batch"]["export_rules_version"] == "sequence-export"
     entry = snapshot["reports"]["inputs"][0]
     assert entry["status"] == "failed"
     assert entry["reasons"] == ["pose_homogeneous_or_focal_invalid"]
@@ -888,7 +888,7 @@ def test_effective_quality_drives_input_status_and_keeps_raw_metrics(tmp_path):
     assert entry["metrics"]["anomalies"]["flicker"] == []
     assert entry["metrics"]["raw_anomalies"]["flicker"] == flicker
     assert entry["metrics"]["quality_refinement"] == {
-        "version": "scene-aware-flicker-v1",
+        "version": "scene-aware-flicker",
         "excluded_transition_frames": [29]}
     assert row["quality"]["anomalies"]["flicker"] == flicker
 
@@ -1038,18 +1038,18 @@ def test_explicit_phase1_format_is_rejected_before_workflow(
     output = tmp_path / "output"
     with pytest.raises(ValueError, match="unsupported_data_format"):
         bundle.prepare_managed_dataset(
-            runtime, {"data_format": "phase1-v1"}, output, {})
+            runtime, {"data_format": "legacy-format"}, output)
     assert calls == []
     assert not output.exists()
 
     with pytest.raises(ValueError, match="unsupported_data_format"):
         export_run(tmp_path / "processing", RUN_ID, output,
-                   {"data_format": "phase1-v1"})
+                   {"data_format": "legacy-format"})
     assert calls == []
     assert not output.exists()
 
     with pytest.raises(ValueError, match="unsupported_data_format"):
-        export_sequence_dataset({}, output, {"data_format": "phase1-v1"}, {})
+        export_sequence_dataset({}, output, {"data_format": "legacy-format"})
     assert not output.exists()
 
 
@@ -1604,20 +1604,20 @@ def test_prepare_managed_dataset_finalizes_only_on_success(
     monkeypatch.setattr(dataset_bundle, "managed_run_snapshot",
                         lambda workflow, verification, policy: {})
     monkeypatch.setattr(dataset_bundle, "export_sequence_dataset",
-                        lambda snapshot, output, policy, resources: {
+                        lambda snapshot, output, policy: {
                             "ok": True, "dataset_id": "dataset_x",
                             "dataset_dir": str(tmp_path / "output"),
                             "processing_complete": True,
                             "sequence_available": True})
 
     result = dataset_bundle.prepare_managed_dataset(
-        runtime, {}, tmp_path / "output", {})
+        runtime, {}, tmp_path / "output")
     assert result["execution"] == "succeeded"
     assert calls == ["workflow"]
 
     state["fail"] = True
     failed = dataset_bundle.prepare_managed_dataset(
-        runtime, {}, tmp_path / "output", {}, run_id=RUN_ID)
+        runtime, {}, tmp_path / "output", run_id=RUN_ID)
     assert "execution" not in failed
     assert failed["processing_error"] == "RuntimeError"
     assert calls[-1] == "workflow"

@@ -9,7 +9,7 @@ import requests
 from video2data.shared.storage.local import atomic_json, read_json
 from video2data.tests.fixtures.video_config import config
 from video2data.core import manual
-from video2data.core.web.backend.manual_preview import preview, preview_file
+from video2data.core.manual import preview, preview_file
 from video2data.core.web.backend.server import handler
 
 
@@ -42,7 +42,6 @@ def test_frontend_uses_only_core_stages():
     root = Path(__file__).resolve().parents[1] / "core/web/frontend"
     managed = [
         root / "pages/manual.html",
-        root / "assets/dataset_review.js",
     ]
     text = "\n".join(path.read_text(encoding="utf-8")
                      for path in managed if path.is_file())

@@ -52,9 +52,6 @@ def test_pose_only_default_is_unchanged(tmp_path):
     with pytest.raises(ValueError, match="managed_profile_requires_depth_pose"):
         validate_artifact_mode_for_profile("zero-foundry", model)
     validate_artifact_mode_for_profile("zero-foundry", depth_model)
-    with pytest.raises(ValueError, match="managed_profile_requires_depth_pose"):
-        validate_artifact_mode_for_profile(
-            "zerofoundry-managed-dataset-v1", model)
 
 
 def test_depth_pose_rejects_pose_only_cache(tmp_path):

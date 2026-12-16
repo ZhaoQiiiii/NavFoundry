@@ -42,7 +42,7 @@ def test_hard_cut_removes_only_crossing_flicker_frame():
     assert [(span["start_frame"], span["end_frame"])
             for span in result["raw_anomalies"]["flicker"]] == [(29, 31)]
     assert result["quality_refinement"] == {
-        "version": "scene-aware-flicker-v1",
+        "version": "scene-aware-flicker",
         "excluded_transition_frames": [30]}
     assert result["status"] == "needs_review"
 
@@ -144,7 +144,7 @@ def test_verifier_skips_refinement_from_another_rule_version():
     ana = analysis([{"frame": 30, "detectors": ["adaptive"]}])
     row = {"quality": raw,
            "analysis": dict(ana, quality_refinement={
-               "version": "scene-aware-flicker-v0",
+               "version": "scene-aware-flicker-legacy",
                "excluded_transition_frames": [31]}),
            "quality_info": {"status": "needs_review",
                             "anomalies": raw["anomalies"]}}

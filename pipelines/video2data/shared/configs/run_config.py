@@ -5,7 +5,7 @@
 - 每一层的相对路径先按该层所在目录转成绝对路径，再参与合并；
 - map 深合并，list/scalar 整体替换；
 - identity 字段（profile）只能在 base 中定义，overlay 重复相同值会被剥离，改值会被拒绝。
-- 旧配置的 `schema_version: zerofoundry-managed-run-v1` 与旧 profile 值继续可读。
+- 配置只接受统一的 `profile: zero-foundry`，不保留旧 schema/profile 兼容值。
 
 机器生成的 manifest/receipt 仍用 JSON；这里只处理用户可编辑的 run 配置。
 """
@@ -21,8 +21,7 @@ from video2data.shared.contracts import reject_embedded_secrets
 from video2data.shared.storage.local import atomic_json, read_json, sha256
 
 CONFIG_PROFILE = "zero-foundry"
-LEGACY_CONFIG_PROFILE = "zerofoundry-managed-dataset-v1"
-CONFIG_PROFILES = frozenset({CONFIG_PROFILE, LEGACY_CONFIG_PROFILE})
+CONFIG_PROFILES = frozenset({CONFIG_PROFILE})
 DEFAULT_DATA_FORMAT = "sequence"
 DATA_FORMATS = ("sequence",)
 TRAINING_EXPORT_OPTIONS = ("history_seconds", "history_min_points",

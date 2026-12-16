@@ -64,7 +64,7 @@ def managed_exit_code(result):
 
 
 def prepare_managed_dataset(runtime_config, export_config, output_root,
-                            review_resources, run_id=None):
+                            run_id=None):
     """Run the current workflow and export the managed package from its own receipts."""
     export_config = validate_sequence_export_policy(export_config)
     runtime_config = apply_managed_vipe_defaults(runtime_config)
@@ -85,8 +85,7 @@ def prepare_managed_dataset(runtime_config, export_config, output_root,
         verification = None
         failure = type(error).__name__
     snapshot = managed_run_snapshot(workflow, verification, export_config or {})
-    result = export_sequence_dataset(snapshot, output_root, export_config or {},
-                                     review_resources)
+    result = export_sequence_dataset(snapshot, output_root, export_config or {})
     if failure:
         result["processing_error"] = failure
     elif result.get("ok") is True:

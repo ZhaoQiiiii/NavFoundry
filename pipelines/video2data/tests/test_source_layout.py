@@ -27,7 +27,6 @@ def source_row(video_id=SHA_A, counts=None, **overrides):
         "aliases": ["a.mp4"],
         "split": "train",
         "source_path": "video_%s/source.json" % video_id,
-        "review_path": "video_%s/review/index.html" % video_id,
         "reports": {
             "summary": "video_%s/reports/summary.json" % video_id,
             "stages": ["video_%s/reports/stages/vipe.json" % video_id],
@@ -81,7 +80,7 @@ def sequence_index(rows=None, sources=None):
     return {
         "schema_version": SEQUENCE_INDEX_SCHEMA_VERSION,
         "dataset_id": "dataset_" + "0" * 24,
-        "export_rules_version": "sequence-export-v1",
+        "export_rules_version": "sequence-export",
         "sources": sources,
         "sequences": rows,
         "counts": {
@@ -98,15 +97,11 @@ def bundle_manifest(index=None, files=None):
     index = index or sequence_index()
     rows = [
         ("index.html", "2" * 64),
-        ("assets/dataset_index.js", "3" * 64),
-        ("assets/dataset_index.css", "4" * 64),
         ("reports/summary.json", "5" * 64),
         ("reports/duplicates.json", "6" * 64),
         ("video_%s/source.json" % SHA_A, "7" * 64),
         ("video_%s/reports/summary.json" % SHA_A, "8" * 64),
         ("video_%s/reports/stages/vipe.json" % SHA_A, "9" * 64),
-        ("video_%s/review/index.html" % SHA_A, "a" * 64),
-        ("video_%s/review/assets/dataset_review.js" % SHA_A, "b" * 64),
     ]
     return {
         "schema_version": SEQUENCE_BUNDLE_SCHEMA_VERSION,
@@ -121,9 +116,7 @@ def bundle_manifest(index=None, files=None):
                  "manifest_sha256": "d" * 64},
         "reports": {"summary": "reports/summary.json",
                     "duplicates": "reports/duplicates.json", "stages": []},
-        "review": {"index": "index.html",
-                   "assets": ["assets/dataset_index.js",
-                              "assets/dataset_index.css"]},
+        "review": {"index": "index.html"},
         "counts": dict(index["counts"]),
         "files": files if files is not None else [
             {"path": path, "size": 1, "sha256": sha}
@@ -160,7 +153,7 @@ def test_sequence_id_survives_layout_change():
 def test_layout_version_changes_dataset_identity():
     batch = {"batch_id": "batch_1"}
     identity = build_sequence_dataset_identity(batch, {"export_color": False})
-    assert identity["identity"]["source_layout_version"] == "source-layout-v2"
+    assert identity["identity"]["source_layout_version"] == "source-layout"
     legacy = dict(identity["identity"])
     legacy.pop("source_layout_version")
     assert identity["dataset_id"] != "dataset_" + digest(legacy)[:24]
@@ -184,24 +177,17 @@ def test_cross_source_path_and_source_refs_are_rejected():
     with pytest.raises(ValueError):
         validate_sequence_index(sequence_index(sources=[bad_source]))
 
-    bad_review = source_row(review_path="video_%s/review/index.html" % SHA_B)
+    legacy_review = source_row()
+    legacy_review["review_path"] = "video_%s/review/index.html" % SHA_A
     with pytest.raises(ValueError):
-        validate_sequence_index(sequence_index(sources=[bad_review]))
+        validate_sequence_index(sequence_index(sources=[legacy_review]))
 
     bad_counts = source_row(counts={"sequences": 2, "frames": 3})
     with pytest.raises(ValueError):
         validate_sequence_index(sequence_index(sources=[bad_counts]))
 
 
-def test_unlisted_mutable_file_and_index_duplicate_are_rejected():
-    for path in ("video_%s/review/decisions.jsonl" % SHA_A,
-                 "video_%s/review/.review.lock" % SHA_A):
-        manifest = bundle_manifest()
-        manifest["files"].append(
-            {"path": path, "size": 1, "sha256": "e" * 64})
-        with pytest.raises(ValueError):
-            validate_sequence_bundle_manifest(manifest)
-
+def test_duplicate_index_file_and_inventory_are_rejected():
     row = sequence_row()
     manifest = bundle_manifest()
     manifest["files"].append(

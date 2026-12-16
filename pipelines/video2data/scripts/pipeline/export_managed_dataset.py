@@ -26,17 +26,6 @@ from video2data.core.export.snapshot import (
 )
 
 
-def review_resources():
-    from video2data.core.web.backend.resources import asset_path, page_path
-    return {"index_template": page_path("dataset_index.html"),
-            "review_template": page_path("dataset_review.html"),
-            "assets": {
-                "dataset_index.js": asset_path("dataset_index.js"),
-                "dataset_review.js": asset_path("dataset_review.js"),
-                "dataset_review.css": asset_path("dataset_review.css"),
-            }}
-
-
 def _recomputed_sequence_verification(run, runtime_config):
     """Recompute verification from current artifacts for managed sequence runs."""
     from video2data.core.run_state import load_run_rows
@@ -91,8 +80,7 @@ def export_run(processing_root, run_id, output_root, config):
     workflow = SimpleNamespace(run=run, config=runtime_config, id=str(run_id),
                                code_hash=identity["code_sha256"])
     snapshot = managed_run_snapshot(workflow, verification, config)
-    return export_sequence_dataset(snapshot, Path(output_root), config,
-                                   review_resources())
+    return export_sequence_dataset(snapshot, Path(output_root), config)
 
 
 def main(argv=None):

@@ -22,7 +22,7 @@ def test_lifecycle_event_types_and_custom_schema():
     for status in ("OTHER", "START", "RUNNING", "COMPLETE", "FAIL", "ABORT"):
         event = make_event(s, status)
         assert event["eventType"] == status
-        assert ".4713c310" in event["run"]["facets"]["drone_execution"]["_schemaURL"]
+        assert ".7907ff05" in event["run"]["facets"]["drone_execution"]["_schemaURL"]
         assert "sourceCode" not in event["job"].get("facets", {})
 
 
@@ -126,9 +126,9 @@ def test_bad_request_preserved_not_retried(tmp_path):
     assert "SECRET" not in json.dumps(report)
 
 
-def test_legacy_v1_replay_is_not_rewritten(tmp_path):
+def test_legacy_schema_replay_is_not_rewritten(tmp_path):
     event = make_event(state(), "START")
-    event["run"]["facets"]["drone_execution"]["_schemaURL"] = "http://localhost/schemas/drone-run-v1.json"
+    event["run"]["facets"]["drone_execution"]["_schemaURL"] = "http://localhost/schemas/legacy-run.json"
     event["job"]["facets"] = {"sourceCode": {"_producer": event["producer"], "_schemaURL": "https://example.org/legacy.json", "language": "python", "source": "bundle_sha256=" + "a" * 64}}
     box = Outbox(tmp_path, "http://127.0.0.1:1"); p = box.enqueue(event)
     assert json.loads(p.read_text()) == event

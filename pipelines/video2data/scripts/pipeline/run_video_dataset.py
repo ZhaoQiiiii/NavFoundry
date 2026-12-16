@@ -21,17 +21,6 @@ from video2data.core.dataset_bundle import (
 )
 
 
-def review_resources():
-    from video2data.core.web.backend.resources import asset_path, page_path
-    return {"index_template": page_path("dataset_index.html"),
-            "review_template": page_path("dataset_review.html"),
-            "assets": {
-                "dataset_index.js": asset_path("dataset_index.js"),
-                "dataset_review.js": asset_path("dataset_review.js"),
-                "dataset_review.css": asset_path("dataset_review.css"),
-            }}
-
-
 def apply_cli_overrides(config, args):
     register = config.setdefault("register", {})
     if args.video:
@@ -68,7 +57,7 @@ def run_from_config(args):
     export = export_config(config)
     write_resolved_config(config, sources, paths["work_root"])
     return prepare_managed_dataset(
-        runtime, export, paths["output_root"], review_resources())
+        runtime, export, paths["output_root"])
 
 
 def main(argv=None):

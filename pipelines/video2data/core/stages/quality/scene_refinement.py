@@ -7,7 +7,7 @@ boundary neighbourhood is suppressed.
 """
 from copy import deepcopy
 
-SCENE_REFINEMENT_VERSION = "scene-aware-flicker-v1"
+SCENE_REFINEMENT_VERSION = "scene-aware-flicker"
 HARD_CUT_DETECTORS = frozenset({"content", "adaptive"})
 
 

@@ -1,4 +1,4 @@
-"""Sequence-v1 writer: unclipped depth, camera p/q and source PTS.
+"""Sequence writer: unclipped depth, camera p/q and source PTS.
 
 The writer reads only verified prediction receipts from a managed snapshot.
 It never resizes depth, clips it to a training range, builds windows, fabricates

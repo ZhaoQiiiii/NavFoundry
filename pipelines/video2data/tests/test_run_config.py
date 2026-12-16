@@ -5,6 +5,7 @@ import yaml
 
 from video2data.shared.storage.local import read_json, sha256
 from video2data.shared.configs.run_config import (
+    ConfigError,
     deep_merge,
     export_config,
     load_run_config,
@@ -299,11 +300,11 @@ def test_removed_training_options_rejected_in_yaml_overlay_and_json(tmp_path):
         with pytest.raises(ConfigError, match="training_export_options_removed"):
             validate_sequence_export_policy({option: 1})
     with pytest.raises(ConfigError, match="unsupported_data_format"):
-        validate_sequence_export_policy({"data_format": "phase1-v1"})
+        validate_sequence_export_policy({"data_format": "legacy-format"})
     with pytest.raises(ConfigError, match="unsupported_data_format"):
-        validate_sequence_export_policy({"data_format": "sequence-v1"})
+        validate_sequence_export_policy({"data_format": "legacy-sequence"})
     with pytest.raises(ConfigError, match="unsupported_data_format"):
-        validate_sequence_export_policy({"data_format": "sequence-v2"})
+        validate_sequence_export_policy({"data_format": "legacy-sequence"})
 
 
 def test_fixed_contract_cannot_change(tmp_path):
@@ -341,14 +342,14 @@ def test_sequence_config_inherits_single_format(tmp_path):
 
 def test_unknown_data_format_is_rejected():
     config = valid_config()
-    config["export"] = {"data_format": "sequence-v2"}
+    config["export"] = {"data_format": "legacy-sequence"}
     with pytest.raises(ValueError, match="unsupported_data_format"):
         validate_run_config(config)
 
     from video2data.shared.configs.run_config import ConfigError
     with pytest.raises(ConfigError, match="unsupported_data_format"):
         export_config(dict(valid_config(),
-                           export={"data_format": "sequence-v2"}))
+                           export={"data_format": "legacy-sequence"}))
 
 
 def test_resolved_config_snapshot_has_hashes(tmp_path):
@@ -383,7 +384,7 @@ def test_run_cli_uses_yaml_overlay_and_cli_override(tmp_path, monkeypatch, capsy
         captured["work_root"] = work_root
         return dict(template, inputs=[])
 
-    def fake_prepare(runtime, export, output, resources, run_id=None):
+    def fake_prepare(runtime, export, output, run_id=None):
         captured["runtime"] = runtime
         captured["export"] = export
         return {"ok": True, "processing_complete": True,
@@ -416,15 +417,22 @@ def test_shipped_base_and_example_load():
     assert sources == [str(root / "base.yaml"), str(root / "example.yaml")]
 
 
-def test_legacy_identity_still_loads(tmp_path):
-    legacy = write_config(
-        tmp_path / "legacy.yaml",
-        "schema_version: zerofoundry-managed-run-v1\n"
-        "profile: zerofoundry-managed-dataset-v1\n")
-    legacy.write_text(legacy.read_text() + full_config_yaml().split("\n", 1)[1])
-    config = load_run_config(legacy)
-    assert config["schema_version"] == "zerofoundry-managed-run-v1"
-    assert config["profile"] == "zerofoundry-managed-dataset-v1"
+def test_legacy_schema_and_profile_are_rejected(tmp_path):
+    legacy_schema = write_config(
+        tmp_path / "legacy-schema.yaml",
+        "schema_version: legacy-run\nprofile: zero-foundry\n")
+    legacy_schema.write_text(
+        legacy_schema.read_text() + full_config_yaml().split("\n", 1)[1])
+    with pytest.raises(ConfigError, match="run_config_schema_invalid"):
+        load_run_config(legacy_schema)
+
+    legacy_profile = write_config(
+        tmp_path / "legacy-profile.yaml",
+        "profile: legacy-profile\n")
+    legacy_profile.write_text(
+        legacy_profile.read_text() + full_config_yaml().split("\n", 1)[1])
+    with pytest.raises(ConfigError, match="unsupported profile"):
+        load_run_config(legacy_profile)
 
 
 def test_run_cli_accepts_extends_config_and_records_sources(tmp_path, monkeypatch):
@@ -439,7 +447,7 @@ def test_run_cli_accepts_extends_config_and_records_sources(tmp_path, monkeypatc
         captured["template"] = template
         return dict(template, inputs=[])
 
-    def fake_prepare(runtime, export, output, resources, run_id=None):
+    def fake_prepare(runtime, export, output, run_id=None):
         captured["runtime"] = runtime
         return {"ok": True, "processing_complete": True,
                 "sequence_available": True, "counts": {"samples": 1}}
@@ -470,7 +478,7 @@ def test_managed_cli_video_override_removes_input_dir_and_applies_overlay(
         captured["videos"] = videos
         return dict(template, inputs=[])
 
-    def fake_prepare(runtime, export, output, resources, run_id=None):
+    def fake_prepare(runtime, export, output, run_id=None):
         return {"ok": True, "processing_complete": True,
                 "sequence_available": True, "counts": {"samples": 1}}
 

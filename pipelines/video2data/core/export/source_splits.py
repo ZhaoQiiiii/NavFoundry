@@ -8,7 +8,7 @@ import hashlib
 
 SPLITS = ("train", "validation", "test")
 DEFAULT_PROPORTIONS = {"train": 80, "validation": 10, "test": 10}
-SPLITS_SCHEMA_VERSION = "source-splits-v1"
+SPLITS_SCHEMA_VERSION = "source-splits"
 
 
 def split_for(seed, group_id, proportions):

@@ -122,7 +122,7 @@ def test_prediction_cache_keeps_wire_schema_after_module_rename(tmp_path):
                      image_geometry=receipt)
 
     manifest = read_json(output / "prediction.json")
-    assert manifest["schema_version"] == "zerofoundry-phase1-prediction-v1"
+    assert manifest["schema_version"] == "zerofoundry-phase1-prediction"
 
     loaded = load_prediction(output / "prediction.json")
     assert np.array_equal(np.asarray(loaded["depth"]), depth)

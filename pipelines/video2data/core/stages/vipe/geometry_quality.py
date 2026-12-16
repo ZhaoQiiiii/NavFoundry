@@ -13,12 +13,12 @@ import numpy as np
 
 from video2data.shared.storage.local import digest, read_json, sha256
 
-SCHEMA_VERSION = "geometry-quality-v1"
+SCHEMA_VERSION = "geometry-quality"
 INTRINSICS_UNITS = {"pixels", "normalized_by_source_width_height"}
 
 DEFAULT_POLICY = {
-    "schema_version": "geometry-quality-policy-v1",
-    "thresholds_version": "uncalibrated-v1",
+    "schema_version": "geometry-quality-policy",
+    "thresholds_version": "uncalibrated",
     "calibrated": False,
     "rotation_atol": 5e-3,
     "homogeneous_atol": 1e-6,

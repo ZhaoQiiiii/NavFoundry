@@ -2,7 +2,7 @@
 
 The root manifest decides where the index and sequence data live. The package
 keeps one layout: package-root source and sequence directories with per-source
-reports/review. Numeric contracts come from the public
+reports and one root review page. Numeric contracts come from the public
 ``shared.sequence_data`` reader; this module never imports the writer, models
 or the workflow.
 """
@@ -18,7 +18,6 @@ from video2data.shared.storage.local import (
 )
 from video2data.shared.contracts.sequence_bundle import (
     SEQUENCE_BUNDLE_SCHEMA_VERSION,
-    UNSUPPORTED_BUNDLE_SCHEMAS,
     resolve_sequence_layout,
     validate_sequence_bundle_manifest,
     validate_sequence_index,
@@ -74,7 +73,7 @@ def verify_sequence_reports(bundle_dir, manifest, index, errors):
     for source in index["sources"]:
         video_id = source["video_id"]
         directory = "video_" + video_id
-        for path in (source["source_path"], source["review_path"],
+        for path in (source["source_path"],
                      source["reports"]["summary"],
                      *source["reports"]["stages"]):
             if path not in listed:
@@ -190,10 +189,6 @@ def verify_completeness(bundle_dir, manifest, index, layout, errors):
         for row in index["files"]:
             allowed.add(row["path"] if data_root == "."
                         else data_root + "/" + row["path"])
-        for source in index["sources"]:
-            review = source["review_path"].rsplit("/", 1)[0]
-            allowed.add(review + "/decisions.jsonl")
-            allowed.add(review + "/.review.lock")
     for path in bundle_dir.rglob("*"):
         if path.is_symlink():
             errors.append("symlink_not_allowed: "
@@ -204,25 +199,6 @@ def verify_completeness(bundle_dir, manifest, index, layout, errors):
         relative = path.relative_to(bundle_dir).as_posix()
         if relative not in allowed:
             errors.append("unlisted_file: " + relative)
-
-
-def verify_decisions(bundle_dir, index, layout, errors):
-    paths = ([source["review_path"].rsplit("/", 1)[0]
-              + "/decisions.jsonl" for source in index["sources"]]
-             if index is not None else [])
-    for relative in paths:
-        decisions = bundle_dir / relative
-        if decisions.is_symlink():
-            errors.append("symlink_not_allowed: " + relative)
-            continue
-        if not decisions.exists():
-            continue
-        try:
-            for line in decisions.read_text(encoding="utf-8").splitlines():
-                if line.strip():
-                    json.loads(line)
-        except (OSError, json.JSONDecodeError) as error:
-            errors.append("decisions_corrupt: " + str(error))
 
 
 def verify_sequence_dataset(bundle_dir):
@@ -239,10 +215,7 @@ def verify_sequence_dataset(bundle_dir):
 
     schema = manifest.get("schema_version") if isinstance(manifest, dict) else None
     if schema != SEQUENCE_BUNDLE_SCHEMA_VERSION:
-        if schema in UNSUPPORTED_BUNDLE_SCHEMAS:
-            reason = "unsupported_dataset_format: " + str(schema)
-        else:
-            reason = "unknown_manifest_schema: " + str(schema)
+        reason = "unknown_manifest_schema: " + str(schema)
         return {"passed": False, "artifact_integrity_passed": False,
                 "processing_complete": False, "sequence_available": False,
                 "errors": [reason], "counts": {}}
@@ -286,7 +259,6 @@ def verify_sequence_dataset(bundle_dir):
         verify_sequence_records(bundle_dir, index, layout, errors)
         counts = dict(index["counts"])
     verify_completeness(bundle_dir, manifest, index, layout, errors)
-    verify_decisions(bundle_dir, index, layout, errors)
     integrity = not errors
     return {"passed": integrity, "artifact_integrity_passed": integrity,
             "processing_complete": bool(manifest.get("processing_complete")),

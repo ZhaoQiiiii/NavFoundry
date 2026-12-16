@@ -4,7 +4,6 @@
   "title": "managed_run_config",
   "type": "object",
   "additionalProperties": false,
-  "$comment": "schema_version is a legacy-only field; new configs use profile alone.",
   "required": [
     "profile",
     "common",
@@ -13,13 +12,9 @@
     "export"
   ],
   "properties": {
-    "schema_version": {
-      "const": "zerofoundry-managed-run-v1"
-    },
     "profile": {
       "enum": [
-        "zero-foundry",
-        "zerofoundry-managed-dataset-v1"
+        "zero-foundry"
       ]
     },
     "common": {

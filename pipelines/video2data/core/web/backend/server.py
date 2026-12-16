@@ -10,7 +10,24 @@ from urllib.parse import parse_qs, quote, urlsplit
 from video2data.shared.lineage.naming import dataset_name, wire_namespace
 from video2data.shared.storage.local import read_json
 from video2data.core.stages.registry import VIDEO_ORDER
-from .resources import asset_path, page_path
+
+
+WEB_PAGES = Path(__file__).resolve().parents[1] / "frontend" / "pages"
+
+
+def page_path(name: str) -> Path:
+    """Absolute path to a page under core/web/frontend/pages/."""
+    if not isinstance(name, str) or not name:
+        raise ValueError("web resource name is required")
+    if name in {".", ".."} or "/" in name or "\\" in name or "\x00" in name:
+        raise ValueError(f"invalid web resource name: {name!r}")
+    path = Path(name)
+    if path.is_absolute() or path.name != name:
+        raise ValueError(f"invalid web resource name: {name!r}")
+    target = WEB_PAGES / name
+    if not target.is_file():
+        raise FileNotFoundError(f"web resource not found: {target}")
+    return target.resolve()
 
 
 def lineage_view(root: Path, run_id: str) -> dict:
@@ -181,12 +198,6 @@ def handler(root, run_id):
             try:
                 url = urlsplit(self.path)
                 query = parse_qs(url.query)
-                asset = url.path.removeprefix("/")
-                if "/" not in asset and asset.endswith((".js", ".css")):
-                    try:
-                        return self.send_file(asset_path(asset))
-                    except FileNotFoundError:
-                        return self.reply(404, {"error": "asset_not_found"})
                 if url.path in {"/", "/manual"}:
                     return self.send_file(page_path("manual.html"))
                 if url.path == "/lineage":
@@ -210,16 +221,14 @@ def handler(root, run_id):
                         root, run_id, query["stage"][0],
                         query.get("sample", [None])[0]))
                 if url.path == "/api/stage-preview":
-                    from video2data.core.manual import stage_name
-                    from .manual_preview import preview
+                    from video2data.core.manual import preview, stage_name
                     try:
                         stage_name(query["stage"][0])
                     except (KeyError, ValueError):
                         return self.reply(404, {"error": "unknown_stage"})
                     return self.reply(200, preview(root, run_id, query["stage"][0]))
                 if url.path == "/stage-media":
-                    from video2data.core.manual import stage_name
-                    from .manual_preview import preview_file
+                    from video2data.core.manual import preview_file, stage_name
                     try:
                         stage_name(query["stage"][0])
                     except (KeyError, ValueError):

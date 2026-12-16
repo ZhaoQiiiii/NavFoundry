@@ -20,8 +20,8 @@ from video2data.shared.storage.local import atomic_json, canonical, digest, fsyn
 PRODUCER = "https://github.com/OpenLineage/OpenLineage/tree/1.52.0/client/python"
 SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
 CUSTOM_SCHEMAS = {
-    "drone_execution": "drone-run-v2.4713c310ce42c3432fa34aa58b895dc4ccb9be0c9943315779414d8af30dbd2f.json",
-    "drone_manifest": "drone-dataset-v2.b19f798a2fb519d06509d5ecb53d382735da4f25738177c76651d7717c64f8a1.json",
+    "drone_execution": "drone-run.7907ff0543b9fbf8be3f18c1f7f3c33330d1f6811d31314f45a146f35e6f54bf.json",
+    "drone_manifest": "drone-dataset.ac51542ecd91758836c5cfccb5e6d857adbd77d392a25ac1b6af2cac59b468a4.json",
 }
 
 
@@ -81,7 +81,7 @@ def _facet(facet, name):
     schema_uri = urlsplit(schema)
     if schema_uri.scheme not in {"file", "http", "https"} or schema_uri.username or schema_uri.password or schema_uri.query:
         raise ValueError("invalid_facet_schema_uri")
-    if name in CUSTOM_SCHEMAS and "-v2." in schema:
+    if name in CUSTOM_SCHEMAS and schema.endswith("/" + CUSTOM_SCHEMAS[name]):
         import jsonschema
         path = Path(unquote(urlsplit(schema).path))
         if path.name != CUSTOM_SCHEMAS[name] or sha256(path) != path.name.split(".")[-2]:

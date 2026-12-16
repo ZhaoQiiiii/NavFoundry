@@ -30,7 +30,7 @@ def test_source_splits_are_stable_unique_and_frozen():
     assert all(info["split"] in {"train", "validation", "test"}
                for info in first["groups"].values())
     assert first["normalization_scope"] == "train_only"
-    assert first["schema_version"] == "source-splits-v1"
+    assert first["schema_version"] == "source-splits"
     frozen = {group_id: {"split": info["split"]}
               for group_id, info in first["groups"].items()}
     extended = groups + [{"group_id": "new", "sample_ids": ["s_new"]}]

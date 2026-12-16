@@ -9,13 +9,11 @@ from pathlib import Path
 
 from video2data.shared.storage.local import read_json, safe_child, sha256
 
-PREDICTION_SCHEMA_VERSION = "zerofoundry-phase1-prediction-v1"
+PREDICTION_SCHEMA_VERSION = "zerofoundry-phase1-prediction"
 ARTIFACT_MODES = ("pose_only", "depth_pose")
 PIPELINE_FOR_MODE = {"pose_only": "pose_only", "depth_pose": "default"}
 SCALE_STATUSES = {"predicted_metric", "unverified"}
 MANAGED_PROFILE = "zero-foundry"
-LEGACY_MANAGED_PROFILE = "zerofoundry-managed-dataset-v1"
-MANAGED_PROFILES = frozenset({MANAGED_PROFILE, LEGACY_MANAGED_PROFILE})
 PREDICTION_ARRAYS = ("depth.npy", "valid.npy", "geometry.npz")
 
 
@@ -28,7 +26,7 @@ def artifact_mode(model):
 
 def validate_artifact_mode_for_profile(profile, model):
     """The managed profile must not silently run the pose-only pipeline."""
-    if profile in MANAGED_PROFILES and artifact_mode(model) != "depth_pose":
+    if profile == MANAGED_PROFILE and artifact_mode(model) != "depth_pose":
         raise ValueError("managed_profile_requires_depth_pose")
 
 

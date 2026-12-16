@@ -129,7 +129,7 @@ def test_split_identity_matches_writer_identity():
 
 
 def test_review_range_rejection_marks_less_than_two_frames():
-    from video2data.core.export.clip_policy import review_range_rejection
+    from video2data.core.export.snapshot import review_range_rejection
 
     assert review_range_rejection(30, 31) == "too_short"
     assert review_range_rejection(30, 30) == "too_short"
@@ -137,7 +137,7 @@ def test_review_range_rejection_marks_less_than_two_frames():
 
 
 def test_split_exposes_single_frame_tail_for_managed_rejection():
-    from video2data.core.export.clip_policy import review_range_rejection
+    from video2data.core.export.snapshot import review_range_rejection
 
     record = sample([window_record("window_1", 0, 6)])
     source_indices = np.asarray([0, 1, 2, 3, 5])

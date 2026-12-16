@@ -341,7 +341,7 @@ def test_sequence_identity_is_content_derived():
     other_range = build_sequence_identity(SHA_A, [5, 7], "window_1", "domain_1")
 
     assert first == same
-    assert first["rules_version"] == "sequence-export-v1"
+    assert first["rules_version"] == "sequence-export"
     assert first["sequence_id"] != other_domain["sequence_id"]
     assert first["sequence_id"] != other_range["sequence_id"]
     assert first["relative_path"].startswith(f"video_{SHA_A}/sequence_")

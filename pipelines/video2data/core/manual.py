@@ -9,11 +9,10 @@ from pathlib import Path
 import uuid
 
 from video2data.shared.lineage.naming import dataset_name, DISPLAY_STAGES
-from video2data.shared.storage.local import atomic_json, check_files, digest, locked, read_json, sha256
-from video2data.shared.utils.timing import Recorder, span
-from video2data.core.stages.registry import VIDEO_ORDER, REGISTRY
+from video2data.shared.storage.local import atomic_json, check_files, digest, locked, read_json, safe_child, sha256
+from video2data.shared.utils.timing import Recorder, report, span
+from video2data.core.stages.registry import STAGES, VIDEO_ORDER, REGISTRY
 from .workflow import Workflow
-from .stage_labels import STAGES
 
 # Friendly public aliases; display-only legacy fallbacks stay read-only.
 ALIASES = {'trajectory':'vipe'}
@@ -180,3 +179,44 @@ def step(config, run_id, name):
             delivery=worker.box.drain(attempts=1)
         receipt=result(config['root'],run_id,name)
         return dict(receipt,execution=execution,samples=states,reused=False,lineage_delivery=delivery)
+
+
+def recorded_prefix(root, run_id, stage):
+    stage = stage_name(stage)
+    run = run_path(root, run_id)
+    rows, files = [], {}
+    for name in VIDEO_ORDER[:VIDEO_ORDER.index(stage)+1]:
+        receipt = read_json(run/'stages'/(name+'.state.json'))
+        manifest = run/'stages'/(name+'.json')
+        if receipt.get('manifest_sha256') != sha256(manifest):
+            raise ValueError('changed_stage_manifest')
+        value = read_json(manifest)
+        for entry in value['files']:
+            if entry['path'] in files and files[entry['path']] != entry:
+                raise ValueError('conflicting_stage_file')
+            files[entry['path']] = entry
+        if isinstance(value['value'], list):
+            rows = value['value']
+    return run, rows, files
+
+
+def preview(root, run_id, stage):
+    stage = stage_name(stage)
+    run, rows, files = recorded_prefix(root, run_id, stage)
+    spans = report(run/'timing/spans.jsonl').get('records', [])
+    measured = [r for r in spans if r['kind'] == 'stage'
+                and (r['labels'].get('name') or r['labels'].get('name_key')) == stage]
+    return dict(stage=stage, rows=rows, files=list(files.values()),
+                seconds=sum(r['seconds'] for r in measured) if measured else None,
+                time_scope='本阶段合计（含框架读写）', training_eligible=False)
+
+
+def preview_file(root, run_id, stage, relative):
+    run, _, files = recorded_prefix(root, run_id, stage)
+    if relative not in files:
+        raise ValueError('file_not_in_stage')
+    path = safe_child(run, relative)
+    entry = files[relative]
+    if path.stat().st_size != entry['size'] or sha256(path) != entry['sha256']:
+        raise ValueError('changed_stage_artifact')
+    return path

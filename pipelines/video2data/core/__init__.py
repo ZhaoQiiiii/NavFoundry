@@ -1,1 +1,1 @@
-"""Managed video pipeline: stage orchestration, review state, and verification."""
+"""Managed video pipeline: stage orchestration, export, and verification."""
