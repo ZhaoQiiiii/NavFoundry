@@ -58,17 +58,13 @@ input/
 
 ### 0.2 输出
 
-一个冻结批次输出为 `dataset_<id>/`。包根提供全视频总览和跨视频报告；每个来源保存自己的报告、复核页和连续序列。
+一个冻结批次输出为 `dataset_<id>/`。包根提供唯一自包含复核页面和跨视频报告；每个来源保存自己的报告和连续序列。
 
 ```text
 dataset_<id>/
-├── index.html
+├── index.html                         # 唯一自包含复核页面
 ├── manifest.json
 ├── dataset.json
-├── assets/
-│   ├── dataset_index.js
-│   ├── dataset_review.js
-│   └── dataset_review.css
 ├── reports/
 │   ├── summary.json
 │   └── duplicates.json
@@ -78,9 +74,6 @@ dataset_<id>/
     │   ├── summary.json
     │   ├── stages/*.json
     │   └── evidence/<range_id>/
-    ├── review/
-    │   ├── index.html
-    │   └── decisions.jsonl
     └── sequence_<id>/
         ├── depth.npy
         ├── trajectory.npz

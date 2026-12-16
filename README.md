@@ -104,11 +104,11 @@ PYTHONPATH=pipelines:. python -m video2data.core.framework run --config <run.yam
 ### 复核
 
 ```bash
+# 当前 Run 只读页面
 bash pipelines/video2data/scripts/review/serve_results.sh serve --config <runtime-config.json> --run-id <UUID> --port 18113
-PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/review/serve_dataset.py --dataset-dir <dataset-dir> --port 18140
 ```
 
-`serve_results.sh` 只读当前 Run 的四个核心阶段与 lineage 记录（`/manual`、`/lineage`）；`serve_dataset.py` 只读正式 sequence 数据集包。页面不从浏览页面启动计算。
+当前 Run 页面只读四个核心阶段与 lineage 记录（`/manual`、`/lineage`）。正式 sequence 数据集包根只有一个自包含 `index.html`，用浏览器直接打开即可离线复核，不需要本地服务；复核意见保存在浏览器本地并可导出/导入 JSON。
 
 ### 测试
 
@@ -118,4 +118,4 @@ PYTHONPATH=pipelines:. .venv/bin/python -m pytest pipelines/video2data/tests -q
 
 完整说明见 [pipelines/video2data/README.md](pipelines/video2data/README.md) 和 [docs/pipeline.md](docs/pipeline.md)。
 
-发布物是 review 结果，不自动等于训练准入；模型、GPU 或血缘服务不可用时明确报错或标记 blocked。旧九阶段执行/发布链与相关页面已退出支持；历史 sequence 包继续可读，新运行使用当前四阶段主链创建新 Run。从旧配置迁移时请删除 `common.qwen`、`common.run.annotation_workers`、`phash_distance` 与 `tasks` 字段，否则配置校验会返回 `removed_config_field: <path>`。
+发布物是 review 结果，不自动等于训练准入；模型、GPU 或血缘服务不可用时明确报错或标记 blocked。旧九阶段执行/发布链与相关页面已退出支持；旧 schema 导出包不再兼容，需用当前代码重新导出。从旧配置迁移时请删除 `common.qwen`、`common.run.annotation_workers`、`phash_distance` 与 `tasks` 字段，否则配置校验会返回 `removed_config_field: <path>`。

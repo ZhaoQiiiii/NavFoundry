@@ -26,4 +26,4 @@ PYTHONPATH=pipelines:. python -m video2data.core.framework run --config <run.yam
 
 `core/stages/registry.py` 只保存当前四阶段和终态操作到实现函数的字符串地址；`core/workflow.py` 按注册表执行并记录状态、checkpoint、耗时和血缘。
 
-旧九阶段执行/发布链与 Qwen/Caption/切分/发布页面已退出支持；配置中的 `common.qwen`、`common.run.annotation_workers`、`phash_distance` 和 `tasks` 会被拒绝为 `removed_config_field: <path>`。新增阶段先落到 `core/stages/` 对应目录并在注册表登记；页面只读当前 Run 记录或正式 sequence 包，不反向驱动计算。
+旧九阶段执行/发布链与 Qwen/Caption/切分/发布页面已退出支持；配置中的 `common.qwen`、`common.run.annotation_workers`、`phash_distance` 和 `tasks` 会被拒绝为 `removed_config_field: <path>`。新增阶段先落到 `core/stages/` 对应目录并在注册表登记；当前 Run 页面只读当前 Run 记录，正式 sequence 包通过根单文件 `index.html` 离线复核，均不反向驱动计算。

@@ -42,7 +42,7 @@ bash pipelines/video2data/scripts/pipeline/prepare_samples.sh tartanair --allow-
 
 ## 页面与历史版本
 
-多数据集集合页已随筛查分支删除；当前 Run 使用 `serve_results.sh` 的 `/manual` 与 `/lineage`，正式 sequence dataset 用 `serve_dataset.py`。旧图片批次不再计入当前展示数量，前端只读当前 Run 记录或正式包，不修改原始视频或人工复核状态。
+多数据集集合页已随筛查分支删除；当前 Run 使用 `serve_results.sh` 的 `/manual` 与 `/lineage`，正式 sequence dataset 直接双击包根 `index.html` 离线复核。旧图片批次不再计入当前展示数量，前端只读当前 Run 记录或正式包，不修改原始视频或人工复核状态。
 
 参考：[TartanAir 官方模态说明](https://tartanair.org/modalities.html)、[AU-AIR 原论文](https://arxiv.org/html/2001.11737)。
 

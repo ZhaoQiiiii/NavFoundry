@@ -1,6 +1,6 @@
 # 视频线：每一步独立启动
 
-> managed 主链只保留 `register` → `quality` → `analysis` → `vipe` 四个核心阶段，最后用 `export` 导出 sequence 包。`duplicates`、`caption`、`semantic_gate`、`segments`、`publish`、旧 `video_curation` 包、旧九阶段执行/发布链和旧页面均已退出支持；历史 sequence 包继续可读，重构后使用当前代码创建新 Run。
+> managed 主链只保留 `register` → `quality` → `analysis` → `vipe` 四个核心阶段，最后用 `export` 导出 sequence 包。`duplicates`、`caption`、`semantic_gate`、`segments`、`publish`、旧 `video_curation` 包、旧九阶段执行/发布链和旧页面均已退出支持；旧 schema 导出包不再兼容，需要重新导出。
 
 保留既有架构，算法位于 `core/stages/`；自动流程与单步流程共用同一组算子。`core/manual.py` 只负责校验依赖和选择当前步骤，不另建处理系统。
 
@@ -17,7 +17,7 @@
 
 `duplicates`、`caption`、`semantic_gate`、`segments`、`publish` 不再被 `stage_name()` 接受，请求会得到 `unknown_stage`。需要查重时使用外部批次工具；文字描述、语义检查或复核 MP4 不再由当前主链提供。
 
-人工复核（正式 sequence 包 `serve_dataset.py`）、`verify`、`lineage`、`replay-lineage` 保留独立入口。旧 `trace`、`review`、`publish` 操作已退出；新单步功能适用于 managed 四阶段工作流。
+正式 sequence 包的单文件 HTML 复核（直接打开根 `index.html`）、`verify`、`lineage`、`replay-lineage` 保留独立入口。旧 `trace`、`review`、`publish` 操作已退出；新单步功能适用于 managed 四阶段工作流。
 
 ## 2. 操作一次
 

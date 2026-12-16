@@ -32,10 +32,9 @@ reader。它只依赖 Python >=3.10 与 NumPy，不导入任一 pipeline、ROS�
 
 ```text
 dataset_<id>/
-├── index.html                       # 全视频总览（导出时冻结）
+├── index.html                       # 唯一自包含复核页面（离线双击打开）
 ├── manifest.json
 ├── dataset.json                     # 根相对路径的来源/序列索引
-├── assets/                          # 总览与复核共享资源
 ├── reports/
 │   ├── summary.json
 │   └── duplicates.json
@@ -45,9 +44,6 @@ dataset_<id>/
     │   ├── summary.json
     │   ├── stages/<stage>.json
     │   └── evidence/<range_id>/<file>
-    ├── review/
-    │   ├── index.html
-    │   └── decisions.jsonl
     └── sequence_<24hex>/
         ├── depth.npy        # (T,H,W) float32，米；NaN 表示无效
         ├── trajectory.npz   # p/q float64；可选 v/a/j、intrinsics、native_intrinsics
@@ -170,10 +166,10 @@ reader 不生成窗口、`samples.npz`、`state_goal` 或动作标签；不判�
 ## 8. 生成、验证与复核 sequence
 
 video2data 主流程现在只导出 sequence；省略 `export.data_format` 也只导出
-sequence，显式 `phase1-v1` 或其他值会在启动工作流前以
-`unsupported_data_format` 拒绝。旧的 phase1 训练包不再由当前工具读取或校验；
-保留的是内部预测缓存（wire schema `zerofoundry-phase1-prediction-v1`），它可用
-于纯导出，不需要重新推理。下面是 `export` 段：
+sequence，显式其他值会在启动工作流前以 `unsupported_data_format` 拒绝。旧的
+训练包不再由当前工具读取或校验；保留的是内部预测缓存（wire schema
+`zerofoundry-phase1-prediction`），它可用于纯导出，不需要重新推理。下面是
+`export` 段：
 
 ```yaml
 export:
@@ -191,8 +187,8 @@ JSON 中都会以 `training_export_options_removed` 拒绝；顶层 `contract` �
 只作为冻结 provenance 被读取，不会重新当作当前用户配置校验。
 
 阶段 A 的过渡输出曾使用 `sequences/`；最终交付（本版本）是包根
-`video_<sha>/sequence_<id>/` 与来源级 reports/review。旧 sequence-dataset-v1/v2
-包不再支持 verify/review/read，也不会原地迁移或改写历史文件。
+`video_<sha>/sequence_<id>/`、来源级报告和根 `index.html`。旧 schema 导出包不再
+支持 verify/read，也不会原地迁移或改写历史文件。
 
 ### 从已完成的视频 run 纯导出
 
@@ -214,12 +210,11 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ex
 {"export_color": false}
 ```
 
-`data_format` 可写 `"sequence"`，省略也是同一结果；写成 `phase1-v1` 会被
-拒绝。注意不要把 run 配置的嵌套 `export:` 段直接交给 `--config`；那种文件应使用
+`data_format` 可写 `"sequence"`，省略也是同一结果；写成其他值会被拒绝。注意不要把 run 配置的嵌套 `export:` 段直接交给 `--config`；那种文件应使用
 `--run-config`。
 
-纯导出只读取该 run 自己的 `results.json`、阶段回执、`publication.json` 与预测
-产物，不调用模型、不重新推理、不构造训练窗口。旧预测缺少 `image_geometry`
+纯导出只读取该 run 自己的 `results.json`、阶段回执、`sequence_verification.json`
+与预测产物，不调用模型、不重新推理、不构造训练窗口。旧预测缺少 `image_geometry`
 receipt 时仍可导出 depth/p/q：原 K 只写入 `native_intrinsics` 并标记
 `unverified`，`intrinsics_source=unavailable`；`export_color=true` 会以
 `image_geometry_unverified` 拒绝本次导出。
@@ -229,21 +224,14 @@ receipt 时仍可导出 depth/p/q：原 K 只写入 `native_intrinsics` 并标�
 ```bash
 PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/export_managed_dataset.py \
   verify --dataset-dir /absolute/output/dataset_<id>
-
-PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/review/serve_dataset.py \
-  --dataset-dir /absolute/output/dataset_<id> --port 18140
 ```
 
 `verify` 直接进入 sequence verifier，按 `resolve_sequence_layout` 只支持唯一来源布局，
 逐层核对根库存、index 库存、record 文件哈希、数组合同、行数、来源范围、每来源
-source/reports/review 引用、证据 scope 与未列出文件；旧 phase1 根 schema 返回
-`unsupported_dataset_format`，未知 schema 返回 `unknown_manifest_schema`，都不会
-尝试打开 training 数组。服务根 `/` 打开冻结总览；每个来源的
-`video_<sha>/review/index.html` 固定当前视频，显示 sequences/frames、帧/RGB/轨迹/
-报告和 clip 意见，不再有 sample 选择或 State–Goal 面板。来源级 API 为
-`/api/videos/video_<sha>/{dataset,reports,frame,trajectory,decisions}`，根
-`/api/dataset` 返回总览；`/api/sample` 路由已移除（404 `not_found`），sample 类型
-意见返回 `unsupported_review_target`。旧 v1/v2 包不再支持读取、校验或复核。
+source/reports 引用、证据 scope 与未列出文件；非当前根 schema 返回
+`unknown_manifest_schema`，不会尝试打开数据文件。复核时用浏览器直接打开包根
+`index.html`：页面内嵌来源筛选、阶段报告、序列信息、首/中/末帧缩略图、轨迹摘要、
+本地复核意见及导出/导入 JSON；不需要本地服务，也不生成每来源复核页或追加文件。
 
 ### 根状态与退出码
 

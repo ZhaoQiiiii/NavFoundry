@@ -60,7 +60,7 @@ VLN 若只有指令和轨迹 JSON，只验结构、坐标和索引关系；只�
 
 ## 五、当前入口
 
-- 当前 Run 页面（本机 SSH 隧道）：`/manual`、`/lineage`；正式 sequence 包使用 `serve_dataset.py`。旧 `/overview`、`/results`、`/timing`、`/intermediates` 页面已退出。
+- 当前 Run 页面（本机 SSH 隧道）：`/manual`、`/lineage`；正式 sequence 包直接双击根 `index.html` 离线复核。旧 `/overview`、`/results`、`/timing`、`/intermediates` 页面已退出。
 - 代码：managed 主链在 `video2data/core/`；共用机制和合同在 `video2data/shared/`；旧 `video_curation`、筛查实验、生成端、Qwen/Caption 与旧发布实现已删除。
 - 执行：`python -m video2data.core.framework run --config <运行配置> --workflow video_to_review`；验收用 `python -m video2data.core verify --config <运行配置> --run-id <RUN_ID>` 或框架 `--require-complete`。
 - 历史命名空间 `wfzf_layout_pi3_review_20261023` 与版本 `review_8daae41ef3c4c56432f01a25f02adff1` 仅作历史记录保留，不再由当前代码重新导出。
