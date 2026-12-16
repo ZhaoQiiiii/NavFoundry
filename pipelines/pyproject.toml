@@ -23,19 +23,14 @@ dependencies = [
     "rerun-sdk",
     "viser",
     "huggingface-hub",
-    "ray",
     "hydra-core",
     "omegaconf",
     "pyarrow",
     "pydantic>=2,<3",
     "einops",
     "imageio[ffmpeg]",
-    "mcap",
-    "mcap-protobuf-support",
-    "mcap-ros2-support",
     "matplotlib",
     "ninja",
-    "rosbags",
     "safetensors",
     "lz4",
     "python-pycg",
@@ -73,16 +68,16 @@ torchvision = { index = "pytorch-cu128" }
 
 [tool.setuptools.packages.find]
 include = ["video2data*", "shared*"]
-exclude = ["video2data.tests*", "video2data.handbook*", "shared.sequence_data.tests*"]
+exclude = ["video2data.tests*", "video2data.docs*", "shared.sequence_data.tests*"]
 
 [tool.pytest.ini_options]
 testpaths = ["video2data/tests"]
 norecursedirs = ["scene2data"]
 
 [tool.setuptools.package-data]
-# 展示后端与页面已随 video2data.web 一起打包；静态资源在这里声明。
+# 展示后端与页面已随 video2data.core.web 一起打包；静态资源在这里声明。
 video2data = ["shared/schemas/*.json", "shared/configs/*.yaml", "shared/configs/*.json", "scripts/deploy/*.yaml", "scripts/deploy/*.conf", "scripts/deploy/*.service", "scripts/deploy/*.cjs", "scripts/deploy/*.json", "scripts/deploy/*.js", "requirements*.txt"]
-"video2data.web" = ["frontend/pages/*", "frontend/assets/*", "README.md"]
+"video2data.core.web" = ["frontend/pages/*", "frontend/assets/*"]
 
 [build-system]
 requires = ["setuptools>=40.8.0", "wheel"]

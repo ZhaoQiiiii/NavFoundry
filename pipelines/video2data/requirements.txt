@@ -1,9 +1,7 @@
 # CPU-only environment. Deliberately avoids the WM CUDA/ViPE dependency set.
-ray==2.58.0
 openlineage-python==1.52.0
 numpy>=1.24,<3
 Pillow>=10.1,<13
-rosbags>=0.10,<0.12
 PyYAML>=6,<7
 jsonschema>=4,<5
 requests>=2.31,<3
