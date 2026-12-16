@@ -10,6 +10,7 @@ bin/
 .codex/
 .trae/
 .venv/
+.venvs/
 .catkin_workspace
 .catkin_tools/
 .envs/*
