@@ -8,7 +8,7 @@ from video2data.shared.storage.local import atomic_json, read_json, sha256
 from video2data.tests.fixtures.video_config import config
 from video2data.core import manual
 from video2data.core.workflow import Workflow
-from video2data.shared.tasks.registry import VIDEO_ORDER, REGISTRY
+from video2data.core.stages.registry import VIDEO_ORDER, REGISTRY
 
 
 @pytest.fixture(autouse=True)
@@ -43,7 +43,12 @@ def test_only_named_stage_runs_and_can_restart_in_new_worker(config,monkeypatch)
     reused=manual.step(config,rid,'quality')
     assert reused['reused'] and not calls
     assert before==(path.stat().st_mtime_ns,sha256(path))
-    assert manual.result(config['root'],rid,'quality','test_video')['result'][0]['result']['frame_count']==23
+    quality_result = manual.result(config['root'],rid,'quality','test_video')['result'][0]['result']
+    assert quality_result['frame_count']==23
+    assert quality_result['decoded_frames']==23
+    assert len(quality_result['pts'])==23
+    assert 'hashes' not in quality_result
+    assert 'phash_distance' not in quality_result['thresholds']
     assert manual.status(config['root'],rid)['next_stage']=='analysis'
 
 
@@ -122,7 +127,7 @@ def test_manual_and_automatic_share_checkpoints(config,monkeypatch):
     def observed(name,*a,**k):
         calls.append(name);return real(name,*a,**k)
     monkeypatch.setattr(REGISTRY,'invoke',observed)
-    Workflow(config,rid,publish_legacy=False).execute('quality')
+    Workflow(config,rid).execute('quality')
     assert calls==['quality']
     calls.clear();manual.step(config,rid,'analysis')
     assert calls==['analysis']
@@ -151,7 +156,10 @@ def test_manual_http_before_publication(config):
     try:
         base='http://127.0.0.1:'+str(server.server_port)
         assert requests.get(base+'/manual').status_code==200
-        assert requests.get(base+'/api/stages').json()['next_stage']=='quality'
+        stages = requests.get(base+'/api/stages').json()
+        assert stages['next_stage']=='quality'
+        assert Path(stages['working_directory']) == Path(__file__).resolve().parents[2]
+        assert (Path(stages['working_directory'])/'video2data'/'__init__.py').is_file()
         assert requests.get(base+'/api/stage-result?stage=register').json()['result']
         assert requests.get(base+'/api/stage-result?stage=caption').status_code==404
         assert requests.post(base+'/api/stages').status_code==403
@@ -182,3 +190,121 @@ def test_cli_diagnostics_do_not_break_json(capsys):
         assert json.loads(captured.out)=={'ok':True}
         assert 'operator diagnostic' in captured.err and 'third party log' in captured.err
     finally:logger.removeHandler(handler)
+
+
+def test_run_viewer_get_does_not_write_or_invoke_models(config, monkeypatch):
+    import threading
+    import requests
+    from http.server import ThreadingHTTPServer
+    from video2data.core.web.backend.server import handler
+    rid = manual.initialize(config)['run_id']
+    manual.step(config, rid, 'register')
+    manual.step(config, rid, 'quality')
+    run = Path(config['root']) / 'runs' / rid
+    before = {str(path): (path.stat().st_mtime_ns, sha256(path))
+              for path in run.rglob('*') if path.is_file()}
+    model_calls = []
+    monkeypatch.setattr(REGISTRY, 'invoke',
+                        lambda *args, **kwargs: model_calls.append(args))
+    server = ThreadingHTTPServer(('127.0.0.1', 0), handler(config['root'], rid))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = 'http://127.0.0.1:' + str(server.server_port)
+        for path in ('/', '/manual', '/lineage', '/api/stages',
+                     '/api/stage-result?stage=quality',
+                     '/api/stage-preview?stage=quality',
+                     '/api/lineage-view'):
+            assert requests.get(base + path).status_code == 200, path
+        for path in ('/results', '/overview', '/timing', '/intermediates',
+                     '/api/catalog', '/api/trace?sample=test_video&frame=0'):
+            assert requests.get(base + path).status_code == 404, path
+        assert requests.post(base + '/api/review', json={}).status_code == 404
+        assert requests.post(base + '/api/publish', json={}).status_code == 404
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+    assert model_calls == []
+    after = {str(path): (path.stat().st_mtime_ns, sha256(path))
+             for path in run.rglob('*') if path.is_file()}
+    assert after == before
+
+
+def test_lineage_view_uses_current_run_receipts(config):
+    from video2data.core.web.backend.server import lineage_view
+    rid = manual.initialize(config)['run_id']
+    manual.step(config, rid, 'register')
+    other_rid = manual.initialize(config)['run_id']
+    run = Path(config['root']) / 'runs' / rid
+    other = Path(config['root']) / 'runs' / other_rid
+    atomic_json(run / 'sequence_exports' / 'dataset_aaa.json', {
+        'run_id': rid, 'dataset_id': 'dataset_aaa',
+        'dataset_dir': '/out/dataset_aaa',
+        'manifest_uri': 'file:///out/dataset_aaa/manifest.json',
+        'manifest_sha256': 'a' * 64, 'execution': 'succeeded',
+    })
+    atomic_json(other / 'sequence_exports' / 'dataset_bbb.json', {
+        'run_id': other_rid, 'dataset_id': 'dataset_bbb',
+        'dataset_dir': '/out/dataset_bbb',
+        'manifest_uri': 'file:///out/dataset_bbb/manifest.json',
+        'manifest_sha256': 'b' * 64, 'execution': 'succeeded',
+    })
+    view = lineage_view(Path(config['root']), rid)
+    assert view['run_id'] == rid
+    assert view['namespace'] == config['namespace']
+    stages = {row['stage']: row for row in view['stages']}
+    assert list(stages) == ['register', 'quality', 'analysis', 'vipe']
+    assert stages['register']['execution'] == 'succeeded'
+    assert stages['quality']['execution'] == 'not_executed'
+    assert stages['vipe']['execution'] == 'not_executed'
+    assert view['dataset']['dataset_id'] == 'dataset_aaa'
+    assert 'dataset_bbb' not in json.dumps(view)
+    assert 'raw=1' in view['raw_graph_url']
+
+
+def test_runtime_without_qwen_runs_cpu_stages(config):
+    config.pop('qwen', None)
+    config.pop('annotation_workers', None)
+    rid = manual.initialize(config)['run_id']
+    for name in ('register', 'quality', 'analysis'):
+        value = manual.step(config, rid, name)
+        assert value['execution'] == 'succeeded', name
+    status = manual.status(config['root'], rid)
+    assert status['next_stage'] == 'vipe'
+    run = Path(config['root']) / 'runs' / rid
+    assert not (run / 'runtime' / 'qwen').exists()
+
+
+def test_workflow_initializes_without_legacy_base_class(config):
+    workflow = Workflow(config)
+    assert workflow.name == 'video_to_review'
+    assert workflow.logger.name == 'workflow.video_to_review'
+    assert workflow.config['root'] == config['root']
+    assert not hasattr(workflow, 'tasks')
+    assert not hasattr(workflow, 'output_dir')
+
+
+def test_lineage_view_reports_failed_stage_state(config):
+    from video2data.core.web.backend.server import lineage_view
+    rid = manual.initialize(config)['run_id']
+    run = Path(config['root']) / 'runs' / rid
+    atomic_json(run / 'state.json', {
+        'run_id': rid, 'execution': 'interrupted', 'failed_stage': 'vipe',
+        'error_code': 'vipe_process_failed'})
+    atomic_json(run / 'stages' / 'vipe.state.json', {
+        'stage': 'vipe', 'run_id': '11111111-1111-1111-1111-111111111111',
+        'execution': 'failed', 'error_code': 'vipe_process_failed',
+        'input_dataset': 'analysis_x'})
+    view = lineage_view(Path(config['root']), rid)
+    stages = {row['stage']: row for row in view['stages']}
+    assert stages['vipe']['execution'] == 'failed'
+    assert stages['vipe']['reason'] == 'vipe_process_failed'
+    assert stages['vipe']['run_id'] == '11111111-1111-1111-1111-111111111111'
+    assert stages['quality']['execution'] == 'not_executed'
+    assert view['error_code'] == 'vipe_process_failed'
+    (run / 'stages' / 'vipe.state.json').unlink()
+    fallback = lineage_view(Path(config['root']), rid)
+    stages = {row['stage']: row for row in fallback['stages']}
+    assert stages['vipe']['execution'] == 'failed'
+    assert stages['vipe']['reason'] == 'vipe_process_failed'

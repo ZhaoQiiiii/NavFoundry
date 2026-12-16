@@ -1,7 +1,7 @@
-"""Read-only pre-publication previews, restricted to receipt-listed files."""
+"""Read-only stage previews derived from receipt-listed files."""
 from video2data.shared.storage.local import read_json, safe_child, sha256
 from video2data.shared.utils.timing import report
-from video2data.shared.tasks.registry import VIDEO_ORDER
+from video2data.core.stages.registry import VIDEO_ORDER
 from video2data.core.manual import run_path, stage_name
 
 
@@ -32,7 +32,7 @@ def preview(root, run_id, stage):
                 and (r['labels'].get('name') or r['labels'].get('name_key')) == stage]
     return dict(stage=stage, rows=rows, files=list(files.values()),
                 seconds=sum(r['seconds'] for r in measured) if measured else None,
-                time_scope='本阶段合计（含框架读写）', published=False, training_eligible=False)
+                time_scope='本阶段合计（含框架读写）', training_eligible=False)
 
 
 def preview_file(root, run_id, stage, relative):

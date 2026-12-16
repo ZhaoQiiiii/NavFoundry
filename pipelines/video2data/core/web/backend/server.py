@@ -1,183 +1,250 @@
-"""Loopback-only review UI with allowlisted immutable media and append-only reviews."""
+"""Loopback-only Run viewer and lineage API; read-only, GET never triggers models."""
 import json
 import mimetypes
 import re
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
-from video2data.shared.storage.local import read_json, safe_child
-from video2data.core.stage_labels import LEGACY_STAGES
+from video2data.shared.lineage.naming import dataset_name, wire_namespace
+from video2data.shared.storage.local import read_json
+from video2data.core.stages.registry import VIDEO_ORDER
 from .resources import asset_path, page_path
-from video2data.core.publication import load_publication, trace, review, publish_revision
 
 
-def curation_stage_labels(history, rows):
-    """Display recorded order, not today's workflow as if old runs used it."""
-    upstream = next((r.get("processing_origin", {}).get("stages", []) for r in rows
-                     if r.get("processing_origin")), [])
-    keys = list(dict.fromkeys(s["stage"] for s in upstream + history))
-    labels = {k: LEGACY_STAGES[k] for k in keys if k in LEGACY_STAGES}
-    names=sorted({r['model']['model'] for row in rows for r in row.get('caption',{}).get('results',[])})
-    if names and 'caption' in labels:
-        labels['caption']=('内容标注：'+' / '.join(names),'原视频抽帧、源描述及轨迹摘要','先独立描述，再比对参考；检查冲突和证据','模型响应、证据帧、筛选结论；不等于人工通过')
-    if 'vipe' in labels:
-        labels['vipe']=('时空对齐：ViPE 轨迹估计','原视频及连续推理范围','ViPE 反解相机运动，关联源帧和PTS','估计轨迹；内参缺失明确记录；非飞控真值')
-    if not any("analysis" in r for r in rows):
-        legacy = {
-            "segments": ("历史批次：先切片", "PTS与镜头候选", "旧顺序先导出分析片段，再估计轨迹和标注", "历史片段及逐帧映射；未按新版重跑"),
-            "vipe": ("历史批次：轨迹估计", "已切好的视频片段", "ViPE pose_only", "估计相机轨迹与内参"),
-            "caption": ("历史批次：语义标注", "片段抽帧及参考指令", "先描述画面，再比较指令", "历史片段描述、结论及证据帧"),
-            "qwen": ("历史批次：语义标注", "片段抽帧及参考指令", "先描述画面，再比较指令", "历史片段描述、结论及证据帧"),
-        }
-        labels.update({k: legacy[k] for k in labels if k in legacy})
-    return labels
+def lineage_view(root: Path, run_id: str) -> dict:
+    """Return the recorded lineage of one current run; never writes or calls models."""
+    root = Path(root)
+    normalized_run_id = str(uuid.UUID(str(run_id)))
+    run = root / "runs" / normalized_run_id
+    if not run.is_dir():
+        raise FileNotFoundError("run_not_available")
+    config = read_json(run / "config.json") if (run / "config.json").is_file() else {}
+    identity = read_json(run / "identity.json") if (run / "identity.json").is_file() else {}
+    state = read_json(run / "state.json") if (run / "state.json").is_file() else {}
+    history_path = run / "stage_history.json"
+    history = read_json(history_path) if history_path.is_file() else []
+    if not isinstance(history, list):
+        history = []
+    by_stage = {}
+    for entry in history:
+        if isinstance(entry, dict) and isinstance(entry.get("stage"), str):
+            by_stage[entry["stage"]] = entry
+    ordered = list(VIDEO_ORDER) + [name for name in by_stage
+                                   if name not in VIDEO_ORDER]
+    stages = []
+    for name in ordered:
+        entry = by_stage.get(name)
+        if entry is None:
+            state_file = run / "stages" / (name + ".state.json")
+            if state_file.is_file():
+                try:
+                    saved = read_json(state_file)
+                except (OSError, ValueError, json.JSONDecodeError):
+                    saved = {}
+                if isinstance(saved, dict) and (
+                        saved.get("execution") or saved.get("run_id")):
+                    entry = saved
+            elif state.get("failed_stage") == name:
+                entry = {"stage": name, "execution": "failed",
+                         "run_id": None, "input_dataset": None,
+                         "output_dataset": None, "manifest_uri": None,
+                         "reason": state.get("error_code") or "stage_failed"}
+        if entry is None:
+            stages.append({"stage": name, "execution": "not_executed",
+                           "run_id": None, "input_dataset": None,
+                           "output_dataset": None, "manifest_uri": None,
+                           "reason": None, "error_code": None})
+            continue
+        stages.append({
+            "stage": name,
+            "execution": entry.get("execution") or "not_executed",
+            "run_id": entry.get("run_id"),
+            "input_dataset": entry.get("input_dataset"),
+            "output_dataset": entry.get("output_dataset"),
+            "manifest_uri": entry.get("manifest_uri"),
+            "reason": entry.get("reason") or entry.get("error_code"),
+            "error_code": entry.get("error_code"),
+        })
+    receipts = []
+    receipt_root = run / "sequence_exports"
+    if receipt_root.is_dir():
+        for path in sorted(receipt_root.glob("*.json")):
+            try:
+                receipt = read_json(path)
+            except (OSError, ValueError, json.JSONDecodeError):
+                continue
+            if isinstance(receipt, dict) \
+                    and str(receipt.get("run_id")) == normalized_run_id:
+                receipts.append(receipt)
+    dataset = None
+    for receipt in receipts:
+        if dataset is None or receipt.get("execution") == "succeeded":
+            dataset = {
+                "dataset_id": receipt.get("dataset_id"),
+                "dataset_dir": receipt.get("dataset_dir"),
+                "manifest_uri": receipt.get("manifest_uri"),
+                "manifest_sha256": receipt.get("manifest_sha256"),
+                "execution": receipt.get("execution"),
+            }
+    namespace = config.get("namespace")
+    wire_namespace_name = (wire_namespace(namespace)
+                           if isinstance(namespace, str) and namespace else None)
+    lineage_dataset = (dataset_name(config, dataset["dataset_id"])
+                       if dataset and dataset.get("dataset_id") else None)
+    raw_graph_url = None
+    if wire_namespace_name and lineage_dataset:
+        raw_graph_url = (
+            "http://127.0.0.1:13000/lineage/dataset/"
+            + quote(wire_namespace_name, safe="") + "/"
+            + quote(lineage_dataset, safe="") + "?depth=10&raw=1")
+    return {
+        "run_id": str(run_id),
+        "namespace": namespace,
+        "wire_namespace": wire_namespace_name,
+        "execution": state.get("execution"),
+        "failed_stage": state.get("failed_stage"),
+        "error_code": state.get("error_code"),
+        "stages": stages,
+        "dataset": dataset,
+        "sequence_exports": receipts,
+        "lineage_dataset": lineage_dataset,
+        "raw_graph_url": raw_graph_url,
+        "code_sha256": identity.get("code_sha256"),
+    }
 
 
 def handler(root, run_id):
-    root=Path(root)
+    root = Path(root)
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self,*args):
+        def log_message(self, *args):
             pass
 
-        def reply(self,code,value):
-            payload=json.dumps(value,ensure_ascii=False).encode()
-            self.send_response(code);self.send_header("Content-Type","application/json; charset=utf-8")
-            self.send_header("Content-Length",str(len(payload)));self.send_header("Cache-Control","no-store")
-            self.send_header("X-Content-Type-Options","nosniff");self.end_headers();self.wfile.write(payload)
+        def reply(self, code, value):
+            payload = json.dumps(value, ensure_ascii=False).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(payload)
 
-        def send_file(self,path):
-            size=path.stat().st_size;start=0;end=size-1
-            header=self.headers.get("Range")
+        def send_file(self, path):
+            size = path.stat().st_size
+            start = 0
+            end = size - 1
+            header = self.headers.get("Range")
             if header:
-                match=re.fullmatch(r"bytes=(\d+)-(\d*)",header)
+                match = re.fullmatch(r"bytes=(\d+)-(\d*)", header)
                 if not match:
-                    self.reply(416,{"error":"invalid_range"});return
-                start=int(match[1]);end=min(int(match[2]) if match[2] else end,end)
-                if start>end:
-                    self.reply(416,{"error":"invalid_range"});return
+                    self.reply(416, {"error": "invalid_range"})
+                    return
+                start = int(match[1])
+                end = min(int(match[2]) if match[2] else end, end)
+                if start > end:
+                    self.reply(416, {"error": "invalid_range"})
+                    return
             self.send_response(206 if header else 200)
             content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
             if content_type.startswith("text/"):
                 content_type += "; charset=utf-8"
-            self.send_header("Content-Type",content_type)
-            self.send_header("Content-Length",str(end-start+1));self.send_header("Accept-Ranges","bytes")
-            self.send_header("X-Content-Type-Options","nosniff")
-            if header:self.send_header("Content-Range",f"bytes {start}-{end}/{size}")
-            if path.suffix==".html":
-                ancestors = "'self' http://127.0.0.1:13000" if path.name == 'lineage.html' else "'none'"
-                self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; media-src 'self'; frame-ancestors " + ancestors)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(end - start + 1))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            if header:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            if path.suffix == ".html":
+                ancestors = ("'self' http://127.0.0.1:13000"
+                             if path.name == "lineage.html" else "'none'")
+                self.send_header(
+                    "Content-Security-Policy",
+                    "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                    "style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+                    "img-src 'self' data:; media-src 'self'; "
+                    "frame-ancestors " + ancestors)
             self.end_headers()
-            with path.open("rb") as f:
-                f.seek(start);remaining=end-start+1
+            with path.open("rb") as handle:
+                handle.seek(start)
+                remaining = end - start + 1
                 while remaining:
-                    block=f.read(min(262144,remaining))
-                    if not block:break
-                    self.wfile.write(block);remaining-=len(block)
+                    block = handle.read(min(262144, remaining))
+                    if not block:
+                        break
+                    self.wfile.write(block)
+                    remaining -= len(block)
 
         def do_GET(self):
             try:
-                url=urlsplit(self.path);q=parse_qs(url.query)
+                url = urlsplit(self.path)
+                query = parse_qs(url.query)
                 asset = url.path.removeprefix("/")
                 if "/" not in asset and asset.endswith((".js", ".css")):
                     try:
                         return self.send_file(asset_path(asset))
                     except FileNotFoundError:
                         return self.reply(404, {"error": "asset_not_found"})
-                if url.path == '/manual':
-                    return self.send_file(page_path('manual.html'))
-                if url.path == '/results':
-                    return self.send_file(page_path('results.html'))
-                if url.path == '/api/stages':
+                if url.path in {"/", "/manual"}:
+                    return self.send_file(page_path("manual.html"))
+                if url.path == "/lineage":
+                    return self.send_file(page_path("lineage.html"))
+                if url.path == "/api/stages":
                     import sys
                     from video2data.core.manual import status
-                    result=status(root,run_id)
-                    result['runtime_config']=str(root/'runs'/run_id/'config.json')
-                    result['python']=sys.executable
-                    result['working_directory']=str(Path(__file__).resolve().parents[4] / 'pipelines')
-                    return self.reply(200,result)
-                if url.path == '/api/stage-result':
+                    result = status(root, run_id)
+                    result["runtime_config"] = str(root / "runs" / run_id / "config.json")
+                    result["python"] = sys.executable
+                    result["working_directory"] = str(
+                        Path(__file__).resolve().parents[4])
+                    return self.reply(200, result)
+                if url.path == "/api/stage-result":
                     from video2data.core.manual import result, stage_name
                     try:
-                        stage_name(q['stage'][0])
-                    except ValueError:
-                        return self.reply(404, {'error':'unknown_stage'})
-                    return self.reply(200,result(root,run_id,q['stage'][0],q.get('sample',[None])[0]))
-                if url.path == '/api/stage-preview':
+                        stage_name(query["stage"][0])
+                    except (KeyError, ValueError):
+                        return self.reply(404, {"error": "unknown_stage"})
+                    return self.reply(200, result(
+                        root, run_id, query["stage"][0],
+                        query.get("sample", [None])[0]))
+                if url.path == "/api/stage-preview":
                     from video2data.core.manual import stage_name
                     from .manual_preview import preview
                     try:
-                        stage_name(q['stage'][0])
-                    except ValueError:
-                        return self.reply(404, {'error':'unknown_stage'})
-                    return self.reply(200,preview(root,run_id,q['stage'][0]))
-                if url.path == '/stage-media':
+                        stage_name(query["stage"][0])
+                    except (KeyError, ValueError):
+                        return self.reply(404, {"error": "unknown_stage"})
+                    return self.reply(200, preview(root, run_id, query["stage"][0]))
+                if url.path == "/stage-media":
                     from video2data.core.manual import stage_name
                     from .manual_preview import preview_file
                     try:
-                        stage_name(q['stage'][0])
-                    except ValueError:
-                        return self.reply(404, {'error':'unknown_stage'})
-                    return self.send_file(preview_file(root,run_id,q['stage'][0],q['path'][0]))
-                version=q.get("version",[None])[0]
-                active_folder,active_manifest,active_rows=load_publication(root,run_id,version)
-                if url.path=="/":self.send_file(page_path("index.html"))
-                elif url.path=="/overview":self.send_file(page_path("overview.html"))
-                elif url.path=="/timing":self.send_file(page_path("timing.html"))
-                elif url.path=="/lineage":self.send_file(page_path("lineage.html"))
-                elif url.path=="/intermediates":self.send_file(page_path("intermediates.html"))
-                elif url.path=="/api/benchmark-comparison":
-                    comparison=root/'benchmark_comparison.json'
-                    if comparison.exists():return self.reply(200,read_json(comparison))
-                    return self.reply(404,{'error':'comparison_not_run'})
-                elif url.path=="/api/catalog":
-                    history=read_json(root/"runs"/run_id/"stage_history.json")
-                    reviews=[read_json(p) for p in sorted((root/"reviews"/run_id).glob("*.json"))]
-                    report=root/"runs"/run_id/"reports/verification.json"
-                    versions=[read_json(p) for p in sorted((root/"runs"/run_id/"publications").glob("*.json"))]
-                    verified=read_json(report) if report.exists() else None
-                    if verified and verified.get("dataset_version")!=active_manifest["dataset_version"]:verified=None
-                    stages=curation_stage_labels(history,active_rows)
-                    from .recipes import operator_recipes
-                    from video2data.shared.tasks.evaluation.dataset_statistics import benchmark_report
-                    cfg=read_json(active_folder/'parameters.json')
-                    recipes=operator_recipes(cfg)
-                    benchmark=benchmark_report(root,run_id,active_folder,active_manifest,active_rows)
-                    from .presentation import presentation
-                    display=presentation(active_manifest, active_rows, history, benchmark, cfg,
-                                         read_json(active_folder/'duplicates.json'))
-                    self.reply(200,dict(manifest=active_manifest,rows=active_rows,history=history,stages=stages,reviews=reviews,versions=versions,
-                        operator_recipes=recipes,benchmark=benchmark,presentation=display,
-                        processing_order="align_annotate_segment_v2" if any("analysis" in r for r in active_rows) else "legacy_segment_first",
-                        duplicates=read_json(active_folder/"duplicates.json"),verification=verified,
-                        verification_note="上次验收快照，非实时服务健康状态"))
-                elif url.path=="/api/trace":
-                    self.reply(200,trace(root,run_id,q["sample"][0],int(q["frame"][0]),version))
-                elif url.path=="/media":
-                    relative=q["path"][0]
-                    if relative not in {f["path"] for f in active_manifest["files"]}:raise ValueError("file_not_published")
-                    self.send_file(safe_child(active_folder,relative))
-                else:self.reply(404,{"error":"not_found"})
-            except (BrokenPipeError,ConnectionResetError):pass
-            except FileNotFoundError:self.reply(404,{"error":"stage_or_publication_not_available"})
-            except (ValueError,KeyError,StopIteration,IndexError):self.reply(400,{"error":"invalid_request"})
+                        stage_name(query["stage"][0])
+                    except (KeyError, ValueError):
+                        return self.reply(404, {"error": "unknown_stage"})
+                    return self.send_file(preview_file(
+                        root, run_id, query["stage"][0], query["path"][0]))
+                if url.path == "/api/lineage-view":
+                    return self.reply(200, lineage_view(root, run_id))
+                return self.reply(404, {"error": "not_found"})
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except FileNotFoundError:
+                self.reply(404, {"error": "run_or_stage_not_available"})
+            except (ValueError, KeyError, StopIteration, IndexError):
+                self.reply(400, {"error": "invalid_request"})
 
         def do_POST(self):
-            try:
-                # Only the same-origin page can append a review; no cookies or public admin port.
-                origin=urlsplit(self.headers.get("Origin",""))
-                if self.path not in {"/api/review","/api/publish"} or self.headers.get("X-Review-Request")!="1" or origin.netloc!=self.headers.get("Host") or origin.scheme!="http":
-                    self.reply(403,{"error":"same_origin_required"});return
-                size=int(self.headers.get("Content-Length","0"))
-                if size<1 or size>16384:raise ValueError("invalid_body")
-                data=json.loads(self.rfile.read(size))
-                result=publish_revision(root,run_id) if self.path=="/api/publish" else review(root,run_id,data["sample_id"],data["decision"],data["reviewer"],data.get("comment",""),data.get("caption"),version=data.get("version"))
-                self.reply(201,result)
-            except (ValueError,KeyError,TypeError):self.reply(400,{"error":"invalid_review"})
+            path = urlsplit(self.path).path
+            if path in {"/api/review", "/api/publish"}:
+                self.reply(404, {"error": "not_found"})
+            else:
+                self.reply(403, {"error": "read_only"})
 
     return Handler
 
 
-def serve(root,run_id,port):
-    ThreadingHTTPServer(("127.0.0.1",port),handler(root,run_id)).serve_forever()
+def serve(root, run_id, port):
+    ThreadingHTTPServer(("127.0.0.1", port), handler(root, run_id)).serve_forever()

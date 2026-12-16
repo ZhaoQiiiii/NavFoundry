@@ -1,38 +1,37 @@
-// Read-only browser acceptance against a real review publication.
+// Current Run browser acceptance: four-stage manual viewer + /lineage record view.
+// Usage: node framework_browser.cjs <run-server-url> <output-prefix> [sample-id]
 const {chromium}=require('playwright');
 const fs=require('fs');
 (async()=>{
   const [url,output,sample]=process.argv.slice(2);
+  const origin=new URL(url).origin;
   const browser=await chromium.launch({headless:true,channel:'chrome'});
   const page=await browser.newPage({viewport:{width:1440,height:1050}});
-  const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(url,{waitUntil:'networkidle'});
-  await page.waitForFunction(()=>typeof data!=='undefined'&&data.rows?.length);
-  await page.selectOption('#sample',sample);
-  await page.waitForFunction(s=>row.sample_id===s,sample);
-  await page.locator('#video').evaluate(v=>v.readyState>=1?null:new Promise(r=>v.addEventListener('loadedmetadata',r,{once:true})));
-  const count=await page.evaluate(()=>row.quality.frame_count);
-  const traces=[];
-  for(const n of [...new Set([0,Math.floor(count/2),count-1])]){
-    await page.locator('#timeline').evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));},n);
-    await page.waitForFunction(n=>document.querySelector('#frameLabel').textContent.includes('源帧 '+n),n);
-    await page.click('#trace');
-    await page.waitForFunction(n=>{try{return JSON.parse(document.querySelector('#traceResult').textContent).source_frame_index===n}catch{return false}},n);
-    const trace=await page.locator('#traceResult').textContent();
-    const value=JSON.parse(trace);
-    if(!value.source_sha256||!value.code_sha256||!value.parameters||!value.segment)throw Error('trace_incomplete');
-    traces.push({frame:n,pts:value.source_pts_seconds,has_pose:!!value.pose});
+  const errors=[],writes=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()!=='GET')writes.push(r.url())});
+  await page.goto(new URL('/manual',origin).href,{waitUntil:'domcontentloaded'});
+  await page.locator('#stage-vipe').waitFor();
+  const state=await page.evaluate(()=>fetch('/api/stages').then(r=>r.json()));
+  if(state.stages.length!==4)throw Error('expected_four_stages');
+  if(sample){
+    await page.locator('#sample').selectOption(sample);
+    await page.waitForFunction(s=>document.querySelector('#sample').value===s,sample);
   }
-  const before=await page.locator('#video').evaluate(v=>{v.muted=true;return v.currentTime});
-  await page.locator('#video').evaluate(v=>{v.currentTime=0;return v.play()});
-  await page.waitForFunction(()=>document.querySelector('#video').currentTime>.4);
-  await page.locator('#video').evaluate(v=>v.pause());
-  const meta=await page.evaluate(()=>({run_id:data.verification.run_id,version:data.manifest.dataset_version,
-    samples:data.rows.length,human_reviewed:data.manifest.human_reviewed,training_eligible:data.rows.some(r=>r.training_eligible),
-    order:data.processing_order}));
-  if(meta.training_eligible||meta.human_reviewed!==0)throw Error('invalid_review_admission');
-  await page.screenshot({path:output+'.png',fullPage:true});
-  const result={passed:errors.length===0,...meta,trace_checks:traces,video_played:true,review_writes:0,js_errors:errors};
-  fs.writeFileSync(output+'.json',JSON.stringify(result,null,2));
-  console.log(JSON.stringify(result));await browser.close();if(errors.length)process.exitCode=1;
+  await page.goto(new URL('/lineage',origin).href,{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>window.lineageReady===true||document.querySelector('#graph')?.textContent?.length>0);
+  const lineage=await page.evaluate(()=>fetch('/api/lineage-view').then(r=>r.json()));
+  if(lineage.run_id!==state.run_id)throw Error('run_id_mismatch');
+  if(!Array.isArray(lineage.stages)||lineage.stages.length<4)throw Error('lineage_stages_missing');
+  const meta={run_id:state.run_id,stages:state.stages.map(s=>s.stage),
+    lineage_stages:lineage.stages.map(s=>s.stage),namespace:lineage.namespace||null,
+    execution:lineage.execution||null,writes,js_errors:errors};
+  const passed=errors.length===0&&writes.length===0;
+  if(output){
+    await page.screenshot({path:output+'.png',fullPage:true});
+    fs.writeFileSync(output+'.json',JSON.stringify({passed,...meta},null,2));
+  }
+  console.log(JSON.stringify({passed,...meta}));
+  await browser.close();
+  if(!passed)process.exitCode=1;
 })().catch(e=>{console.error(e);process.exit(1)});
