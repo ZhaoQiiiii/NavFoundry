@@ -49,8 +49,9 @@ _COLORS = {
 
 _LOG_FORMAT = "[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s"
 
-# 默认日志目录固定在 video2data 包内的 logs/，不随启动目录变化。
-LOG_ROOT = Path(__file__).resolve().parents[2] / "logs"
+# 日志文件只在真实运行开始时由 start_run_logging() 显式创建；
+# get_logger() 不再隐式创建源码树下的 logs/ 文件。
+DEFAULT_LOG_PREFIX = "video2data"
 _DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 _LOGGING_CONFIGURED = False
@@ -72,20 +73,18 @@ class _ColoredFormatter(logging.Formatter):
 
 
 def _setup_logging():
-    """configures logging with a colored console handler and a rotating file handler.
-    Ensures that logging is only configured once.
+    """Configure the one-time colored console handler for the main process.
+
+    This never creates files or directories. File logging is enabled explicitly
+    by :func:`start_run_logging` when a real pipeline run starts.
     """
-    global _LOGGING_CONFIGURED, _CONSOLE_HANDLER, _FILE_HANDLER
+    global _LOGGING_CONFIGURED, _CONSOLE_HANDLER
     if _LOGGING_CONFIGURED:
         return
     _LOGGING_CONFIGURED = True
 
-    # Only the main process owns the file/console handlers. In a spawned worker,
-    # module-level get_logger() calls must NOT create a
-    # second log file — worker logs are forwarded to the main process instead
-    # (see configure_worker_logging / start_log_listener). If the worker hasn't
-    # configured its queue handler yet, fall back to a no-op so nothing is lost
-    # silently while also avoiding stray empty files.
+    # Only the main process owns console/file handlers. In a spawned worker,
+    # records are forwarded through the queue handler configured separately.
     if multiprocessing.current_process().name != "MainProcess":
         root_logger = logging.getLogger()
         root_logger.setLevel(logging.DEBUG)
@@ -95,32 +94,57 @@ def _setup_logging():
 
     root_logger = logging.getLogger()
     root_logger.setLevel(logging.DEBUG)
+    if _CONSOLE_HANDLER is None:
+        console_handler = logging.StreamHandler(sys.stdout)
+        console_handler.setLevel(logging.INFO)
+        console_handler.setFormatter(_ColoredFormatter(_LOG_FORMAT, datefmt=_DATE_FORMAT))
+        root_logger.addHandler(console_handler)
+        _CONSOLE_HANDLER = console_handler
 
-    # ---- console handler (colored output) ----
-    console_handler = logging.StreamHandler(sys.stdout)
-    console_handler.setLevel(logging.INFO)
-    console_handler.setFormatter(_ColoredFormatter(_LOG_FORMAT, datefmt=_DATE_FORMAT))
-    root_logger.addHandler(console_handler)
 
-    # ---- file handler (plain text, automatic rotation) ----
-    log_dir = str(LOG_ROOT)
-    os.makedirs(log_dir, exist_ok=True)
+def start_run_logging(log_dir, name: str = DEFAULT_LOG_PREFIX,
+                      timestamp: "str | None" = None) -> "Path | None":
+    """Enable rotating file logging for one real pipeline execution.
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    log_file = os.path.join(log_dir, f"pipeline_{timestamp}.log")
+    Must only be called after a Run is actually starting execution (for example
+    ``Workflow.execute`` or ``manual.step``), never from ``get_logger`` or from
+    import/validation paths. The file is created as
+    ``<log_dir>/<name>_<YYYYMMDD_HHMMSS>.log``. Repeated calls replace the active
+    file handler without moving or deleting previous runs' logs.
 
+    Returns the Path of the active log file in the main process; returns None in
+    worker subprocesses.
+    """
+    global _FILE_HANDLER
+    if multiprocessing.current_process().name != "MainProcess":
+        return None
+    _setup_logging()
+    root_logger = logging.getLogger()
+    if _FILE_HANDLER is not None:
+        try:
+            _FILE_HANDLER.close()
+        finally:
+            root_logger.removeHandler(_FILE_HANDLER)
+            _FILE_HANDLER = None
+    safe_name = "".join(
+        char if (char.isalnum() or char in "-_.") else "_" for char in str(name))
+    safe_name = safe_name or DEFAULT_LOG_PREFIX
+    stamp = timestamp or datetime.now().strftime("%Y%m%d_%H%M%S")
+    target_dir = Path(log_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    log_path = target_dir / f"{safe_name}_{stamp}.log"
     file_handler = RotatingFileHandler(
-        log_file,
+        str(log_path),
         maxBytes=100 * 1024 * 1024,  # 100 MB
         backupCount=5,
         encoding="utf-8",
     )
     file_handler.setLevel(logging.DEBUG)
     file_handler.setFormatter(logging.Formatter(_LOG_FORMAT, datefmt=_DATE_FORMAT))
+    root_logger.setLevel(logging.DEBUG)
     root_logger.addHandler(file_handler)
-
-    _CONSOLE_HANDLER = console_handler
     _FILE_HANDLER = file_handler
+    return log_path
 
 
 def _extract_timestamp(base: str) -> str:
@@ -202,14 +226,12 @@ def _relocate_file_handler(target_dir: str, name: str, timestamp: "str | None" =
     _FILE_HANDLER = new_handler
 
 
-def set_log_dir(log_dir: str, name: str = "pipeline", timestamp: "str | None" = None) -> None:
+def set_log_dir(log_dir: str, name: str = DEFAULT_LOG_PREFIX, timestamp: "str | None" = None) -> None:
     """Relocate the active log file into *log_dir* as ``<name>_<timestamp>.log``.
 
-    ``_setup_logging()`` runs at import time — before a workflow's output
-    directory is known — so the first file lands in
-    ``pipelines/video2data/logs/``. A workflow calls this once it has created
-    ``output_dir/log/`` to move logging there while preserving anything already
-    written.
+    The active file handler is created explicitly by :func:`start_run_logging`
+    when a real run starts. This helper can relocate that file while preserving
+    anything already written; it is a no-op when no file handler is active.
 
     No-op in worker subprocesses (they have no file handler).
 
@@ -251,7 +273,7 @@ def start_log_listener(log_queue) -> QueueListener:
     Workers send their ``LogRecord``s through *log_queue* (see
     :func:`configure_worker_logging`); the listener runs on a background thread
     and dispatches each record to the same handlers used by the main process,
-    so every worker's output lands in the one ``pipeline_<timestamp>.log`` file.
+    so every worker's output lands in the one active run log file.
 
     Args:
         log_queue: A ``multiprocessing.Queue`` shared with the workers.
@@ -272,8 +294,8 @@ def configure_worker_logging(log_queue) -> None:
 
     Because the pipeline uses the ``spawn`` start method, each worker is a fresh
     interpreter where the module-level configuration flag is reset. Without this
-    function every worker would call :func:`_setup_logging` and create its own
-    ``pipeline_<timestamp>.log`` file. Instead, route all records through a
+    function every worker could create its own log file. Instead, route all
+    records through a
     :class:`logging.handlers.QueueHandler` so they are handled centrally by the
     main process (see :func:`start_log_listener`).
 
@@ -293,13 +315,12 @@ def configure_worker_logging(log_queue) -> None:
 
 
 def get_logger(name: str) -> logging.Logger:
-    """get a configured logger instance with the specified name. Supports hierarchical loggers using dot notation.
+    """Return a logger with the specified name without creating handlers or files.
 
     Args:
         name: logger name, supports hierarchical loggers using dot notation (e.g., "data_processing.clean")
 
     Returns:
-        A configured logging.Logger instance, supporting standard logging methods and log_done()
+        A logging.Logger instance supporting standard logging methods and log_done()
     """
-    _setup_logging()
     return logging.getLogger(name)

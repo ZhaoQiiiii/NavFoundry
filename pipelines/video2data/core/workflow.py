@@ -19,7 +19,7 @@ from video2data.shared.lineage.client import Outbox, make_event
 from video2data.shared.lineage.naming import dataset_name, job_name
 from video2data.shared.storage.local import atomic_bytes, atomic_json, check_files, digest, inventory, locked, read_json, sha256
 from video2data.shared.configs.run_config import reject_removed_config_fields
-from video2data.shared.utils.logger import get_logger
+from video2data.shared.utils.logger import get_logger, start_run_logging
 from video2data.shared.utils.timing import recorded_run, timed, span
 from video2data.shared.contracts import TaskContext, TaskResult, reject_embedded_secrets
 from video2data.core.stages.registry import REGISTRY, STAGES, VIDEO_ORDER
@@ -92,6 +92,10 @@ class Workflow:
         self.config_hash = digest(config)
         self.box = Outbox(self.run / "outbox", config["lineage_endpoint"])
         self.history = []
+
+    def start_logging(self):
+        """Enable the per-run log file only when execution actually begins."""
+        return start_run_logging(self.run / "logs")
 
     @property
     def stage_order(self):
@@ -329,6 +333,7 @@ class Workflow:
         if stop_after is not None and stop_after not in stages:
             raise ValueError('unknown_stop_after_stage')
         with locked(self.run / "run.lock"):
+            self.start_logging()
             self.prepare()
             rows, node = self.input_rows(), self.input_node()
             for name in stages:
