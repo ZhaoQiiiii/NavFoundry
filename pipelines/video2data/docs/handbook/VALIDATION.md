@@ -48,8 +48,8 @@
 服务器回环演示端口为 18126；当前 Mac 经 SSH 隧道访问 [复核工作台](http://127.0.0.1:8125/)。这是本机入口，不是可直接转发给他人的公网链接。隧道退出后需重新建立。
 
 ```bash
-python -m video2data.framework verify --profile /home/ubuntu/miles-drone-data-pipeline-v1/config-v2/video.profile.json --run-id be5208d3-627c-4d84-9806-95a894d7a28a --require-complete
-python -m video2data.framework trace --profile /home/ubuntu/miles-drone-data-pipeline-v1/config-v2/video.profile.json --run-id be5208d3-627c-4d84-9806-95a894d7a28a --sample-id bypassing_objects_958d87e80a7f --frame 96
+python -m video2data.core.framework verify --profile /home/ubuntu/miles-drone-data-pipeline-v1/config-v2/video.profile.json --run-id be5208d3-627c-4d84-9806-95a894d7a28a --require-complete
+python -m video2data.core.framework trace --profile /home/ubuntu/miles-drone-data-pipeline-v1/config-v2/video.profile.json --run-id be5208d3-627c-4d84-9806-95a894d7a28a --sample-id bypassing_objects_958d87e80a7f --frame 96
 ```
 
 示例第 96 帧对应原视频 PTS 4.000 秒。回查应同时返回源文件 SHA、Segment、原帧号、参数、代码摘要、模型版本及对应阶段 Run，而不只是一个文件路径。

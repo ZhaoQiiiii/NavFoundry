@@ -38,7 +38,7 @@ python -m video2data.core result --config config.json --run-id RUN_ID --stage qu
 已有框架 profile 也支持：
 
 ```bash
-python -m video2data.framework step --profile video-profile.yaml --run-id RUN_ID --stage quality
+python -m video2data.core.framework step --profile video-profile.yaml --run-id RUN_ID --stage quality
 ```
 
 单步执行完 `vipe` 后，用 `export_managed_dataset.py export` 生成 sequence 包，或由 `run_video_dataset.py` 自动完成运行与导出。`export` 会从当前阶段产物重算 sequence 验证，不依赖手工 `publish` 回执；managed 主链没有 `publish` 单步。

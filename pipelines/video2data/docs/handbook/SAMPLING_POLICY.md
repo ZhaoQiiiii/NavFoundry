@@ -27,9 +27,9 @@ TartanAir 接入不再每 32 帧截一段。显式启用后，一条连续轨迹
 TartanAir 原生 Pose 的统一导入还没接好，因此本轮不声称它已经按完整多模态轨迹验收。AU-AIR 不再提供图片拼视频兜底。
 
 ```bash
-# 当前只准备原视频，按已有清单运行，不扩大图片下载。
-bash pipelines/video2data/scripts/pipeline/run_batch.sh prepare --plan /path/to/new-plan.json
-bash pipelines/video2data/scripts/pipeline/run_batch.sh run --plan /path/to/new-plan.json
+# 当前只准备原视频并逐条运行，不扩大图片下载；旧批处理入口已删除。
+PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/run_video_dataset.py \
+  --config pipelines/video2data/shared/configs/base.yaml --video /path/to/video.mp4
 
 # 以后明确启用 TartanAir 原生连续序列时使用新目录。
 bash pipelines/video2data/scripts/pipeline/prepare_samples.sh tartanair --allow-native-sequence \
@@ -42,7 +42,7 @@ bash pipelines/video2data/scripts/pipeline/prepare_samples.sh tartanair --allow-
 
 ## 页面与历史版本
 
-`serve_collection.sh --plan ... --port ... --hidden-datasets auair,tartanair` 从当前选择列表移出旧图片批次。旧链接仍可读，但显示历史提示，不把它们计入当前展示数量。前端只读发布记录，不修改原始视频或人工复核状态。
+多数据集集合页已随筛查分支删除；单批次用 `serve_results.sh`，已发布 dataset 用 `serve_dataset.py`。旧图片批次不再计入当前展示数量，前端只读发布记录，不修改原始视频或人工复核状态。
 
 参考：[TartanAir 官方模态说明](https://tartanair.org/modalities.html)、[AU-AIR 原论文](https://arxiv.org/html/2001.11737)。
 

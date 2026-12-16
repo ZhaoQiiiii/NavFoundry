@@ -68,7 +68,7 @@ VLN 若只有指令和轨迹 JSON，只验结构、坐标和索引关系；只�
 - 交互式流程与算子总览：http://127.0.0.1:8130/overview （节点详情、实际切分时间轴、分阶段耗时）。
 - 页面（本机 SSH 隧道）：http://127.0.0.1:8130/
 - 血缘：命名空间 `wfzf_layout_pi3_review_20261023`，版本 `review_8daae41ef3c4c56432f01a25f02adff1`。
-- 代码：managed 主链在 `video2data/core/`，筛查实验在 `video2data/workflows/screening/`；生成端 `nav_generation` 经 Manifest 接入；旧 `video_curation` 包已删除。
-- 执行：`python -m video2data.framework run --profile <本批配置>`；验收加 `--require-complete`；选择 Pi3 的本机配置可用 `pipelines/video2data/scripts/screening/prepare_pi3_demo.py` 从既有视频清单生成。
+- 代码：managed 主链在 `video2data/core/`；共用机制和算法在 `video2data/shared/`；旧 `video_curation`、筛查实验和生成端已删除。
+- 执行：`python -m video2data.core.framework run --profile <本批配置>`；验收加 `--require-complete`。
 
 仅镜头、事件和动作切分列在待实现清单；这次没有模型训练、TOS 上传或真机动作验收。

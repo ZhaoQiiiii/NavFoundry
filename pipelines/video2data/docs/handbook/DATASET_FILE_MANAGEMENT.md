@@ -161,17 +161,17 @@ vipe:
 
 ### 统一 YAML 配置（推荐）
 
-`pipelines/video2data/configs/base.yaml` 是基础配置；
-`pipelines/video2data/configs/example.yaml` 通过 `extends: base.yaml` 覆盖机器相关
+`pipelines/video2data/shared/configs/base.yaml` 是基础配置；
+`pipelines/video2data/shared/configs/example.yaml` 通过 `extends: base.yaml` 覆盖机器相关
 字段，可直接作为 `--config` 使用。`--config-overlay` 可重复，按出现顺序叠加：
 
 ```bash
 PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/run_video_dataset.py \
-  --config pipelines/video2data/configs/base.yaml \
+  --config pipelines/video2data/shared/configs/base.yaml \
   --video /absolute/one_clip.mp4
 
 PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/run_video_dataset.py \
-  --config pipelines/video2data/configs/example.yaml \
+  --config pipelines/video2data/shared/configs/example.yaml \
   --video /absolute/one_clip.mp4
 ```
 
@@ -202,7 +202,7 @@ PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/ru
 ```bash
 PYTHONPATH=pipelines:. .venv/bin/python pipelines/video2data/scripts/pipeline/export_managed_dataset.py \
   export --processing-root /absolute/processing --run-id RUN_ID \
-  --run-config pipelines/video2data/configs/base.yaml
+  --run-config pipelines/video2data/shared/configs/base.yaml
 ```
 
 纯导出只读取已有 run 的 `results.json`、`state.json`、sequence 验证回执（或历史
