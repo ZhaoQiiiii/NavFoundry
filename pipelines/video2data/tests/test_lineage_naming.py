@@ -31,7 +31,7 @@ def test_expanded_batch_is_explicit_and_bounded(tmp_path):
     import copy
     import pytest
     from video2data.core.workflow import validate_config
-    cfg={'root':str(tmp_path/'out'),'gpu_enabled':False,'qwen':{'endpoint':'http://127.0.0.1:9000'},
+    cfg={'root':str(tmp_path/'out'),'gpu_enabled':False,
          'inputs':[{'sample_id':'case_'+str(i),'kind':'video','path':str(tmp_path/('input_'+str(i)+'.mp4')),'sha256':'a'*64} for i in range(30)]}
     with pytest.raises(ValueError,match='invalid_scope'):validate_config(cfg)
     cfg['batch_limit']=30;cfg['lineage_naming']='zh_v1'

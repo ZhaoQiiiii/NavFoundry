@@ -34,10 +34,7 @@ def stage_layout_config():
         "common": {
             "run": {"work_root": "/data/work", "output_root": "/data/out",
                     "namespace": "test", "gpu_enabled": True,
-                    "batch_limit": 4, "annotation_workers": 1},
-            "qwen": {"mode": "local",
-                     "endpoint": "http://127.0.0.1:18124/v1/chat/completions",
-                     "model": "Qwen/Qwen3.5-9B"},
+                    "batch_limit": 4},
         },
         "register": {"input_dir": "/data/in", "source_kind": "real"},
         "quality": {"blur_variance": 50, "freeze_mae": 0.25,
@@ -60,7 +57,8 @@ def test_stage_layout_compiles_to_flat_parameters():
     assert template["parameters"]["max_seconds"] == 20
     assert "phash_distance" not in template["parameters"]
     assert template["vipe"]["inference_long_edge"] == 512
-    assert template["qwen"]["mode"] == "local"
+    assert "qwen" not in template
+    assert "annotation_workers" not in template
     assert template["root"] == "/data/work"
 
 
@@ -70,9 +68,7 @@ def test_legacy_root_sections_are_rejected():
         "run": {"work_root": "/data/work", "output_root": "/data/out",
                 "namespace": "test", "gpu_enabled": True},
         "cleaning": {"quality": {"blur_variance": 50}},
-        "models": {"qwen": {"mode": "local",
-                            "endpoint": "http://127.0.0.1:18124/v1/chat/completions",
-                            "model": "Qwen/Qwen3.5-9B"}},
+        "models": {},
         "export": {},
     }
     with pytest.raises(ValueError, match="run_config_schema_invalid"):
@@ -104,9 +100,6 @@ def full_config_yaml(input_dir="input", work_root="work", output_root="out",
         "common:\n"
         f"  run: {{work_root: {work_root}, output_root: {output_root}, "
         f"namespace: {namespace}, gpu_enabled: true}}\n"
-        "  qwen: {mode: local, "
-        "endpoint: 'http://127.0.0.1:18124/v1/chat/completions', "
-        "model: 'Qwen/Qwen3.5-9B'}\n"
         f"register: {{input_dir: {input_dir}}}\n"
         "quality: {}\n"
         "analysis: {strategy: scene, detector: content}\n"
@@ -208,7 +201,7 @@ def test_unknown_key_rejected():
 def test_operators_resolve_to_responsibility_implementations():
     from importlib import import_module
 
-    from video2data.shared.tasks.registry import REGISTRY
+    from video2data.core.stages.registry import REGISTRY
 
     for name in ("register", "quality", "analysis", "vipe", "caption",
                  "semantic_gate", "segments", "publish", "verify"):
@@ -219,29 +212,25 @@ def test_operators_resolve_to_responsibility_implementations():
         assert function.__module__.startswith(prefix)
 
 
-def test_qwen_model_config_survives_caption_rename():
+def test_runtime_template_has_no_removed_qwen_settings():
     template = runtime_template(valid_config())
-    assert template["qwen"]["mode"] == "local"
+    assert "qwen" not in template
+    assert "annotation_workers" not in template
 
 
 def test_managed_stage_order_is_core_only():
-    from video2data.shared.tasks.registry import (
-        LEGACY_VIDEO_ORDER, VIDEO_ORDER,
-    )
-    from video2data.core.stages.export.managed_reports import (
+    from video2data.core.stages.registry import VIDEO_ORDER
+    from video2data.core.export.reports.managed_reports import (
         STAGE_ORDER,
     )
 
     assert VIDEO_ORDER == ("register", "quality", "analysis", "vipe")
     assert STAGE_ORDER == VIDEO_ORDER
-    assert LEGACY_VIDEO_ORDER == (
-        "register", "quality", "duplicates", "analysis", "vipe",
-        "caption", "semantic_gate", "segments", "publish")
 
 
 def test_removed_stages_are_absent_from_managed_order():
-    from video2data.shared.tasks.registry import VIDEO_ORDER
-    from video2data.core.stages.export.managed_reports import (
+    from video2data.core.stages.registry import VIDEO_ORDER
+    from video2data.core.export.reports.managed_reports import (
         STAGE_ORDER,
     )
 
@@ -252,35 +241,14 @@ def test_removed_stages_are_absent_from_managed_order():
 
 
 def test_source_pose_stage_is_removed():
-    from video2data.shared.tasks.registry import REGISTRY, VIDEO_ORDER
-    from video2data.core.stages.export.managed_reports import (
+    from video2data.core.stages.registry import REGISTRY, VIDEO_ORDER
+    from video2data.core.export.reports.managed_reports import (
         STAGE_ORDER,
     )
     names = {operator["name"] for operator in REGISTRY.describe()}
     assert "source_pose" not in VIDEO_ORDER
     assert "source_pose" not in STAGE_ORDER
     assert "source_pose" not in names
-
-
-def test_pi3_backend_config_is_rejected():
-    config = valid_config()
-    config["common"]["qwen"]["trajectory_backend"] = "pi3"
-    with pytest.raises(ValueError, match="run_config_schema_invalid"):
-        validate_run_config(config)
-
-
-def test_pi3_model_config_is_rejected():
-    config = valid_config()
-    config["common"]["qwen"]["pi3"] = {}
-    with pytest.raises(ValueError, match="run_config_schema_invalid"):
-        validate_run_config(config)
-
-
-def test_secret_rejected():
-    config = valid_config()
-    config["common"]["qwen"]["api_key"] = "not-allowed-in-config"
-    with pytest.raises(ValueError):
-        validate_run_config(config)
 
 
 def test_relative_path_rejected():
@@ -401,7 +369,6 @@ def test_run_cli_uses_yaml_overlay_and_cli_override(tmp_path, monkeypatch, capsy
         "profile: zero-foundry\n"
         "common:\n"
         "  run: {work_root: /data/base-work, output_root: /data/base-out, namespace: test, gpu_enabled: true}\n"
-        "  qwen: {mode: local, endpoint: 'http://127.0.0.1:18124/v1/chat/completions', model: 'Qwen/Qwen3.5-9B'}\n"
         "register: {input_dir: /data/in}\n"
         "quality: {}\n"
         "analysis: {strategy: scene, detector: content, max_seconds: 20}\n"
@@ -538,68 +505,9 @@ def test_unversioned_data_format_matches_yaml_and_schema():
         "enum"] == ["sequence"]
 
 
-def shared_model():
-    return {
-        "mode": "shared",
-        "endpoint": "https://models.example.internal/v1/chat/completions",
-        "allowed_endpoints": ["https://models.example.internal/v1/chat/completions"],
-        "model": "replace-with-verified-vision-model",
-        "revision": "replace-with-deployment-version",
-        "supports_vision": True,
-        "supports_json_schema": True,
-        "api_key_env": "PIPELINE_MODEL_API_KEY",
-        "concurrency": 1,
-        "max_retries": 0,
-        "rpm": 30,
-        "timeout_seconds": 240,
-    }
-
-
 def sectioned_config():
-    """The optional sources/tasks/workflows sections with representative defaults."""
-    lanes = ["appearance", "static_drift", "scene_change", "deformation", "penetration"]
-    badcase_base = {
-        "lanes": lanes, "sample_fps": 3, "max_frames": 24,
-        "max_image_side": 512, "max_tokens": 1600, "workers": 12,
-        "normal_policy": "no_visible_anomaly_is_not_human_approval",
-        "task_completion_included": False,
-    }
-    criteria = {
-        "overview_fps": 4, "overview_max_frames": 40, "burst_frames": 12,
-        "burst_count": 3, "max_image_side": 832, "workers": 16,
-        "lineage_endpoint": "http://127.0.0.1:15000",
-        "model": shared_model(),
-    }
     return {
         "register": {"source_kind": "generated"},
-        "tasks": {
-            "visual_criteria": {
-                **criteria, "version": "visual-criteria-v1", "max_tokens": 2300},
-            "feedback_criteria": {
-                **criteria, "version": "feedback-physical-v2", "max_tokens": 3600,
-                "operator": "feedback_criteria",
-                "job_name": "人标分类-物理画面异常筛查"},
-            "badcase_specialists": {
-                "default_preset": "v1",
-                "presets": {
-                    "v1": {**badcase_base,
-                           "version": "generated-badcases-specialist-v1"},
-                    "v2": {**badcase_base,
-                           "version": "generated-badcases-specialist-v2",
-                           "independent_recheck_lanes": ["appearance", "deformation"]},
-                    "v4": {**badcase_base,
-                           "version": "generated-badcases-visibility-v4",
-                           "evidence_protocol": "visibility-evidence-v4",
-                           "max_image_side": 832, "verification_fps": 6,
-                           "verification_max_frames": 48, "max_tokens": 2400,
-                           "initial_workers": 16,
-                           "always_verify_lanes": ["appearance", "deformation"]},
-                },
-            },
-
-
-
-        },
         "workflows": {
             "video_to_review": {
                 "description": "接入 → 预处理 → 分析 → ViPE → sequence 导出",
@@ -608,9 +516,6 @@ def sectioned_config():
                                       "namespace": "video_only_wam",
                                       "batch_limit": 8},
             },
-
-
-
         },
     }
 
@@ -626,40 +531,23 @@ def dump_config(path, config, extends=None):
     return write_config(path, yaml.safe_dump(data, sort_keys=False))
 
 
-def test_task_nested_override_preserves_other_defaults(tmp_path):
+def test_workflow_override_preserves_other_defaults(tmp_path):
     base_config = with_sections(valid_config())
     dump_config(tmp_path / "base.yaml", base_config)
     child = dump_config(
         tmp_path / "child.yaml",
-        {"tasks": {"visual_criteria": {"workers": 4}}},
+        {"workflows": {"video_to_review": {
+            "runtime_overrides": {"namespace": "child_ns"}}}},
         extends="base.yaml")
     config = load_run_config(child)
-    assert config["tasks"]["visual_criteria"]["workers"] == 4
-    assert config["tasks"]["visual_criteria"]["overview_fps"] == 4
-    assert config["tasks"]["visual_criteria"]["burst_frames"] == 12
-    assert config["tasks"]["visual_criteria"]["max_tokens"] == 2300
-
-
-def test_new_section_lists_replace(tmp_path):
-    base_config = with_sections(valid_config())
-    dump_config(tmp_path / "base.yaml", base_config)
-    child = dump_config(
-        tmp_path / "child.yaml",
-        {"tasks": {
-            "badcase_specialists": {
-                "presets": {"v2": {"lanes": ["appearance", "deformation"]}}},
-         }},
-        extends="base.yaml")
-    config = load_run_config(child)
-    assert config["tasks"]["badcase_specialists"]["presets"]["v2"]["lanes"] == [
-        "appearance", "deformation"]
+    assert config["workflows"]["video_to_review"]["runtime_overrides"][
+        "namespace"] == "child_ns"
+    assert config["workflows"]["video_to_review"]["runtime_overrides"][
+        "batch_limit"] == 8
 
 
 def test_new_section_unknown_fields_rejected():
     for mutate in (
-            lambda c: c["tasks"]["visual_criteria"].update(overiew_fps=4),
-            lambda c: c["tasks"]["badcase_specialists"]["presets"]["v2"].update(
-                recheck_lanes=[]),
             lambda c: c["workflows"]["video_to_review"]["runtime_overrides"].update(
                 unknown=1),
             lambda c: c["register"].update(adapter="ffmpeg")):
@@ -671,20 +559,82 @@ def test_new_section_unknown_fields_rejected():
 
 def test_new_section_invalid_types_rejected():
     for mutate in (
-            lambda c: c["tasks"]["visual_criteria"].update(workers="many"),
             lambda c: c["register"].update(source_kind=1),
             lambda c: c["workflows"]["video_to_review"]["runtime_overrides"].update(
-                gpu_enabled="no"),
-            lambda c: c["tasks"]["badcase_specialists"]["presets"]["v1"].update(
-                lanes=["appearance", "invented_lane"])):
+                gpu_enabled="no")):
         config = with_sections(valid_config())
         mutate(config)
         with pytest.raises(ValueError, match="run_config_schema_invalid"):
             validate_run_config(config)
 
 
-def test_new_section_secret_rejected():
-    config = with_sections(valid_config())
-    config["tasks"]["visual_criteria"]["model"]["api_key"] = "not-allowed-in-config"
-    with pytest.raises(ValueError):
-        validate_run_config(config)
+@pytest.mark.parametrize("inject, path", [
+    (lambda text: text.replace(
+        "common:\n",
+        "common:\n  qwen: {mode: local, "
+        "endpoint: 'http://127.0.0.1:18124/v1/chat/completions', "
+        "model: 'Qwen/Qwen3.5-9B'}\n", 1),
+     "common.qwen"),
+    (lambda text: text.replace(
+        "gpu_enabled: true", "gpu_enabled: true, annotation_workers: 1", 1),
+     "common.run.annotation_workers"),
+    (lambda text: text.replace("quality: {}", "quality: {phash_distance: 8}", 1),
+     "quality.phash_distance"),
+    (lambda text: text + "tasks: {}\n", "tasks"),
+])
+def test_removed_config_fields_rejected_in_yaml(tmp_path, inject, path):
+    import re
+    text = inject(full_config_yaml())
+    config_path = write_config(tmp_path / "removed.yaml", text)
+    with pytest.raises(ValueError,
+                       match=re.escape("removed_config_field: " + path)):
+        load_run_config(config_path)
+
+
+def test_operators_resolve_to_responsibility_implementations():
+    from importlib import import_module
+
+    from video2data.core.stages.registry import REGISTRY
+
+    for name in ("register", "quality", "analysis", "vipe",
+                 "sequence_export", "verify"):
+        operator = REGISTRY.get(name)
+        module, attr = operator.target.split(":")
+        function = getattr(import_module(module), attr)
+        assert function.__module__.startswith("video2data.core.")
+
+
+def test_registry_only_lists_current_operators():
+    from video2data.core.stages.registry import REGISTRY
+
+    assert [operator["name"] for operator in REGISTRY.describe()] == [
+        "register", "quality", "analysis", "vipe", "sequence_export",
+        "verify"]
+    assert REGISTRY.get("verify").target == (
+        "video2data.core.verify.video:sequence_run_verification")
+
+
+def test_shipped_configs_have_no_removed_fields():
+    root = Path(__file__).resolve().parents[3] / "pipelines/video2data/shared/configs"
+    base = load_run_config(root / "base.yaml")
+    example = load_run_config(root / "example.yaml")
+    for config in (base, example):
+        assert "qwen" not in config["common"]
+        assert "annotation_workers" not in config["common"]["run"]
+        assert "tasks" not in config
+
+
+def test_run_config_schema_has_no_removed_legacy_definitions():
+    root = Path(__file__).resolve().parents[3]
+    schema = read_json(root / "pipelines/video2data/shared/schemas/run_config.schema.json")
+    for name in ("modelService", "criteriaTask", "badcasePreset",
+                 "variationChange", "generationParameters", "assetPreset",
+                 "gameArtVariations", "backgroundStudio", "tasksSection",
+                 "generationVideo", "generationMinimax"):
+        assert name not in schema["$defs"]
+    assert "tasks" not in schema["properties"]
+    assert "qwen" not in schema["properties"]["common"]["properties"]
+    assert "annotation_workers" not in (
+        schema["properties"]["common"]["properties"]["run"]["properties"])
+    assert "phash_distance" not in schema["$defs"]["runtimeParameters"]
+    assert "phash_distance" not in schema["$defs"]["runtimeParameterMap"]["properties"]

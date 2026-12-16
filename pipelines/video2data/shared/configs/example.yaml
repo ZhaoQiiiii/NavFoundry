@@ -12,22 +12,6 @@ common:
     work_root: /data/zerofoundry/work
     output_root: /data/zerofoundry/output
     namespace: zerofoundry_site
-  # 切换到共享 Qwen 时必须成组覆盖，不能只改 mode：
-  # qwen:
-  #   mode: shared
-  #   endpoint: https://models.example.internal/v1/chat/completions
-  #   allowed_endpoints: [https://models.example.internal/v1/chat/completions]
-  #   model: replace-with-verified-vision-model
-  #   revision: replace-with-deployment-version
-  #   supports_vision: true
-  #   supports_json_schema: true
-  #   managed_service: false
-  #   api_key_env: PIPELINE_MODEL_API_KEY
-  #   concurrency: 1
-  #   max_retries: 0
-  #   rpm: 30
-  #   timeout_seconds: 300
-
 register:
   input_dir: /absolute/input
 

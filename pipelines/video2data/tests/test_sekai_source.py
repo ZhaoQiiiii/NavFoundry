@@ -3,7 +3,7 @@ import io
 import zipfile
 from types import SimpleNamespace
 import pytest
-from video2data.shared.tasks.acquisition.web_video_ingest.sekai import select_clips,fetch_member,Budget
+from video2data.core.stages.register.sources.sekai import select_clips,fetch_member,Budget
 
 
 def test_selection_spreads_over_source_recordings_before_reusing_one():

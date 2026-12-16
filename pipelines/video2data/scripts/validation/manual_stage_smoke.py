@@ -1,6 +1,6 @@
 """Real video-input CPU-only manual smoke; each stage runs in a new process.
 
-Runs only register through analysis. Never calls ViPE, annotation, or publication.
+Runs only register through analysis. Never calls ViPE or writes legacy exports.
 Writes a fresh run, never modifies the source config, input files or an earlier release.
 """
 import argparse
@@ -43,9 +43,11 @@ def main():
         return json.loads(r.stdout),time.monotonic()-started
     init,_=invoke('init');rid=init['run_id'];run=root/'runs'/rid
     selected=['--run-id',rid]; stages=[]
-    missing,_=invoke('step',*selected,'--stage','annotation',expected=2)
+    illegal,_=invoke('step',*selected,'--stage','annotation',expected=2)
+    assert illegal['error']=='unknown_stage'
+    missing,_=invoke('step',*selected,'--stage','analysis',expected=2)
     assert missing['error']=='missing_dependency_register'
-    for name in ('register','quality','duplicates','analysis'):
+    for name in ('register','quality','analysis'):
         output,seconds=invoke('step',*selected,'--stage',name)
         stages.append(dict(stage=name,wall_seconds=seconds,execution=output['execution'],
             samples=output['samples'],lineage=output.get('lineage_delivery')))
@@ -56,11 +58,10 @@ def main():
     status,_=invoke('stages',*selected)
     assert status['next_stage']=='vipe'
     assert not (run/'stages/vipe.state.json').exists()
-    assert not (run/'publication.json').exists()
     report=dict(run_id=rid,root=str(root),config=str(config),sample_id=args.sample_id,
         stages=stages,missing_dependency_rejected=True,quality_reused_without_rewrite=True,
         reuse_wall_seconds=seconds,model_called=False,next_stage='vipe',status=status,
-        scope='真实单样本，独立进程运行四阶段；ViPE、标注、语义检查、切分、发布本次未执行')
+        scope='真实单样本，独立进程依次运行 register、quality、analysis；ViPE 本次未执行')
     atomic_json(root/'manual_validation.json',report)
     print(json.dumps({k:v for k,v in report.items() if k!='status'},ensure_ascii=False,indent=2))
 

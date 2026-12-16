@@ -15,13 +15,13 @@ from .config import (
     load_project_profile,
     materialize_video_inputs,
 )
-from video2data.shared.tasks.registry import REGISTRY
+from video2data.core.stages.registry import REGISTRY
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description="统一数据管线；配置计划与实际运行证据分开")
-    p.add_argument("action", choices=["operators", "plan", "inspect", "run", "resume", "verify", "trace",
-        "review", "publish", "lineage", "replay-lineage", "serve", "init", "stages", "step", "result"])
+    p.add_argument("action", choices=["operators", "plan", "inspect", "run", "resume", "verify",
+        "lineage", "replay-lineage", "serve", "init", "stages", "step", "result"])
     source = p.add_mutually_exclusive_group()
     source.add_argument("--profile")
     source.add_argument("--config")
@@ -29,9 +29,6 @@ def main(argv=None):
     p.add_argument("--run-id")
     p.add_argument("--sample-id")
     p.add_argument("--frame", type=int)
-    p.add_argument("--decision", choices=["keep", "reject", "pending"])
-    p.add_argument("--reviewer")
-    p.add_argument("--comment")
     p.add_argument("--port", type=int)
     p.add_argument("--stop-after")
     p.add_argument("--stage")
@@ -60,7 +57,7 @@ def main(argv=None):
     if args.action == "resume" and not args.run_id:
         p.error("resume requires explicit --run-id")
     allowed = {
-        "video_to_review": {"init","stages","step","result","inspect","run","resume","verify","trace","review","publish","lineage","replay-lineage","serve"},
+        "video_to_review": {"init","stages","step","result","inspect","run","resume","verify","lineage","replay-lineage","serve"},
     }
     if args.action not in allowed[family]:
         p.error("action not supported by this workflow")
@@ -75,7 +72,7 @@ def main(argv=None):
     # The video branch freezes JSON configs; reject ambiguous YAML here.
     read_json(path)
     command = [sys.executable, "-m", FAMILIES[family], args.action, "--config", str(path)]
-    for key in ("run_id","sample_id","frame","decision","reviewer","comment","port","stop_after","stage"):
+    for key in ("run_id","sample_id","frame","port","stop_after","stage"):
         value = getattr(args,key)
         if value is not None:
             command += ["--"+key.replace("_","-"), str(value)]
@@ -84,17 +81,13 @@ def main(argv=None):
         rid = args.run_id or read_json(Path(runtime["root"])/"latest.json")["run_id"]
         if family == "video_to_review":
             run_dir = Path(runtime["root"])/"runs"/rid
-            identity_path = run_dir/"identity.json"
-            if identity_path.is_file() \
-                    and read_json(identity_path).get("publication_mode") == "sequence":
-                from video2data.core.dataset_bundle import _rows_from_run
-                from video2data.core.workflow import sequence_run_verification
-                verification = sequence_run_verification(
-                    run_dir, _rows_from_run(run_dir),
-                    read_json(run_dir/"config.json"))
-                return 0 if verification.get("processing_complete") is True else 2
-        from video2data.core.workflow import verify
-        return 0 if verify(runtime["root"],rid,live=True)["full_plan_complete"] else 2
+            from video2data.core.run_state import load_run_rows
+            from video2data.core.verify.video import sequence_run_verification
+            verification = sequence_run_verification(
+                run_dir, load_run_rows(run_dir),
+                read_json(run_dir/"config.json"))
+            return 0 if verification.get("processing_complete") is True else 2
+        return code
     return code
 
 

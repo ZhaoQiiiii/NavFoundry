@@ -16,7 +16,7 @@ from video2data.shared.storage.local import (
     safe_child,
     sha256,
 )
-from video2data.core.stages.export.sequence_bundle_contract import (
+from video2data.shared.contracts.sequence_bundle import (
     SEQUENCE_BUNDLE_SCHEMA_VERSION,
     UNSUPPORTED_BUNDLE_SCHEMAS,
     resolve_sequence_layout,

@@ -81,7 +81,7 @@ def _setup_logging():
     _LOGGING_CONFIGURED = True
 
     # Only the main process owns the file/console handlers. In a spawned worker,
-    # module-level get_logger() calls (e.g. in data_loader) must NOT create a
+    # module-level get_logger() calls must NOT create a
     # second log file — worker logs are forwarded to the main process instead
     # (see configure_worker_logging / start_log_listener). If the worker hasn't
     # configured its queue handler yet, fall back to a no-op so nothing is lost

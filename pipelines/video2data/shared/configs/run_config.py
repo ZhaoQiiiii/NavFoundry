@@ -31,8 +31,8 @@ SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "run_config.sche
 IDENTITY_FIELDS = ("profile",)
 PATH_FIELDS = {
     "vipe": ("executable", "python", "weights_manifest"),
-    "qwen": ("weights_manifest", "path", "python"),
 }
+REMOVED_FIELD_NAMES = ("qwen", "annotation_workers", "phash_distance")
 
 
 class ConfigError(ValueError):
@@ -125,8 +125,6 @@ def resolve_layer_paths(config, base_dir):
         run = common.get("run")
         if isinstance(run, dict):
             resolve_fields(run, ("work_root", "output_root"))
-        resolve_fields(common.get("qwen"), PATH_FIELDS["qwen"])
-
     register = resolved.get("register")
     if isinstance(register, dict):
         resolve_fields(register, ("input_dir",))
@@ -239,9 +237,25 @@ def load_run_config(base_path, overlay_paths=None):
     return config
 
 
+def reject_removed_config_fields(value, prefix=""):
+    """Reject retired Qwen/annotation/pHash/tasks settings with their exact path."""
+    if isinstance(value, dict):
+        for key, child in value.items():
+            path = f"{prefix}.{key}" if prefix else str(key)
+            if key in REMOVED_FIELD_NAMES:
+                raise ConfigError("removed_config_field: " + path)
+            if key == "tasks" and not prefix:
+                raise ConfigError("removed_config_field: tasks")
+            reject_removed_config_fields(child, path)
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            reject_removed_config_fields(child, f"{prefix}[{index}]")
+
+
 def validate_run_config(config):
     if "contract" in config:
         raise ConfigError("training_contract_removed")
+    reject_removed_config_fields(config)
     check_identity(config)
     export = config.get("export")
     if isinstance(export, dict):
@@ -276,10 +290,8 @@ def runtime_template(config):
         "gpu_enabled": run["gpu_enabled"],
         "lineage_endpoint": run.get("lineage_endpoint", "http://127.0.0.1:15000"),
         "batch_limit": run.get("batch_limit", 16),
-        "annotation_workers": run.get("annotation_workers", 1),
         "parameters": parameters,
         "vipe": copy.deepcopy(config.get("vipe") or {}),
-        "qwen": copy.deepcopy(common.get("qwen") or {}),
     }
     return template
 

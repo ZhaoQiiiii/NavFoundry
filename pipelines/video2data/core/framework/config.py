@@ -4,7 +4,7 @@ import yaml
 
 from video2data.shared.contracts import reject_embedded_secrets
 from video2data.shared.storage.local import atomic_json, digest, read_json
-from video2data.shared.tasks.registry import REGISTRY, VIDEO_ORDER, validate_video_order
+from video2data.core.stages.registry import REGISTRY, VIDEO_ORDER, validate_video_order
 
 FAMILIES = {
     "video_to_review": "video2data.core",

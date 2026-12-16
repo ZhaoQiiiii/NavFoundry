@@ -2,7 +2,7 @@
 
 import pytest
 
-from video2data.core.stages.export.sequence_bundle_contract import (
+from video2data.shared.contracts.sequence_bundle import (
     SEQUENCE_BUNDLE_SCHEMA_VERSION,
     SEQUENCE_DATA_FORMAT,
     SEQUENCE_INDEX_SCHEMA_VERSION,
@@ -296,7 +296,7 @@ def test_split_gap_policy_changes_sequence_dataset_identity():
 
 
 def test_export_rules_version_changes_sequence_dataset_identity(monkeypatch):
-    import video2data.core.stages.export.sequence_bundle_contract as contract
+    import video2data.shared.contracts.sequence_bundle as contract
 
     before = build_sequence_dataset_identity({"batch_id": "batch_1"}, {})
     monkeypatch.setattr(contract, "SEQUENCE_EXPORT_RULES_VERSION",
@@ -358,6 +358,6 @@ def test_unversioned_format_has_distinct_dataset_identity():
 
 
 def test_schema_directory_resolves_after_move():
-    from video2data.core.stages.export.sequence_bundle_contract import SCHEMA_DIRECTORY
+    from video2data.shared.contracts.sequence_bundle import SCHEMA_DIRECTORY
     assert SCHEMA_DIRECTORY.name == "schemas"
     assert SCHEMA_DIRECTORY.is_dir()

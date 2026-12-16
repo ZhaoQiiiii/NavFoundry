@@ -9,10 +9,10 @@ import pytest
 
 from shared.sequence_data import load_sequence, read_depth_m
 from video2data.shared.storage.local import atomic_json, digest, read_json, sha256
-from video2data.core.stages.export.sequence_bundle import (
+from video2data.core.export.sequence_bundle import (
     export_sequence_dataset,
 )
-from video2data.core.stages.export.managed_reports import (
+from video2data.core.export.reports.managed_reports import (
     STAGE_ORDER,
 )
 from video2data.core.verify.sequence_bundle import (
@@ -128,7 +128,7 @@ def test_sequence_bundle_publishes_only_after_validation(tmp_path, monkeypatch):
     assert not [path for path in output.glob("dataset_*") if path.is_dir()]
     assert not list(output.glob(".staging-*"))
 
-    import video2data.core.stages.export.sequence_bundle as module
+    import video2data.core.export.sequence_bundle as module
 
     monkeypatch.setattr(
         module, "verify_sequence_dataset",
@@ -316,7 +316,7 @@ def test_omitted_format_exports_sequence(tmp_path):
 
 
 def test_unknown_data_format_is_rejected(tmp_path):
-    from video2data.core.stages.export.sequence_bundle import (
+    from video2data.core.export.sequence_bundle import (
         export_sequence_dataset,
     )
 
@@ -398,10 +398,10 @@ def test_inventory_has_one_owner_per_file(tmp_path):
 
 
 def test_new_layout_never_reuses_old_package_directory(tmp_path):
-    from video2data.core.stages.export.sequence_bundle import (
+    from video2data.core.export.sequence_bundle import (
         snapshot_content_sha256,
     )
-    from video2data.core.stages.export.sequence_bundle_contract import (
+    from video2data.shared.contracts.sequence_bundle import (
         build_sequence_dataset_identity,
     )
 
@@ -536,7 +536,7 @@ def test_changed_snapshot_does_not_reuse_stale_package(tmp_path):
 def test_source_hash_cache_is_shared_by_rgb_writes(tmp_path, monkeypatch):
     import numpy as np
 
-    from video2data.core.stages.export import sequence_data
+    from video2data.core.export import sequence_data
 
     source_file = tmp_path / "source.mp4"
     source_file.write_bytes(b"source-bytes")
@@ -619,7 +619,7 @@ def test_old_sequence_package_format_is_explicitly_unsupported(
 
 
 def test_verified_source_sha_caches_unchanged_source(tmp_path, monkeypatch):
-    from video2data.core.stages.export import sequence_data
+    from video2data.core.export import sequence_data
 
     source_file = tmp_path / "source.mp4"
     source_file.write_bytes(b"source-bytes")
@@ -636,7 +636,7 @@ def test_verified_source_sha_caches_unchanged_source(tmp_path, monkeypatch):
 
 
 def test_source_hash_cache_invalidates_on_change(tmp_path, monkeypatch):
-    from video2data.core.stages.export import sequence_data
+    from video2data.core.export import sequence_data
 
     source_file = tmp_path / "source.mp4"
     source_file.write_bytes(b"first")
@@ -661,7 +661,7 @@ def test_source_hash_cache_invalidates_on_change(tmp_path, monkeypatch):
 def test_source_change_during_read_is_rejected(tmp_path, monkeypatch):
     import numpy as np
 
-    from video2data.core.stages.export import sequence_data
+    from video2data.core.export import sequence_data
 
     source_file = tmp_path / "source.mp4"
     source_file.write_bytes(b"first")
@@ -682,7 +682,7 @@ def _bundle_for_index_cache(tmp_path):
     from video2data.core.review import (
         BUNDLE_CACHE, INDEX_CACHE,
     )
-    from video2data.core.stages.export.sequence_bundle_contract import (
+    from video2data.shared.contracts.sequence_bundle import (
         resolve_sequence_layout,
     )
 

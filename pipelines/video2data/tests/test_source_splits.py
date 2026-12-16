@@ -1,19 +1,12 @@
 """Deterministic source-level split assignment."""
 
-import os
-import subprocess
-import sys
-from pathlib import Path
-
 import pytest
 
-from video2data.core.stages.export.source_splits import (
+from video2data.core.export.source_splits import (
     SPLITS,
     assign_source_splits,
     split_for,
 )
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_assign_source_splits_is_available_from_source_splits():
@@ -62,13 +55,3 @@ def test_duplicate_samples_or_sources_cannot_cross_groups():
         assign_source_splits([
             {"group_id": "a", "sample_ids": ["x"], "source_sha256": "f" * 64},
             {"group_id": "b", "sample_ids": ["y"], "source_sha256": "f" * 64}])
-
-
-def test_dataset_export_uses_shared_version():
-    code = (
-        "from video2data.core.stages import export as dataset_export\n"
-        "assert dataset_export.VERSION == 'video-curation-1.3.0'\n"
-    )
-    env = dict(os.environ, PYTHONPATH=str(REPO_ROOT / "pipelines"))
-    subprocess.run([sys.executable, "-c", code], cwd=REPO_ROOT, env=env,
-                   check=True, capture_output=True, text=True)

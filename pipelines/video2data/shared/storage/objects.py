@@ -1,8 +1,9 @@
-"""Write-once object stores for delivery prefixes.
+"""Write-once object stores for delivery prefixes (not wired into the main chain yet).
 
 ``file://`` is a real local/NAS backend and the test double for object
 semantics. ``tos://`` uses the optional ve-tos SDK; credentials come only from
 the process environment and are never stored on the instance's public fields.
+尚未接入 register/quality/analysis/vipe/export 主链；保留为后续存储适配基础。
 """
 import os
 from pathlib import Path, PurePosixPath

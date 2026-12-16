@@ -9,10 +9,10 @@ import pytest
 from scipy.spatial.transform import Rotation
 
 from video2data.shared.storage.local import sha256
-from video2data.core.stages.export.sequence_bundle_contract import (
+from video2data.shared.contracts.sequence_bundle import (
     build_sequence_identity,
 )
-from video2data.core.stages.export.sequence_data import (
+from video2data.core.export.sequence_data import (
     write_sequence_data,
 )
 

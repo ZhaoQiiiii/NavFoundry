@@ -7,14 +7,6 @@ common:  # 不属于任何阶段的运行设置
     gpu_enabled: true  # GPU 开关；managed ViPE 要求 true
     lineage_endpoint: http://127.0.0.1:15000  # 血缘事件上报地址
     batch_limit: 16  # 单批输入视频上限，1–64
-    annotation_workers: 1  # 标注并发，1–2，仅 legacy 使用
-  qwen:  # 标注模型，managed 主链不调用，保留兼容
-    mode: local  # local 本地服务；shared 共享服务
-    endpoint: http://127.0.0.1:18124/v1/chat/completions  # 本地服务地址
-    model: Qwen/Qwen3.5-9B  # 模型名
-    revision: null  # 部署版本，可空
-    weights_manifest: null  # 权重清单路径，可空
-    managed_service: false  # 是否由托管服务提供
 register:  # 接入登记
   input_dir: /absolute/input  # 输入目录，与 video 列表二选一
   source_kind: unknown  # 来源类型：real/generated/unknown

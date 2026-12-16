@@ -1,8 +1,0 @@
-{
-  "source_host_alias": "8A100_3",
-  "source_file": "/beijing-c/workspace/hxj/videomodel/lingbot-video/rewriter/vllm_video_rewriter/system_prompts_video_input.py",
-  "snapshot_date": "2026-10-29",
-  "source_file_sha256": "183ca64a46a4c709fadc77bd3cbf027bcafa313c690f8fb2b551389dc061ccf5",
-  "source_role": "User-supplied colleague implementation, not an attested official Lingbot training specification",
-  "adaptation": "Keep chronological single paragraph; replace fixed 33-frame/5-second assumptions with actual source PTS and coverage; retain unsupported-motion/uncertainty records separately."
-}

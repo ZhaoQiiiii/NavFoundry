@@ -11,6 +11,7 @@ from video2data.core.stages.vipe.geometry_quality import (
     check_geometry,
     correspondence_evidence,
     image_correspondence,
+    shot_geometry,
 )
 
 INTRINSICS = [500.0, 500.0, 960.0, 540.0]
@@ -325,3 +326,28 @@ def test_image_correspondence_marks_pure_rotation_not_applicable(tmp_path, monke
     evidence = image_correspondence(str(tmp_path / "video.mp4"), rows, INTRINSICS, {})
     assert evidence["status"] == "not_applicable"
     assert evidence["reason"] == "low_parallax"
+
+
+def test_shot_geometry_builds_one_window_contract():
+    row = {"sample_id": "sample",
+           "quality": {"stream": {"width": 100, "height": 80}, "pts": [0.0]},
+           "analysis": {"windows": [{"window_id": "window_1", "start_frame": 0,
+                                     "end_frame_exclusive": 1}]}}
+    source = {"sha256": "a" * 64}
+    missing = shot_geometry(row, source, {"intrinsics": None}, "window_1")
+    assert missing == {"status": "needs_review",
+                       "reason": "intrinsics_unavailable",
+                       "domains": [], "checks": {}}
+    prediction = {
+        "intrinsics": np.asarray([[[500.0, 0.0, 50.0],
+                                   [0.0, 500.0, 40.0],
+                                   [0.0, 0.0, 1.0]]]),
+        "camera_to_world": np.asarray([np.eye(4)]),
+        "source_frame_indices": np.asarray([0]),
+        "timestamps": np.asarray([0.0]),
+        "scale_status": "predicted_metric",
+    }
+    result = shot_geometry(row, source, prediction, "window_1")
+    assert result["domains"][0]["window_id"] == "window_1"
+    assert result["status"] in {"needs_review", "checked"}
+    assert result["domains"][0]["intrinsics"]["pixels"] == [500.0, 500.0, 50.0, 40.0]

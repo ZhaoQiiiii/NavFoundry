@@ -7,10 +7,10 @@ import urllib.request
 from pathlib import Path
 
 from video2data.shared.storage.local import read_json
-from video2data.core.stages.export.sequence_bundle import (
+from video2data.core.export.sequence_bundle import (
     export_sequence_dataset,
 )
-from video2data.core.stages.export.managed_reports import (
+from video2data.core.export.reports.managed_reports import (
     STAGE_ORDER,
 )
 from video2data.tests.test_sequence_review import (

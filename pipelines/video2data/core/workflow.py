@@ -1,123 +1,34 @@
-"""视频主工作流：把七类 tasks 接成一条可恢复、可追溯的处理线。
+"""视频主工作流：把四阶段主链接成一条可恢复、可追溯的处理线。
 
 建议先读 operations() 看数据流，再读 item()/stage() 看缓存和血缘，
-最后读 freeze()/finalize() 看发布与验收。算法实现均通过 REGISTRY 调用。
-rows 中一条记录代表一个输入样本，各阶段把结果追加在 register/quality/... 字段。
+最后读 freeze_sequence()/finalize_sequence() 看验收与终结。算法实现均通过 REGISTRY 调用。
+rows 中一条记录代表一个输入样本，各阶段把结果追加在 register/quality/analysis/vipe 字段。
 阶段执行成功只表示程序执行完，不代表样本质量合格、人工审核通过或可训练。
 """
 import io
-
 import json
-
-
 import re
-
 import uuid
-
 import zipfile
-
 import platform
-
 import importlib.metadata
-
 import subprocess
-
-import contextlib
-
 from pathlib import Path
 
 from video2data.shared.lineage.client import Outbox, make_event
 from video2data.shared.lineage.naming import dataset_name, job_name
-
 from video2data.shared.storage.local import atomic_bytes, atomic_json, check_files, digest, inventory, locked, read_json, sha256
-
-
-from video2data.core.stages.vipe import shared as models
-from video2data.shared.tasks.annotation.vlm_caption import local_endpoint
-
-from video2data.shared.runtime.gpu_runtime import qwen_service
-from video2data.shared.base.base_workflow import BaseWorkflow
+from video2data.shared.configs.run_config import reject_removed_config_fields
+from video2data.shared.utils.logger import get_logger
 from video2data.shared.utils.timing import recorded_run, timed, span
-
 from video2data.shared.contracts import TaskContext, TaskResult, reject_embedded_secrets
+from video2data.core.stages.registry import REGISTRY, VIDEO_ORDER
+from video2data.core.verify.video import sequence_run_verification
+from video2data.core.verify.sequence_bundle import verify_sequence_dataset
+from .stage_labels import STAGES
 
-from video2data.shared.tasks.registry import LEGACY_VIDEO_ORDER, REGISTRY, VIDEO_ORDER
-from video2data.core.stages.export.managed_reports import (
-    STAGE_ORDER,
-)
-from video2data.core.publication import load_publication, trace, review, publish_revision
-from video2data.core.verify.video import (
-    independent_model_check,
-    independent_vipe_check,
-    validate_quality_refinement,
-)
-from video2data.core.verify.sequence_bundle import (
-    verify_sequence_dataset,
-)
-from video2data.core.stages.register import register
-from video2data.core.stages.export import publish
-from .stage_labels import LEGACY_STAGES as STAGES
+__all__ = ['Workflow', 'STAGES', 'snapshot', 'validate_config']
 
-__all__=['Workflow','STAGES','register','publish','review','trace','verify','load_publication',
-         'publish_revision','independent_model_check','snapshot','validate_config',
-         'sequence_run_verification']
-
-
-from video2data.core.verify.video import verify
-
-
-def sequence_run_verification(run, rows, config):
-    """Verify a sequence run from its raw artifacts, never from publication state."""
-    run = Path(run)
-    errors = []
-    readable = [row for row in rows
-                if (row.get("quality") or {}).get("readable")]
-    cpu_passed = all(
-        (row.get("register") or {}).get("execution") == "succeeded"
-        and (row.get("quality") or {}).get("execution") == "succeeded"
-        for row in rows)
-    blocked, failed = [], []
-    for name in STAGE_ORDER:
-        executions = [row.get(name) for row in rows
-                      if isinstance(row.get(name), dict)]
-        if any(value.get("execution") == "blocked" for value in executions):
-            blocked.append(name)
-        if any(value.get("execution") == "failed" for value in executions):
-            failed.append(name)
-    for row in rows:
-        try:
-            validate_quality_refinement(row)
-        except (TypeError, ValueError) as error:
-            errors.append("quality_refinement: " + str(error))
-    try:
-        model = independent_vipe_check(run, rows)
-    except (AttributeError, KeyError, OSError, StopIteration,
-            TypeError, ValueError) as error:
-        model = {"passed": False, "errors": [str(error)],
-                 "vipe_expected": 0, "vipe_attempted": 0, "vipe_valid": 0,
-                 "scope": "runtime_and_structure_not_semantic_accuracy"}
-    errors.extend(model.get("errors") or [])
-    expected = model.get("vipe_expected", 0)
-    complete = (
-        expected > 0
-        and model.get("vipe_attempted") == expected
-        and model.get("vipe_valid") == expected)
-    model["passed"] = bool(model.get("passed")) and complete
-    if not readable:
-        errors.append("no_readable_video")
-    if expected == 0:
-        errors.append("model_evidence_missing")
-    passed = bool(cpu_passed and not blocked and not failed
-                  and model.get("passed") and not errors)
-    return {
-        "cpu_processing_passed": bool(cpu_passed),
-        "blocked_stages": blocked,
-        "failed_stages": failed,
-        "model_verification": model,
-        "errors": errors,
-        "passed": passed,
-        "processing_complete": passed,
-    }
 
 def snapshot():
     """保存本次真正使用的代码文件与摘要。
@@ -131,13 +42,14 @@ def snapshot():
     with zipfile.ZipFile(buff, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(paths):
             record = dict(path=path.relative_to(base).as_posix(), sha256=sha256(path))
-            archive.writestr(zipfile.ZipInfo(record["path"], (2020,1,1,0,0,0)), path.read_bytes())
+            archive.writestr(zipfile.ZipInfo(record["path"], (2020, 1, 1, 0, 0, 0)), path.read_bytes())
             records.append(record)
     return records, buff.getvalue()
 
 
 def validate_config(config):
     reject_embedded_secrets(config)
+    reject_removed_config_fields(config)
     for removed in ("trajectory", "pi3"):
         if removed in config:
             raise ValueError(removed + "_config_removed")
@@ -149,15 +61,8 @@ def validate_config(config):
         raise ValueError('invalid_batch_limit')
     if config.get('lineage_naming') not in {None, 'zh_v1', 'zh_v2'}:
         raise ValueError('unknown_lineage_naming')
-    if type(config.get('annotation_workers',1)) is not int or not 1<=config.get('annotation_workers',1)<=2:
-        raise ValueError('annotation_workers_must_be_1_or_2')
     if type(config["gpu_enabled"]) is not bool or not 1 <= len(config["inputs"]) <= limit:
         raise ValueError("invalid_scope")
-    if config["qwen"].get("mode") == "shared":
-        from video2data.shared.inference import validate_shared_model
-        validate_shared_model(config["qwen"])
-    else:
-        local_endpoint(config["qwen"]["endpoint"])
     seen = set()
     for row in config["inputs"]:
         if row.get("kind") == "spatialvid":
@@ -175,14 +80,14 @@ def validate_config(config):
     return config
 
 
-class Workflow(BaseWorkflow):
-    def __init__(self, config, run_id=None, publish_legacy=True):
-        super().__init__('video_to_review', config)
+class Workflow:
+    def __init__(self, config, run_id=None):
+        self.name = "video_to_review"
         self.config = validate_config(config)
+        self.logger = get_logger(f"workflow.{self.name}")
         self.root = Path(config["root"])
         self.id = str(uuid.UUID(run_id)) if run_id else str(uuid.uuid4())
         self.run = self.root / "runs" / self.id
-        self.publish_legacy = bool(publish_legacy)
         self.code_files, self.code_zip = snapshot()
         self.code_hash = digest(self.code_files)
         self.config_hash = digest(config)
@@ -190,14 +95,9 @@ class Workflow(BaseWorkflow):
         self.history = []
 
     @property
-    def publication_mode(self):
-        return "legacy" if getattr(self, "publish_legacy", True) else "sequence"
-
-    @property
     def stage_order(self):
-        """Stage order for this workflow mode; readable on bare test fixtures."""
-        return (LEGACY_VIDEO_ORDER if getattr(self, "publish_legacy", True)
-                else VIDEO_ORDER)
+        """Stage order for this workflow; readable on bare test fixtures."""
+        return VIDEO_ORDER
 
     def run_tasks(self, stop_after=None):
         return self.execute(stop_after)
@@ -209,11 +109,11 @@ class Workflow(BaseWorkflow):
 
     def state(self, stage, run_id, input_dataset, parent=True):
         return dict(run_id=run_id, batch_id="video-curation-v1", namespace=self.config["namespace"],
-            job_name=job_name(self.config,stage), stage=stage, input_dataset=dataset_name(self.config,input_dataset),
-            code_sha256=self.code_hash, parameters=self.config["parameters"] | {"models": {"qwen":self.config["qwen"], "vipe":self.config.get("vipe")}},
+            job_name=job_name(self.config, stage), stage=stage, input_dataset=dataset_name(self.config, input_dataset),
+            code_sha256=self.code_hash, parameters=self.config["parameters"] | {"models": {"vipe": self.config.get("vipe")}},
             processing_status="running", training_eligible=False,
             parent_run_id=self.id if parent else None,
-            **({"parent_job":{"namespace":self.config["namespace"], "name":job_name(self.config,'workflow')}} if parent else {}))
+            **({"parent_job": {"namespace": self.config["namespace"], "name": job_name(self.config, 'workflow')}} if parent else {}))
 
     @timed('lineage.event_to_outbox')
     def emit(self, state, kind, output=None):
@@ -222,7 +122,7 @@ class Workflow(BaseWorkflow):
                 old = read_json(path)
                 if old["run"]["runId"] == state["run_id"] and old["eventType"] == kind:
                     return  # Reuse the durable event, including its original timestamp.
-        self.box.enqueue(make_event(state, kind, dataset_name(self.config,output) if output else None))
+        self.box.enqueue(make_event(state, kind, dataset_name(self.config, output) if output else None))
 
     @timed('sample.execute', kind='sample', argument='row')
     def item(self, row, name, dependency, function):
@@ -231,7 +131,7 @@ class Workflow(BaseWorkflow):
         失败结果保留原因，不能仅因文件存在就跳过，也不会覆盖已发布文件。
         """
         key = digest([row["source"], name, dependency, self.config_hash, self.code_hash])
-        cache = self.run / "checkpoint" / row["sample_id"] / (name+".json")
+        cache = self.run / "checkpoint" / row["sample_id"] / (name + ".json")
         if cache.exists():
             saved = read_json(cache)
             if saved["key"] == key:
@@ -253,7 +153,7 @@ class Workflow(BaseWorkflow):
             result = dict(execution="failed", status="needs_review", reason=reason)
         result["artifact_dir"] = relative
         with span('checkpoint.hash_and_persist'):
-            files = [{**r, "path": relative+"/"+r["path"]} for r in inventory(folder)]
+            files = [{**r, "path": relative + "/" + r["path"]} for r in inventory(folder)]
             atomic_json(cache, dict(key=key, result=result, files=files))
         return result
 
@@ -263,12 +163,12 @@ class Workflow(BaseWorkflow):
         开始先记 START；算法返回后写结果清单，再记 COMPLETE。
         这里的 COMPLETE 指处理完成，样本可能仍是 rejected / needs_review。
         """
-        path = self.run / "stages" / (name+".json")
-        statefile = self.run / "stages" / (name+".state.json")
+        path = self.run / "stages" / (name + ".json")
+        statefile = self.run / "stages" / (name + ".state.json")
         if path.exists():
             # Stages may need item-level repair; completed runs are never re-opened.
             old = read_json(path)
-            has_failure = isinstance(old["value"],list) and any(r.get(name,{}).get("execution") in {"failed", "blocked"} for r in old["value"])
+            has_failure = isinstance(old["value"], list) and any(r.get(name, {}).get("execution") in {"failed", "blocked"} for r in old["value"])
             saved_info = read_json(statefile) if statefile.exists() else {}
             same_input = dataset_name(self.config, saved_info.get('input_dataset', 'missing')) == dataset_name(self.config, previous)
             if same_input and saved_info.get('manifest_sha256') == sha256(path) and self.stage_files_valid(old) and not has_failure:
@@ -302,24 +202,22 @@ class Workflow(BaseWorkflow):
             value = function()
         except Exception as error:
             state.update(processing_status="failed", error_code=type(error).__name__)
-            self.emit(state,"FAIL")
+            self.emit(state, "FAIL")
             info.update(execution="failed", error_code=type(error).__name__)
             info["contract"] = self.task_contract(name, info["run_id"], "failed", previous, error_code=type(error).__name__)
-            atomic_json(statefile,info)
-            atomic_json(self.run/"state.json",dict(run_id=self.id,execution="interrupted",failed_stage=name,error_code=type(error).__name__))
+            atomic_json(statefile, info)
+            atomic_json(self.run / "state.json", dict(run_id=self.id, execution="interrupted", failed_stage=name, error_code=type(error).__name__))
             self.box.drain(attempts=1)
             raise
         files = []
         for p in (self.run / "checkpoint").glob("*/*.json"):
             files.extend(read_json(p)["files"])
-        if name == "semantic_gate":
-            files.extend({**f,"path":"artifacts/semantic_gate/"+f["path"]} for f in inventory(self.run/"artifacts/semantic_gate"))
-        atomic_json(path, {"value":value, "files":files})
-        node = name+"_"+sha256(path)
+        atomic_json(path, {"value": value, "files": files})
+        node = name + "_" + sha256(path)
         state.update(processing_status="succeeded", manifest_uri=path.as_uri(), manifest_sha256=sha256(path))
         self.emit(state, "COMPLETE", node)
         info.update(execution="succeeded", output_dataset=node, manifest_sha256=sha256(path), manifest_uri=path.as_uri())
-        info.update(lineage_input_dataset=dataset_name(self.config,previous),lineage_output_dataset=dataset_name(self.config,node),lineage_job=state['job_name'])
+        info.update(lineage_input_dataset=dataset_name(self.config, previous), lineage_output_dataset=dataset_name(self.config, node), lineage_job=state['job_name'])
         info["contract"] = self.task_contract(name, info["run_id"], "succeeded", previous, (node,))
         atomic_json(statefile, info)
         self.history.append(info)
@@ -333,19 +231,17 @@ class Workflow(BaseWorkflow):
             return False
 
     def input_rows(self):
-        return [dict(sample_id=s["sample_id"], source=s, asset_id="asset_"+s["sha256"],
-                     episode_id="episode_"+digest([s["kind"],s["sha256"]])[:24],
+        return [dict(sample_id=s["sample_id"], source=s, asset_id="asset_" + s["sha256"],
+                     episode_id="episode_" + digest([s["kind"], s["sha256"]])[:24],
                      human_review_status="pending", training_eligible=False) for s in self.config["inputs"]]
 
     def input_node(self):
-        return self.config.get('upstream',{}).get('dataset_version') or "source_"+digest(self.config["inputs"])
+        return self.config.get('upstream', {}).get('dataset_version') or "source_" + digest(self.config["inputs"])
 
     def prepare(self):
         """冻结运行身份与环境，不运行任何算子。
         相同 Run 的参数和源码摘要必须不变；之后修改配置应初始化新 Run。
         """
-        if self.config.get("execution_mode") == "derived_semantic_rescreen":
-            raise ValueError("use_rescreen_for_derived_run")
         config_file = self.run / "config.json"
         if config_file.exists():
             identity = read_json(self.run / "identity.json")
@@ -353,108 +249,75 @@ class Workflow(BaseWorkflow):
                     or identity["code_sha256"] != self.code_hash:
                 raise ValueError("changed_config_or_code_requires_new_run")
             stored_mode = identity.get("publication_mode", "legacy")
-            if stored_mode != self.publication_mode:
-                raise ValueError(
-                    "changed_publication_mode_requires_new_run")
+            if stored_mode != "sequence":
+                raise ValueError("changed_publication_mode_requires_new_run")
         else:
             atomic_json(config_file, self.config)
             atomic_json(self.run / "identity.json", dict(
                 run_id=self.id, code_sha256=self.code_hash,
                 config_sha256=self.config_hash,
-                publication_mode=self.publication_mode))
+                publication_mode="sequence"))
             atomic_json(self.run / "code_manifest.json", self.code_files)
             atomic_bytes(self.run / "code_bundle.zip", self.code_zip)
-            atomic_json(self.run / "environment.json", dict(python=platform.python_version(),platform=platform.platform(),
-                hostname=platform.node(),gpu_used=False if not self.config["gpu_enabled"] else "not_yet_verified",
-                packages={name:importlib.metadata.version(name) for name in ("numpy","scipy","scenedetect","opencv-python-headless","openlineage-python","requests")},
-                ffmpeg=subprocess.run(["ffmpeg","-version"],capture_output=True,text=True).stdout.splitlines()[0]))
-        self.emit(self.state("workflow",self.id,self.input_node(),parent=False),"START")
+            atomic_json(self.run / "environment.json", dict(python=platform.python_version(), platform=platform.platform(),
+                hostname=platform.node(), gpu_used=False if not self.config["gpu_enabled"] else "not_yet_verified",
+                packages={name: importlib.metadata.version(name) for name in ("numpy", "scipy", "scenedetect", "opencv-python-headless", "openlineage-python", "requests")},
+                ffmpeg=subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True).stdout.splitlines()[0]))
+        self.emit(self.state("workflow", self.id, self.input_node(), parent=False), "START")
 
     def operations(self, rows):
-        """整条业务线的接线表：从这里跳转到每个 REGISTRY.invoke 的实现。
+        """四阶段主链接线表：从这里跳转到每个 REGISTRY.invoke 的实现。
         每步消费 rows 中的上游字段，再把自己的结果加回 rows。
-        共享标注请求最多按配置双并发；CPU/GPU 其他步骤默认串行。
         """
         def apply(name, fn):
             def one(row):
                 if name != "register" and row["register"]["execution"] != "succeeded":
                     row[name] = dict(execution="blocked", reason="registration_failed")
                 else:
-                    row[name] = self.item(row, name, {k:v for k,v in row.items() if k != name}, lambda folder: fn(row, folder))
-            workers=self.config.get('annotation_workers',1) if name=='caption' and self.config['qwen'].get('mode')=='shared' else 1
-            if workers>1:
-                from concurrent.futures import ThreadPoolExecutor
-                from contextvars import copy_context
-                with ThreadPoolExecutor(max_workers=workers) as pool:
-                    futures=[pool.submit(copy_context().run,one,row) for row in rows]
-                    for future in futures:future.result()
-            else:
-                for row in rows:one(row)
+                    row[name] = self.item(row, name, {k: v for k, v in row.items() if k != name}, lambda folder: fn(row, folder))
+            for row in rows:
+                one(row)
             return rows
         steps = [
-                ("register", lambda: apply("register", lambda r,p: REGISTRY.invoke("register",r["source"],p))),
-                ("quality", lambda: apply("quality", lambda r,p: REGISTRY.invoke("quality",r["source"],p,self.config["parameters"]))),
-                ("duplicates", lambda: REGISTRY.invoke("duplicates",rows,self.config["parameters"].get("phash_distance",8))),
-                ("analysis", lambda: apply("analysis", lambda r,p: REGISTRY.invoke("analysis",r["source"],r["quality"],p,self.config["parameters"]))),
-                ("vipe", lambda: apply("vipe", lambda r,p: REGISTRY.invoke("vipe",r["source"],r["analysis"],r["quality"],self.run/r["analysis"]["artifact_dir"],p,self.config))),
-                ("caption", lambda: apply("caption", lambda r,p: REGISTRY.invoke("caption",r["source"],r["quality"],r["analysis"],p,self.config,
-                    r["vipe"]))),
-                ("semantic_gate", lambda: REGISTRY.invoke("semantic_gate",rows,self.run/"artifacts/semantic_gate")),
-                ("segments", lambda: apply("segments", lambda r,p: REGISTRY.invoke("segments",r["source"],r["quality"],p,self.config["parameters"],
-                    r["analysis"],r["caption"],r["vipe"]))),
+            ("register", lambda: apply("register", lambda r, p: REGISTRY.invoke("register", r["source"], p))),
+            ("quality", lambda: apply("quality", lambda r, p: REGISTRY.invoke("quality", r["source"], p, self.config["parameters"]))),
+            ("analysis", lambda: apply("analysis", lambda r, p: REGISTRY.invoke("analysis", r["source"], r["quality"], p, self.config["parameters"]))),
+            ("vipe", lambda: apply("vipe", lambda r, p: REGISTRY.invoke("vipe", r["source"], r["analysis"], r["quality"], self.run / r["analysis"]["artifact_dir"], p, self.config))),
         ]
         return dict(steps)
 
     def run_operation(self, name, rows, node):
         """为一个算子准备必要的运行环境，再交给 stage 执行。
-        共享模型不启动本地 Qwen；轨迹阶段固定使用 ViPE。
+        CPU 环境不调用 ViPE。
         """
         fn = self.operations(rows)[name]
-        def wrapped():
-            context = qwen_service(self.config["qwen"], self.run/"runtime/qwen") if name == "caption" and self.config["gpu_enabled"] and self.config["qwen"].get("mode") != "shared" else contextlib.nullcontext()
-            with context:
-                return fn()
-        skip = not self.config["gpu_enabled"] and (
-            name == "vipe"
-            or (name == "caption" and self.config["qwen"].get("mode") != "shared"))
-        return self.stage(name,node,wrapped,skip=skip)
+        skip = not self.config["gpu_enabled"] and name == "vipe"
+        return self.stage(name, node, fn, skip=skip)
 
     def write_environment(self, rows):
         environment = read_json(self.run / "environment.json")
-        environment["gpu_used"] = any(s.get("model_called") for r in rows for s in r.get("vipe", {}).get("shots", [])) or (self.config["qwen"].get("mode") != "shared" and any(r.get("caption", {}).get("model_called") for r in rows))
-        environment["shared_model_called"] = self.config["qwen"].get("mode") == "shared" and any(r.get("caption", {}).get("model_called") for r in rows)
+        environment["gpu_used"] = any(
+            s.get("model_called") for r in rows
+            for s in r.get("vipe", {}).get("shots", []))
         if self.config["gpu_enabled"]:
             environment["runtime_packages"] = {}
-            for name in ("qwen", "vipe"):
-                python = self.config[name].get("python")
-                if python:
-                    code = "import importlib.metadata as m,json; print(json.dumps({p:m.version(p) for p in ['torch','transformers','numpy'] if m.packages_distributions().get(p)}))"
-                    result = subprocess.run([python, "-c", code], capture_output=True, text=True, timeout=90)
-                    environment["runtime_packages"][name] = json.loads(result.stdout) if result.returncode == 0 else {"capture_failed": True}
+            python = (self.config.get("vipe") or {}).get("python")
+            if python:
+                code = "import importlib.metadata as m,json; print(json.dumps({p:m.version(p) for p in ['torch','transformers','numpy'] if m.packages_distributions().get(p)}))"
+                result = subprocess.run([python, "-c", code], capture_output=True, text=True, timeout=90)
+                environment["runtime_packages"]["vipe"] = json.loads(result.stdout) if result.returncode == 0 else {"capture_failed": True}
         atomic_json(self.run / "environment.json", environment)
         return environment
 
-    def freeze(self, rows, duplicate_report, node):
-        """只整理已算好的产物，再调用发布与验收。
-        不会为了发布重新提取轨迹或生成 Caption；原模型响应原样保留。
-        """
-        atomic_json(self.run / "results.json", rows)
-        atomic_json(self.run / "duplicates.json", duplicate_report)
-        self.write_environment(rows)
-        with span('publish.freeze_files', kind='stage', name_key='publish'):
-            publication = REGISTRY.invoke("publish", self.root, self.id, rows, self.config, self.history, self.code_hash)
-        return self.finalize(publication, node)
-
-    def freeze_sequence(self, rows, duplicate_report):
-        """Freeze sequence-run receipts without creating a legacy publication."""
+    def freeze_sequence(self, rows, duplicate_report=None):
+        """Freeze sequence-run receipts without creating legacy export files."""
         atomic_json(self.run / "results.json", rows)
         atomic_json(self.run / "duplicates.json", duplicate_report or {
             "groups": [], "execution": "not_executed",
             "reason": "duplicates_removed"})
         self.write_environment(rows)
         verification = sequence_run_verification(self.run, rows, self.config)
-        atomic_json(self.run / "reports/sequence_verification.json",
-                    verification)
+        atomic_json(self.run / "reports/sequence_verification.json", verification)
         atomic_json(self.run / "stage_history.json", self.history)
         state = dict(verification, run_id=self.id, execution="processed",
                      sequence_verification=verification)
@@ -463,55 +326,20 @@ class Workflow(BaseWorkflow):
 
     @recorded_run
     def execute(self, stop_after=None):
-        stages = (self.stage_order[:-1] if self.publish_legacy
-                  else self.stage_order)
+        stages = self.stage_order
         if stop_after is not None and stop_after not in stages:
             raise ValueError('unknown_stop_after_stage')
         with locked(self.run / "run.lock"):
             self.prepare()
-            if getattr(self, "publish_legacy", True) \
-                    and (self.run / "publication.json").exists():
-                self.history=read_json(self.run/"stage_history.json")
-                pub=read_json(self.run/"publication.json")
-                last=self.history[-1]
-                return self.finalize(pub,last["input_dataset"] if last["stage"]=="publish" else last["output_dataset"])
-            rows,node,duplicate_report=self.input_rows(),self.input_node(),None
+            rows, node = self.input_rows(), self.input_node()
             for name in stages:
-                value, node = self.run_operation(name,rows,node)
-                if name == "duplicates":
-                    duplicate_report = value
-                else:
-                    rows = value
+                value, node = self.run_operation(name, rows, node)
+                rows = value
                 atomic_json(self.run / "stage_history.json", self.history)
                 if stop_after == name:
                     atomic_json(self.run / "state.json", dict(run_id=self.id, execution="interrupted_for_test", last_stage=name))
-                    return {"run_id":self.id, "execution":"interrupted_for_test"}
-            if getattr(self, "publish_legacy", True):
-                return self.freeze(rows,duplicate_report,node)
-            return self.freeze_sequence(rows, duplicate_report)
-
-    def finalize(self,publication,node):
-        state = self.state("publish", publication["publication_run_id"], node)
-        self.emit(state,"START")
-        state.update(processing_status="succeeded",manifest_uri=publication["manifest_uri"],manifest_sha256=publication["manifest_sha256"])
-        self.emit(state,"COMPLETE",publication["dataset_version"])
-        if not any(s["stage"]=="publish" for s in self.history):
-            self.history.append(dict(stage="publish",execution="succeeded",run_id=state["run_id"],
-                input_dataset=node,output_dataset=publication["dataset_version"],manifest_sha256=state["manifest_sha256"],
-                lineage_input_dataset=dataset_name(self.config,node),lineage_output_dataset=dataset_name(self.config,publication['dataset_version']),lineage_job=state['job_name'],
-                contract=self.task_contract("publish",state["run_id"],"succeeded",node,(publication["dataset_version"],))))
-        atomic_json(self.run / "stage_history.json", self.history)
-        root_state=self.state("workflow",self.id,self.config.get("upstream",{}).get("dataset_version") or "source_"+digest(self.config["inputs"]),parent=False)
-        root_state.update(processing_status="succeeded",manifest_uri=state["manifest_uri"],manifest_sha256=state["manifest_sha256"])
-        self.emit(root_state,"COMPLETE",publication["dataset_version"])
-        with span('lineage.deliver_outbox', kind='stage', name_key='lineage_delivery'):
-            self.box.drain(attempts=1)
-        atomic_json(self.root / "latest.json", {"run_id":self.id})
-        with span('verification.independent_files_and_lineage', kind='stage', name_key='verification'):
-            result = verify(self.root,self.id,live=True)
-        atomic_json(self.run / "reports/verification.json",result)
-        atomic_json(self.run / "state.json",result)
-        return result
+                    return {"run_id": self.id, "execution": "interrupted_for_test"}
+            return self.freeze_sequence(rows, None)
 
     def finalize_sequence(self, export_result):
         """Bind one verified sequence package to this run and finish its lineage."""
@@ -629,4 +457,3 @@ class Workflow(BaseWorkflow):
             receipt["execution"] = "succeeded"
             atomic_json(receipt_path, receipt)
             return final_state
-

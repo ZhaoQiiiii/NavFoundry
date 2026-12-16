@@ -2,7 +2,7 @@
 
 输入：固定配置、Run ID、阶段名；输出：阶段产物清单、状态、耗时和血缘事件。
 上一阶段通过文件哈希和输入身份校验后才能使用。status/result 只读，不启动模型。
-已发布的运行不可修改；输入、代码或参数变更时，应创建新运行。
+完成的运行不可就地修改；输入、代码或参数变更时，应创建新运行。
 """
 from collections import Counter
 from pathlib import Path
@@ -11,7 +11,7 @@ import uuid
 from video2data.shared.lineage.naming import dataset_name, DISPLAY_STAGES
 from video2data.shared.storage.local import atomic_json, check_files, digest, locked, read_json, sha256
 from video2data.shared.utils.timing import Recorder, span
-from video2data.shared.tasks.registry import VIDEO_ORDER, REGISTRY
+from video2data.core.stages.registry import VIDEO_ORDER, REGISTRY
 from .workflow import Workflow
 from .stage_labels import STAGES
 
@@ -72,7 +72,7 @@ def counts(name, value):
 def initialize(config, run_id=None):
     """只生成 Run 身份与冻结配置；返回下一步入口，不调用模型。
     """
-    worker = Workflow(config, run_id, publish_legacy=False)
+    worker = Workflow(config, run_id)
     reused = (worker.run/'identity.json').exists()
     with locked(worker.run/'run.lock'):
         worker.prepare()
@@ -150,7 +150,7 @@ def step(config, run_id, name):
     run=run_path(config['root'],run_id)
     if not (run/'identity.json').exists():
         raise ValueError('initialize_run_first')
-    worker=Workflow(config,run_id,publish_legacy=False)
+    worker=Workflow(config,run_id)
     with locked(run/'run.lock'):
         # Check frozen identity before touching stage state or invoking any operator.
         if digest(read_json(run/'config.json'))!=worker.config_hash or read_json(run/'identity.json')['code_sha256']!=worker.code_hash:

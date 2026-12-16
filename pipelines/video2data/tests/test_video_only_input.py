@@ -124,30 +124,21 @@ def test_cli_writes_config_and_reuses_identical_input(tmp_path):
     assert output.read_bytes() == first
 
 
-def test_annotation_without_reference_keeps_uncertain_and_observation(config, tmp_path, monkeypatch):
-    from video2data.shared.tasks.annotation.vlm_caption import annotate
-    from video2data.shared.tasks.annotation.vlm_caption.vlm_client import VLMClient
 
-    config["gpu_enabled"] = True
-    config["qwen"].update(revision="test-only", weights_manifest="test-only")
-    monkeypatch.setattr("video2data.shared.runtime.gpu_runtime.verify_weights", lambda path: "test-only")
-    observation = dict(caption="测试视频中画面保持不变，没有观察到明显的相机运动或物体运动。",
-                       short_caption="test", scene="test", objects=[], visible_actions=[],
-                       completion="unknown", anomalies=[], evidence_frames=[0, 1])
-    monkeypatch.setattr(VLMClient, "_post", lambda self, payload: {
-        "model": "Qwen/Qwen3.5-9B",
-        "choices": [{"message": {"content": json.dumps(observation)}}],
-    })
-    folder = tmp_path / "run/artifacts/test/qwen/attempt"
-    folder.mkdir(parents=True)
-
-    result = annotate(config["inputs"][0], dict(readable=True, pts=[0, .1]),
-                      {"segments": [dict(segment_id="s1", start_frame=0, end_frame_exclusive=2)]},
-                      folder, config)
-
-    record = result["results"][0]
-    assert result["execution"] == "succeeded"
-    assert record["comparison"]["decision"] == "uncertain"
-    assert record["comparison"]["reason"] == "no_reference_annotation"
-    assert record["observation"]["caption"] == observation["caption"]
-    assert read_json(folder / "s1/result.json")["comparison"]["reason"] == "no_reference_annotation"
+@pytest.mark.parametrize("path", ["qwen", "annotation_workers",
+                                  "parameters.phash_distance"])
+def test_removed_runtime_fields_fail_before_run_creation(tmp_path, path):
+    from video2data.core.workflow import Workflow
+    video = make_video(tmp_path / "clip.mp4")
+    config = prepare_video_input(video, template(), tmp_path / "work")
+    if path == "qwen":
+        config["qwen"] = {"mode": "local",
+                          "endpoint": "http://127.0.0.1:9/v1/chat/completions",
+                          "model": "Qwen/Qwen3.5-9B"}
+    elif path == "annotation_workers":
+        config["annotation_workers"] = 1
+    else:
+        config.setdefault("parameters", {})["phash_distance"] = 8
+    with pytest.raises(ValueError, match="removed_config_field: " + path):
+        Workflow(config)
+    assert not (Path(config["root"]) / "runs").exists()

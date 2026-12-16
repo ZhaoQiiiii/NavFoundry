@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from video2data.core.stages.export.dataset_overview import (
+from video2data.core.export.dataset_overview import (
     build_video_overview,
     render_video_overview,
     render_video_review,

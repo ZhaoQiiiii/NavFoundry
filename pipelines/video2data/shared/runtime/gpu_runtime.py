@@ -1,15 +1,8 @@
-"""Owned, loopback-only GPU services. Never stop a process started by someone else."""
-import contextlib
+"""GPU environment and weight verification used by the ViPE subprocess."""
 import os
-import signal
-import socket
-import subprocess
-import time
 from pathlib import Path
 
-import requests
-
-from video2data.shared.storage.local import atomic_json, digest, read_json, sha256
+from video2data.shared.storage.local import digest, read_json, sha256
 
 _verified = {}
 
@@ -43,60 +36,3 @@ def gpu_environment(config):
     if config.get("python"):
         env["PATH"] = str(Path(config["python"]).parent) + os.pathsep + env.get("PATH", "")
     return env
-
-
-@contextlib.contextmanager
-def qwen_service(config, folder):
-    """Start one GPU only for the Qwen phase, and reap only our process group."""
-    if not config.get("managed_service"):
-        yield
-        return
-    port = int(config.get("port", 18114))
-    with socket.socket() as check:
-        if check.connect_ex(("127.0.0.1", port)) == 0:
-            raise ValueError("qwen_port_already_owned")
-    verify_weights(config["weights_manifest"])
-    folder = Path(folder); folder.mkdir(parents=True, exist_ok=True)
-    command = [config["python"], "-m", "vllm.entrypoints.openai.api_server",
-               "--model", config["path"], "--served-model-name", config["model"],
-               "--host", "127.0.0.1", "--port", str(port), "--tensor-parallel-size", "1",
-               "--gpu-memory-utilization", str(config.get("gpu_memory_utilization", .65)),
-               "--max-model-len", "16384", "--max-num-seqs", "1",
-               "--limit-mm-per-prompt", '{"image":24}', "--gdn-prefill-backend", "triton", "--enforce-eager"]
-    if config.get("backend") == "transformers_local":
-        command = [config["python"], str(Path(__file__).with_name("qwen_worker.py")),
-                   "--path", config["path"], "--name", config["model"], "--port", str(port)]
-    started = time.monotonic()
-    status = dict(command=command, gpu=config.get("gpu", 0), status="starting")
-    with (folder/"service.log").open("ab") as log:
-        process = subprocess.Popen(command, env=gpu_environment(config), stdout=log,
-                                   stderr=subprocess.STDOUT, start_new_session=True)
-        status["pid"] = process.pid
-        atomic_json(folder/"service.json", status)
-        try:
-            session = requests.Session(); session.trust_env = False
-            while time.monotonic()-started < config.get("startup_timeout", 600):
-                if process.poll() is not None:
-                    raise RuntimeError("local_qwen_start_failed")
-                try:
-                    response = session.get(f"http://127.0.0.1:{port}/v1/models", timeout=3)
-                    if response.ok and any(m["id"] == config["model"] for m in response.json()["data"]):
-                        break
-                except requests.RequestException:
-                    pass
-                time.sleep(2)
-            else:
-                raise TimeoutError("local_qwen_start_timeout")
-            status.update(status="ready", startup_seconds=time.monotonic()-started)
-            atomic_json(folder/"service.json", status)
-            yield
-        finally:
-            if process.poll() is None:
-                os.killpg(process.pid, signal.SIGTERM)
-                try:
-                    process.wait(timeout=30)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait(timeout=10)
-            status.update(status="stopped", exit_code=process.returncode, seconds=time.monotonic()-started)
-            atomic_json(folder/"service.json", status)

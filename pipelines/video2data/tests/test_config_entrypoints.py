@@ -17,7 +17,7 @@ from video2data.core.framework.config import (
     load_project_profile,
 )
 from video2data.core.framework import __main__ as framework_cli
-from video2data.shared.tasks.registry import VIDEO_ORDER
+from video2data.core.stages.registry import VIDEO_ORDER
 from video2data.tests.test_run_config import with_sections, valid_config
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -126,7 +126,7 @@ def test_framework_refuses_changed_config_without_a_new_root(
     frozen = tmp_path / "work/framework_configs/video_to_review.json"
     before = frozen.read_bytes()
     data = yaml.safe_load(config.read_text())
-    data["common"]["qwen"]["model"] = "Qwen/Other"
+    data["quality"]["blur_variance"] = 99
     config.write_text(yaml.safe_dump(data, sort_keys=False))
     with pytest.raises(ValueError, match="framework_config_changed_use_new_root"):
         framework_cli.main(["inspect", "--config", str(config),
@@ -152,7 +152,7 @@ def test_framework_resume_uses_frozen_config_after_base_change(
     frozen = tmp_path / "work/framework_configs/video_to_review.json"
     before = frozen.read_bytes()
     data = yaml.safe_load(config.read_text())
-    data["common"]["qwen"]["model"] = "Qwen/Other"
+    data["quality"]["blur_variance"] = 99
     config.write_text(yaml.safe_dump(data, sort_keys=False))
     run_id = str(uuid.uuid4())
     assert framework_cli.main(
@@ -207,9 +207,6 @@ def test_prepare_video_keeps_legacy_json_template_behavior(tmp_path):
     template = {
         "root": "/old", "namespace": "old", "gpu_enabled": False,
         "lineage_endpoint": "http://127.0.0.1:15000", "parameters": {},
-        "qwen": {"mode": "local",
-                 "endpoint": "http://127.0.0.1:18124/v1/chat/completions",
-                 "model": "Qwen/Qwen3.5-9B"},
         "vipe": {}}
     path = tmp_path / "legacy.json"
     path.write_text(json.dumps(template))

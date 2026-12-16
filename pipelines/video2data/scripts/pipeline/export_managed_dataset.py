@@ -13,14 +13,14 @@ from video2data.shared.configs.run_config import (
     run_paths,
     validate_sequence_export_policy,
 )
-from video2data.core.stages.export.sequence_bundle import (
+from video2data.core.export.sequence_bundle import (
     export_sequence_dataset,
 )
 from video2data.core.verify.sequence_bundle import (
     verify_sequence_dataset,
 )
-from video2data.core.dataset_bundle import (
-    managed_exit_code,
+from video2data.core.dataset_bundle import managed_exit_code
+from video2data.core.export.snapshot import (
     managed_run_snapshot,
     sequence_verification_complete,
 )
@@ -39,14 +39,10 @@ def review_resources():
 
 def _recomputed_sequence_verification(run, runtime_config):
     """Recompute verification from current artifacts for managed sequence runs."""
-    from video2data.core.dataset_bundle import (
-        _rows_from_run,
-    )
-    from video2data.core.workflow import (
-        sequence_run_verification,
-    )
+    from video2data.core.run_state import load_run_rows
+    from video2data.core.verify.video import sequence_run_verification
     return sequence_run_verification(
-        run, _rows_from_run(run), runtime_config)
+        run, load_run_rows(run), runtime_config)
 
 
 def _sequence_verification(run):
@@ -58,21 +54,6 @@ def _sequence_verification(run):
         raise ValueError("run_not_verified")
     if verification.get("passed") is not True \
             or not sequence_verification_complete(verification):
-        raise ValueError("run_not_verified")
-    return verification
-
-
-def _legacy_verification(run):
-    path = run / "reports/verification.json"
-    if not path.is_file():
-        return None
-    verification = read_json(path)
-    if not isinstance(verification, dict):
-        raise ValueError("run_not_verified")
-    if verification.get("cpu_processing_passed") is not True \
-            or verification.get("blocked_stages") \
-            or (verification.get("model_verification") or {}).get(
-                "passed") is not True:
         raise ValueError("run_not_verified")
     return verification
 
@@ -105,8 +86,6 @@ def export_run(processing_root, run_id, output_root, config):
             raise ValueError("run_not_verified")
     if verification is None:
         verification = _sequence_verification(run)
-    if verification is None:
-        verification = _legacy_verification(run)
     if verification is None:
         raise ValueError("run_verification_missing")
     workflow = SimpleNamespace(run=run, config=runtime_config, id=str(run_id),

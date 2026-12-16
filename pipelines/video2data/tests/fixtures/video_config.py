@@ -22,8 +22,6 @@ def config(tmp_path):
         lineage_endpoint="http://127.0.0.1:9",
         gpu_enabled=False,
         parameters=DEFAULTS | {"max_seconds": 1},
-        qwen=dict(endpoint="http://127.0.0.1:18114/v1/chat/completions",
-                  model="Qwen/Qwen3.5-9B", revision=None, weights_manifest=None),
         vipe=dict(commit=None, weights_manifest=None),
         inputs=[dict(sample_id="test_video", kind="generated",
                      path=str(source), sha256=sha256(source))])

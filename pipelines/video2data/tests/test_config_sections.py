@@ -19,7 +19,7 @@ def test_video_template_uses_common_defaults_and_branch_overrides():
         "scene_threshold": 27, "max_seconds": 10, "freeze_mae": 0.25,
         "freeze_seconds": 1, "segmentation_strategy": "scene",
         "scene_detector": "content"}
-    assert template["qwen"]["mode"] == "local"
-    assert template["qwen"]["model"] == "Qwen/Qwen3.5-9B"
+    assert "qwen" not in template
+    assert "annotation_workers" not in template
     assert template["vipe"]["commit"] == (
         "d48641590f1431963d7b5363b7acf7dcbea6ab4d")

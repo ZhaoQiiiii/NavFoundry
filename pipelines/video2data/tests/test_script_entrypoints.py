@@ -12,6 +12,8 @@ REPOSITORY = Path(__file__).resolve().parents[3]
 
 @pytest.mark.parametrize("script", [
     "pipeline/run_stage.sh",
+    "pipeline/prepare_samples.sh",
+    "pipeline/import_video_report.sh",
     "review/serve_results.sh",
 ])
 def test_shell_entrypoint_finds_runtime_from_another_directory(script, tmp_path):
@@ -29,6 +31,7 @@ def test_shell_entrypoint_finds_runtime_from_another_directory(script, tmp_path)
 
 @pytest.mark.parametrize("script", [
     "validation/manual_stage_smoke.py",
+    "reports/export_timing.py",
 ])
 def test_python_entrypoint_finds_runtime_from_another_directory(script, tmp_path):
     environment = os.environ.copy()
@@ -57,3 +60,22 @@ def test_vipe_entry_prefers_official_package(tmp_path):
         env=environment, capture_output=True, text=True)
     assert result.returncode == 0
     assert "official_package_selected" in result.stdout
+
+
+def test_shell_entrypoints_reference_importable_modules():
+    import importlib.util
+    import re
+
+    modules = set()
+    scripts = REPOSITORY / "pipelines/video2data/scripts"
+    for path in scripts.rglob("*.sh"):
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"-m\s+(video2data\.[A-Za-z0-9_.]+)", text):
+            modules.add(match.group(1))
+    assert "video2data.core.stages.register.sources.sample_sets" in modules
+    for name in sorted(modules):
+        try:
+            spec = importlib.util.find_spec(name)
+        except ModuleNotFoundError:
+            spec = None
+        assert spec is not None, name

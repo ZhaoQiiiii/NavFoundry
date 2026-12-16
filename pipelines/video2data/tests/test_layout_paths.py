@@ -74,6 +74,32 @@ FORBIDDEN = (
     "drone-lineage-review.service",
     "check_marquez.cjs",
     "check_review.cjs",
+    "video2data.shared.tasks",
+    "video2data.shared.inference",
+    "video2data.shared.parallel",
+    "video2data.shared.base.base_task",
+    "video2data.shared.base.base_workflow",
+    "video2data.shared.io.data_loader",
+    "video2data.shared.io.data_saver",
+    "video2data.shared.io.layout",
+    "video2data.core.publication",
+    "video2data.core.stages.export",
+    "core/stages/export/",
+    "core/publication.py",
+    "shared/tasks/",
+    "shared/inference/",
+    "shared/parallel/",
+    "base_workflow",
+    "base_task",
+    "data_loader",
+    "data_saver",
+    "scripts/feedback",
+    "feedback_review",
+    "presentation.py",
+    "recipes.py",
+    "timing.html",
+    "intermediates.html",
+    "results.html",
 )
 
 
@@ -115,12 +141,13 @@ def test_removed_compat_shims_are_not_importable():
         assert spec is None
 
 
-def test_segments_operator_lives_with_stage_implementations():
-    from video2data.shared.tasks.registry import REGISTRY
+def test_registry_lists_only_current_core_operations():
+    from video2data.core.stages.registry import REGISTRY
 
-    assert REGISTRY.get("segments").target == (
-        "video2data.core.stages.export.segmentation:segmentation"
-    )
+    assert {row["name"] for row in REGISTRY.describe()} == {
+        "register", "quality", "analysis", "vipe",
+        "sequence_export", "verify",
+    }
 
 
 def test_multisource_branch_removed():
@@ -156,7 +183,7 @@ def test_screening_branch_removed():
 
 
 def test_screening_operators_removed():
-    from video2data.shared.tasks.registry import REGISTRY
+    from video2data.core.stages.registry import REGISTRY
 
     for name in ("visual_criteria", "visual_criteria_evaluate",
                  "prompt_video_evidence", "prompt_video_parse",
@@ -184,7 +211,7 @@ def test_mine_ros_branch_removed():
 def test_registry_targets_import():
     import importlib
 
-    from video2data.shared.tasks.registry import REGISTRY
+    from video2data.core.stages.registry import REGISTRY
 
     for operator in REGISTRY.describe():
         module, _, attr = operator["target"].partition(":")
@@ -205,15 +232,14 @@ def test_top_level_layout_is_main_flow_only():
     assert not (root / "docs/handbook").exists()
 
 
-def test_caption_physical_screening_branch_is_removed_with_the_generation_flow():
+def test_caption_annotation_branch_is_removed():
     import json
 
-    source = (ROOT / "shared/tasks/annotation/vlm_caption/__init__.py").read_text(
-        encoding="utf-8")
-    assert "physical_screening" not in source
+    assert not (ROOT / "shared/tasks").exists()
     schema = json.loads(
         (ROOT / "shared/schemas/run_config.schema.json").read_text(encoding="utf-8"))
-    assert "physical_screening" not in schema["$defs"]["modelService"]["properties"]
+    assert "modelService" not in schema["$defs"]
+    assert "tasks" not in schema["properties"]
 
 
 def test_core_cli_has_no_rescreen_action():
@@ -273,3 +299,42 @@ def test_docs_do_not_point_at_pre_consolidation_paths():
             if needle in text:
                 offenders.append(f"{path}: {needle}")
     assert not offenders, "\n".join(offenders)
+
+
+def test_current_schema_and_objects_note_are_in_place():
+    from video2data.shared.configs.run_config import SCHEMA_PATH
+    from video2data.shared.contracts.sequence_bundle import SCHEMA_DIRECTORY
+
+    assert SCHEMA_DIRECTORY == ROOT / "shared/schemas"
+    assert SCHEMA_PATH == SCHEMA_DIRECTORY / "run_config.schema.json"
+    for name in ("asset_manifest.schema.json", "sequence_bundle.schema.json",
+                 "sequence_index.schema.json", "run_config.schema.json"):
+        assert (SCHEMA_DIRECTORY / name).is_file()
+    objects = (ROOT / "shared/storage/objects.py").read_text(encoding="utf-8")
+    assert "尚未接入" in objects and "主链" in objects
+
+
+def test_current_docs_links_exist():
+    repo = ROOT.parents[1]
+    docs = [
+        repo / "README.md", repo / "docs/pipeline.md",
+        repo / "docs/distributed.md", repo / "docs/todo.md",
+        ROOT / "README.md", ROOT / "scripts/README.md",
+    ]
+    docs += [ROOT / "docs" / name for name in (
+        "current_code_framework.md", "read_code.md", "manual_stages.md",
+        "framework.md", "dataset_file_management.md", "timing.md",
+        "readable_lineage.md", "sampling_policy.md", "validation.md",
+        "operator_poc.md")]
+    import re
+    missing = []
+    for path in docs:
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"\]\(([^)]+)\)", text):
+            target = match.group(1)
+            if target.startswith(("http://", "https://", "#")) or "<" in target:
+                continue
+            target = target.split("#")[0]
+            if target and not (path.parent / target).resolve().exists():
+                missing.append(f"{path}: {target}")
+    assert not missing, "\n".join(missing)

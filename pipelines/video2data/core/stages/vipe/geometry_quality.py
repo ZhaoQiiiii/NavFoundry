@@ -558,3 +558,40 @@ def check_geometry(trajectory, pts, analysis_windows, media, policy=None):
             "policy": {"schema_version": settings["schema_version"],
                        "thresholds_version": settings["thresholds_version"],
                        "calibrated": settings["calibrated"]}}
+
+
+def shot_geometry(row, source, prediction, window_id):
+    """Build one window's trajectory and run the geometry contract on it."""
+    intrinsics = prediction.get("intrinsics")
+    if intrinsics is None:
+        return {"status": "needs_review", "reason": "intrinsics_unavailable",
+                "domains": [], "checks": {}}
+    intrinsics = list(intrinsics)
+    camera_to_world = list(prediction["camera_to_world"])
+    pose_rows = []
+    for index, matrix in enumerate(camera_to_world):
+        values = intrinsics[index]
+        pose_rows.append({
+            "source_frame_index": int(prediction["source_frame_indices"][index]),
+            "source_pts_seconds": float(prediction["timestamps"][index]),
+            "c2w": [list(row_values) for row_values in matrix],
+            "intrinsics": [float(values[0][0]), float(values[1][1]),
+                           float(values[0][2]), float(values[1][2])]})
+    quality = row.get("quality") or {}
+    stream = quality.get("stream") or {}
+    media = {"video_path": None,
+             "video_sha256": source.get("sha256"),
+             "image_size": ({"width": int(stream["width"]),
+                             "height": int(stream["height"])}
+                            if stream.get("width") and stream.get("height") else None),
+             "intrinsics_units": "pixels",
+             "source_reference": {"sample_id": row.get("sample_id"),
+                                  "source_sha256": source.get("sha256")}}
+    trajectory = {"execution": "succeeded", "shots": [{
+        "window_id": window_id, "rows": pose_rows, "intrinsics_units": "pixels",
+        "camera_axes": "OpenCV_right_down_forward", "pose_format": "c2w_4x4",
+        "origin": "vipe_estimated", "backend": "vipe",
+        "scale": prediction["scale_status"]}]}
+    return check_geometry(trajectory, quality.get("pts") or [],
+                          (row.get("analysis") or {}).get("windows") or [],
+                          media, {"epipolar": {"enabled": False}})

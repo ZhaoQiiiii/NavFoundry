@@ -1,2 +1,2 @@
-"""Shared orchestration primitives: Task/Workflow bases and the operator registry."""
+"""Generic operator registry shared by pipeline stages."""
 from .registry import CATEGORIES, Operator, OperatorRegistry
