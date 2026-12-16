@@ -53,6 +53,8 @@ FORBIDDEN = (
     "video2data.workflows",
     "workflows/",
     "video2data.framework",
+    "video2data.core.framework",
+    "core/framework/",
     "video2data.publication",
     "video2data.review_server",
     "video2data.configs",
@@ -139,7 +141,7 @@ def test_no_stale_module_paths_in_code_and_entrypoints():
 def test_core_entrypoints_importable():
     import importlib
     importlib.import_module("video2data.core.export.review_page")
-    importlib.import_module("video2data.core.web.backend.server")
+    importlib.import_module("video2data.core.export.lineage")
 
 
 def test_removed_compat_shims_are_not_importable():
@@ -258,6 +260,12 @@ def test_caption_annotation_branch_is_removed():
     assert "tasks" not in schema["properties"]
 
 
+def test_current_run_web_viewer_removed():
+    assert not (ROOT / "core/web").exists()
+    assert not (ROOT / "scripts/review").exists()
+    assert not (ROOT / "scripts/deploy/marquez-evidence-view.js").exists()
+
+
 def test_core_cli_has_no_rescreen_action():
     source = (ROOT / "core/__main__.py").read_text(encoding="utf-8")
     assert "rescreen" not in source
@@ -271,8 +279,6 @@ def test_current_docs_reference_existing_entrypoints():
         ROOT / "scripts/README.md",
         ROOT / "docs/read_code.md",
         ROOT / "docs/dataset_file_management.md",
-        ROOT / "docs/internal_report_validation.md",
-        ROOT / "docs/sampling_policy.md",
     ]
     forbidden = (
         "run_batch.sh", "summarize_batch.sh", "serve_collection.sh",
@@ -339,9 +345,8 @@ def test_current_docs_links_exist():
     ]
     docs += [ROOT / "docs" / name for name in (
         "current_code_framework.md", "read_code.md", "manual_stages.md",
-        "framework.md", "dataset_file_management.md", "timing.md",
-        "readable_lineage.md", "sampling_policy.md", "validation.md",
-        "operator_poc.md")]
+        "dataset_file_management.md", "timing.md",
+        "readable_lineage.md", "validation.md")]
     import re
     missing = []
     for path in docs:

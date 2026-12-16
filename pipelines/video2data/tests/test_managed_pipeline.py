@@ -983,6 +983,29 @@ def test_snapshot_records_weights_manifest_digest(tmp_path):
     assert snapshot["batch"]["models"]["vipe"]["weights_manifest_sha256"] == sha256(weights)
 
 
+def test_snapshot_captures_run_lineage(tmp_path):
+    from video2data.shared.storage.local import atomic_json
+    from video2data.core.export.snapshot import managed_run_snapshot
+
+    workflow = _run_dir(tmp_path, rows=[], state={"execution": "processed"})
+    for index, name in enumerate(("register", "quality", "analysis", "vipe")):
+        atomic_json(workflow.run / "stages" / (name + ".state.json"), {
+            "stage": name, "execution": "succeeded",
+            "run_id": f"00000000-0000-0000-0000-00000000000{index}",
+            "input_dataset": f"{name}_in", "output_dataset": f"{name}_out"})
+    snapshot = managed_run_snapshot(workflow, None, {})
+    lineage = snapshot["lineage"]
+    assert lineage["run_id"] == "run_1"
+    assert [row["stage"] for row in lineage["stages"]] == [
+        "register", "quality", "analysis", "vipe"]
+    assert all(row["execution"] == "succeeded" for row in lineage["stages"])
+
+    empty = _run_dir(tmp_path / "empty", rows=[],
+                     state={"execution": "processed"})
+    empty_snapshot = managed_run_snapshot(empty, None, {})
+    assert isinstance(empty_snapshot["lineage"], dict)
+
+
 def test_cli_default_and_pure_export_only_write_sequences(tmp_path, capsys):
     from video2data.shared.storage.local import atomic_json
     from video2data.scripts.pipeline.export_managed_dataset import main

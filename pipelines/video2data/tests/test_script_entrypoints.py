@@ -14,7 +14,6 @@ REPOSITORY = Path(__file__).resolve().parents[3]
     "pipeline/run_stage.sh",
     "pipeline/prepare_samples.sh",
     "pipeline/import_video_report.sh",
-    "review/serve_results.sh",
 ])
 def test_shell_entrypoint_finds_runtime_from_another_directory(script, tmp_path):
     environment = os.environ.copy()

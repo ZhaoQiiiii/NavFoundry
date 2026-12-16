@@ -641,3 +641,28 @@ def test_source_change_during_read_is_rejected(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="color_source_hash_mismatch"):
         sequence_data.write_rgb_atomic(
             tmp_path / "rgb.npy", source, [0], [0.0], 2, 2, 0.04)
+
+
+def test_sequence_bundle_writes_verified_lineage(tmp_path):
+    from video2data.shared.lineage.package import RUN_LINEAGE_SCHEMA
+    _, result = export(tmp_path, snapshot([sequence_clip()]))
+    bundle = Path(result["dataset_dir"])
+    lineage = read_json(bundle / "lineage.json")
+    assert lineage["schema"] == RUN_LINEAGE_SCHEMA
+    assert lineage["dataset"] == {
+        "dataset_id": result["dataset_id"], "manifest": "manifest.json"}
+    assert [row["stage"] for row in lineage["stages"]] == [
+        "register", "quality", "analysis", "vipe"]
+    manifest = read_json(bundle / "manifest.json")
+    assert "lineage.json" in {row["path"] for row in manifest["files"]}
+    assert verify_sequence_dataset(bundle)["passed"] is True
+
+
+def test_sequence_bundle_requires_lineage(tmp_path):
+    _, result = export(tmp_path, snapshot([sequence_clip()]))
+    bundle = Path(result["dataset_dir"])
+    (bundle / "lineage.json").unlink()
+    verification = verify_sequence_dataset(bundle)
+    assert verification["passed"] is False
+    assert any(error.startswith("lineage_unreadable")
+               for error in verification["errors"])

@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 
 from video2data.shared.storage.local import atomic_bytes, read_json, safe_child
+from video2data.shared.lineage.package import build_package_lineage
 
 PREVIEW_BUDGET_BYTES = 16 * 1024 * 1024
 PREVIEW_MAX_EDGE = 256
@@ -21,11 +22,31 @@ def read_staged_json(staging_root, relative):
     return read_json(safe_child(staging_root, relative))
 
 
+def portable_source_text(value):
+    if isinstance(value, str) and value.strip() and Path(value).is_absolute():
+        return Path(value).name or value
+    return value
+
+
+def portable_source_document(document):
+    if not isinstance(document, dict):
+        return document
+    portable = dict(document)
+    if isinstance(portable.get("aliases"), list):
+        portable["aliases"] = [portable_source_text(alias)
+                               for alias in portable["aliases"]]
+    if "origin_name" in portable:
+        portable["origin_name"] = portable_source_text(
+            portable["origin_name"])
+    return portable
+
+
 def source_display_name(source):
-    origin_name = source.get("origin_name")
+    origin_name = portable_source_text(source.get("origin_name"))
     if isinstance(origin_name, str) and origin_name.strip():
         return origin_name
-    aliases = source.get("aliases") or []
+    aliases = [portable_source_text(alias)
+               for alias in (source.get("aliases") or [])]
     if aliases:
         return Path(str(aliases[0])).name
     return "video_" + str(source.get("video_id", ""))[:12]
@@ -198,7 +219,8 @@ def build_review_data(staging_root, index, snapshot):
     source_payloads = []
     for source in index.get("sources") or []:
         video_id = source["video_id"]
-        source_document = read_staged_json(staging_root, source["source_path"])
+        source_document = portable_source_document(
+            read_staged_json(staging_root, source["source_path"]))
         report_summary = read_staged_json(
             staging_root, source["reports"]["summary"])
         stage_reports = {}
@@ -254,8 +276,9 @@ def build_review_data(staging_root, index, snapshot):
         source_payloads.append({
             "video_id": video_id,
             "name": source_display_name(source),
-            "aliases": list(source.get("aliases") or []),
-            "origin_name": source.get("origin_name"),
+            "aliases": [portable_source_text(alias)
+                        for alias in (source.get("aliases") or [])],
+            "origin_name": portable_source_text(source.get("origin_name")),
             "split": source.get("split"),
             "status": source.get("status") or "unknown",
             "reasons": list(source.get("reasons") or []),
@@ -277,6 +300,7 @@ def build_review_data(staging_root, index, snapshot):
         "root_reports": {"summary": root_summary,
                          "duplicates": root_duplicates},
         "sources": source_payloads,
+        "lineage": build_package_lineage(snapshot, index),
     }
 
 
@@ -358,6 +382,9 @@ PAGE_TEMPLATE = """<!doctype html>
     .file-button input { display: none; }
     .decision-panel { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 8px; }
     .trajectory { margin-top: 8px; }
+    .lineage-stage, .lineage-edge { padding: 6px 9px; margin: 4px 0;
+      border: 1px solid var(--border); border-radius: 7px; font-size: 12px;
+      white-space: pre-wrap; word-break: break-word; }
     @media (max-width: 900px) {
       body { padding: 12px; }
       main { grid-template-columns: 1fr; }
@@ -414,6 +441,13 @@ PAGE_TEMPLATE = """<!doctype html>
         </div>
         <p id="decision-message" class="muted"></p>
       </section>
+      <section id="lineage-panel">
+        <h3>执行血缘</h3>
+        <p id="lineage-meta" class="muted"></p>
+        <div id="lineage-stages"></div>
+        <h3>Marquez 血缘关系（离线快照）</h3>
+        <div id="lineage-graph"></div>
+      </section>
       <details>
         <summary>数据集报告</summary>
         <pre id="root-report-json">{}</pre>
@@ -468,6 +502,53 @@ PAGE_TEMPLATE = """<!doctype html>
 
     function setMessage(text) {
       document.getElementById("decision-message").textContent = text || "";
+    }
+
+    function renderLineage() {
+      const lineage = DATA.lineage || {};
+      const dataset = lineage.dataset || {};
+      document.getElementById("lineage-meta").textContent =
+        `Run ${lineage.run_id || "未记录"} · namespace ${lineage.namespace || "未记录"} · wire_namespace ${lineage.wire_namespace || "未记录"} · code ${lineage.code_sha256 || "未记录"} · execution ${lineage.execution || "未记录"} · dataset ${dataset.dataset_id || "未记录"}`;
+      const stagesBox = document.getElementById("lineage-stages");
+      stagesBox.replaceChildren();
+      for (const stage of lineage.stages || []) {
+        const row = document.createElement("div");
+        row.className = "lineage-stage";
+        const parts = [
+          `阶段：${stage.stage}`,
+          `状态：${stage.execution || "not_executed"}`,
+          `Run：${stage.run_id || "无记录"}`,
+          `输入：${stage.input_dataset || "无记录"}`,
+          `输出：${stage.output_dataset || "无记录"}`,
+        ];
+        if (stage.reason) parts.push(`原因：${stage.reason}`);
+        if (stage.error_code) parts.push(`错误码：${stage.error_code}`);
+        row.textContent = parts.join(" · ");
+        stagesBox.append(row);
+      }
+      const graphBox = document.getElementById("lineage-graph");
+      graphBox.replaceChildren();
+      const graph = lineage.graph || {};
+      const nodes = Array.isArray(graph.nodes) ? graph.nodes : [];
+      const edges = Array.isArray(graph.edges) ? graph.edges : [];
+      const byId = Object.fromEntries(nodes.map((node) => [node.id, node]));
+      const jobs = nodes.filter((node) => node.kind === "job");
+      if (!jobs.length) {
+        graphBox.textContent = "无可展示的阶段关系";
+        return;
+      }
+      for (const job of jobs) {
+        const incoming = edges
+          .filter((edge) => edge.to === job.id && edge.relation === "input")
+          .map((edge) => (byId[edge.from] || {}).name || edge.from);
+        const outgoing = edges
+          .filter((edge) => edge.from === job.id && edge.relation === "output")
+          .map((edge) => (byId[edge.to] || {}).name || edge.to);
+        const row = document.createElement("div");
+        row.className = "lineage-edge";
+        row.textContent = `${incoming.join(", ") || "无输入"} → ${job.name} [${job.execution || "not_executed"}] → ${outgoing.join(", ") || "无输出"}`;
+        graphBox.append(row);
+      }
     }
 
     function renderMeta() {
@@ -777,6 +858,7 @@ PAGE_TEMPLATE = """<!doctype html>
     }
 
     renderMeta();
+    renderLineage();
     renderStatusFilter();
     renderSources();
     renderSource();

@@ -10,6 +10,7 @@ or the workflow.
 import json
 from pathlib import Path
 
+from video2data.shared.lineage.package import validate_package_lineage
 from video2data.shared.storage.local import (
     check_files,
     read_json,
@@ -201,6 +202,19 @@ def verify_completeness(bundle_dir, manifest, index, layout, errors):
             errors.append("unlisted_file: " + relative)
 
 
+def verify_sequence_lineage(bundle_dir, manifest, index, errors):
+    listed = {row["path"] for row in manifest["files"]}
+    if "lineage.json" not in listed:
+        errors.append("lineage_not_in_inventory")
+        return
+    payload = read_json_object(
+        bundle_dir, "lineage.json", "lineage", errors)
+    if payload is None:
+        return
+    for error in validate_package_lineage(payload, index["dataset_id"]):
+        errors.append("lineage: " + error)
+
+
 def verify_sequence_dataset(bundle_dir):
     """Return integrity, processing status and counts for a sequence package."""
     bundle_dir = Path(bundle_dir)
@@ -256,6 +270,7 @@ def verify_sequence_dataset(bundle_dir):
 
     if index is not None:
         verify_sequence_reports(bundle_dir, manifest, index, errors)
+        verify_sequence_lineage(bundle_dir, manifest, index, errors)
         verify_sequence_records(bundle_dir, index, layout, errors)
         counts = dict(index["counts"])
     verify_completeness(bundle_dir, manifest, index, layout, errors)

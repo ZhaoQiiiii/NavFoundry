@@ -27,6 +27,11 @@ const path = require('path');
     if (!metaText.includes('training_eligible=false')) {
       throw Error(`training_eligible_missing: ${metaText}`);
     }
+    await page.locator('#lineage-panel').waitFor();
+    const lineageText = await page.locator('#lineage-panel').innerText();
+    if (!lineageText.includes('执行血缘') || !lineageText.includes('register')) {
+      throw Error(`lineage_panel_missing: ${lineageText}`);
+    }
     const sourceCount = await page.locator('#source-list li').count();
     if (sourceCount !== 2) throw Error(`source_count: ${sourceCount}`);
     const failedButton = page.locator('#source-list li button').filter({hasText: 'failed'}).first();

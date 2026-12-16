@@ -34,6 +34,7 @@ from video2data.core.export.reports.source_reports import (
     write_source_reports,
 )
 from video2data.core.export.review_page import write_review_page
+from video2data.shared.lineage.package import build_package_lineage
 from video2data.core.verify.sequence_bundle import (
     verify_sequence_dataset,
 )
@@ -167,6 +168,8 @@ def export_sequence_dataset(run_snapshot, output_root, policy):
             staging, reports_snapshot, index, sequence_policy)
         attach_source_rows(index, reports_result["sources"])
         validate_sequence_index(index)
+        lineage = build_package_lineage(run_snapshot, index)
+        atomic_json(staging / "lineage.json", lineage)
         write_review_page(staging, index, run_snapshot)
 
         index_path = staging / SEQUENCE_INDEX_PATH

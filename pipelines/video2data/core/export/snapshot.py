@@ -22,6 +22,7 @@ from video2data.core.stages.quality.scene_refinement import effective_quality
 from video2data.core.export.sequence_clips import split_sequence_clips
 from video2data.core.stages.registry import VIDEO_ORDER
 from video2data.core.run_state import load_run_rows, load_run_state
+from video2data.core.export.lineage import run_lineage
 
 
 def sequence_verification_complete(verification):
@@ -337,7 +338,9 @@ def managed_run_snapshot(workflow, verification, policy):
             for name, value in (entry.get("stages") or {}).items()
             if isinstance(value, dict)}
         source_rejections[sha] = list(entry.get("reasons") or [])
+    lineage = run_lineage(run, str(workflow.id)) if run.is_dir() else {}
     return {
+        "lineage": lineage,
         "batch": {"batch_id": workflow.id,
                   "inputs_sha256": digest(workflow.config.get("inputs") or []),
                   "code_sha256": workflow.code_hash,

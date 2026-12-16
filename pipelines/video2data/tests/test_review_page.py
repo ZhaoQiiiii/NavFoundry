@@ -181,6 +181,11 @@ def build_staging(tmp_path, two_sequences=False, with_failed_source=False):
     snapshot = {
         "processing_complete": not with_failed_source,
         "run_id": "run_review",
+        "reports": {
+            "run_id": "run_review",
+            "stages": {name: {"execution": "succeeded"}
+                       for name in ("register", "quality", "analysis", "vipe")},
+        },
     }
     return staging, index, snapshot
 
@@ -224,6 +229,14 @@ def test_write_review_page_is_self_contained_and_complete(tmp_path):
     assert good["report_summary"]["status"] == "succeeded"
     assert set(good["stage_reports"]) == {"register", "vipe"}
     assert "root_reports" in data
+    lineage = data["lineage"]
+    assert lineage["schema"] == "zero-foundry/run-lineage"
+    assert lineage["dataset"] == {
+        "dataset_id": data["dataset_id"], "manifest": "manifest.json"}
+    assert [row["stage"] for row in lineage["stages"]] == [
+        "register", "quality", "analysis", "vipe"]
+    assert "执行血缘" in text
+    assert "lineage-panel" in text
 
     assert len(good["sequences"]) == 1
     sequence = good["sequences"][0]
@@ -240,6 +253,53 @@ def test_write_review_page_is_self_contained_and_complete(tmp_path):
     assert trajectory["intrinsics_available"] is True
     assert trajectory["start_position"] == [0.0, 0.0, 0.0]
     assert "<svg" in trajectory["svg"]
+
+
+def test_review_page_embeds_failed_stage_and_offline_graph(tmp_path):
+    staging, index, snapshot = build_staging(tmp_path)
+    snapshot["lineage"] = {
+        "run_id": "run_review", "namespace": "ns", "wire_namespace": "ns",
+        "code_sha256": "c" * 64, "execution": "processed",
+        "stages": [{
+            "stage": "register", "execution": "failed", "run_id": None,
+            "input_dataset": "source_abc", "output_dataset": "register_def",
+            "reason": "vipe_process_failed", "error_code": "vipe_process_failed"}],
+    }
+    page = write_review_page(staging, index, snapshot)
+    text = page.read_text(encoding="utf-8")
+    data = embedded_review_data(text)
+    stage = data["lineage"]["stages"][0]
+    assert stage["reason"] == "vipe_process_failed"
+    edges = data["lineage"]["graph"]["edges"]
+    assert {"from": "dataset:source_abc", "to": "job:register:none",
+            "relation": "input"} in edges
+    assert {"from": "job:register:none", "to": "dataset:register_def",
+            "relation": "output"} in edges
+    assert "http://" not in text and "https://" not in text
+    assert "127.0.0.1:13000" not in text
+    assert "dataset_dir" not in text
+
+
+def test_review_page_strips_absolute_source_paths(tmp_path):
+    staging, index, snapshot = build_staging(tmp_path)
+    for source in index["sources"]:
+        source["aliases"] = ["/home/reviewer/private/clip.mp4"]
+        source["origin_name"] = "/home/reviewer/private/clip.mp4"
+        document = json.loads(
+            (staging / source["source_path"]).read_text(encoding="utf-8"))
+        document["aliases"] = ["/home/reviewer/private/clip.mp4"]
+        document["origin_name"] = "/home/reviewer/private/clip.mp4"
+        write_json(staging / source["source_path"], document)
+    page = write_review_page(staging, index, snapshot)
+    text = page.read_text(encoding="utf-8")
+    assert "/home/reviewer/private" not in text
+    data = embedded_review_data(text)
+    source = data["sources"][0]
+    assert source["aliases"] == ["clip.mp4"]
+    assert source["origin_name"] == "clip.mp4"
+    assert source["name"] == "clip.mp4"
+    assert source["source"]["aliases"] == ["clip.mp4"]
+    assert source["source"]["origin_name"] == "clip.mp4"
 
 
 def test_preview_rgb_is_absent_when_color_not_recorded(tmp_path):

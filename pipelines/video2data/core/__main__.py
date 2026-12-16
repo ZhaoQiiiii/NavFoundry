@@ -26,12 +26,11 @@ def diagnostics_to_stderr():
 
 def main(argv=None):
     p = argparse.ArgumentParser(description="视频复核管线；默认不调用 GPU")
-    p.add_argument("action", choices=["init", "stages", "step", "result", "inspect", "run", "resume", "verify", "lineage", "replay-lineage", "serve"])
+    p.add_argument("action", choices=["init", "stages", "step", "result", "inspect", "run", "resume", "verify", "lineage", "replay-lineage"])
     p.add_argument("--config", required=True)
     p.add_argument("--run-id")
     p.add_argument("--sample-id")
     p.add_argument("--frame", type=int, default=0)
-    p.add_argument("--port", type=int, default=18113)
     p.add_argument("--stop-after", help="隔离恢复测试用；不终结该 Run")
     p.add_argument("--stage", help="单阶段名称；trajectory 为 vipe 的友好别名")
     args = p.parse_args(argv)
@@ -75,14 +74,10 @@ def main(argv=None):
             run_dir, load_run_rows(run_dir),
             read_json(run_dir/"config.json"))
     elif args.action == "lineage":
-        from video2data.core.web.backend.server import lineage_view
+        from video2data.core.export.lineage import lineage_view
         output = lineage_view(root, run)
     elif args.action == "replay-lineage":
         output = Outbox(root/"runs"/run/"outbox",config["lineage_endpoint"]).drain(attempts=1)
-    elif args.action == "serve":
-        from video2data.core.web.backend.server import serve
-        serve(root,run,args.port)
-        return
     print(json.dumps(output,ensure_ascii=False,indent=2))
 
 
