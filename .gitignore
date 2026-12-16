@@ -18,11 +18,8 @@ bin/
 
 __pycache__/
 temp/
-pipelines/scene2data/renderer/
 datasets/
 /data/
-pipelines/scene2data/data/
-pipelines/video2data/tests/
 logs/
 
 *.pt
@@ -35,6 +32,9 @@ scenes/*
 docs/superpowers/
 docs/reports/
 
-# local-only external source checkouts (not part of this repo)
 /external/
 
+pipelines/scene2data/renderer/
+pipelines/scene2data/data/
+pipelines/scene2data/tests/
+pipelines/video2data/tests/
