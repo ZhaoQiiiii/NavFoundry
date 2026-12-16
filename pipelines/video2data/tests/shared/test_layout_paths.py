@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 EXCLUDED = {Path(__file__).resolve()}
 EXTENSIONS = {".py", ".sh", ".html", ".service", ".cjs", ".js"}
 FORBIDDEN = (
@@ -118,6 +118,16 @@ FORBIDDEN = (
     "backend/resources.py",
     "serve_dataset.py",
     "decisions.jsonl",
+    "video2data.core.workflow",
+    "video2data.core.manual",
+    "video2data.core.dataset_bundle",
+    "video2data.core.run_state",
+    "video2data.scripts.pipeline",
+    "core/workflow.py",
+    "core/manual.py",
+    "core/dataset_bundle.py",
+    "core/run_state.py",
+    "scripts/pipeline",
 )
 
 
@@ -241,13 +251,42 @@ def test_registry_targets_import():
 def test_top_level_layout_is_main_flow_only():
     allowed = {"core", "shared", "scripts", "docs", "tests"}
     allowed_files = {"__init__.py", "README.md", "requirements.txt"}
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     entries = {path.name for path in root.iterdir()
                if not path.name.startswith((".", "__")) and path.name != "logs"}
     assert entries - allowed - allowed_files == set()
     assert allowed <= {path.name for path in root.iterdir() if path.is_dir()}
     assert not (root / "web").exists()
     assert not (root / "docs/handbook").exists()
+
+
+def test_source_layout_uses_domain_packages():
+    for relative in (
+        "core/pipeline/__init__.py",
+        "core/pipeline/workflow.py",
+        "core/pipeline/manual.py",
+        "core/pipeline/dataset_bundle.py",
+        "core/pipeline/run_state.py",
+        "scripts/entrypoints/run_stage.sh",
+        "tests/core/pipeline/__init__.py",
+        "tests/core/stages/__init__.py",
+        "tests/core/export/__init__.py",
+        "tests/core/profiles/__init__.py",
+        "tests/shared/__init__.py",
+        "tests/scripts/__init__.py",
+        "tests/browser/review_page_browser.cjs",
+    ):
+        assert (ROOT / relative).is_file(), relative
+    for relative in (
+        "core/workflow.py",
+        "core/manual.py",
+        "core/dataset_bundle.py",
+        "core/run_state.py",
+        "scripts/pipeline",
+        "tests/test_managed_pipeline.py",
+        "tests/review_page_browser.cjs",
+    ):
+        assert not (ROOT / relative).exists(), relative
 
 
 def test_caption_annotation_branch_is_removed():
@@ -276,7 +315,6 @@ def test_current_docs_reference_existing_entrypoints():
     docs = [
         repo / "README.md",
         ROOT / "README.md",
-        ROOT / "scripts/README.md",
         ROOT / "docs/read_code.md",
         ROOT / "docs/dataset_file_management.md",
     ]
@@ -297,7 +335,7 @@ def test_current_docs_reference_existing_entrypoints():
 def test_docs_do_not_point_at_pre_consolidation_paths():
     repo = ROOT.parents[1]
     docs = [repo / "README.md", *sorted((repo / "docs").rglob("*.md")),
-            ROOT / "README.md", ROOT / "scripts/README.md",
+            ROOT / "README.md",
             *sorted((ROOT / "docs").rglob("*.md"))]
     forbidden = (
         "pipelines/video2data/configs/",
@@ -311,6 +349,11 @@ def test_docs_do_not_point_at_pre_consolidation_paths():
         "pipelines/video2data/web/",
         "video2data.web",
         "review_server",
+        "core/workflow.py",
+        "core/manual.py",
+        "core/dataset_bundle.py",
+        "core/run_state.py",
+        "tests.test_run_config",
     )
     offenders = []
     for path in docs:
@@ -341,7 +384,7 @@ def test_current_docs_links_exist():
     docs = [
         repo / "README.md", repo / "docs/pipeline.md",
         repo / "docs/distributed.md", repo / "docs/todo.md",
-        ROOT / "README.md", ROOT / "scripts/README.md",
+        ROOT / "README.md",
     ]
     docs += [ROOT / "docs" / name for name in (
         "current_code_framework.md", "read_code.md", "manual_stages.md",

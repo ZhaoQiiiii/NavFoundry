@@ -130,7 +130,7 @@ def test_unified_project_plan_uses_registry_order_without_subprocess(
         tmp_path, monkeypatch, capsys):
     import yaml
     from video2data.core.profiles import __main__ as cli
-    from video2data.tests.test_run_config import with_sections, valid_config
+    from video2data.tests.shared.test_run_config import with_sections, valid_config
     config = with_sections(valid_config())
     config["common"]["run"]["work_root"] = str(tmp_path / "work")
     path = tmp_path / "site.yaml"

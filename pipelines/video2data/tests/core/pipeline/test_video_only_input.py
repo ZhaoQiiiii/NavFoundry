@@ -10,9 +10,9 @@ from video2data.shared.storage.local import read_json, sha256
 from video2data.shared.configs.sections import load_video_template
 from video2data.core.stages.register.input import prepare_video_input
 from video2data.tests.fixtures.video_config import config  # noqa: F401  (pytest fixture)
-from video2data.core.workflow import validate_config
+from video2data.core.pipeline.workflow import validate_config
 
-TEMPLATE = Path(__file__).resolve().parents[3] / "pipelines/video2data/shared/configs/base.yaml"
+TEMPLATE = Path(__file__).resolve().parents[5] / "pipelines/video2data/shared/configs/base.yaml"
 
 
 def make_video(path, duration=0.4):
@@ -111,7 +111,7 @@ def test_prepare_records_source_kind_and_reference_without_inventing_eligibility
 
 
 def test_cli_writes_config_and_reuses_identical_input(tmp_path):
-    from video2data.scripts.pipeline.prepare_video import main
+    from video2data.scripts.entrypoints.prepare_video import main
     video = make_video(tmp_path / "clip.mp4")
     work_root = tmp_path / "work"
     arguments = ["--video", str(video), "--template", str(TEMPLATE), "--work-root", str(work_root),
@@ -128,7 +128,7 @@ def test_cli_writes_config_and_reuses_identical_input(tmp_path):
 @pytest.mark.parametrize("path", ["qwen", "annotation_workers",
                                   "parameters.phash_distance"])
 def test_removed_runtime_fields_fail_before_run_creation(tmp_path, path):
-    from video2data.core.workflow import Workflow
+    from video2data.core.pipeline.workflow import Workflow
     video = make_video(tmp_path / "clip.mp4")
     config = prepare_video_input(video, template(), tmp_path / "work")
     if path == "qwen":

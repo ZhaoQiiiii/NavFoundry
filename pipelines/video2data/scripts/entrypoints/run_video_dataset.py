@@ -14,7 +14,7 @@ from video2data.core.stages.register.input import (
     collect_video_inputs,
     input_videos,
 )
-from video2data.core.dataset_bundle import (
+from video2data.core.pipeline.dataset_bundle import (
     apply_managed_vipe_defaults,
     managed_exit_code,
     prepare_managed_dataset,

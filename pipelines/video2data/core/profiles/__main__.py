@@ -80,7 +80,7 @@ def main(argv=None):
         rid = args.run_id or read_json(Path(runtime["root"])/"latest.json")["run_id"]
         if family == "video_to_review":
             run_dir = Path(runtime["root"])/"runs"/rid
-            from video2data.core.run_state import load_run_rows
+            from video2data.core.pipeline.run_state import load_run_rows
             from video2data.core.verify.video import sequence_run_verification
             verification = sequence_run_verification(
                 run_dir, load_run_rows(run_dir),

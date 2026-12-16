@@ -21,7 +21,7 @@ from video2data.core.stages.vipe.prediction_contract import load_prediction
 from video2data.core.stages.quality.scene_refinement import effective_quality
 from video2data.core.export.sequence_clips import split_sequence_clips
 from video2data.core.stages.registry import VIDEO_ORDER
-from video2data.core.run_state import load_run_rows, load_run_state
+from video2data.core.pipeline.run_state import load_run_rows, load_run_state
 from video2data.core.export.lineage import run_lineage
 
 

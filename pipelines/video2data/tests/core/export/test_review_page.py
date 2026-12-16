@@ -361,7 +361,8 @@ def test_review_page_browser_acceptance(tmp_path):
     node = shutil.which("node")
     if not node:
         pytest.skip("node not available; browser acceptance not executed")
-    script = Path(__file__).with_name("review_page_browser.cjs")
+    script = (Path(__file__).resolve().parents[2] / "browser" /
+              "review_page_browser.cjs")
     subprocess.run([node, "--check", str(script)], check=True)
     chrome = (shutil.which("google-chrome") or shutil.which("chromium")
               or shutil.which("chromium-browser"))

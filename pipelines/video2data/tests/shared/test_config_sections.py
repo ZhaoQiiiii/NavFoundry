@@ -3,7 +3,7 @@ from pathlib import Path
 
 from video2data.shared.configs.sections import load_video_template
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 BASE = ROOT / "pipelines/video2data/shared/configs/base.yaml"
 
 

@@ -19,7 +19,7 @@ from video2data.core.export.sequence_bundle import (
 from video2data.core.verify.sequence_bundle import (
     verify_sequence_dataset,
 )
-from video2data.core.dataset_bundle import managed_exit_code
+from video2data.core.pipeline.dataset_bundle import managed_exit_code
 from video2data.core.export.snapshot import (
     managed_run_snapshot,
     sequence_verification_complete,
@@ -28,7 +28,7 @@ from video2data.core.export.snapshot import (
 
 def _recomputed_sequence_verification(run, runtime_config):
     """Recompute verification from current artifacts for managed sequence runs."""
-    from video2data.core.run_state import load_run_rows
+    from video2data.core.pipeline.run_state import load_run_rows
     from video2data.core.verify.video import sequence_run_verification
     return sequence_run_verification(
         run, load_run_rows(run), runtime_config)

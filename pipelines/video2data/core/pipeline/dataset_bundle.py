@@ -15,7 +15,7 @@ from video2data.core.stages.vipe.prediction_contract import (
 )
 from video2data.core.export.sequence_bundle import export_sequence_dataset
 from video2data.core.export.snapshot import managed_run_snapshot
-from video2data.core.workflow import Workflow
+from video2data.core.pipeline.workflow import Workflow
 
 
 def apply_managed_vipe_defaults(runtime_config):

@@ -68,7 +68,7 @@ def materialize_video_inputs(config_path, runtime):
         collect_video_inputs,
         input_videos,
     )
-    from video2data.core.workflow import (
+    from video2data.core.pipeline.workflow import (
         validate_config,
     )
 

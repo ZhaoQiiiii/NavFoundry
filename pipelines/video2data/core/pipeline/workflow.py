@@ -33,7 +33,7 @@ def snapshot():
     """保存本次真正使用的代码文件与摘要。
     注释也属于源码，因此改过代码后要新建 Run，不能让旧运行悄悄换实现。
     """
-    base = Path(__file__).resolve().parents[2]
+    base = Path(__file__).resolve().parents[3]
     paths = [p for directory in ("video2data",)
              for p in (base/directory).rglob("*") if p.is_file() and p.suffix in {".py", ".html", ".json", ".yaml"}
              and "__pycache__" not in p.parts and not p.name.startswith("test_") and not p.name.endswith(".local.json")]

@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 from video2data.shared.storage.local import atomic_json, read_json, sha256
 from video2data.tests.fixtures.video_config import config
-from video2data.core import manual
-from video2data.core.workflow import Workflow
+from video2data.core.pipeline import manual
+from video2data.core.pipeline.workflow import Workflow
 from video2data.core.stages.registry import VIDEO_ORDER, REGISTRY
 
 

@@ -11,7 +11,7 @@ from video2data.shared.io.video import probe
 
 def test_stage_packages_import_without_annotation(tmp_path):
     environment = os.environ.copy()
-    environment["PYTHONPATH"] = str(Path(__file__).resolve().parents[2])
+    environment["PYTHONPATH"] = str(Path(__file__).resolve().parents[4])
     code = (
         "import sys\n"
         "import video2data.core.stages.register\n"

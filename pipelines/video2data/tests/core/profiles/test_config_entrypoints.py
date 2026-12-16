@@ -18,9 +18,9 @@ from video2data.core.profiles.config import (
 )
 from video2data.core.profiles import __main__ as profiles_cli
 from video2data.core.stages.registry import VIDEO_ORDER
-from video2data.tests.test_run_config import with_sections, valid_config
+from video2data.tests.shared.test_run_config import with_sections, valid_config
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[5]
 
 
 def unified_config(tmp_path, update=None):
@@ -185,7 +185,7 @@ def test_freeze_runtime_formats_match_video_branch(tmp_path):
 
 
 def test_prepare_video_uses_unified_source_kind_and_cli_override(tmp_path):
-    from video2data.scripts.pipeline.prepare_video import main
+    from video2data.scripts.entrypoints.prepare_video import main
     video = make_video(tmp_path / "clip.mp4")
     config = unified_config(tmp_path)
     work = tmp_path / "video-work"
@@ -202,7 +202,7 @@ def test_prepare_video_uses_unified_source_kind_and_cli_override(tmp_path):
 
 
 def test_prepare_video_keeps_legacy_json_template_behavior(tmp_path):
-    from video2data.scripts.pipeline.prepare_video import main
+    from video2data.scripts.entrypoints.prepare_video import main
     video = make_video(tmp_path / "clip.mp4")
     template = {
         "root": "/old", "namespace": "old", "gpu_enabled": False,

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from video2data.shared.storage.local import read_json
-from video2data.core.dataset_bundle import (
+from video2data.core.pipeline.dataset_bundle import (
     managed_exit_code,
     validate_managed_preflight,
 )
@@ -47,7 +47,7 @@ def test_managed_preflight_accepts_explicit_vipe_gpus():
 
 
 def test_managed_defaults_long_edge_to_512():
-    from video2data.core.dataset_bundle import (
+    from video2data.core.pipeline.dataset_bundle import (
         apply_managed_vipe_defaults,
     )
     config = runtime_config()
@@ -60,7 +60,7 @@ def test_managed_defaults_long_edge_to_512():
 
 
 def test_managed_explicit_zero_disables_scaling():
-    from video2data.core.dataset_bundle import (
+    from video2data.core.pipeline.dataset_bundle import (
         apply_managed_vipe_defaults,
     )
     config = runtime_config()
@@ -124,7 +124,7 @@ def test_removed_legacy_modules_are_not_importable():
 
 
 def test_legacy_cli_flags_are_rejected():
-    from video2data.scripts.pipeline import run_video_dataset as cli
+    from video2data.scripts.entrypoints import run_video_dataset as cli
 
     for flag in ("--runtime-config", "--derivation-config",
                  "--export-config", "--output-profile"):
@@ -134,7 +134,7 @@ def test_legacy_cli_flags_are_rejected():
 
 
 def test_managed_cli_requires_config(tmp_path, capsys):
-    from video2data.scripts.pipeline import run_video_dataset as cli
+    from video2data.scripts.entrypoints import run_video_dataset as cli
 
     code = cli.main(["--work-root", str(tmp_path / "work")])
     assert code == 2
@@ -143,7 +143,7 @@ def test_managed_cli_requires_config(tmp_path, capsys):
 
 
 def test_managed_cli_passes_config_and_overlays(tmp_path, monkeypatch, capsys):
-    from video2data.scripts.pipeline import run_video_dataset as cli
+    from video2data.scripts.entrypoints import run_video_dataset as cli
 
     config = tmp_path / "site.yaml"
     config.write_text("profile: zero-foundry\n", encoding="utf-8")
@@ -173,21 +173,21 @@ def test_managed_entrypoint_does_not_import_deleted_modules():
 
     code = (
         "import sys\n"
-        "from video2data.core import dataset_bundle\n"
+        "from video2data.core.pipeline import dataset_bundle\n"
         "assert 'video2data.core.stages.export.candidate_bundle' "
         "not in sys.modules\n"
         "assert 'video2data.core.stages.export.wam_dataset' "
         "not in sys.modules\n"
     )
     env = dict(os.environ,
-               PYTHONPATH=str(Path(__file__).resolve().parents[3] / "pipelines"))
+               PYTHONPATH=str(Path(__file__).resolve().parents[5] / "pipelines"))
     subprocess.run([sys.executable, "-c", code],
-                   cwd=Path(__file__).resolve().parents[3],
+                   cwd=Path(__file__).resolve().parents[5],
                    env=env, check=True)
 
 
 def test_export_cli_prints_sequence_data_format(tmp_path, monkeypatch, capsys):
-    from video2data.scripts.pipeline import export_managed_dataset as cli
+    from video2data.scripts.entrypoints import export_managed_dataset as cli
 
     config = tmp_path / "export.json"
     config.write_text('{"data_format": "sequence"}')
@@ -222,7 +222,7 @@ def test_collect_video_inputs_dedupes_by_content_and_enforces_batch_limit(tmp_pa
         input_videos,
     )
 
-    template_path = (Path(__file__).resolve().parents[3]
+    template_path = (Path(__file__).resolve().parents[5]
                      / "pipelines/video2data/shared/configs/base.yaml")
     from video2data.shared.configs.sections import load_video_template
     template = load_video_template(template_path)
@@ -352,7 +352,7 @@ def test_managed_run_snapshot_uses_current_run_receipts(tmp_path):
                 {"cpu_processing_passed": True, "blocked_stages": [],
                  "failed_stages": [], "model_verification": {"passed": True},
                  "errors": [], "passed": True, "processing_complete": True})
-    from video2data.scripts.pipeline.export_managed_dataset import export_run
+    from video2data.scripts.entrypoints.export_managed_dataset import export_run
     result = export_run(tmp_path, RUN_ID, tmp_path / "output",
                         {"export_color": False, "max_gap_factor": 1.5})
     assert result["status"] == "created"
@@ -398,7 +398,7 @@ def _stage_row(sample_id, sha, vipe_execution="succeeded", quality=None):
 
 
 def test_partial_vipe_failure_marks_processing_incomplete(tmp_path):
-    from video2data.core.dataset_bundle import managed_exit_code
+    from video2data.core.pipeline.dataset_bundle import managed_exit_code
     from video2data.core.export.snapshot import managed_run_snapshot
 
     sha_a, sha_b = "a" * 64, "b" * 64
@@ -759,7 +759,7 @@ def test_run_state_reads_stage_fallback_without_writing(tmp_path):
 
     from video2data.shared.storage.local import atomic_json
     from video2data.core.export.snapshot import managed_run_snapshot
-    from video2data.core.run_state import load_run_rows, load_run_state
+    from video2data.core.pipeline.run_state import load_run_rows, load_run_state
 
     sha = "a" * 64
     run = tmp_path / "runs" / "run_1"
@@ -789,7 +789,7 @@ def test_run_state_reads_stage_fallback_without_writing(tmp_path):
 
 
 def test_empty_run_snapshot_keeps_export_exit_contract(tmp_path):
-    from video2data.core.dataset_bundle import managed_exit_code
+    from video2data.core.pipeline.dataset_bundle import managed_exit_code
     from video2data.core.export.snapshot import managed_run_snapshot
 
     workflow = _run_dir(tmp_path, rows=[])
@@ -1008,7 +1008,7 @@ def test_snapshot_captures_run_lineage(tmp_path):
 
 def test_cli_default_and_pure_export_only_write_sequences(tmp_path, capsys):
     from video2data.shared.storage.local import atomic_json
-    from video2data.scripts.pipeline.export_managed_dataset import main
+    from video2data.scripts.entrypoints.export_managed_dataset import main
 
     run = tmp_path / "runs" / RUN_ID
     run.mkdir(parents=True)
@@ -1036,8 +1036,8 @@ def test_cli_default_and_pure_export_only_write_sequences(tmp_path, capsys):
 
 def test_explicit_phase1_format_is_rejected_before_workflow(
         tmp_path, monkeypatch):
-    from video2data.core import dataset_bundle as bundle
-    from video2data.scripts.pipeline.export_managed_dataset import export_run
+    from video2data.core.pipeline import dataset_bundle as bundle
+    from video2data.scripts.entrypoints.export_managed_dataset import export_run
     from video2data.core.export.sequence_bundle import (
         export_sequence_dataset,
     )
@@ -1078,7 +1078,7 @@ def test_explicit_phase1_format_is_rejected_before_workflow(
 
 def test_export_run_rejects_unsafe_or_interrupted_run(tmp_path):
     from video2data.shared.storage.local import atomic_json
-    from video2data.scripts.pipeline.export_managed_dataset import export_run
+    from video2data.scripts.entrypoints.export_managed_dataset import export_run
 
     run = tmp_path / "runs" / RUN_ID
     run.mkdir(parents=True)
@@ -1094,7 +1094,7 @@ def test_export_run_rejects_unsafe_or_interrupted_run(tmp_path):
 
 def _sequence_workflow(tmp_path):
     from video2data.shared.lineage.client import Outbox
-    from video2data.core.workflow import Workflow
+    from video2data.core.pipeline.workflow import Workflow
 
     workflow = object.__new__(Workflow)
     workflow.id = RUN_ID
@@ -1250,7 +1250,7 @@ def test_sequence_workflow_stage_order_is_core_only(tmp_path):
 
 def test_sequence_workflow_does_not_call_removed_stages(
         tmp_path, monkeypatch):
-    from video2data.core.workflow import Workflow
+    from video2data.core.pipeline.workflow import Workflow
 
     workflow = _sequence_workflow(tmp_path)
     calls = []
@@ -1272,7 +1272,7 @@ def test_sequence_workflow_does_not_call_removed_stages(
 def test_sequence_only_workflow_freezes_without_legacy_publication(
         tmp_path, monkeypatch):
     from video2data.shared.storage.local import atomic_json
-    from video2data.core import workflow as workflow_module
+    from video2data.core.pipeline import workflow as workflow_module
 
     workflow = _sequence_workflow(tmp_path)
     atomic_json(workflow.run / "environment.json", {"python": "3.12"})
@@ -1301,7 +1301,7 @@ def test_sequence_only_workflow_freezes_without_legacy_publication(
 
 
 def test_sequence_only_workflow_skips_legacy_publication(tmp_path, monkeypatch):
-    from video2data.core.workflow import Workflow
+    from video2data.core.pipeline.workflow import Workflow
 
     workflow = _sequence_workflow(tmp_path)
     calls = []
@@ -1374,7 +1374,7 @@ def test_web_verify_uses_sequence_verification(tmp_path, monkeypatch, capsys):
 
 def test_export_run_recomputes_manual_sequence_verification(
         tmp_path, monkeypatch):
-    from video2data.scripts.pipeline import export_managed_dataset as exporter
+    from video2data.scripts.entrypoints import export_managed_dataset as exporter
 
     _manual_sequence_run(tmp_path)
     monkeypatch.setattr(
@@ -1431,7 +1431,7 @@ def _exportable_sequence_run(tmp_path):
 
 def test_export_run_accepts_completed_manual_sequence_with_artifacts(
         tmp_path):
-    from video2data.scripts.pipeline import export_managed_dataset as exporter
+    from video2data.scripts.entrypoints import export_managed_dataset as exporter
 
     _exportable_sequence_run(tmp_path)
     result = exporter.export_run(tmp_path, RUN_ID, tmp_path / "output", {})
@@ -1442,7 +1442,7 @@ def test_export_run_accepts_completed_manual_sequence_with_artifacts(
 def test_export_run_ignores_verification_failed_on_removed_stages(
         tmp_path):
     from video2data.shared.storage.local import atomic_json
-    from video2data.scripts.pipeline import export_managed_dataset as exporter
+    from video2data.scripts.entrypoints import export_managed_dataset as exporter
 
     run = _exportable_sequence_run(tmp_path)
     atomic_json(run / "state.json", {"execution": "processed"})
@@ -1457,7 +1457,7 @@ def test_export_run_ignores_verification_failed_on_removed_stages(
 
 def test_sequence_mode_never_uses_legacy_resume(tmp_path, monkeypatch):
     from video2data.shared.storage.local import atomic_json
-    from video2data.core.workflow import Workflow
+    from video2data.core.pipeline.workflow import Workflow
 
     workflow = _sequence_workflow(tmp_path)
     atomic_json(workflow.run / "publication.json",
@@ -1493,7 +1493,7 @@ def test_publication_mode_cannot_change_on_resume(tmp_path):
 
 
 def test_failed_sequence_verification_marks_processing_incomplete(tmp_path):
-    from video2data.core.dataset_bundle import managed_exit_code
+    from video2data.core.pipeline.dataset_bundle import managed_exit_code
     from video2data.core.export.snapshot import managed_run_snapshot
 
     sha = "a" * 64
@@ -1538,7 +1538,7 @@ def test_sequence_finalize_restores_state_after_processed_rewrite(
     atomic_json(workflow.run / "reports/sequence_verification.json",
                 _sequence_verification())
     monkeypatch.setattr(
-        "video2data.core.workflow."
+        "video2data.core.pipeline.workflow."
         "verify_sequence_dataset",
         lambda path: {"passed": True, "errors": []})
     result = _fake_sequence_export(tmp_path)
@@ -1568,7 +1568,7 @@ def test_sequence_export_identity_conflict(tmp_path, monkeypatch):
     atomic_json(workflow.run / "reports/sequence_verification.json",
                 _sequence_verification())
     monkeypatch.setattr(
-        "video2data.core.workflow."
+        "video2data.core.pipeline.workflow."
         "verify_sequence_dataset",
         lambda path: {"passed": True, "errors": []})
     first = _fake_sequence_export(tmp_path)
@@ -1592,7 +1592,7 @@ def test_sequence_export_identity_conflict(tmp_path, monkeypatch):
 
 def test_prepare_managed_dataset_finalizes_only_on_success(
         tmp_path, monkeypatch):
-    from video2data.core import dataset_bundle
+    from video2data.core.pipeline import dataset_bundle
 
     runtime = {
         "root": str(tmp_path / "processing"),
@@ -1676,7 +1676,7 @@ def _outbox_events(run):
 
 def test_sequence_finalize_is_idempotent(tmp_path, monkeypatch):
     from video2data.shared.storage.local import atomic_json
-    from video2data.core import workflow as workflow_module
+    from video2data.core.pipeline import workflow as workflow_module
 
     workflow = _sequence_workflow(tmp_path)
     workflow.history = [{"stage": "vipe",
@@ -1715,7 +1715,7 @@ def test_sequence_finalize_recovers_after_interruption(tmp_path, monkeypatch):
     atomic_json(workflow.run / "reports/sequence_verification.json",
                 _sequence_verification())
     monkeypatch.setattr(
-        "video2data.core.workflow."
+        "video2data.core.pipeline.workflow."
         "verify_sequence_dataset",
         lambda path: {"passed": True, "errors": []})
     result = _fake_sequence_export(tmp_path)
@@ -1800,7 +1800,7 @@ def _prediction_run(tmp_path):
 
 
 def test_export_run_accepts_sequence_only_run(tmp_path):
-    from video2data.scripts.pipeline.export_managed_dataset import export_run
+    from video2data.scripts.entrypoints.export_managed_dataset import export_run
     from video2data.core.verify.sequence_bundle import (
         verify_sequence_dataset,
     )
@@ -1819,7 +1819,7 @@ def test_export_run_accepts_sequence_only_run(tmp_path):
 def test_export_run_rejects_failed_sequence_verification(
         tmp_path):
     from video2data.shared.storage.local import atomic_json
-    from video2data.scripts.pipeline.export_managed_dataset import export_run
+    from video2data.scripts.entrypoints.export_managed_dataset import export_run
 
     run = tmp_path / "runs" / RUN_ID
     run.mkdir(parents=True)
@@ -1844,7 +1844,7 @@ def test_export_run_rejects_failed_sequence_verification(
 ])
 def test_export_run_rejects_non_success_states(tmp_path, state):
     from video2data.shared.storage.local import atomic_json
-    from video2data.scripts.pipeline.export_managed_dataset import export_run
+    from video2data.scripts.entrypoints.export_managed_dataset import export_run
 
     run = tmp_path / "runs" / RUN_ID
     run.mkdir(parents=True)
@@ -1859,7 +1859,7 @@ def test_export_run_rejects_non_success_states(tmp_path, state):
 
 def test_export_run_accepts_legacy_run_without_publication(tmp_path):
     from video2data.shared.storage.local import atomic_json
-    from video2data.scripts.pipeline.export_managed_dataset import export_run
+    from video2data.scripts.entrypoints.export_managed_dataset import export_run
 
     run = tmp_path / "runs" / RUN_ID
     run.mkdir(parents=True)
@@ -1878,7 +1878,7 @@ def test_export_run_accepts_legacy_run_without_publication(tmp_path):
 def test_run_config_and_pure_export_share_dataset_identity(tmp_path):
     from video2data.shared.storage.local import atomic_json
     from video2data.shared.configs.run_config import export_config, load_run_config
-    from video2data.scripts.pipeline.export_managed_dataset import export_run
+    from video2data.scripts.entrypoints.export_managed_dataset import export_run
 
     run = tmp_path / "runs" / RUN_ID
     run.mkdir(parents=True)
@@ -1916,7 +1916,7 @@ def test_run_config_and_pure_export_share_dataset_identity(tmp_path):
 
 
 def test_export_cli_uses_configured_output_root(tmp_path, monkeypatch):
-    from video2data.scripts.pipeline import export_managed_dataset as cli
+    from video2data.scripts.entrypoints import export_managed_dataset as cli
 
     output = tmp_path / "out"
     config_path = tmp_path / "run.yaml"
@@ -1946,8 +1946,8 @@ def test_export_cli_uses_configured_output_root(tmp_path, monkeypatch):
 
 
 def test_code_snapshot_paths_are_package_relative():
-    from video2data.core.workflow import snapshot
+    from video2data.core.pipeline.workflow import snapshot
     records, payload = snapshot()
     assert records and payload
     assert all(record["path"].startswith("video2data/") for record in records)
-    assert any(record["path"] == "video2data/core/workflow.py" for record in records)
+    assert any(record["path"] == "video2data/core/pipeline/workflow.py" for record in records)

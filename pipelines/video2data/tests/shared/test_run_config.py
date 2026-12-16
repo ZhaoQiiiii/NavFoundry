@@ -330,7 +330,7 @@ def test_export_config_and_paths():
 
 
 def test_sequence_config_inherits_single_format(tmp_path):
-    root = Path(__file__).resolve().parents[3] / "pipelines/video2data/shared/configs"
+    root = Path(__file__).resolve().parents[4] / "pipelines/video2data/shared/configs"
     overlay = write_config(
         tmp_path / "sequence.yaml", "export: {data_format: sequence}\n")
     config, _sources = load_run_config_with_sources(
@@ -362,7 +362,7 @@ def test_resolved_config_snapshot_has_hashes(tmp_path):
 
 
 def test_run_cli_uses_yaml_overlay_and_cli_override(tmp_path, monkeypatch, capsys):
-    from video2data.scripts.pipeline import run_video_dataset as cli
+    from video2data.scripts.entrypoints import run_video_dataset as cli
 
     base = tmp_path / "base.yaml"
     overlay = tmp_path / "overlay.yaml"
@@ -405,7 +405,7 @@ def test_run_cli_uses_yaml_overlay_and_cli_override(tmp_path, monkeypatch, capsy
 
 
 def test_shipped_base_and_example_load():
-    root = Path(__file__).resolve().parents[3] / "pipelines/video2data/shared/configs"
+    root = Path(__file__).resolve().parents[4] / "pipelines/video2data/shared/configs"
     base = load_run_config(root / "base.yaml")
     assert base["profile"] == "zero-foundry"
     assert "schema_version" not in base
@@ -436,7 +436,7 @@ def test_legacy_schema_and_profile_are_rejected(tmp_path):
 
 
 def test_run_cli_accepts_extends_config_and_records_sources(tmp_path, monkeypatch):
-    from video2data.scripts.pipeline import run_video_dataset as cli
+    from video2data.scripts.entrypoints import run_video_dataset as cli
 
     base = write_config(tmp_path / "base.yaml", full_config_yaml())
     child = write_config(tmp_path / "child.yaml",
@@ -467,7 +467,7 @@ def test_run_cli_accepts_extends_config_and_records_sources(tmp_path, monkeypatc
 
 def test_managed_cli_video_override_removes_input_dir_and_applies_overlay(
         tmp_path, monkeypatch):
-    from video2data.scripts.pipeline import run_video_dataset as cli
+    from video2data.scripts.entrypoints import run_video_dataset as cli
 
     base = write_config(tmp_path / "base.yaml", full_config_yaml())
     overlay = write_config(tmp_path / "overlay.yaml",
@@ -500,7 +500,7 @@ def test_managed_cli_video_override_removes_input_dir_and_applies_overlay(
 def test_unversioned_data_format_matches_yaml_and_schema():
     from video2data.shared.configs.run_config import DATA_FORMATS, DEFAULT_DATA_FORMAT
 
-    root = Path(__file__).resolve().parents[3]
+    root = Path(__file__).resolve().parents[4]
     configs = root / "pipelines/video2data/shared/configs"
     base = load_run_config(configs / "base.yaml")
     example = load_run_config(configs / "example.yaml")
@@ -623,7 +623,7 @@ def test_registry_only_lists_current_operators():
 
 
 def test_shipped_configs_have_no_removed_fields():
-    root = Path(__file__).resolve().parents[3] / "pipelines/video2data/shared/configs"
+    root = Path(__file__).resolve().parents[4] / "pipelines/video2data/shared/configs"
     base = load_run_config(root / "base.yaml")
     example = load_run_config(root / "example.yaml")
     for config in (base, example):
@@ -633,7 +633,7 @@ def test_shipped_configs_have_no_removed_fields():
 
 
 def test_run_config_schema_has_no_removed_legacy_definitions():
-    root = Path(__file__).resolve().parents[3]
+    root = Path(__file__).resolve().parents[4]
     schema = read_json(root / "pipelines/video2data/shared/schemas/run_config.schema.json")
     for name in ("modelService", "criteriaTask", "badcasePreset",
                  "variationChange", "generationParameters", "assetPreset",

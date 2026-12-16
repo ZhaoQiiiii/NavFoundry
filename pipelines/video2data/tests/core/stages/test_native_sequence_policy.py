@@ -41,7 +41,7 @@ def test_images_are_paused_before_cache_reuse():
 
 def test_source_preparation_cli_keeps_arguments(tmp_path):
     environment = os.environ.copy()
-    environment["PYTHONPATH"] = str(Path(__file__).resolve().parents[2])
+    environment["PYTHONPATH"] = str(Path(__file__).resolve().parents[4])
     result = subprocess.run(
         [sys.executable, "-m",
          "video2data.core.stages.register.sources.sample_sets", "--help"],
