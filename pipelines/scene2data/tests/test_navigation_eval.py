@@ -824,9 +824,9 @@ class CollectionSceneDiscoveryTests(unittest.TestCase):
                      sequence_id=None):
         write_trajectory_sample(directory)
         record = {
-            "schema": "zero-foundry/sample-v1", "status": "ok",
+            "schema": "zero-foundry/sequence", "status": "ok",
             "exit_code": 0, "frames": 3, "rgb_frames": 0,
-            "depth_frames": 3, "record_color": 0, "record_depth": 1,
+            "depth_frames": 3, "record_color": False, "record_depth": True,
         }
         if group_id is not None:
             record["group_id"] = group_id

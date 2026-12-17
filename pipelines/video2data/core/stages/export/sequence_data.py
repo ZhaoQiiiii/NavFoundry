@@ -25,6 +25,7 @@ from video2data.core.shared.contracts.sequence_bundle import (
     build_sequence_identity,
     build_source_rows,
 )
+from shared.sequence_data.normalize import normalize_pose_sequence
 from video2data.core.stages.export.source_splits import assign_source_splits
 
 DEPTH_CHUNK_FRAMES = 32
@@ -284,14 +285,15 @@ def measured_fps(timestamps):
 
 
 def write_sequence_meta(folder, timestamps, height, width, coordinate_domain,
-                        intrinsics_source, native_intrinsics):
+                        intrinsics_source, native_intrinsics,
+                        world_from_sequence):
     meta = {
         "depth_scale_m": 1.0,
         "depth_invalid_value": "nan",
         "timestamps_unit": "seconds",
         "time_sampling": "source_pts",
         "fps": measured_fps(timestamps),
-        "state_frame": "estimated_world",
+        "state_frame": "world",
         "coordinate_domain": coordinate_domain,
         "pose_subject": "camera",
         "subject_axes": "OpenCV_right_down_forward",
@@ -301,7 +303,7 @@ def write_sequence_meta(folder, timestamps, height, width, coordinate_domain,
         "scale_status": "predicted_metric",
         "ground_truth_fields": [],
         "state_sources": {"p": "vipe_estimated", "q": "vipe_estimated"},
-        "goal_kind": "unavailable",
+        "world_from_sequence": world_from_sequence,
         "camera": {
             "width": int(width),
             "height": int(height),
@@ -400,6 +402,8 @@ def write_sequence_data(staging_root, sources, clips, policy):
         if export_color and receipt is None:
             raise ValueError("image_geometry_unverified")
         p, q = decompose_camera_to_world(poses)
+        normalized, world_from_sequence = normalize_pose_sequence(p, q)
+        p, q = normalized["p"], normalized["q"]
 
         folder = safe_child(sequences_root, identity["relative_path"])
         folder.mkdir(parents=True, exist_ok=True)
@@ -430,7 +434,7 @@ def write_sequence_data(staging_root, sources, clips, policy):
         height, width = depth.shape[1], depth.shape[2]
         write_sequence_meta(folder, times, height, width,
                             clip["coordinate_domain"], intrinsics_source,
-                            native_intrinsics)
+                            native_intrinsics, world_from_sequence)
         record_color = False
         if export_color:
             write_rgb_atomic(

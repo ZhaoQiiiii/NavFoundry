@@ -31,12 +31,17 @@ class SampleBufferTests(unittest.TestCase):
             quat=(1.0, 0.0, 0.0, 0.0),
         )
         counts = buffer.finalize(self.root)
-        self.assertEqual(counts, SampleCounts(1, 1, 1))
+        self.assertEqual(
+            (counts.frames, counts.rgb_frames, counts.depth_frames),
+            (1, 1, 1))
         self.assertEqual(np.load(self.root / "rgb.npy").shape, (1, 4, 5, 3))
-        self.assertEqual(np.load(self.root / "depth.npy").dtype, np.uint16)
+        depth = np.load(self.root / "depth.npy")
+        self.assertEqual(depth.dtype, np.float32)
+        self.assertAlmostEqual(float(depth[0, 0, 0]), 5.0, places=6)
         self.assertEqual(np.load(self.root / "timestamps.npy").shape, (1,))
         with np.load(self.root / "trajectory.npz") as data:
             self.assertEqual(data["p"].shape, (1, 3))
+            self.assertEqual(data["p"].dtype, np.float64)
         for legacy in ("state.npy", "quat.npy", "expert.npz"):
             self.assertFalse((self.root / legacy).exists(), legacy)
         self.assertEqual(buffer.frame_count, 0)
@@ -135,13 +140,14 @@ class SampleBufferTests(unittest.TestCase):
         self.assertEqual(counts.frames, 5)
         np.testing.assert_allclose(np.diff(saved), 1 / 30, atol=1e-9)
         self.assertAlmostEqual(1.0 / np.median(np.diff(saved)), 30.0, places=6)
-        np.testing.assert_array_equal(
-            np.load(self.root / "depth.npy")[:, 0, 0], [1, 3, 3, 4, 4])
+        np.testing.assert_allclose(
+            np.load(self.root / "depth.npy")[:, 0, 0],
+            np.asarray([1, 3, 3, 4, 4]) * 0.001, atol=1e-6)
         with np.load(self.root / "trajectory.npz") as data:
             np.testing.assert_allclose(
                 data["p"][:, 0],
                 np.interp(saved, timestamps, [0, 1, 2, 3]), atol=1e-6)
-            self.assertEqual(data["p"].dtype, np.float32)
+            self.assertEqual(data["p"].dtype, np.float64)
             self.assertTrue(bool(np.all(np.isfinite(data["a"]))))
 
     def test_finalize_without_fps_keeps_source_timestamps(self):
@@ -168,13 +174,14 @@ class SampleBufferTests(unittest.TestCase):
         for index, timestamp in enumerate(timestamps):
             buffer.append_frame(
                 np.full((1, 1, 3), index, dtype=np.uint8),
-                np.full((1, 1), index, dtype=np.uint16),
+                np.full((1, 1), index + 1, dtype=np.uint16),
                 timestamp,
                 state=(0.0,) * 12, quat=(1.0, 0.0, 0.0, 0.0))
         buffer.finalize(self.root)
         rgb = np.load(self.root / "rgb.npy")[:, 0, 0, 0]
         depth = np.load(self.root / "depth.npy")[:, 0, 0]
-        np.testing.assert_array_equal(rgb, depth)
+        np.testing.assert_array_equal(
+            rgb, np.rint(depth * 1000.0).astype(int) - 1)
 
 
 if __name__ == "__main__":

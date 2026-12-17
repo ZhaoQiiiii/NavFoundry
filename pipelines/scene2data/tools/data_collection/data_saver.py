@@ -326,7 +326,6 @@ class DataSaver:
             try:
                 counts = self.sample.finalize(Path(self.output_dir))
                 self._write_meta(counts)
-                self.write_goal()
             except Exception as exc:
                 self._fail_finalize(exc)
                 return False
@@ -353,13 +352,42 @@ class DataSaver:
         if self.depth_size is not None:
             camera = resize_camera(
                 camera, self.depth_size[0], self.depth_size[1])
+        camera["intrinsics_source"] = (
+            "meta_camera" if camera.get("K") is not None else "unavailable")
+        camera["body_extrinsics"] = None
+        dataset = os.environ.get("DATASET_NAME", "").strip()
+        scene = os.environ.get("TARGET_SCENE_NAME", "").strip()
+        parts = [part for part in (dataset, scene) if part]
+        domain = "scene:" + ("/".join(parts) if parts
+                             else Path(self.output_dir).name)
         payload = {
-            "camera": camera,
-            "depth_scale_m": 0.001,
+            "depth_scale_m": 1.0,
+            "depth_invalid_value": "nan",
             "timestamps_unit": "seconds",
+            "time_sampling": ("uniform" if _uniform_timeline(timestamps)
+                              else "source_pts"),
             "fps": _measured_fps(timestamps),
             "state_frame": "world",
+            "coordinate_domain": domain,
+            "pose_subject": "body",
+            "subject_axes": "unspecified",
+            "reference_axes": "unspecified",
             "orientation_order": "wxyz",
+            "orientation_semantics": "reference_from_subject",
+            "scale_status": "simulator_metric",
+            "ground_truth_fields": ["depth", "p", "v", "q"],
+            "state_sources": {
+                "p": "simulator_odom",
+                "v": "simulator_odom",
+                "q": "simulator_odom",
+                "a": "finite_difference",
+                "j": "finite_difference",
+            },
+            "world_from_sequence": (
+                counts.world_from_sequence
+                if getattr(counts, "world_from_sequence", None) is not None
+                else np.eye(4).tolist()),
+            "camera": camera,
         }
         path = Path(self.output_dir) / "meta.json"
         tmp = path.with_name(path.name + ".tmp")
@@ -384,26 +412,6 @@ class DataSaver:
         return (isinstance(frame_id, str) and bool(frame_id.strip())
                 and isinstance(width, int) and width > 0
                 and isinstance(height, int) and height > 0)
-
-    def write_goal(self):
-        with self.lock:
-            if self.goal_pose is None:
-                raise RuntimeError("goal is missing")
-            self.goal_frozen = True
-            payload = {
-                "frame": "world",
-                "position": [float(value)
-                             for value in self.goal_pose["position"]],
-                "orientation": [float(value)
-                                for value in self.goal_pose["orientation"]],
-            }
-        path = Path(self.output_dir) / "goal.json"
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2,
-                       sort_keys=True, allow_nan=False) + "\n",
-            encoding="utf-8")
-        os.replace(tmp, path)
 
     def sigterm_handler(self, signum, frame):
         if self._shutting_down:
@@ -702,6 +710,14 @@ def _measured_fps(timestamps):
     if diffs.size == 0:
         return None
     return float(1.0 / np.median(diffs))
+
+
+def _uniform_timeline(timestamps):
+    values = np.asarray(timestamps, dtype=np.float64)
+    if len(values) < 2:
+        return False
+    diffs = np.diff(values)
+    return bool(np.allclose(diffs, np.median(diffs), rtol=1e-6, atol=1e-9))
 
 
 if __name__ == "__main__":

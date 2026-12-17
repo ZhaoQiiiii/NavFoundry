@@ -19,13 +19,13 @@ except ImportError:  # discover -s tests imports top-level modules
 def write_published_sample(root, frames=3, status="ok", **record_overrides):
     root = write_trajectory_sample(root, frames)
     record = {
-        "schema": "zero-foundry/sample-v1",
+        "schema": "zero-foundry/sequence",
         "status": status,
         "frames": frames,
         "rgb_frames": 0,
         "depth_frames": frames,
-        "record_color": 0,
-        "record_depth": 1,
+        "record_color": False,
+        "record_depth": True,
         "exit_code": 0,
     }
     record.update(record_overrides)
@@ -99,12 +99,12 @@ class CaptureManifestTests(unittest.TestCase):
         errors, _ = manifest.validate_group(group, 1)
         self.assertIn("missing depth.npy", "\n".join(errors))
 
-    def test_missing_goal_is_rejected(self):
+    def test_goal_file_is_not_required(self):
         group = self.root / "group"
         write_published_sample(group / "1", frames=2)
-        (group / "1" / "goal.json").unlink()
+        self.assertFalse((group / "1" / "goal.json").exists())
         errors, _ = manifest.validate_group(group, 1)
-        self.assertIn("missing goal.json", "\n".join(errors))
+        self.assertEqual(errors, [])
 
     def test_missing_meta_is_rejected(self):
         group = self.root / "group"
@@ -128,21 +128,11 @@ class CaptureManifestTests(unittest.TestCase):
         write_published_sample(group / "1", frames=2)
         with np.load(group / "1" / "trajectory.npz") as data:
             arrays = {key: data[key] for key in data.files}
-        arrays["p"] = arrays["p"].astype(np.float64)
+        arrays["p"] = arrays["p"].astype(np.float32)
         np.savez(group / "1" / "trajectory.npz", **arrays)
         errors, _ = manifest.validate_group(group, 1)
-        self.assertIn("trajectory p dtype must be float32", "\n".join(errors))
+        self.assertIn("trajectory p dtype must be float64", "\n".join(errors))
 
-    def test_zero_goal_quaternion_is_rejected(self):
-        group = self.root / "group"
-        write_published_sample(group / "1", frames=2)
-        goal_path = group / "1" / "goal.json"
-        goal = json.loads(goal_path.read_text())
-        goal["orientation"] = [0, 0, 0, 0]
-        goal_path.write_text(json.dumps(goal))
-        errors, _ = manifest.validate_group(group, 1)
-        self.assertIn("goal orientation must be a unit quaternion",
-                      "\n".join(errors))
 
     def test_camera_missing_intrinsics_is_rejected(self):
         group = self.root / "group"
@@ -173,7 +163,7 @@ class CaptureManifestTests(unittest.TestCase):
     def test_enabled_color_missing_rgb_is_rejected(self):
         group = self.root / "group"
         write_published_sample(group / "1", frames=2,
-                               record_color=1, rgb_frames=2)
+                               record_color=True, rgb_frames=2)
         errors, _ = manifest.validate_group(group, 1)
         self.assertIn("missing rgb.npy for enabled color", "\n".join(errors))
 

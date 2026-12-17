@@ -23,7 +23,7 @@ def write_sample(root, timestamps, status="ok"):
             state=(float(index), 0.0, 0.0, 1.0, 0.0, 0.0,
                    0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
             quat=(1.0, 0.0, 0.0, 0.0))
-    buffer.finalize(root)
+    counts = buffer.finalize(root)
     measured = (1.0 / np.median(np.diff(timestamps))
                 if len(timestamps) > 1 else None)
     (root / "meta.json").write_text(json.dumps({
@@ -32,18 +32,31 @@ def write_sample(root, timestamps, status="ok"):
             "K": [1, 0, 1.5, 0, 1, 1, 0, 0, 1], "D": [0] * 5,
             "R": np.eye(3).reshape(-1).tolist(),
             "P": [1, 0, 1.5, 0, 0, 1, 1, 0, 0, 0, 1, 0],
-            "pitch_deg": 0.0, "pitch_source": "identity_extrinsics"},
-        "depth_scale_m": 0.001, "timestamps_unit": "seconds",
+            "pitch_deg": 0.0, "pitch_source": "identity_extrinsics",
+            "intrinsics_source": "meta_camera", "body_extrinsics": None},
+        "depth_scale_m": 1.0, "depth_invalid_value": "nan",
+        "timestamps_unit": "seconds",
+        "time_sampling": "uniform" if len(timestamps) > 1 else "source_pts",
         "fps": measured, "state_frame": "world",
-        "orientation_order": "wxyz"}, sort_keys=True, indent=2) + "\n")
-    (root / "goal.json").write_text(json.dumps({
-        "frame": "world", "position": [1.0, 2.0, 3.0],
-        "orientation": [1.0, 0.0, 0.0, 0.0]}) + "\n")
+        "coordinate_domain": "scene:test",
+        "pose_subject": "body", "subject_axes": "unspecified",
+        "reference_axes": "unspecified", "orientation_order": "wxyz",
+        "orientation_semantics": "reference_from_subject",
+        "scale_status": "simulator_metric",
+        "ground_truth_fields": ["depth", "p", "v", "q"],
+        "state_sources": {
+            "p": "simulator_odom", "v": "simulator_odom",
+            "q": "simulator_odom", "a": "finite_difference",
+            "j": "finite_difference"},
+        "world_from_sequence": counts.world_from_sequence},
+        sort_keys=True, indent=2) + "\n")
     (root / "record.json").write_text(json.dumps({
-        "schema": "zero-foundry/sample-v1", "status": status,
+        "schema": "zero-foundry/sequence", "status": status,
+        "producer": "scene2data", "sequence_id": "g001_t001",
+        "coordinate_domain": "scene:test",
         "frames": len(timestamps), "rgb_frames": 0,
-        "depth_frames": len(timestamps), "record_color": 0,
-        "record_depth": 1, "exit_code": 0,
+        "depth_frames": len(timestamps), "record_color": False,
+        "record_depth": True, "exit_code": 0,
         "dataset": "InteriorGS", "scene": "scene",
         "group_id": "1", "target_index": 1,
         "target_type": "point", "v_cmd_mps": 3.0,

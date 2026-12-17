@@ -522,10 +522,10 @@ class CollectionRuntimeTests(unittest.TestCase):
                 'temp="${TEMP_DIR:-$COLLECTION_ROOT/temp}"\n'
                 'printf \'%s\\n\' "${GROUP_ID:-}" > "$GROUP_ENV_FILE"\n'
                 'mkdir -p "$temp/collect_data/1" "$temp/collect_data/2"\n'
-                "echo '{\"schema\":\"zero-foundry/sample-v1\","
+                "echo '{\"schema\":\"zero-foundry/sequence\","
                 "\"status\":\"ok\",\"frames\":10,\"rgb_frames\":0,"
-                "\"depth_frames\":10,\"record_color\":0,"
-                "\"record_depth\":1,\"exit_code\":0,"
+                "\"depth_frames\":10,\"record_color\":false,"
+                "\"record_depth\":true,\"exit_code\":0,"
                 "\"group_id\":\"1\",\"target_index\":1,"
                 "\"sequence_id\":\"g001_t001\"}' "
                 '> "$temp/collect_data/1/record.json"\n'
@@ -788,19 +788,22 @@ class CollectionRuntimeTests(unittest.TestCase):
             target = scene_data / f"g001_t{index:03d}"
             target.mkdir(parents=True)
             (target / "record.json").write_text(json.dumps({
-                "schema": "zero-foundry/sample-v1",
+                "schema": "zero-foundry/sequence",
                 "status": "ok", "exit_code": 0,
                 "group_id": "1", "target_index": index,
                 "sequence_id": target.name,
             }), encoding="utf-8")
+            (target / "meta.json").write_text(json.dumps({
+                "world_from_sequence": np.eye(4).tolist(),
+            }), encoding="utf-8")
             np.savez(
                 target / "trajectory.npz",
-                p=np.tile(np.asarray(position, dtype=np.float32), (2, 1)),
-                v=np.zeros((2, 3), dtype=np.float32),
-                a=np.zeros((2, 3), dtype=np.float32),
-                j=np.zeros((2, 3), dtype=np.float32),
+                p=np.tile(np.asarray(position, dtype=np.float64), (2, 1)),
+                v=np.zeros((2, 3), dtype=np.float64),
+                a=np.zeros((2, 3), dtype=np.float64),
+                j=np.zeros((2, 3), dtype=np.float64),
                 q=np.tile(np.array([1.0, 0.0, 0.0, 0.0],
-                                   dtype=np.float32), (2, 1)),
+                                   dtype=np.float64), (2, 1)),
             )
         state_dir = scene_data
         (state_dir / "states.json").write_text(json.dumps({

@@ -13,7 +13,7 @@ from sample_layout import (  # noqa: E402
     scene_sequence_name,
 )
 
-SAMPLE_SCHEMA = "zero-foundry/sample-v1"
+SAMPLE_SCHEMA = "zero-foundry/sequence"
 
 
 def write_record(directory, identity=None, status="ok", exit_code=0):

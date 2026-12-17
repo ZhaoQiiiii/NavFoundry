@@ -17,10 +17,76 @@ class SampleCounts:
     frames: int
     rgb_frames: int
     depth_frames: int
+    world_from_sequence: object = None
 
 
 class SampleBufferFull(RuntimeError):
     pass
+
+
+def _quat_normalize(q):
+    q = np.asarray(q, dtype=np.float64)
+    norms = np.linalg.norm(q, axis=-1, keepdims=True)
+    if bool(np.any(norms <= 0)):
+        raise ValueError("quaternion must be non-zero")
+    return q / norms
+
+
+def _quat_conjugate(q):
+    q = np.asarray(q, dtype=np.float64)
+    result = q.copy()
+    result[..., 1:] *= -1.0
+    return result
+
+
+def _quat_multiply(left, right):
+    lw, lx, ly, lz = np.moveaxis(np.asarray(left, dtype=np.float64), -1, 0)
+    rw, rx, ry, rz = np.moveaxis(np.asarray(right, dtype=np.float64), -1, 0)
+    return np.stack([
+        lw * rw - lx * rx - ly * ry - lz * rz,
+        lw * rx + lx * rw + ly * rz - lz * ry,
+        lw * ry - lx * rz + ly * rw + lz * rx,
+        lw * rz + lx * ry - ly * rx + lz * rw,
+    ], axis=-1)
+
+
+def _rotation_from_quat(q):
+    w, x, y, z = _quat_normalize(q)
+    return np.asarray([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w),
+         2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z),
+         2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w),
+         1 - 2 * (x * x + y * y)],
+    ], dtype=np.float64)
+
+
+def _normalize_pose_sequence(p, q, v, a, j):
+    p = np.asarray(p, dtype=np.float64)
+    q = _quat_normalize(q)
+    if not len(p):
+        raise ValueError("sample has no frames")
+    p0 = p[0].copy()
+    q0 = q[0].copy()
+    rotation = _rotation_from_quat(q0)
+    inverse = _quat_conjugate(q0)
+    p_normalized = (p - p0) @ rotation
+    q_normalized = _quat_normalize(_quat_multiply(inverse[None, :], q))
+    for row in range(1, len(q_normalized)):
+        if float(np.dot(q_normalized[row], q_normalized[row - 1])) < 0.0:
+            q_normalized[row] = -q_normalized[row]
+    if float(np.dot(q_normalized[0], [1.0, 0.0, 0.0, 0.0])) < 0.0:
+        q_normalized *= -1.0
+    derivatives = {
+        "v": np.asarray(v, dtype=np.float64) @ rotation,
+        "a": np.asarray(a, dtype=np.float64) @ rotation,
+        "j": np.asarray(j, dtype=np.float64) @ rotation,
+    }
+    world = np.eye(4, dtype=np.float64)
+    world[:3, :3] = rotation
+    world[:3, 3] = p0
+    return {"p": p_normalized, "q": q_normalized, **derivatives}, world.tolist()
 
 
 class SampleBuffer:
@@ -116,6 +182,9 @@ class SampleBuffer:
                     quat = resampled.quaternions.astype(np.float32)
             self._fill_derivatives(state, timestamps)
             frames = len(timestamps)
+            normalized, world_from_sequence = _normalize_pose_sequence(
+                state[:, 0:3], quat, state[:, 3:6],
+                state[:, 6:9], state[:, 9:12])
 
             if self.record_color:
                 selected = [self._rgb[index] for index in frame_indices]
@@ -124,19 +193,26 @@ class SampleBuffer:
                     (frames, self._height, self._width, 3), selected)
             if self.record_depth:
                 selected = [self._depth[index] for index in frame_indices]
+
+                def depth_metres():
+                    for frame in selected:
+                        values = frame.astype(np.float32) * np.float32(0.001)
+                        values[frame == 0] = np.nan
+                        yield values
+
                 self._write_frames(
-                    output_dir / "depth.npy", np.uint16,
-                    (frames, self._height, self._width), selected)
+                    output_dir / "depth.npy", np.float32,
+                    (frames, self._height, self._width), depth_metres())
             self._write_array(output_dir / "timestamps.npy", timestamps)
 
             trajectory_tmp = output_dir / "trajectory.tmp.npz"
             np.savez(
                 trajectory_tmp,
-                p=state[:, 0:3],
-                v=state[:, 3:6],
-                a=state[:, 6:9],
-                j=state[:, 9:12],
-                q=quat,
+                p=normalized["p"],
+                v=normalized["v"],
+                a=normalized["a"],
+                j=normalized["j"],
+                q=normalized["q"],
             )
             os.replace(trajectory_tmp, output_dir / "trajectory.npz")
 
@@ -144,6 +220,7 @@ class SampleBuffer:
                 frames=frames,
                 rgb_frames=frames if self.record_color else 0,
                 depth_frames=frames if self.record_depth else 0,
+                world_from_sequence=world_from_sequence,
             )
             self.clear()
             return counts

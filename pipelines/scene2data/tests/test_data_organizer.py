@@ -23,9 +23,9 @@ def write_source_sample(directory, group_id="1", target_index=1,
     directory = Path(directory)
     write_trajectory_sample(directory)
     record = {
-        "schema": "zero-foundry/sample-v1", "status": "ok", "exit_code": 0,
+        "schema": "zero-foundry/sequence", "status": "ok", "exit_code": 0,
         "frames": 3, "rgb_frames": 0, "depth_frames": 3,
-        "record_color": 0, "record_depth": 1, "group_id": group_id,
+        "record_color": False, "record_depth": True, "group_id": group_id,
         "target_index": target_index,
         "sequence_id": sequence_id or scene_sequence_name(
             group_id, target_index),

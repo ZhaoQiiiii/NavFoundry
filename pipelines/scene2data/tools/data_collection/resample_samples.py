@@ -2,6 +2,7 @@
 """Rewrite existing finalized samples onto a uniform fixed-rate time grid."""
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -75,6 +76,9 @@ def resample_sample_dir(sample_dir, fps=30.0, apply=False):
 
     converting_path = record_path.with_name("record.json.converting")
     os.replace(record_path, converting_path)
+    meta_path = sample_dir / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    old_world = meta.get("world_from_sequence")
     buffer = SampleBuffer(
         record_color=rgb is not None, record_depth=True, fps=fps)
     for index in range(source_frames):
@@ -85,14 +89,27 @@ def resample_sample_dir(sample_dir, fps=30.0, apply=False):
             float(velocities[index, 2]),
             0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
         )
+        depth_frame = np.asarray(depth[index])
+        depth_mm = np.where(
+            np.isfinite(depth_frame) & (depth_frame > 0),
+            np.rint(depth_frame * 1000.0), 0).astype(np.uint16)
         buffer.append_frame(
             rgb[index] if rgb is not None else None,
-            depth[index], timestamps[index], state, quaternions[index])
+            depth_mm, timestamps[index], state, quaternions[index])
     counts = buffer.finalize(sample_dir)
 
-    meta_path = sample_dir / "meta.json"
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
     meta["fps"] = measured_fps(np.load(sample_dir / "timestamps.npy"))
+    meta["time_sampling"] = "uniform"
+    if old_world is not None:
+        try:
+            meta["world_from_sequence"] = (
+                np.asarray(old_world, dtype=np.float64)
+                @ np.asarray(counts.world_from_sequence,
+                             dtype=np.float64)).tolist()
+        except (TypeError, ValueError):
+            meta["world_from_sequence"] = counts.world_from_sequence
+    else:
+        meta["world_from_sequence"] = counts.world_from_sequence
     write_json(meta_path, meta)
 
     summary = summarize_sample(sample_dir)
@@ -103,6 +120,16 @@ def resample_sample_dir(sample_dir, fps=30.0, apply=False):
     record["frames"] = int(counts.frames)
     record["rgb_frames"] = int(counts.rgb_frames)
     record["depth_frames"] = int(counts.depth_frames)
+    files = {}
+    for name in ("depth.npy", "trajectory.npz", "timestamps.npy",
+                 "meta.json", "rgb.npy"):
+        path = sample_dir / name
+        if path.is_file():
+            files[name] = {
+                "bytes": path.stat().st_size,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            }
+    record["files"] = files
     write_json(record_path, record)
     converting_path.unlink()
 

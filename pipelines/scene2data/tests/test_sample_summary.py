@@ -18,31 +18,45 @@ from sample_summary import shell_exports, summarize_sample  # noqa: E402
 def write_trajectory_sample(root, frames=3):
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
-    np.save(root / "depth.npy", np.zeros((frames, 4, 5), dtype=np.uint16))
+    np.save(root / "depth.npy",
+            np.full((frames, 4, 5), 2.5, dtype=np.float32))
     np.savez(
         root / "trajectory.npz",
-        p=np.zeros((frames, 3), dtype=np.float32),
-        v=np.zeros((frames, 3), dtype=np.float32),
-        a=np.zeros((frames, 3), dtype=np.float32),
-        j=np.zeros((frames, 3), dtype=np.float32),
-        q=np.tile(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32),
+        p=np.zeros((frames, 3), dtype=np.float64),
+        v=np.zeros((frames, 3), dtype=np.float64),
+        a=np.zeros((frames, 3), dtype=np.float64),
+        j=np.zeros((frames, 3), dtype=np.float64),
+        q=np.tile(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float64),
                   (frames, 1)),
     )
     np.save(root / "timestamps.npy",
             np.arange(frames, dtype=np.float64) / 30.0)
-    (root / "goal.json").write_text(json.dumps({
-        "frame": "world", "position": [0, 0, 0],
-        "orientation": [1, 0, 0, 0]}))
     (root / "meta.json").write_text(json.dumps({
         "camera": {
             "frame_id": "camera", "width": 5, "height": 4,
             "K": [1, 0, 2, 0, 1, 2, 0, 0, 1], "D": [0] * 5,
             "R": np.eye(3).reshape(-1).tolist(),
             "P": [1, 0, 2, 0, 0, 1, 2, 0, 0, 0, 1, 0],
-            "pitch_deg": 0.0, "pitch_source": "identity_extrinsics"},
-        "depth_scale_m": 0.001, "timestamps_unit": "seconds",
+            "pitch_deg": 0.0, "pitch_source": "identity_extrinsics",
+            "intrinsics_source": "meta_camera", "body_extrinsics": None},
+        "depth_scale_m": 1.0, "depth_invalid_value": "nan",
+        "timestamps_unit": "seconds",
+        "time_sampling": "uniform",
         "fps": 30.0 if frames > 1 else None,
-        "state_frame": "world", "orientation_order": "wxyz"}))
+        "state_frame": "world",
+        "coordinate_domain": "scene:test",
+        "pose_subject": "body",
+        "subject_axes": "unspecified",
+        "reference_axes": "unspecified",
+        "orientation_order": "wxyz",
+        "orientation_semantics": "reference_from_subject",
+        "scale_status": "simulator_metric",
+        "ground_truth_fields": ["depth", "p", "v", "q"],
+        "state_sources": {
+            "p": "simulator_odom", "v": "simulator_odom",
+            "q": "simulator_odom", "a": "finite_difference",
+            "j": "finite_difference"},
+        "world_from_sequence": np.eye(4).tolist()}))
     return root
 
 
@@ -93,11 +107,10 @@ class SampleSummaryTests(unittest.TestCase):
         summary = summarize_sample(self.root)
         self.assertIn("missing depth.npy", summary["errors"])
 
-    def test_reports_missing_goal(self):
+    def test_does_not_require_goal(self):
         write_trajectory_sample(self.root)
-        (self.root / "goal.json").unlink()
-        summary = summarize_sample(self.root)
-        self.assertIn("missing goal.json", summary["errors"])
+        self.assertFalse((self.root / "goal.json").exists())
+        self.assertTrue(summarize_sample(self.root)["valid"])
 
     def test_reports_missing_meta(self):
         write_trajectory_sample(self.root)
@@ -107,7 +120,7 @@ class SampleSummaryTests(unittest.TestCase):
 
     def test_rejects_trajectory_frame_count_mismatch(self):
         write_trajectory_sample(self.root, frames=3)
-        np.save(self.root / "depth.npy", np.zeros((2, 4, 5), dtype=np.uint16))
+        np.save(self.root / "depth.npy", np.full((2, 4, 5), 2.5, dtype=np.float32))
         summary = summarize_sample(self.root)
         self.assertIn("depth frame count 2 != 3", summary["errors"])
 
@@ -125,17 +138,17 @@ class SampleSummaryTests(unittest.TestCase):
         write_trajectory_sample(self.root)
         with np.load(self.root / "trajectory.npz") as data:
             arrays = {key: data[key] for key in data.files}
-        arrays["p"] = arrays["p"].astype(np.float64)
+        arrays["p"] = arrays["p"].astype(np.float32)
         np.savez(self.root / "trajectory.npz", **arrays)
         summary = summarize_sample(self.root)
-        self.assertIn("trajectory p dtype must be float32",
+        self.assertIn("trajectory p dtype must be float64",
                       " ".join(summary["errors"]))
 
     def test_rejects_trajectory_extra_field(self):
         write_trajectory_sample(self.root)
         with np.load(self.root / "trajectory.npz") as data:
             arrays = {key: data[key] for key in data.files}
-        arrays["extra"] = np.zeros((3, 3), dtype=np.float32)
+        arrays["extra"] = np.zeros((3, 3), dtype=np.float64)
         np.savez(self.root / "trajectory.npz", **arrays)
         summary = summarize_sample(self.root)
         self.assertIn("trajectory.npz fields", " ".join(summary["errors"]))
@@ -182,9 +195,9 @@ class SampleSummaryTests(unittest.TestCase):
     def test_rejects_depth_dtype(self):
         write_trajectory_sample(self.root)
         np.save(self.root / "depth.npy",
-                np.zeros((3, 4, 5), dtype=np.float32))
+                np.zeros((3, 4, 5), dtype=np.uint16))
         summary = summarize_sample(self.root)
-        self.assertIn("depth.npy dtype must be uint16",
+        self.assertIn("depth.npy dtype must be float32",
                       " ".join(summary["errors"]))
 
     def test_rejects_rgb_row_mismatch(self):
@@ -211,27 +224,6 @@ class SampleSummaryTests(unittest.TestCase):
         self.assertTrue(summary["valid"], summary["errors"])
         self.assertEqual(summary["rgb_frames"], 3)
 
-    def test_rejects_goal_zero_quaternion(self):
-        write_trajectory_sample(self.root)
-        rewrite_json(self.root / "goal.json",
-                     orientation=[0, 0, 0, 0])
-        summary = summarize_sample(self.root)
-        self.assertIn("goal orientation must be a unit quaternion",
-                      " ".join(summary["errors"]))
-
-    def test_rejects_goal_non_finite(self):
-        write_trajectory_sample(self.root)
-        rewrite_json(self.root / "goal.json",
-                     position=[math.nan, 0, 0])
-        summary = summarize_sample(self.root)
-        self.assertIn("goal position must be finite",
-                      " ".join(summary["errors"]))
-
-    def test_rejects_goal_wrong_frame(self):
-        write_trajectory_sample(self.root)
-        rewrite_json(self.root / "goal.json", frame="map")
-        summary = summarize_sample(self.root)
-        self.assertIn("goal frame must be world", " ".join(summary["errors"]))
 
     def test_rejects_unknown_meta_field(self):
         write_trajectory_sample(self.root)

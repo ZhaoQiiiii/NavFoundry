@@ -498,10 +498,10 @@ def _sample_depth(depth_path, u, v, index=None, radius=2):
     x0, x1 = max(0, x - radius), min(array.shape[1], x + radius + 1)
     y0, y1 = max(0, y - radius), min(array.shape[0], y + radius + 1)
     values = array[y0:y1, x0:x1].astype(np.float64)
-    values = values[values > 0.0]
+    values = values[np.isfinite(values) & (values > 0.0)]
     if not len(values):
         return None
-    depth_m = float(np.median(values)) / 1000.0
+    depth_m = float(np.median(values))
     # 渲染器把过近像素裁剪到 100 mm；该值不能当作有效深度证据。
     return depth_m if depth_m > MIN_DEPTH_M else None
 

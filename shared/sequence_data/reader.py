@@ -1,10 +1,10 @@
-"""Public reader for scene samples and video sequences."""
+"""Public reader for unified scene and video sequences."""
 
 from pathlib import Path
 
 import numpy as np
 
-from .contract import SAMPLE_SCHEMA, SEQUENCE_SCHEMA, inspect_sequence_directory
+from .contract import SEQUENCE_SCHEMA, inspect_sequence_directory
 
 
 def validate_sequence(directory):
@@ -19,7 +19,7 @@ def validate_sequence(directory):
 
 
 def load_sequence(directory):
-    """Load a complete sample/sequence or raise ValueError with all problems."""
+    """Load a complete unified sequence or raise ValueError with all problems."""
     directory = Path(directory)
     report = inspect_sequence_directory(directory)
     if report["errors"]:
@@ -33,8 +33,7 @@ def read_depth_m(sequence, rows):
     """Read selected depth rows as float32 [B, H, W] metres (invalid = NaN)."""
     if not isinstance(sequence, dict):
         raise ValueError("sequence must be the dict returned by load_sequence")
-    schema = sequence.get("schema")
-    if schema not in (SAMPLE_SCHEMA, SEQUENCE_SCHEMA):
+    if sequence.get("schema") != SEQUENCE_SCHEMA:
         raise ValueError("sequence has an unknown schema")
     depth_path = sequence.get("depth_path")
     if depth_path is None:
@@ -57,10 +56,6 @@ def read_depth_m(sequence, rows):
     if not indices:
         return np.empty((0, height, width), dtype=np.float32)
     block = np.asarray(depth[indices])
-    if schema == SAMPLE_SCHEMA:
-        metres = block.astype(np.float32) * np.float32(0.001)
-        metres[block == 0] = np.nan
-        return metres
     metres = block.astype(np.float32, copy=False)
     if bool(np.any(np.isinf(metres))):
         raise ValueError("depth.npy must not contain Inf")

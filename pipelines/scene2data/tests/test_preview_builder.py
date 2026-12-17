@@ -27,7 +27,7 @@ def write_record(sample_dir, *, status="ok", frames=2, rgb_frames=0,
     target_index = (target_index if target_index is not None
                     else int(sample_dir.name))
     record = {
-        "schema": "zero-foundry/sample-v1",
+        "schema": "zero-foundry/sequence",
         "status": status,
         "dataset": "InteriorGS",
         "scene": "scene_a",
@@ -42,8 +42,8 @@ def write_record(sample_dir, *, status="ok", frames=2, rgb_frames=0,
         "frames": frames,
         "rgb_frames": rgb_frames,
         "depth_frames": frames,
-        "record_color": 0 if rgb_frames == 0 else 1,
-        "record_depth": 1,
+        "record_color": rgb_frames != 0,
+        "record_depth": True,
         "exit_code": 0 if status == "ok" else 2,
     }
     if sequence_id is not None:

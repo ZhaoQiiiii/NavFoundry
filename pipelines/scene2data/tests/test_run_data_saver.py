@@ -49,18 +49,18 @@ if frames > 0:
     if stage in ("depth", "trajectory", "timestamps"):
         if stage != "depth":
             np.save(output_dir / "depth.npy",
-                    np.full((frames, 4, 5), 5000, dtype=np.uint16))
+                    np.full((frames, 4, 5), 2.5, dtype=np.float32))
         if record_color:
             np.save(output_dir / "rgb.npy",
                     np.zeros((frames, 4, 5, 3), dtype=np.uint8))
         if stage != "trajectory":
             np.savez(
                 output_dir / "trajectory.npz",
-                p=np.zeros((frames, 3), dtype=np.float32),
-                v=np.zeros((frames, 3), dtype=np.float32),
-                a=np.zeros((frames, 3), dtype=np.float32),
-                j=np.zeros((frames, 3), dtype=np.float32),
-                q=np.tile(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32),
+                p=np.zeros((frames, 3), dtype=np.float64),
+                v=np.zeros((frames, 3), dtype=np.float64),
+                a=np.zeros((frames, 3), dtype=np.float64),
+                j=np.zeros((frames, 3), dtype=np.float64),
+                q=np.tile(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float64),
                           (frames, 1)))
         if stage != "timestamps":
             np.save(output_dir / "timestamps.npy",
@@ -70,7 +70,7 @@ if frames > 0:
         for index in range(frames):
             buffer.append_frame(
                 (np.zeros((4, 5, 3), dtype=np.uint8) if record_color else None),
-                np.full((4, 5), 5000, dtype=np.uint16),
+                np.full((4, 5), 2500, dtype=np.uint16),
                 index / 30.0,
                 state=(0.0,) * 12,
                 quat=(1.0, 0.0, 0.0, 0.0))
@@ -81,18 +81,27 @@ if stage == "meta":
 (output_dir / "meta.json").write_text(json.dumps({
     "camera": {
         "frame_id": "camera", "width": 5, "height": 4,
-        "K": [1, 0, 2, 0, 1, 2, 0, 0, 1], "D": [0] * 5,
+        "K": [1.0, 0.0, 2.0, 0.0, 1.0, 2.0, 0.0, 0.0, 1.0], "D": [0.0] * 5,
         "R": np.eye(3).reshape(-1).tolist(),
-        "P": [1, 0, 2, 0, 0, 1, 2, 0, 0, 0, 1, 0],
-        "pitch_deg": 0.0, "pitch_source": "identity_extrinsics"},
-    "depth_scale_m": 0.001, "timestamps_unit": "seconds",
+        "P": [1.0, 0.0, 2.0, 0.0, 0.0, 1.0, 2.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+        "pitch_deg": 0.0, "pitch_source": "identity_extrinsics",
+        "intrinsics_source": "meta_camera", "body_extrinsics": None},
+    "depth_scale_m": 1.0, "depth_invalid_value": "nan",
+    "timestamps_unit": "seconds", "time_sampling": "uniform",
     "fps": 30.0 if frames > 1 else None,
-    "state_frame": "world", "orientation_order": "wxyz"}))
+    "state_frame": "world",
+    "coordinate_domain": "scene:InteriorGS/scene_a",
+    "pose_subject": "body", "subject_axes": "unspecified",
+    "reference_axes": "unspecified", "orientation_order": "wxyz",
+    "orientation_semantics": "reference_from_subject",
+    "scale_status": "simulator_metric",
+    "ground_truth_fields": ["depth", "p", "v", "q"],
+    "state_sources": {"p": "simulator_odom", "v": "simulator_odom",
+                      "q": "simulator_odom", "a": "finite_difference",
+                      "j": "finite_difference"},
+    "world_from_sequence": np.eye(4).tolist()}))
 if stage == "goal":
     raise SystemExit(3)
-(output_dir / "goal.json").write_text(json.dumps({
-    "frame": "world", "position": [1.0, 2.0, 3.0],
-    "orientation": [1.0, 0.0, 0.0, 0.0]}))
 raise SystemExit(int(os.environ.get("FAKE_SAVER_RC", "0")))
 '''
 
@@ -238,10 +247,10 @@ class RunDataSaverTests(DataSaverWrapperHarness):
         self.assertEqual(result.returncode, 0, result.stderr)
         record = json.loads((self.sample / "record.json").read_text())
         self.assertEqual(record["status"], "ok")
-        self.assertEqual(record["schema"], "zero-foundry/sample-v1")
+        self.assertEqual(record["schema"], "zero-foundry/sequence")
         self.assertEqual(record["frames"], 2)
         self.assertEqual(record["depth_frames"], 2)
-        self.assertEqual(record["record_depth"], 1)
+        self.assertIs(record["record_depth"], True)
         self.assertEqual(record["target_type"], "point")
         self.assertGreater(record["created_at_ns"], 0)
         self.assertFalse((self.sample / "saver_result.json").exists())
@@ -279,7 +288,7 @@ class RunDataSaverTests(DataSaverWrapperHarness):
             record["config"]["sha256"],
             hashlib.sha256(self.config_path.read_bytes()).hexdigest())
         self.assertEqual(record["rgb_frames"], 0)
-        self.assertEqual(record["record_color"], 0)
+        self.assertIs(record["record_color"], False)
         self.assertEqual(record["exit_code"], 0)
 
     def test_missing_target_index_is_rejected(self):

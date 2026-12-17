@@ -2,7 +2,7 @@
 
 A minimal package owns only ``dataset.json``, ``index.html`` and one
 ``video_<sha>/sequence_<id>/`` directory per indexed sequence. Numeric contracts
-come from the public ``video2data.core.shared.sequence_data`` reader; this
+come from the public ``shared.sequence_data`` reader; this
 module never imports the writer, models or the workflow.
 """
 
@@ -22,7 +22,7 @@ from video2data.core.shared.contracts.sequence_bundle import (
 
 
 def load_sequence_validator():
-    from video2data.core.shared.sequence_data import validate_sequence
+    from shared.sequence_data import validate_sequence
     return validate_sequence
 
 

@@ -16,7 +16,7 @@ def write_record(sample_dir, group_id=None, target_index=None,
                  sequence_id=None):
     sample_dir = Path(sample_dir)
     sample_dir.mkdir(parents=True, exist_ok=True)
-    record = {"schema": "zero-foundry/sample-v1", "status": "ok",
+    record = {"schema": "zero-foundry/sequence", "status": "ok",
               "exit_code": 0}
     if group_id is not None:
         record["group_id"] = str(group_id)

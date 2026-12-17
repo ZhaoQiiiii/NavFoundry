@@ -17,9 +17,9 @@ except ImportError:  # discover -s tests imports top-level modules
 def write_published_sample(root, frames=1):
     root = write_trajectory_sample(root, frames=frames)
     (root / "record.json").write_text(json.dumps({
-        "schema": "zero-foundry/sample-v1", "status": "ok",
+        "schema": "zero-foundry/sequence", "status": "ok",
         "frames": frames, "rgb_frames": 0, "depth_frames": frames,
-        "record_color": 0, "record_depth": 1, "exit_code": 0,
+        "record_color": False, "record_depth": True, "exit_code": 0,
     }), encoding="utf-8")
     return root
 

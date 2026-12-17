@@ -11,7 +11,7 @@ import json
 import re
 from pathlib import Path
 
-SAMPLE_SCHEMA = "zero-foundry/sample-v1"
+SEQUENCE_SCHEMA = "zero-foundry/sequence"
 FLAT_TARGET_PATTERN = re.compile(r"^g(\d{3,})_t(\d{3,})$")
 DIGITS_PATTERN = re.compile(r"^\d+$")
 IDENTITY_FIELDS = ("group_id", "target_index", "sequence_id")
@@ -67,7 +67,7 @@ def record_is_published(record):
         return False
     exit_code = record.get("exit_code")
     return (
-        record.get("schema") == SAMPLE_SCHEMA
+        record.get("schema") == SEQUENCE_SCHEMA
         and record.get("status") == "ok"
         and not isinstance(exit_code, bool)
         and exit_code == 0

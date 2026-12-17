@@ -180,7 +180,6 @@
   .swatch { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
   .swatch.start { background: var(--green); }
   .swatch.end { background: var(--accent); }
-  .swatch.goal { background: var(--red); }
   .swatch.pose { background: #ffd166; }
   .legend-time { width: 46px; height: 6px; border-radius: 3px;
     background: linear-gradient(90deg, hsl(209, 85%, 58%), hsl(0, 85%, 58%)); }
@@ -329,7 +328,6 @@
             <div class="legend" aria-label="3D 图例">
               <span class="legend-item"><i class="swatch start"></i>起点</span>
               <span class="legend-item"><i class="swatch end"></i>终点</span>
-              <span class="legend-item"><i class="swatch goal"></i>目标</span>
               <span class="legend-item"><i class="swatch pose"></i>当前位置</span>
               <span class="legend-item"><i class="legend-time"></i>轨迹时间方向</span>
             </div>
@@ -402,8 +400,8 @@ let sampleClearedHandler = null;
 let sampleLoadFailedHandler = null;
 let frameHandler = null;
 let sceneSelectedHandler = null;
-const DEPTH_MAX_MM = 8000;
-const DEPTH_DTYPE = "<u2";
+const DEPTH_MAX_M = 8.0;
+const DEPTH_DTYPE = "<f4";
 const PLAYBACK_HZ = 30;
 const DEPTH_LUT = buildDepthLut();
 
@@ -767,8 +765,8 @@ function renderDepthFrame(frame) {
   const data = sampleState.depth.data;
   for (let index = 0; index < width * height; index += 1) {
     const value = data[offset + index];
-    const color = value > 0
-      ? DEPTH_LUT[Math.min(255, Math.floor(value / DEPTH_MAX_MM * 255))]
+    const color = Number.isFinite(value) && value > 0
+      ? DEPTH_LUT[Math.min(255, Math.floor(value / DEPTH_MAX_M * 255))]
       : [0, 0, 0];
     const target = index * 4;
     image.data[target] = color[0];
@@ -881,11 +879,10 @@ async function loadSample(sample) {
       }
       return;
     }
-    const [trajectoryBuffer, timestampsBuffer, goal, meta, depthBuffer] =
+    const [trajectoryBuffer, timestampsBuffer, meta, depthBuffer] =
       await Promise.all([
         fetchBuffer(`${base}/trajectory.npz`),
         fetchBuffer(`${base}/timestamps.npy`),
-        fetchJson(`${base}/goal.json`),
         fetchJson(`${base}/meta.json`),
         fetchBuffer(`${base}/depth.npy`)
       ]);
@@ -912,7 +909,7 @@ async function loadSample(sample) {
     const timestamps = parseNpy(timestampsBuffer);
     const depth = parseNpy(depthBuffer);
     if (depth.shape.length !== 3 || depth.dtype !== DEPTH_DTYPE) {
-      throw new Error("depth.npy 必须是 [N,H,W] uint16");
+      throw new Error("depth.npy 必须是 [N,H,W] float32");
     }
     if (!depth.shape[0]) {
       throw new Error("depth.npy 没有帧");
@@ -930,7 +927,7 @@ async function loadSample(sample) {
     }
     sampleState = {
       sample, base, record, trajectory, timestamps, depth, rgb, rgbError,
-      goal, meta, frame: 0
+      meta, frame: 0
     };
     byId("frame-slider").max = String(depth.shape[0] - 1);
     if (rgb) {
@@ -1405,13 +1402,26 @@ if (!app) {
     return { lower, upper, span };
   }
 
+  function worldPosition(state, index) {
+    const positions = state.trajectory.get("p")?.data;
+    const x = positions[index * 3];
+    const y = positions[index * 3 + 1];
+    const z = positions[index * 3 + 2];
+    const matrix = state.meta && state.meta.world_from_sequence;
+    if (!Array.isArray(matrix) || matrix.length !== 4) return [x, y, z];
+    return [
+      matrix[0][0] * x + matrix[0][1] * y + matrix[0][2] * z + matrix[0][3],
+      matrix[1][0] * x + matrix[1][1] * y + matrix[1][2] * z + matrix[1][3],
+      matrix[2][0] * x + matrix[2][1] * y + matrix[2][2] * z + matrix[2][3],
+    ];
+  }
+
   function buildTrajectory(state) {
     clearTrajectoryGroup();
     const pEntry = state.trajectory.get("p");
     if (!pEntry || pEntry.shape.length !== 2 || pEntry.shape[1] !== 3) {
       throw new Error("trajectory.npz 缺少 p[N,3]");
     }
-    const positions = pEntry.data;
     const count = pEntry.shape[0];
     if (!count) throw new Error("轨迹为空");
     const lower = new THREE.Vector3(Infinity, Infinity, Infinity);
@@ -1420,9 +1430,7 @@ if (!app) {
     const lineColors = new Float32Array(count * 3);
     const color = new THREE.Color();
     for (let index = 0; index < count; index += 1) {
-      const x = positions[index * 3];
-      const y = positions[index * 3 + 1];
-      const z = positions[index * 3 + 2];
+      const [x, y, z] = worldPosition(state, index);
       linePositions.set([x, y, z], index * 3);
       lower.set(Math.min(lower.x, x), Math.min(lower.y, y), Math.min(lower.z, z));
       upper.set(Math.max(upper.x, x), Math.max(upper.y, y), Math.max(upper.z, z));
@@ -1446,27 +1454,20 @@ if (!app) {
     const span = new THREE.Vector3(
       upper.x - lower.x, upper.y - lower.y, upper.z - lower.z).length();
     const radius = Math.max(span * 0.012, 0.06);
-    const start = new THREE.Vector3(positions[0], positions[1], positions[2]);
-    const endIndex = (count - 1) * 3;
-    const end = new THREE.Vector3(
-      positions[endIndex], positions[endIndex + 1], positions[endIndex + 2]);
+    const startPosition = worldPosition(state, 0);
+    const endPosition = worldPosition(state, count - 1);
+    const start = new THREE.Vector3(...startPosition);
+    const end = new THREE.Vector3(...endPosition);
     const dotStep = Math.max(1, Math.floor(count / 24));
     for (let index = 0; index < count; index += dotStep) {
       const ratio = count > 1 ? index / (count - 1) : 0;
       color.setHSL(0.58 - 0.58 * ratio, 0.85, 0.58);
       trajectoryGroup.add(marker(
         color.getHex(), radius * 0.55,
-        new THREE.Vector3(
-          positions[index * 3], positions[index * 3 + 1],
-          positions[index * 3 + 2])));
+        new THREE.Vector3(...worldPosition(state, index))));
     }
     trajectoryGroup.add(marker(0x3fb950, radius, start));
     trajectoryGroup.add(marker(0x58a6ff, radius, end));
-    if (state.goal && Array.isArray(state.goal.position)) {
-      const goal = new THREE.Vector3(
-        state.goal.position[0], state.goal.position[1], state.goal.position[2]);
-      trajectoryGroup.add(marker(0xf85149, radius * 1.2, goal));
-    }
     currentPose = marker(0xffd166, radius * 0.9, start);
     trajectoryGroup.add(currentPose);
 
@@ -1493,11 +1494,9 @@ if (!app) {
 
   function updateCurrentPose(frame, state) {
     if (!currentPose) return;
-    const positions = state.trajectory.get("p")?.data;
-    if (!positions) return;
+    if (!state.trajectory.get("p")?.data) return;
     const index = Math.max(0, Math.min(state.trajectory.get("p").shape[0] - 1, frame));
-    currentPose.position.set(
-      positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]);
+    currentPose.position.set(...worldPosition(state, index));
   }
 
   const PLY_WORKER_SOURCE = String.raw`

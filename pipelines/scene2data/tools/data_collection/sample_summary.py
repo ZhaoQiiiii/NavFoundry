@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize and validate a finalized per-target sample."""
+"""Summarize and validate a finalized unified sequence sample."""
 
 import argparse
 import json
@@ -9,16 +9,19 @@ from pathlib import Path
 
 import numpy as np
 
-SAMPLE_SCHEMA = "zero-foundry/sample-v1"
+SEQUENCE_SCHEMA = "zero-foundry/sequence"
 TRAJECTORY_FIELDS = {"p": 3, "v": 3, "a": 3, "j": 3, "q": 4}
+META_FIELDS = {
+    "depth_scale_m", "depth_invalid_value", "timestamps_unit",
+    "time_sampling", "fps", "state_frame", "coordinate_domain",
+    "pose_subject", "subject_axes", "reference_axes", "orientation_order",
+    "orientation_semantics", "scale_status", "ground_truth_fields",
+    "state_sources", "world_from_sequence", "camera",
+}
 
 
 class SampleAccessError(RuntimeError):
     pass
-META_FIELDS = {
-    "camera", "depth_scale_m", "timestamps_unit", "fps",
-    "state_frame", "orientation_order",
-}
 
 
 def _load_array(path, errors, required=True):
@@ -33,9 +36,10 @@ def _load_array(path, errors, required=True):
         return None
 
 
-def _load_json(path, name, errors):
+def _load_json(path, name, errors, required=True):
     if not path.is_file():
-        errors.append("missing %s" % name)
+        if required:
+            errors.append("missing %s" % name)
         return None
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -96,26 +100,6 @@ def _measured_fps(timestamps):
     return float(1.0 / np.median(diffs))
 
 
-def _validate_goal(goal, errors):
-    if goal.get("frame") != "world":
-        errors.append("goal frame must be world")
-    position = goal.get("position")
-    if not isinstance(position, (list, tuple)) or len(position) != 3:
-        errors.append("goal position must have 3 values")
-    elif _finite_values(position, 3) is None:
-        errors.append("goal position must be finite")
-    orientation = goal.get("orientation")
-    if not isinstance(orientation, (list, tuple)) or len(orientation) != 4:
-        errors.append("goal orientation must have 4 values")
-    elif _finite_values(orientation, 4) is None:
-        errors.append("goal orientation must be finite")
-    else:
-        values = np.asarray(_finite_values(orientation, 4))
-        norm = float(np.linalg.norm(values))
-        if not np.isclose(norm, 1.0, atol=1e-4, rtol=0):
-            errors.append("goal orientation must be a unit quaternion")
-
-
 def _validate_camera(camera, depth, height, width, errors):
     if not isinstance(camera, dict):
         errors.append("meta camera must be an object")
@@ -140,30 +124,91 @@ def _validate_camera(camera, depth, height, width, errors):
         errors.append(
             "camera size %sx%s != depth %sx%s"
             % (camera_width, camera_height, width, height))
-    pitch = camera.get("pitch_deg")
-    if not _is_number(pitch):
+    if _finite_values(camera.get("K"), 9) is not None \
+            and camera.get("intrinsics_source") != "meta_camera":
+        errors.append("camera intrinsics_source must be meta_camera")
+    if camera.get("intrinsics_source") not in {
+            "trajectory", "meta_camera", "unavailable"}:
+        errors.append("camera intrinsics_source is invalid")
+    if camera.get("body_extrinsics") is not None:
+        errors.append("camera body_extrinsics must be null")
+    if "pitch_deg" in camera and not _is_number(camera.get("pitch_deg")):
         errors.append("camera pitch_deg must be a finite number")
-    source = camera.get("pitch_source")
-    if not isinstance(source, str) or not source.strip():
-        errors.append("camera pitch_source must be a non-empty string")
+    if "pitch_source" in camera:
+        source = camera.get("pitch_source")
+        if not isinstance(source, str) or not source.strip():
+            errors.append("camera pitch_source must be a non-empty string")
+
+
+def _validate_world_from_sequence(matrix, errors):
+    if not isinstance(matrix, list) or len(matrix) != 4 \
+            or any(not isinstance(row, list) or len(row) != 4
+                   for row in matrix):
+        errors.append("meta world_from_sequence must be a 4x4 matrix")
+        return
+    try:
+        values = np.asarray(matrix, dtype=np.float64)
+    except (TypeError, ValueError):
+        errors.append("meta world_from_sequence must be numeric")
+        return
+    if not bool(np.all(np.isfinite(values))):
+        errors.append("meta world_from_sequence must be finite")
+        return
+    rotation = values[:3, :3]
+    if (not bool(np.allclose(rotation.T @ rotation, np.eye(3),
+                             atol=1e-3, rtol=0))
+            or not bool(np.allclose(np.linalg.det(rotation), 1.0,
+                                    atol=1e-3, rtol=0))):
+        errors.append("meta world_from_sequence rotation must be rigid")
+    if not bool(np.allclose(values[3], [0.0, 0.0, 0.0, 1.0],
+                            atol=1e-6, rtol=0)):
+        errors.append("meta world_from_sequence last row must be [0,0,0,1]")
 
 
 def _validate_meta(meta, timestamps, frames, depth, height, width, errors):
     if set(meta) != META_FIELDS:
         errors.append(
-            "meta.json fields must be exactly camera/depth_scale_m/"
-            "timestamps_unit/fps/state_frame/orientation_order")
+            "meta.json fields must be exactly %s"
+            % "/".join(sorted(META_FIELDS)))
         return
     scale = meta.get("depth_scale_m")
     if not _is_number(scale) or not math.isclose(
-            float(scale), 0.001, rel_tol=0.0, abs_tol=1e-12):
-        errors.append("meta depth_scale_m must be 0.001")
+            float(scale), 1.0, rel_tol=0.0, abs_tol=1e-12):
+        errors.append("meta depth_scale_m must be 1.0")
+    if meta.get("depth_invalid_value") != "nan":
+        errors.append('meta depth_invalid_value must be "nan"')
     if meta.get("timestamps_unit") != "seconds":
         errors.append("meta timestamps_unit must be seconds")
+    if meta.get("time_sampling") not in {"uniform", "source_pts"}:
+        errors.append("meta time_sampling must be uniform or source_pts")
     if meta.get("state_frame") != "world":
         errors.append("meta state_frame must be world")
     if meta.get("orientation_order") != "wxyz":
         errors.append("meta orientation_order must be wxyz")
+    if meta.get("orientation_semantics") != "reference_from_subject":
+        errors.append("meta orientation_semantics must be reference_from_subject")
+    if meta.get("pose_subject") not in {"camera", "body"}:
+        errors.append("meta pose_subject must be camera or body")
+    for key in ("subject_axes", "reference_axes"):
+        if not isinstance(meta.get(key), str) or not meta[key].strip():
+            errors.append("meta %s must be a non-empty string" % key)
+    if meta.get("scale_status") not in {"predicted_metric", "simulator_metric"}:
+        errors.append("meta scale_status is invalid")
+    domain = meta.get("coordinate_domain")
+    if not isinstance(domain, str) or not domain.strip():
+        errors.append("meta coordinate_domain must be a non-empty string")
+    truth = meta.get("ground_truth_fields")
+    if not isinstance(truth, list) \
+            or any(not isinstance(value, str) or not value.strip()
+                   for value in truth):
+        errors.append("meta ground_truth_fields must be a string list")
+    sources = meta.get("state_sources")
+    expected = {"p", "q", "v", "a", "j"}
+    if not isinstance(sources, dict) or set(sources) != expected \
+            or any(not isinstance(value, str) or not value.strip()
+                   for value in sources.values()):
+        errors.append("meta state_sources must declare p/q/v/a/j")
+    _validate_world_from_sequence(meta.get("world_from_sequence"), errors)
     _validate_camera(meta.get("camera"), depth, height, width, errors)
 
     fps = meta.get("fps")
@@ -185,7 +230,6 @@ def summarize_sample(directory):
     timestamps = _load_array(directory / "timestamps.npy", errors)
     depth = _load_array(directory / "depth.npy", errors)
     rgb = _load_array(directory / "rgb.npy", errors, required=False)
-    goal = _load_json(directory / "goal.json", "goal.json", errors)
     meta = _load_json(directory / "meta.json", "meta.json", errors)
 
     field_frames = {}
@@ -196,9 +240,9 @@ def summarize_sample(directory):
                 errors.append(
                     "trajectory %s must be [N, %d]" % (key, columns))
                 continue
-            if array.dtype != np.float32:
+            if array.dtype != np.float64:
                 errors.append(
-                    "trajectory %s dtype must be float32" % key)
+                    "trajectory %s dtype must be float64" % key)
                 continue
             if not bool(np.all(np.isfinite(array))):
                 errors.append("trajectory %s must be finite" % key)
@@ -227,13 +271,18 @@ def summarize_sample(directory):
         if depth.ndim != 3:
             errors.append("depth.npy must have 3 dimensions")
             depth = None
-        elif depth.dtype != np.uint16:
-            errors.append("depth.npy dtype must be uint16")
+        elif depth.dtype != np.float32:
+            errors.append("depth.npy dtype must be float32")
             depth = None
         else:
             height, width = int(depth.shape[1]), int(depth.shape[2])
             if height < 1 or width < 1:
                 errors.append("depth frame size must be positive")
+            if bool(np.any(np.isinf(depth))):
+                errors.append("depth.npy must not contain Inf")
+            valid = np.isfinite(depth)
+            if bool(np.any(valid & (depth <= 0))):
+                errors.append("depth.npy valid values must be positive")
 
     if timestamps is not None:
         if timestamps.ndim != 1 or timestamps.dtype != np.float64:
@@ -266,8 +315,6 @@ def summarize_sample(directory):
             errors.append("rgb frame count %d != %d"
                           % (int(rgb.shape[0]), frames))
 
-    if goal is not None:
-        _validate_goal(goal, errors)
     if meta is not None:
         _validate_meta(meta, timestamps, frames, depth, height, width, errors)
 
@@ -276,7 +323,7 @@ def summarize_sample(directory):
         errors.append("sample has no frames")
 
     return {
-        "schema": SAMPLE_SCHEMA,
+        "schema": SEQUENCE_SCHEMA,
         "frames": frames_out,
         "rgb_frames": frames_out if rgb is not None else 0,
         "depth_frames": frames_out if depth is not None else 0,
@@ -290,7 +337,7 @@ def summarize_sample(directory):
 
 
 def require_published(directory):
-    """Raise SampleAccessError unless directory is a complete published sample."""
+    """Raise SampleAccessError unless directory is a complete published sequence."""
     directory = Path(directory)
     try:
         payload = json.loads(
@@ -298,7 +345,7 @@ def require_published(directory):
     except (OSError, ValueError) as exc:
         raise SampleAccessError(
             "unpublished sample: %s" % directory) from exc
-    if not isinstance(payload, dict) or payload.get("schema") != SAMPLE_SCHEMA:
+    if not isinstance(payload, dict) or payload.get("schema") != SEQUENCE_SCHEMA:
         raise SampleAccessError("unpublished sample: %s" % directory)
     if payload.get("status") != "ok":
         raise SampleAccessError("unpublished sample: %s" % directory)

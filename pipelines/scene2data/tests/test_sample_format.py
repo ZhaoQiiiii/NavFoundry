@@ -16,7 +16,7 @@ RETENTION = COLLECTION / "runtime/utils/sample_retention.sh"
 
 SAMPLE_FILES = {
     "depth.npy", "trajectory.npz", "timestamps.npy",
-    "goal.json", "meta.json", "record.json",
+    "meta.json", "record.json",
 }
 LEGACY_FILES = (
     "state.npy", "quat.npy", "expert.npz", "events.jsonl",
@@ -32,7 +32,7 @@ class SampleFormatTests(DataSaverWrapperHarness):
         self.assertEqual(names, SAMPLE_FILES)
         record = json.loads((self.sample / "record.json").read_text())
         self.assertEqual(record["status"], "ok")
-        self.assertEqual(record["schema"], "zero-foundry/sample-v1")
+        self.assertEqual(record["schema"], "zero-foundry/sequence")
 
     def test_rows_are_aligned(self):
         result = self.run_wrapper(frames=3)
@@ -55,7 +55,7 @@ class SampleFormatTests(DataSaverWrapperHarness):
         self.assertEqual(names, SAMPLE_FILES | {"rgb.npy"})
         record = json.loads((self.sample / "record.json").read_text())
         self.assertEqual(record["rgb_frames"], 2)
-        self.assertEqual(record["record_color"], 1)
+        self.assertIs(record["record_color"], True)
 
     def test_no_legacy_files_are_published(self):
         result = self.run_wrapper(frames=2)
@@ -111,7 +111,7 @@ class ConsumerIntegrationTests(DataSaverWrapperHarness):
         self.assertTrue((self.sample / "record.json").is_file())
 
     def test_retention_removes_real_failed_sample(self):
-        result = self.run_wrapper(fail_stage="goal")
+        result = self.run_wrapper(fail_stage="meta")
         self.assertNotEqual(result.returncode, 0)
         run_sourced(
             RETENTION,

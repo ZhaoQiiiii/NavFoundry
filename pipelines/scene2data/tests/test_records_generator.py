@@ -23,7 +23,7 @@ def write_sample(root, *, status="ok", frames=2, group_id=None,
     target_index = (target_index if target_index is not None
                     else int(root.name))
     record = {
-        "schema": "zero-foundry/sample-v1",
+        "schema": "zero-foundry/sequence",
         "status": status,
         "dataset": "InteriorGS",
         "scene": "scene_a",
@@ -38,8 +38,8 @@ def write_sample(root, *, status="ok", frames=2, group_id=None,
         "frames": frames,
         "rgb_frames": 0,
         "depth_frames": frames,
-        "record_color": 0,
-        "record_depth": 1,
+        "record_color": False,
+        "record_depth": True,
         "exit_code": 0 if status == "ok" else 2,
     }
     if sequence_id is not None:

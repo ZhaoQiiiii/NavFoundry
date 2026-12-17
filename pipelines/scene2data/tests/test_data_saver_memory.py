@@ -239,7 +239,7 @@ class DataSaverMemoryTests(unittest.TestCase):
         self.assertNotIn("WamRecorder", text)
         self.assertNotIn("recording.json", text)
 
-    def test_finalize_writes_arrays_and_goal(self):
+    def test_finalize_writes_arrays_without_goal(self):
         saver = self.new_saver()
         self.prepare_completed_capture(saver)
         self.append_frame(saver, 1.0)
@@ -247,26 +247,12 @@ class DataSaverMemoryTests(unittest.TestCase):
         self.assertTrue((self.root / "depth.npy").is_file())
         self.assertTrue((self.root / "trajectory.npz").is_file())
         self.assertTrue((self.root / "timestamps.npy").is_file())
-        self.assertTrue((self.root / "goal.json").is_file())
+        self.assertFalse((self.root / "goal.json").exists())
         self.assertTrue((self.root / "meta.json").is_file())
         self.assertFalse((self.root / "events.jsonl").exists())
         self.assertEqual(saver.sample.frame_count, 0)
 
-    def test_finalize_writes_goal_json(self):
-        saver = self.new_saver()
-        self.prepare_completed_capture(saver)
-        saver.goal_pose = {
-            "position": [1.0, 2.0, 3.0],
-            "orientation": [1.0, 0.0, 0.0, 0.0],
-        }
-        self.append_frame(saver, 1.0)
-        self.assertTrue(saver._finalize_sample())
-        goal = json.loads((self.root / "goal.json").read_text())
-        self.assertEqual(goal["frame"], "world")
-        self.assertEqual(goal["position"], [1.0, 2.0, 3.0])
-        self.assertEqual(goal["orientation"], [1.0, 0.0, 0.0, 0.0])
-
-    def test_meta_has_only_data_fields(self):
+    def test_meta_has_unified_fields(self):
         saver = self.new_saver()
         self.prepare_completed_capture(saver)
         self.append_frame(saver, 1.0)
@@ -274,12 +260,18 @@ class DataSaverMemoryTests(unittest.TestCase):
         meta = json.loads((self.root / "meta.json").read_text())
         self.assertEqual(
             set(meta),
-            {"camera", "depth_scale_m", "timestamps_unit", "fps",
-             "state_frame", "orientation_order"})
-        self.assertEqual(meta["depth_scale_m"], 0.001)
+            {"camera", "depth_scale_m", "depth_invalid_value",
+             "timestamps_unit", "time_sampling", "fps", "state_frame",
+             "coordinate_domain", "pose_subject", "subject_axes",
+             "reference_axes", "orientation_order", "orientation_semantics",
+             "scale_status", "ground_truth_fields", "state_sources",
+             "world_from_sequence"})
+        self.assertEqual(meta["depth_scale_m"], 1.0)
+        self.assertEqual(meta["depth_invalid_value"], "nan")
         self.assertEqual(meta["timestamps_unit"], "seconds")
         self.assertEqual(meta["orientation_order"], "wxyz")
         self.assertEqual(meta["state_frame"], "world")
+        self.assertEqual(meta["scale_status"], "simulator_metric")
         self.assertIsNone(meta["fps"])
 
     def test_timestamp_uses_depth_stamp(self):
@@ -493,7 +485,7 @@ class DataSaverMemoryTests(unittest.TestCase):
 
     def test_meta_or_goal_write_failure_fails_sample(self):
         real_replace = os.replace
-        for target in ("meta.json", "goal.json"):
+        for target in ("meta.json",):
             with self.subTest(target=target):
                 saver = self.new_saver()
                 self.prepare_completed_capture(saver)

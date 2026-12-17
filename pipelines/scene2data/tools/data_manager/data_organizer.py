@@ -26,7 +26,7 @@ from sample_summary import (  # noqa: E402
     require_published,
 )
 
-SAMPLE_SCHEMA = "zero-foundry/sample-v1"
+SEQUENCE_SCHEMA = "zero-foundry/sequence"
 
 
 def source_folders(source_dir):
@@ -47,7 +47,7 @@ def read_record(directory):
         raise ValueError("record_missing: " + str(directory)) from error
     except ValueError as error:
         raise ValueError("record_invalid: " + str(directory)) from error
-    if not isinstance(payload, dict) or payload.get("schema") != SAMPLE_SCHEMA:
+    if not isinstance(payload, dict) or payload.get("schema") != SEQUENCE_SCHEMA:
         raise ValueError("record_invalid: " + str(directory))
     return payload
 

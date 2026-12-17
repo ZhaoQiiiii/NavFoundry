@@ -10,11 +10,13 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
+
 from sample_layout import (
     SceneLayoutError,
     list_scene_samples,
 )
-from sample_summary import SAMPLE_SCHEMA
+from sample_summary import SEQUENCE_SCHEMA
 
 SCHEMA = "zero-foundry/scene-state-v1"
 STATE_NAME = "states.json"
@@ -84,7 +86,7 @@ def record_is_published(payload):
     exit_code = payload.get("exit_code") if isinstance(payload, dict) else None
     return (
         isinstance(payload, dict)
-        and payload.get("schema") == SAMPLE_SCHEMA
+        and payload.get("schema") == SEQUENCE_SCHEMA
         and payload.get("status") == "ok"
         and not isinstance(exit_code, bool)
         and exit_code == 0
@@ -98,6 +100,14 @@ def is_published(target_dir):
     except (OSError, ValueError):
         return False
     return record_is_published(payload)
+
+
+def _unit_quaternion(quat):
+    values = np.asarray(quat, dtype=np.float64)
+    norm = float(np.linalg.norm(values))
+    if norm <= 0.0 or not math.isfinite(norm):
+        raise ValueError("invalid_quaternion")
+    return (values / norm).tolist()
 
 
 def resume_info(scene_dir, target_type, targets_num):
@@ -121,13 +131,25 @@ def resume_info(scene_dir, target_type, targets_num):
                          allow_pickle=False) as data:
                 position = np.asarray(data["p"][-1], dtype=np.float64)
                 quat = np.asarray(data["q"][-1], dtype=np.float64)
+            meta = json.loads(
+                (last["directory"] / "meta.json").read_text(encoding="utf-8"))
+            world = np.asarray(meta["world_from_sequence"], dtype=np.float64)
         except (OSError, ValueError, KeyError, IndexError):
             continue
         if position.shape != (3,) or quat.shape != (4,):
             continue
-        w, x, y, z = [float(value) for value in quat]
-        yaw = math.atan2(2.0 * (w * z + x * y),
-                         1.0 - 2.0 * (y * y + z * z))
+        w, x, y, z = _unit_quaternion(quat)
+        local_rotation = np.asarray([
+            [1 - 2 * (y * y + z * z), 2 * (x * y - z * w),
+             2 * (x * z + y * w)],
+            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z),
+             2 * (y * z - x * w)],
+            [2 * (x * z - y * w), 2 * (y * z + x * w),
+             1 - 2 * (x * x + y * y)],
+        ], dtype=np.float64)
+        position = world[:3, :3] @ position + world[:3, 3]
+        rotation = world[:3, :3] @ local_rotation
+        yaw = math.atan2(float(rotation[1, 0]), float(rotation[0, 0]))
         return {
             "group_id": group_id,
             "existing": len(published),
@@ -206,15 +228,19 @@ def clean_empty_groups(scene_dir):
 
 
 def existing_targets(scene_dir, target_type, group_id):
-    """返回该组已发布样本的 goal 位置，用于续采时避免重复采点。"""
+    """返回该组已发布样本末帧的世界坐标，用于续采时避免重复采点。"""
     del target_type
     rows = []
     for row in list_scene_samples(
             scene_dir, published_only=True, group_id=group_id):
         try:
-            goal = json.loads(
-                (row["directory"] / "goal.json").read_text(encoding="utf-8"))
-            position = goal["position"]
+            meta = json.loads(
+                (row["directory"] / "meta.json").read_text(encoding="utf-8"))
+            with np.load(row["directory"] / "trajectory.npz",
+                         allow_pickle=False) as trajectory:
+                local = np.asarray(trajectory["p"][-1], dtype=np.float64)
+            world = np.asarray(meta["world_from_sequence"], dtype=np.float64)
+            position = world[:3, :3] @ local + world[:3, 3]
             rows.append({
                 "target": {
                     "x": float(position[0]),

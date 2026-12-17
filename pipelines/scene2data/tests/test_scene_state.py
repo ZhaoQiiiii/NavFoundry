@@ -29,19 +29,19 @@ def write_published_sample(root, position=(1.0, 2.0, 3.0)):
     root.mkdir(parents=True, exist_ok=True)
     np.savez(
         root / "trajectory.npz",
-        p=np.tile(np.asarray(position, dtype=np.float32), (2, 1)),
-        v=np.zeros((2, 3), dtype=np.float32),
-        a=np.zeros((2, 3), dtype=np.float32),
-        j=np.zeros((2, 3), dtype=np.float32),
-        q=np.tile(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32), (2, 1)),
+        p=np.zeros((2, 3), dtype=np.float64),
+        v=np.zeros((2, 3), dtype=np.float64),
+        a=np.zeros((2, 3), dtype=np.float64),
+        j=np.zeros((2, 3), dtype=np.float64),
+        q=np.tile(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float64), (2, 1)),
     )
-    (root / "goal.json").write_text(json.dumps({
-        "frame": "world",
-        "position": list(position),
-        "orientation": [1.0, 0.0, 0.0, 0.0],
+    world = np.eye(4)
+    world[:3, 3] = position
+    (root / "meta.json").write_text(json.dumps({
+        "world_from_sequence": world.tolist(),
     }), encoding="utf-8")
     (root / "record.json").write_text(json.dumps({
-        "schema": "zero-foundry/sample-v1",
+        "schema": "zero-foundry/sequence",
         "status": "ok",
         "exit_code": 0,
     }), encoding="utf-8")

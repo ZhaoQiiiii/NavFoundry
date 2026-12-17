@@ -21,7 +21,7 @@ if str(TOOLS_ROOT) not in sys.path:
 from data_collection.sample_summary import summarize_sample
 
 SCHEMA = "zero-foundry/group-manifest-v2"
-SAMPLE_SCHEMA = "zero-foundry/sample-v1"
+SEQUENCE_SCHEMA = "zero-foundry/sequence"
 SAMPLE_MARKERS = {"record.json"}
 ROLES = {
     "trajectory.npz": "trajectory",
@@ -29,7 +29,6 @@ ROLES = {
     "rgb.npy": "rgb",
     "timestamps.npy": "timestamps",
     "meta.json": "metadata",
-    "goal.json": "goal",
     "record.json": "metadata",
 }
 
@@ -104,7 +103,7 @@ def validate_group(group_dir, expected_samples, group_id=None):
         if not isinstance(payload, dict):
             errors.append(f"{rel}: record.json must be an object")
             continue
-        if payload.get("schema") != SAMPLE_SCHEMA:
+        if payload.get("schema") != SEQUENCE_SCHEMA:
             errors.append(
                 f"{rel}: record schema {payload.get('schema')!r}")
             continue

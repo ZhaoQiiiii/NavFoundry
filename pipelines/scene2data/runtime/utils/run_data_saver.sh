@@ -115,13 +115,44 @@ if config_path and Path(config_path).is_file():
 
 v_cmd_raw = os.environ.get("V_CMD_MPS", "")
 v_cmd_mps = None if v_cmd_raw in ("", "null") else float(v_cmd_raw)
+meta_path = output_dir / "meta.json"
+meta = {}
+if meta_path.is_file():
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        meta = {}
+dataset = os.environ.get("DATASET_NAME", "")
+scene = os.environ.get("TARGET_SCENE_NAME", "")
+parts = [part for part in (dataset, scene) if part]
+coordinate_domain = meta.get("coordinate_domain") or (
+    "scene:" + ("/".join(parts) if parts else output_dir.name))
+files = {}
+for name in ("depth.npy", "trajectory.npz", "timestamps.npy",
+             "meta.json", "rgb.npy"):
+    path = output_dir / name
+    if path.is_file():
+        files[name] = {
+            "bytes": path.stat().st_size,
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        }
+
+group_raw = os.environ.get("COLLECTION_GROUP_ID", "")
+if group_raw.isdigit():
+    group = int(group_raw)
+    sequence_id = "g%03d_t%03d" % (group, target_index)
+else:
+    sequence_id = "target_%03d" % target_index
 
 payload = {
-    "schema": "zero-foundry/sample-v1",
+    "schema": "zero-foundry/sequence",
     "status": os.environ["RECORD_STATUS"],
-    "dataset": os.environ.get("DATASET_NAME", ""),
-    "scene": os.environ.get("TARGET_SCENE_NAME", ""),
-    "group_id": os.environ.get("COLLECTION_GROUP_ID", ""),
+    "producer": "scene2data",
+    "sequence_id": sequence_id,
+    "coordinate_domain": coordinate_domain,
+    "dataset": dataset,
+    "scene": scene,
+    "group_id": group_raw,
     "target_index": target_index,
     "target_type": os.environ.get("TARGET_TYPE", ""),
     "v_cmd_mps": v_cmd_mps,
@@ -132,14 +163,11 @@ payload = {
     "frames": int(os.environ["RECORD_FRAMES"]),
     "rgb_frames": int(os.environ["RECORD_RGB_FRAMES"]),
     "depth_frames": int(os.environ["RECORD_DEPTH_FRAMES"]),
-    "record_color": int(os.environ["RECORD_COLOR_FLAG"]),
-    "record_depth": int(os.environ["RECORD_DEPTH_FLAG"]),
+    "record_color": os.environ["RECORD_COLOR_FLAG"] == "1",
+    "record_depth": os.environ["RECORD_DEPTH_FLAG"] == "1",
     "exit_code": int(os.environ["RECORD_EXIT_CODE"]),
+    "files": files,
 }
-group_raw = os.environ.get("COLLECTION_GROUP_ID", "")
-if group_raw.isdigit():
-    group = int(group_raw)
-    payload["sequence_id"] = "g%03d_t%03d" % (group, target_index)
 
 tmp = output_dir / "record.json.tmp"
 with tmp.open("w", encoding="utf-8") as handle:
