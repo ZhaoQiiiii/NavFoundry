@@ -208,7 +208,7 @@ def export_batch_dataset(batch_dir, *, template_path=None,
     index_path = write_index_atomic(batch_dir, index)
     preview_path = write_preview_file(
         index, batch_dir / "index.html",
-        template_path=template_path, title=title)
+        template_path=template_path, title=title, dataset_dir=batch_dir)
     return {
         "batch_dir": str(batch_dir),
         "index": str(index_path),

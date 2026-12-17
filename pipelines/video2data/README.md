@@ -19,8 +19,8 @@ Exported dataset layout:
 
 ```text
 dataset_<id>/
-├── index.html                 self-contained offline review page
-├── dataset.json               shared zero-foundry/sequence dataset manifest
+├── index.html                 self-contained offline review page (shared review template)
+├── dataset.json               shared sequence dataset manifest
 └── video_<source_sha256>/
     └── sequence_<id>/
         ├── depth.npy
@@ -35,12 +35,12 @@ dataset_<id>/
 
 Scene2Data and Video2Data write the same per-sequence contract:
 
-- `record.json` uses `schema: "zero-foundry/sequence"` with `files` byte/SHA-256 entries
+- `record.json` uses `schema: "sequence"` with `files` byte/SHA-256 entries
 - `depth.npy` is `float32` metres with `NaN` for invalid pixels
 - `trajectory.npz` has required `float64` `p`/`q`; trajectories are anchored to the sequence-local frame at frame 0 (`world_from_sequence` is stored in `meta.json`)
 - `timestamps.npy` is `float64` seconds; `meta.time_sampling` is `"uniform"` or `"source_pts"`
 - no standalone goal file is generated
-- at dataset level, `dataset.json` uses the shared `schema: "zero-foundry/sequence"` manifest (producer `video2data`, counts `sources`/`sequences`/`frames`); its validation and atomic writer live in `shared/sequence_export`, while rows keep Video2Data fields (`video_id`, `split`, `source_frame_range`) alongside `source_id`
+- at dataset level, `dataset.json` uses the shared `schema: "sequence"` manifest (producer `video2data`, counts `sources`/`sequences`/`frames`); its validation and atomic writer live in `shared/sequence_export`, while rows keep Video2Data fields (`video_id`, `split`, `source_frame_range`) alongside `source_id`
 
 A single NumPy-backed loader reads both pipelines without source-specific branches:
 

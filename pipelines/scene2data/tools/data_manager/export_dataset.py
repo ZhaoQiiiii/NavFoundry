@@ -25,7 +25,7 @@ def export_dataset(dataset_dir, *, source_dir=None, template_path=None,
     index_path = write_index_atomic(dataset_dir, index)
     preview_path = write_preview_file(
         index, dataset_dir / "index.html",
-        template_path=template_path, title=title)
+        template_path=template_path, title=title, dataset_dir=dataset_dir)
     return {
         "dataset_dir": str(dataset_dir),
         "index": str(index_path),

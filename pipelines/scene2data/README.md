@@ -12,13 +12,13 @@ preprocess → plan → freeze → collect → publish → preview
 - `plan`: generate discrete targets (spacing capped at `4.5m`, 90% of `planning_horizon=5.0m`) and task plans; batch mode writes a candidate plan and waits for the scheduler to freeze it
 - `collect`: run `roscore`, SUPER and perfect_drone in a collection container while the renderer service supplies gsplat/LiDAR rendering; the goal watchdog ends unreachable targets with exit code `42`
 - `publish`: DataSaver buffers one target (payload cap 4 GiB), resamples to a uniform 30 Hz grid and atomically writes the sequence; `record.json` with `status=ok` and `exit_code=0` is the publication marker
-- `preview`: build a single-file `index.html` and serve it with `view.sh`
+- `preview`: build a shared-layout single-file `index.html` with a right-column 3DGS scene viewer, keep/reject review controls and serve it with `view.sh`
 
 ### Output layout
 
 ```text
 data/<dataset>/
-├── dataset.json           # shared manifest (zero-foundry/sequence), refreshed at collection end
+├── dataset.json           # shared manifest (sequence), refreshed at collection end
 ├── index.html             # single-file preview refreshed with dataset.json
 └── <scene>/
     ├── states.json        # collection status, exit codes and failed target regions
@@ -28,7 +28,7 @@ data/<dataset>/
         ├── trajectory.npz # float64 p/q/v/a/j
         ├── timestamps.npy # float64 seconds
         ├── meta.json      # camera, time sampling and world_from_sequence
-        ├── record.json    # schema zero-foundry/sequence, SHA-256 file entries
+        ├── record.json    # schema sequence, SHA-256 file entries
         └── rgb.npy        # optional when record_color=true
 ```
 
