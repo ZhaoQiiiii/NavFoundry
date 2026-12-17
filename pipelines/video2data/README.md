@@ -13,25 +13,15 @@ register → quality → analysis → vipe → export → sequence dataset
 - `analysis`: splits the timeline into analysis windows using scene changes and time boundaries
 - `vipe`: estimates camera trajectory, depth maps and intrinsics with ViPE
 - `export`: writes verified continuous windows as a `dataset_<id>/` sequence package
-- `verify`: re-reads Run artifacts and the exported package to validate manifests, hashes and lineage without rerunning models
+- `verify`: re-reads the exported package to validate the sequence index, files and records without rerunning models
 
 Exported dataset layout:
 
 ```text
 dataset_<id>/
 ├── index.html                 self-contained offline review page
-├── manifest.json
 ├── dataset.json               root-relative source/sequence index
-├── lineage.json               machine-readable lineage
-├── reports/
-│   ├── summary.json
-│   └── duplicates.json
 └── video_<source_sha256>/
-    ├── source.json
-    ├── reports/
-    │   ├── summary.json
-    │   ├── stages/{register,quality,analysis,vipe,geometry,sampling}.json
-    │   └── evidence/<range_id>/<file>
     └── sequence_<id>/
         ├── depth.npy
         ├── trajectory.npz
@@ -73,8 +63,8 @@ pipelines/video2data/
     __main__.py         video pipeline CLI
     orch/               orchestration, run state, managed pipeline entry
     stages/             registry and four stage implementations
-    export/             sequence export, reports, lineage, timing, offline review page
-    verify/             run / dataset verification and benchmarks
+    export/             sequence export, snapshot, offline review page
+    verify/             run / dataset verification
     profiles/           config entry points, validation, and setup_env.py
     shared/             contracts, schemas, storage, lineage, runtime, public reader
       base/ contracts/ io/ lineage/ runtime/ schemas/ sequence_data/ storage/ utils/
