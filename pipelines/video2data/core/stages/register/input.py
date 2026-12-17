@@ -1,7 +1,7 @@
 """仅视频输入准备：校验本地 MP4，生成现有格式的 runtime 配置。
 
-只登记源文件、来源类型和可选参考文本；不复制或改名视频，不猜测 sidecar，
-不填写训练资格。处理输出目录内的输入会被拒绝，避免复制件与原件互相覆盖。
+登记源文件、来源类型、同级 ``<stem>.source.json`` sidecar 与可选参考文本；
+不复制或改名视频，不填写训练资格。处理输出目录内的输入会被拒绝，避免复制件与原件互相覆盖。
 """
 import json
 import subprocess
@@ -10,6 +10,29 @@ from pathlib import Path
 from video2data.core.shared.storage.local import atomic_json, read_json, sha256
 
 SOURCE_KINDS = {"real", "generated", "unknown"}
+
+
+def discover_source_sidecar(video, digest):
+    """Attach a same-stem .source.json sidecar after validating its metadata."""
+    sidecar = video.with_suffix(".source.json")
+    if sidecar.is_symlink():
+        raise ValueError("source_sidecar_invalid")
+    if not sidecar.exists():
+        return None, None
+    if not sidecar.is_file():
+        raise ValueError("source_sidecar_invalid")
+    try:
+        metadata = read_json(sidecar)
+    except (OSError, ValueError, json.JSONDecodeError):
+        raise ValueError("source_sidecar_invalid") from None
+    if not isinstance(metadata, dict):
+        raise ValueError("source_sidecar_invalid")
+    declared = metadata.get("sha256")
+    if declared is not None and declared != digest:
+        raise ValueError("source_sidecar_hash_mismatch")
+    entry = {"path": str(sidecar.resolve()), "sha256": sha256(sidecar),
+             "role": "source_metadata"}
+    return entry, metadata
 
 
 def probe_mp4(video):
@@ -53,9 +76,13 @@ def prepare_video_input(video, template, work_root, source_kind="unknown", refer
     if reference is not None and (not isinstance(reference, str) or not reference.strip()):
         raise ValueError("invalid_reference_text")
     digest = sha256(video)
+    sidecar, metadata = discover_source_sidecar(video, digest)
     row = dict(sample_id="video_" + digest[:16], kind="video", path=str(video.resolve()),
                sha256=digest, source_kind=source_kind, source_type="local_video_file",
-               origin_name=video.name, readonly=True, sidecars=[])
+               origin_name=video.name, readonly=True,
+               sidecars=[sidecar] if sidecar else [])
+    if metadata is not None:
+        row["source_metadata"] = metadata
     if reference is not None:
         row["instruction"] = reference
     config = json.loads(json.dumps(template))
@@ -112,11 +139,15 @@ def collect_video_inputs(videos, template, work_root, source_kind="unknown"):
         content = sha256(video)
         row = by_sha.get(content)
         if row is None:
+            sidecar, metadata = discover_source_sidecar(video, content)
             row = dict(sample_id="video_" + content[:16], kind="video",
                        path=str(video.resolve()), sha256=content,
                        source_kind=source_kind, source_type="local_video_file",
-                       origin_name=video.name, readonly=True, sidecars=[],
+                       origin_name=video.name, readonly=True,
+                       sidecars=[sidecar] if sidecar else [],
                        aliases=[str(video.resolve())])
+            if metadata is not None:
+                row["source_metadata"] = metadata
             by_sha[content] = row
             rows.append(row)
         elif str(video.resolve()) not in row["aliases"]:

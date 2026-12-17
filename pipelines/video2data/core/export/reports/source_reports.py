@@ -174,13 +174,22 @@ def build_source_report_snapshots(reports_snapshot, sources):
         if not origin_name:
             aliases = source.get("aliases") or []
             origin_name = Path(aliases[0]).name if aliases else None
-        source_type = source_meta.get("kind")
+        source_type = source_meta.get("source_kind")
+        if source_type not in {"real", "generated", "unknown"}:
+            source_type = source_meta.get("kind")
         snapshots[video_id] = {
             "video_id": video_id,
             "aliases": list(source.get("aliases") or []),
             "origin_name": origin_name,
             "source_type": (source_type if source_type in {
                 "real", "generated", "unknown"} else "unknown"),
+            "source_metadata": source_meta.get("source_metadata"),
+            "sidecars": [
+                {"role": item.get("role"),
+                 "sha256": item.get("sha256"),
+                 "origin_name": Path(str(item.get("path", ""))).name}
+                for item in source_meta.get("sidecars") or []
+                if isinstance(item, dict)],
             "status": source_status(entries),
             "reasons": reasons,
             "rejections": reasons,
@@ -338,6 +347,10 @@ def write_source_reports(staging_root, reports_snapshot, sequence_index,
             "rejections": view["rejections"],
             "counts": dict(scoped_index["counts"]),
         }
+        if view["source_metadata"] is not None:
+            source_payload["source_metadata"] = view["source_metadata"]
+        if view["sidecars"]:
+            source_payload["sidecars"] = view["sidecars"]
         atomic_json(source_root / "source.json", source_payload)
         source_results[video_id] = {
             "source_path": directory + "/source.json",

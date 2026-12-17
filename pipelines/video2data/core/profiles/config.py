@@ -80,7 +80,9 @@ def materialize_video_inputs(config_path, runtime):
         videos = input_videos(Path(register["input_dir"]))
     else:
         raise ValueError("managed_profile_requires_video_input")
-    materialized = collect_video_inputs(videos, runtime, Path(runtime["root"]))
+    materialized = collect_video_inputs(
+        videos, runtime, Path(runtime["root"]),
+        source_kind=register.get("source_kind", "unknown"))
     validate_config(materialized)
     return materialized
 

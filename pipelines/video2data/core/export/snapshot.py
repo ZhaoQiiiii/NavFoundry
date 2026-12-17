@@ -203,11 +203,17 @@ def managed_run_snapshot(workflow, verification, policy):
         if isinstance(view_row, dict):
             view_row["quality"] = effective
         status, reasons, stages = input_status(view_row, failed_stage, error_code)
+        source_view = {"sha256": source.get("sha256"),
+                       "origin_name": source.get("origin_name")
+                       or Path(source.get("path", "")).name,
+                       "kind": source.get("kind") or "unknown",
+                       "source_kind": source.get("source_kind") or "unknown"}
+        if source.get("sidecars"):
+            source_view["sidecars"] = list(source["sidecars"])
+        if source.get("source_metadata") is not None:
+            source_view["source_metadata"] = source["source_metadata"]
         inputs.append({"sample_id": source.get("sample_id"),
-                       "source": {"sha256": source.get("sha256"),
-                                  "origin_name": source.get("origin_name")
-                                  or Path(source.get("path", "")).name,
-                                  "kind": source.get("kind") or "unknown"},
+                       "source": source_view,
                        "status": status, "reasons": reasons,
                        "stages": stages,
                        "metrics": quality_metrics(effective)})

@@ -49,7 +49,9 @@ def run_from_config(args):
     videos = select_videos(run)
     config = apply_managed_vipe_defaults(config)
     template = runtime_template(config)
-    runtime = collect_video_inputs(videos, template, paths["work_root"])
+    source_kind = run.get("source_kind", "unknown")
+    runtime = collect_video_inputs(videos, template, paths["work_root"],
+                                   source_kind=source_kind)
     export = export_config(config)
     write_resolved_config(config, sources, paths["work_root"])
     return prepare_managed_dataset(
