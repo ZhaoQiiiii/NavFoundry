@@ -11,7 +11,7 @@
 
 公开入口都在仓库根目录的 `pipelines/scene2data/scripts/`：
 
-- [`collect.sh`](../../pipelines/scene2data/scripts/collect.sh)：按 YAML `collection.mode` 采集单场景或整个数据集
+- [`collect.sh`](../../pipelines/scene2data/scripts/collect.sh)：按 YAML `collection.mode` 采集单场景或整个数据集；加 `--batch` 启动多容器批量采集
 - [`build.sh`](../../pipelines/scene2data/scripts/build.sh)：在采集容器内编译 SUPER 工作区（首次采集前必须执行一次）
 - [`setup.sh`](../../pipelines/scene2data/scripts/setup.sh)：构建镜像并准备宿主机 `.venv`
 - [`view.sh`](../../pipelines/scene2data/scripts/view.sh)：本地或远端查看数据集预览 `index.html`
@@ -19,12 +19,13 @@
 ```bash
 bash pipelines/scene2data/scripts/collect.sh --help
 bash pipelines/scene2data/scripts/collect.sh --config pipelines/scene2data/configs/zerowam.yaml
+bash pipelines/scene2data/scripts/collect.sh --batch --config pipelines/scene2data/configs/zerowam.yaml
 bash pipelines/scene2data/scripts/setup.sh all
 bash pipelines/scene2data/scripts/build.sh
 bash pipelines/scene2data/scripts/build.sh --rebuild
 ```
 
-单场景和数据集采集共用一个入口，模式由 YAML 的 `collection.mode` 决定；批量采集与数据管理使用独立入口 `runtime/utils/batch.sh`、`runtime/utils/manager.sh`；编译与镜像构建使用 `build.sh` 和 `setup.sh`。
+单场景和数据集采集共用一个入口，模式由 YAML 的 `collection.mode` 决定；`--batch` 分发到 `runtime/utils/batch.sh` 启动多容器批量采集，批次参数来自 YAML 的 `batch` 段；数据管理使用独立入口 `runtime/utils/manager.sh`；编译与镜像构建使用 `build.sh` 和 `setup.sh`。
 
 ## 采集模式
 
@@ -42,7 +43,21 @@ bash pipelines/scene2data/scripts/build.sh --rebuild
 | `depth_width` / `depth_height` | `depth.npy` 输出分辨率；默认 `640×480`，FlowPilot 配置设为 `160×96` |
 | `gsplat_params` | 渲染相机参数文件；默认 `gsplat_params.yaml`，FlowPilot 使用 `gsplat_params_flowpilot.yaml` |
 
-`collect.sh` 只接受 `--config`；其余参数全部来自 YAML。读取 YAML 后分发到 `runtime/utils/scene_entry.sh` 或 `runtime/utils/dataset_entry.sh`。
+`collect.sh` 只接受 `--config` 和 `--batch`；其余参数全部来自 YAML。读取 YAML 后按模式分发到 `runtime/utils/scene_entry.sh`、`runtime/utils/dataset_entry.sh` 或 `runtime/utils/batch.sh`（`--batch`）。
+
+批量采集参数位于 YAML 顶层 `batch` 段：
+
+| 字段 | 说明 |
+|---|---|
+| `batch_id` | 批次 ID；空 = `batch_<YYYYMMDD_HHMM>`；同名批次用于恢复 |
+| `concurrency` | 并发采集容器数：`auto` 或正整数 |
+| `gpu` | 固定 GPU UUID 或 `all`；空 = 按场景轮转可用 GPU |
+| `timeout` | 单次场景容器超时（秒） |
+| `close_partial` | 批次未完成时显式部分关闭，未完成场景标记 `cancelled` |
+
+`max_scenes` 沿用 `collection.max_scenes`，`groups`/`targets` 沿用 `task.*`。
+
+批量采集为每个场景启动一个一次性 base 容器，容器名为 `zf-<batch_id>-dataset_<dataset>-scene_<scene>`；场景采集成功或失败后容器都会销毁，不做 attempt 重试。场景失败或部分失败后直接进入终态，重采需要使用新的批次 ID。
 
 dataset 模式只枚举包含 `.ply` 输入的场景，不再要求预先存在 `output/3dgs.ply`；每个场景在创建采集容器前由 `scene_entry.sh` 逐场景预处理，采集成功后按 `clean_tmp` 决定是否删除该场景的 `output/`。解压后的 `3dgs.ply` 作为权威文件保留在场景根目录；`output/3dgs.ply` 只是采集期间的兼容软链，会随 `output/` 一起删除。
 
@@ -101,7 +116,7 @@ data/InteriorGS/0001_839920/
 └── g010_t005/  # 10组×5目标 = 50个并列目录
 ```
 
-名称最少三位补零、不设上限（`g000_t001`、`g1000_t1001`）；组号支持非负整数。每个 sample 的 `record.json` 增加可选 `sequence_id`，与目录名一致；旧 grouped 布局 `<scene>/<group>/<target>/` 仍可读取和续采，`records.json` 会同时汇总两种布局，`layout` 不再参与身份。临时 `collect_data/<数字>/` 和 batch attempt 内部的 `groups/artifacts/manifests` 不属于正式布局，继续使用 grouped。
+名称最少三位补零、不设上限（`g000_t001`、`g1000_t1001`）；组号支持非负整数。每个 sample 的 `record.json` 增加可选 `sequence_id`，与目录名一致；旧 grouped 布局 `<scene>/<group>/<target>/` 仍可读取和续采，`records.json` 会同时汇总两种布局，`layout` 不再参与身份。临时 `collect_data/<数字>/` 和 batch 场景工作目录内部的 `groups/artifacts/manifests` 不属于正式布局，继续使用 grouped。
 
 每组默认 5 个目标，即 5 个样本；单场景默认 10 组，即 50 个样本。
 
@@ -210,7 +225,7 @@ python3 pipelines/scene2data/tools/data_manager/preview_server.py \
 
 目标失败区域会写入场景的 `<scene>/states.json`（`failed_targets`）；下一次目标生成会跳过半径内的候选点，默认半径 `2m`。batch 重试复用冻结计划时不会重新生成目标，排除只在新的规划阶段生效。可用环境变量调整：`GOAL_NO_MOTION_TIMEOUT`（默认 `3.0s`）、`GOAL_STALL_TIMEOUT`（默认 `10.0s`）、`GOAL_MOVEMENT_EPS`（默认 `0.25m`）、`GOAL_PROGRESS_EPS`、`GOAL_STALL_SPEED`、`TARGET_EXCLUDE_RADIUS`。3s 分支按到当前目标的净接近距离判定，绕行或多航点导致长时间不接近但仍在运动的情况可能被提前判定；真实运行需记录误放弃率。
 
-`partial` 场景重跑时会自动续采未完成组：只补采缺失目标，保留已有样本，目标编号接续；续采失败时状态保持 `partial`，可再次重试。续采完成前会校验整个场景的所有组，不会只补完一个组就标记 `finished`。同一次 dataset 运行内，`dataset.sh` 还会按 `SCENE_RETRY_BUDGET`（默认 `1`，`0` 关闭）自动重试 partial 或 failed 场景：partial 场景重新计算 `resume-info` 后续采；failed（退出码 `2`、0 样本）场景先清理空组目录，再重新生成目标采集，并保留 `failed_targets` 作为排除区域。预算耗尽后保持原状态并继续下一个场景。该重试是 scene 级重启，不是组内热重采样。batch 模式下 `partial` 组不会进入 `manifest.commit_group`，但数据保留在 attempt 目录，供诊断或后续重试。
+`partial` 场景重跑时会自动续采未完成组：只补采缺失目标，保留已有样本，目标编号接续；续采失败时状态保持 `partial`，可再次重试。续采完成前会校验整个场景的所有组，不会只补完一个组就标记 `finished`。同一次 dataset 运行内，`dataset.sh` 还会按 `SCENE_RETRY_BUDGET`（默认 `1`，`0` 关闭）自动重试 partial 或 failed 场景：partial 场景重新计算 `resume-info` 后续采；failed（退出码 `2`、0 样本）场景先清理空组目录，再重新生成目标采集，并保留 `failed_targets` 作为排除区域。预算耗尽后保持原状态并继续下一个场景。该重试是 scene 级重启，不是组内热重采样。batch 模式下 `partial` 组不会进入 `manifest.commit_group`，但数据保留在场景工作目录 `scenes/<scene_key>/` 供诊断；场景失败不自动重试。
 
 未启用开阔区域硬过滤：诊断中成功目标 5 的 clearance 为 `0.525m`，低于失败目标 9 的 `0.594m`，固定阈值会误杀已知成功目标。
 

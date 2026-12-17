@@ -41,10 +41,12 @@ runtime/session.sh                  容器内会话 start/stop
 runtime/dataset.sh                  数据集级场景循环
 runtime/scene.sh                    场景级任务组循环
 runtime/group.sh                    每组 session、bridge、ROS 控制
-runtime/utils/container.sh          主容器与 attempt 容器
+runtime/utils/container.sh          主容器与批量场景容器
 runtime/utils/renderer_service.sh   渲染副容器生命周期
 runtime/utils/renderer_bridge.sh    主容器内 ROS bridge
 runtime/utils/run_rotate.sh         离散任务每轮的原地旋转
+runtime/utils/run_scene.sh          批量场景容器宿主 worker
+runtime/utils/batch_scene_entry.sh  批量场景容器内入口
 runtime/utils/rviz_sidecar.sh       host-network RViz
 runtime/renderer_service/           服务端、client、协议、渲染命令
 ```
@@ -90,7 +92,7 @@ collector A / B ── HTTP create/heartbeat/close ──> 共享 renderer servi
 
 - N 个采集容器共享一个副容器；每个 session 端口独立。
 - 每个采集容器有自己的 ROS master；topic 同名但互不干扰。
-- batch：`batch.sh --concurrency N`，每个 attempt 独立容器名和目录；同一 host 只运行一个 scheduler。
+- batch：`collect.sh --batch`（或直接 `batch.sh --concurrency N`），参数来自 YAML 的 `batch` 段；每个场景一个一次性容器（`zf-<batch_id>-dataset_<dataset>-scene_<scene>`），成功或失败后销毁，不做 attempt 重试；同一 host 只运行一个 scheduler。
 - 超过 `max_sessions` 返回 429；当前 session 默认使用 GPU 0。
 - batch 继续 headless，不支持 `collection.rviz`。
 

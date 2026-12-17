@@ -49,8 +49,8 @@ pipelines/scene2data/.venv/bin/python \
 - `collection.json` — collect_scene 写入的 group/cycle/exit_code/status。
 
 普通采集不设置该变量时不启动记录器。单场景实验目录必须位于容器可见的
-挂载路径下（`pipelines/scene2data` 或 `DATASETS_DIR`）；批量 attempt 使用
-`run_attempt.sh --nav-eval`，记录目录为 `/workspace/attempt/navigation_eval`。
+挂载路径下（`pipelines/scene2data` 或 `DATASETS_DIR`）；批量场景使用
+`run_scene.sh --nav-eval`，记录目录为 `/workspace/scene/navigation_eval`。
 
 `pub_goal.py` 在实验开关开启时发布 `goal_published`、`goal_adjusted`、
 `reached`、`goal_abandoned`；请求目标（偏移后的发布位置）与 FSM 调整目标分开记录。
@@ -112,7 +112,7 @@ pipelines/scene2data/.venv/bin/python \
 ```
 
 输出 `trial_index.csv`、`group_reconciliation.csv`、`input_manifest.json`。
-repeat 从 `attempt_id`/group result 恢复，不按时间戳猜；缺失事件保持
+repeat 从 `repeat_id`（兼容旧 `attempt_id`）/group result 恢复，不按时间戳猜；缺失事件保持
 `missing_data`，即使 collection 为 complete；组归档 timeout 与 trial 的
 `reached_adjusted` 同时保留，并用 `status_conflict` 标出。
 
@@ -160,9 +160,9 @@ bash pipelines/scene2data/runtime/utils/compare_map_sources.sh \
 - 候选名由文件名推导：`mesh_surface.pcd → final`、`3dgs.pcd → gaussian`、
   `*faces*.pcd → faces`；缺失候选直接报错，不会静默替换。
 - `--prepare-only` 只准备隔离场景、计划与 `experiment.json`，不启动容器。
-- 正式 `run_attempt.sh --collect-only` 不接收地图参数；对比脚本只通过
+- 正式 `run_scene.sh --collect-only` 不接收地图参数；对比脚本只通过
   隔离场景的固定文件名切换地图。
-- 所有失败进入统计；不同候选使用相同 group/attempt 超时预算。
+- 所有失败进入统计；不同候选使用相同 group/scene 超时预算。
 
 测试：
 
