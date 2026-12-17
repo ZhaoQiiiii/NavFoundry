@@ -18,12 +18,9 @@ SOURCE_LAYOUT_VERSION = "source-layout"
 SEQUENCE_EXPORT_RULES_VERSION = "sequence-export"
 SEQUENCE_DATA_FORMAT = "sequence"
 SEQUENCE_INDEX_PATH = "dataset.json"
-SEQUENCE_DATA_ROOT = "."
 SEQUENCE_ID_PATTERN = re.compile(r"^sequence_[a-f0-9]{24}$")
 SEQUENCE_PATH_PATTERN = re.compile(
     r"^video_[a-f0-9]{64}/sequence_[a-f0-9]{24}$")
-SEQUENCE_DIRECTORY_PATTERN = re.compile(
-    r"^video_[a-f0-9]{64}/sequence_[a-f0-9]{24}/")
 SEQUENCE_FILE_NAMES = {
     "depth": "depth.npy",
     "trajectory": "trajectory.npz",
@@ -38,8 +35,6 @@ WINDOW_POLICY_KEYS = {
 }
 SCHEMA_DIRECTORY = Path(__file__).resolve().parents[1] / "schemas"
 SEQUENCE_INDEX_SCHEMA_PATH = SCHEMA_DIRECTORY / "sequence_index.schema.json"
-REMOTE_URI_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
-WINDOWS_ABSOLUTE_PATTERN = re.compile(r"^[A-Za-z]:[\\/]")
 SCHEMA_CACHE = {}
 
 
@@ -47,24 +42,6 @@ def contract_schema(path):
     if path not in SCHEMA_CACHE:
         SCHEMA_CACHE[path] = read_json(path)
     return SCHEMA_CACHE[path]
-
-
-def sequence_relative_parts(relative_path, error_prefix):
-    """Reject empty, absolute, remote and parent paths for manifest entries."""
-    if not isinstance(relative_path, str) or not relative_path.strip():
-        raise ValueError(error_prefix + "_path_empty")
-    if REMOTE_URI_PATTERN.match(relative_path) or relative_path.lower().startswith("file:"):
-        raise ValueError(error_prefix + "_path_remote_uri")
-    if WINDOWS_ABSOLUTE_PATTERN.match(relative_path):
-        raise ValueError(error_prefix + "_path_absolute")
-    path = Path(relative_path)
-    if path.is_absolute():
-        raise ValueError(error_prefix + "_path_absolute")
-    if ".." in path.parts:
-        raise ValueError(error_prefix + "_path_parent_reference")
-    if not path.parts:
-        raise ValueError(error_prefix + "_path_empty")
-    return path.parts
 
 
 def build_source_rows(inputs):

@@ -17,7 +17,6 @@ import tempfile
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 PIPELINE_ROOT = PROJECT_ROOT / "pipelines/video2data"
-CPU_VENV = PROJECT_ROOT / ".venv"
 CPU_IMPORTS = (
     "import numpy, scipy, yaml, jsonschema, requests, cv2, scenedetect, "
     "openlineage, huggingface_hub"
@@ -34,10 +33,6 @@ VIPE_GTSAM_FALLBACK = "gtsam-develop"
 VIPE_TORCH_INDEX = "https://download.pytorch.org/whl/cu128"
 VIPE_ROOT = PIPELINE_ROOT / ".venvs/vipe"
 VIPE_SOURCE = PIPELINE_ROOT / ".venvs/vipe-src"
-VIPE_TOOLCHAIN = PIPELINE_ROOT / ".venvs/vipe-toolchain"
-VIPE_CACHE_TORCH = VIPE_ROOT / "cache/torch"
-VIPE_CACHE_HF = VIPE_ROOT / "cache/hf"
-VIPE_WEIGHTS_MANIFEST = VIPE_ROOT / "weights_manifest.json"
 
 
 class SetupError(RuntimeError):

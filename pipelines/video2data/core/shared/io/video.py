@@ -1,18 +1,8 @@
 import json
-
 import math
-
 import subprocess
-
 from fractions import Fraction
 
-from pathlib import Path
-
-import cv2
-
-import numpy as np
-
-from video2data.core.shared.storage.local import atomic_json, atomic_bytes, canonical, digest
 from video2data.core.shared.utils.timing import timed
 
 
@@ -78,14 +68,3 @@ def extract_clip(source_path, output, start, end, long_edge=None, source_size=No
     if len(pts) != end-start:
         raise ValueError("segment_frame_count_mismatch")
     return pts
-
-
-def sample_indices(pts, rate=2, limit=24):
-    if not pts or rate <= 0 or limit < 2 or any(b <= a for a,b in zip(pts, pts[1:])):
-        raise ValueError("invalid_sampling_timeline")
-    targets = np.arange(pts[0], pts[-1], 1/rate)
-    indexes = sorted(set([0, len(pts)-1] + [int(np.argmin(np.abs(np.asarray(pts)-t))) for t in targets]))
-    if len(indexes) > limit:
-        indexes = [indexes[i] for i in np.linspace(0, len(indexes)-1, limit, dtype=int)]
-    return indexes
-

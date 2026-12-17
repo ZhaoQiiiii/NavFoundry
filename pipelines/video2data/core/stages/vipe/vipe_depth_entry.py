@@ -40,23 +40,6 @@ def build_timeline(start_frame, end_frame_exclusive, pts):
                                               dtype=np.int64)}
 
 
-def assemble_prediction(depth, valid, camera_to_world, intrinsics, timeline):
-    """Assemble the neutral record; array lengths must agree with the timeline."""
-    depth = np.asarray(depth)
-    valid = np.asarray(valid)
-    camera_to_world = np.asarray(camera_to_world)
-    timestamps = np.asarray(timeline["timestamps"], dtype=np.float64)
-    indices = np.asarray(timeline["source_frame_indices"], dtype=np.int64)
-    count = len(timestamps)
-    if (depth.shape[:1] != (count,) or valid.shape[:1] != (count,)
-            or camera_to_world.shape[:1] != (count,)):
-        raise ValueError("depth_frame_count_mismatch")
-    return {"depth": depth, "valid": valid, "timestamps": timestamps,
-            "source_frame_indices": indices, "camera_to_world": camera_to_world,
-            "intrinsics": None if intrinsics is None else np.asarray(intrinsics),
-            "scale_status": "predicted_metric", "metric_ground_truth": False}
-
-
 def read_native_geometry(artifacts, stem):
     """Read ViPE pose/intrinsics artifacts without importing models in the main runtime."""
     root = Path(artifacts)

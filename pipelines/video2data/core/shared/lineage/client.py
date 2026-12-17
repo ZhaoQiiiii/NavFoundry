@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import re
 import time
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
 import uuid
 
 import requests
@@ -323,26 +323,3 @@ class Outbox:
     @property
     def pending(self):
         return len(list((self.root / "pending").glob("*.json")))
-
-
-def query_run(endpoint, run_id):
-    uuid.UUID(run_id)
-    r = requests.get(safe_endpoint(endpoint) + "/api/v1/jobs/runs/" + quote(run_id, safe=""),
-                     timeout=(3, 10), allow_redirects=False)
-    r.raise_for_status()
-    return r.json()
-
-
-def query_graph(endpoint, namespace, job_name):
-    r = requests.get(safe_endpoint(endpoint) + "/api/v1/lineage",
-                     params={"nodeId": f"job:{namespace}:{job_name}", "depth": 1},
-                     timeout=(3, 10), allow_redirects=False)
-    r.raise_for_status()
-    return r.json()
-
-
-def query_dataset_version(endpoint, identity):
-    uri = "/api/v1/namespaces/" + quote(identity["namespace"],safe="") + "/datasets/" + quote(identity["name"],safe="")
-    r = requests.get(safe_endpoint(endpoint)+uri+"/versions/"+quote(identity["version"],safe=""),timeout=(3,10),allow_redirects=False)
-    r.raise_for_status()
-    return r.json()

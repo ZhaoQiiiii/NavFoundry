@@ -68,16 +68,6 @@ def read_json(path):
     return json.loads(Path(path).read_text())
 
 
-def local_path(uri):
-    from urllib.parse import urlsplit, unquote
-    parsed = urlsplit(str(uri))
-    if parsed.scheme not in {"", "file"}:
-        raise ValueError("storage_backend_not_implemented: " + parsed.scheme)
-    if parsed.scheme and parsed.netloc not in {"", "localhost"}:
-        raise ValueError("remote_file_uri_not_supported")
-    return Path(unquote(parsed.path) if parsed.scheme else uri).expanduser().resolve()
-
-
 def safe_child(root, relative):
     root = Path(root).resolve()
     p = Path(relative)

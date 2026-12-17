@@ -1,5 +1,5 @@
 """Shared execution contracts. Execution success never implies data acceptance."""
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from enum import Enum
 import re
 import uuid

@@ -245,27 +245,6 @@ def set_log_dir(log_dir: str, name: str = DEFAULT_LOG_PREFIX, timestamp: "str | 
     _relocate_file_handler(log_dir, name, timestamp)
 
 
-def set_log_file_name(name: str) -> None:
-    """Rename the active log file in place to ``<name>_<timestamp>.log``.
-
-    Kept for backward compatibility: relocates within the current log
-    directory. New code targeting a workflow's output should use
-    :func:`set_log_dir` instead.
-
-    No-op in worker subprocesses and when no file handler exists.
-
-    Args:
-        name: Prefix for the log file. Sanitized to filename-safe characters.
-    """
-    if multiprocessing.current_process().name != "MainProcess":
-        return
-    _setup_logging()
-    if _FILE_HANDLER is None or not isinstance(_FILE_HANDLER, RotatingFileHandler):
-        return
-    current_dir = os.path.dirname(_FILE_HANDLER.baseFilename)
-    _relocate_file_handler(current_dir, name)
-
-
 def start_log_listener(log_queue) -> QueueListener:
     """Start a listener (main process) that writes records forwarded from
     worker subprocesses into the single shared console + file handlers.

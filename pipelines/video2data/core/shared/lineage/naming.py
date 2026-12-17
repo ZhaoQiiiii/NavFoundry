@@ -36,36 +36,6 @@ DISPLAY_STAGES = {
     'segments': '切分 · 视频片段导出',
     'publish': '复核发布 · 冻结复核包',
 }
-DISPLAY_ARTIFACTS = {
-    'source': '原始视频与配套文件', 'register': '文件登记清单',
-    'quality': '画质检查报告', 'duplicates': '重复候选清单',
-    'analysis': '镜头候选与分析范围清单',
-    'vipe': '轨迹估计记录', 'caption': '内容标注结果',
-    'semantic_gate': '语义一致性检查结果', 'segments': '视频片段与来源映射',
-    'publish': '冻结复核包', 'review': '冻结复核包',
-}
-
-
-def sample_label(row):
-    """Source plus stable source ID prefix; never infer a scene from a filename.
-
-    The prefix is a navigation aid only; full IDs remain URL / manifest keys.
-    In particular, do not give a sample a new number when a batch is reordered.
-    """
-    sid = row['sample_id']
-    explicit=row.get('source',{}).get('display_name')
-    if isinstance(explicit,str) and explicit.strip():
-        return explicit[:100]
-    if row.get('source', {}).get('kind') == 'spatialvid':
-        source_id = sid.removeprefix('spatialvid_')
-        return 'SpatialVID · 视频 ' + source_id[:8]
-    known = {'bypassing_objects': '绕过物体', 'moving_forward': '前进',
-             'horizontal_translation': '水平横移'}
-    for prefix, title in known.items():
-        if sid.startswith(prefix + '_'):
-            return title + ' · ' + sid[len(prefix) + 1:][:8]
-    return sid  # Unknown sources retain their real identity, not a guessed label.
-
 
 def readable(config):
     return config.get('lineage_naming') in {'zh_v1','zh_v2'}
@@ -111,8 +81,4 @@ def job_name(config, stage):
         suffix = 'camera_pose_vipe' if stage == 'vipe' else stage
         return 'video_curation.' + suffix
     label = wire_stage_label(config,stage) if stage in LABELS else stage
-    if stage == 'caption':
-        model = config.get('qwen', {}).get('model', '')
-        name = 'DeepSeek1017' if model == 'deepseek-v4.1-flash-1017-h20' else model.replace('/', '-')
-        label += '-' + (name or '模型未指定')
     return label
