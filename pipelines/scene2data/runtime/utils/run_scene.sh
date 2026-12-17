@@ -3,7 +3,9 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../../config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$SCRIPT_DIR/config_entry.sh" exec "$0" "$@"
+fi
 
 case "$COLLECTION_CONFIG" in
     "$COLLECTION_ROOT"/configs/*) ;;
@@ -33,12 +35,12 @@ usage() {
 
 选项:
   --work-dir DIR        场景工作目录（默认 <batch-dir>/scenes/<scene-key>）
-  --target-type TYPE    目标类型（默认 config.sh）
+  --target-type TYPE    目标类型（默认配置）
   --yaw-mode MODE       YAW 模式（默认按目标类型推导）
-  --groups N            任务组数（默认 config.sh）
-  --targets N           每组目标点数（默认 config.sh）
+  --groups N            任务组数（默认配置）
+  --targets N           每组目标点数（默认配置）
   --datasets-dir DIR    容器挂载的数据集目录（默认 config 的 DATASETS_DIR）
-  --lidar-enabled B     LiDAR 渲染开关（默认 config.sh）
+  --lidar-enabled B     LiDAR 渲染开关（默认配置）
   --start-id N          目标组起始编号（默认 1）
   --group-ids LIST      只采集这些逻辑组（逗号分隔；默认全部）
   --collect-only        使用 --plan-dir 的冻结计划直接采集

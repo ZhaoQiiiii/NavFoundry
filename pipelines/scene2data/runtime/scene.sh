@@ -3,7 +3,9 @@
 # 参数配置
 SRC_DIR="$1"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$SCRIPT_DIR/utils/config_entry.sh" exec "$0" "$@"
+fi
 source "$RUNTIME_ROOT/utils/record_status.sh"
 SCENE_DIR="$2"
 DATA_ROOT="$3"
@@ -513,12 +515,15 @@ while [ $CURRENT_GROUP -lt $TASK_GROUPS ] && [ $CURRENT_LINE -le $TOTAL_LINES ];
                 ACTUAL_SAMPLES=0
                 GROUP_COUNT_FAILED="false"
                 if [ -n "$OUTPUT_ROOT" ]; then
-                    COUNT_ROOT="$OUTPUT_ROOT"
-                else
-                    COUNT_ROOT="$SAVE_SCENE_DIR"
-                fi
-                if ! ACTUAL_SAMPLES=$(python3 "$TOOLS_ROOT/data_collection/scene_state.py" count-published \
-                        --scene-dir "$COUNT_ROOT" --group-id "$GROUP_ID" \
+                    if ! ACTUAL_SAMPLES=$(python3 "$TOOLS_ROOT/data_collection/scene_state.py" count-published-dir \
+                            --dir "$OUTPUT_ROOT/$GROUP_ID"); then
+                        echo -e "[$(date)] 任务组 $CURRENT_GROUP 计数发现目录错误！"
+                        write_group_result "$GROUP_ID" failed "$EXPECTED_SAMPLES" 0 "$((cycle-1))" "layout_conflict"
+                        FAILED_GROUPS=$((FAILED_GROUPS + 1))
+                        GROUP_COUNT_FAILED="true"
+                    fi
+                elif ! ACTUAL_SAMPLES=$(python3 "$TOOLS_ROOT/data_collection/scene_state.py" count-published \
+                        --scene-dir "$SAVE_SCENE_DIR" --group-id "$GROUP_ID" \
                         --target-type "$TARGET_TYPE"); then
                     echo -e "[$(date)] 任务组 $CURRENT_GROUP 计数发现布局冲突或目录错误！"
                     write_group_result "$GROUP_ID" failed "$EXPECTED_SAMPLES" 0 "$((cycle-1))" "layout_conflict"

@@ -378,13 +378,8 @@ def load_collection_config(path, within=None):
     return resolved, sources
 
 
-def _line(name, value):
-    # YAML 值统一放在 CFG_*，由 config.sh 展开为无前缀的生效变量。
-    return "export CFG_%s=%s" % (name, shlex.quote(str(value)))
-
-
-def emit_shell(config):
-    """Return shell-safe export lines for the collection scripts."""
+def config_variables(config):
+    """Return the unprefixed effective variable mapping for collection scripts."""
     container = config["container"]
     paths = config["paths"]
     dataset = config["dataset"]
@@ -394,55 +389,63 @@ def emit_shell(config):
     task = config["task"]
     datasets_dir, dataset_name, scene_name = _collect_scope(config)
 
-    lines = [
-        _line("CONTAINER_NAME", container["name"]),
-        _line("CONTAINER_IMAGE", container["image"]),
-        _line("CONTAINER_RENDERER_IMAGE", container["renderer_image"]),
-        _line("VISUALIZATION_MODE", container["visualization_mode"]),
-        _line("DATASETS_DIR", datasets_dir),
-        _line("DATA_OUTPUT_DIR", paths.get("data_output_dir", "")),
-        _line("DATASET_NAME", dataset_name),
-        _line("TARGET_SCENE_NAME", scene_name),
-        _line("TARGET_TYPE", dataset["target_type"]),
-        _line("DENOISE_MAX_SIZE", denoise["max_size"]),
-        _line("DENOISE_MIN_OPACITY", denoise["min_opacity"]),
-        _line("DENOISE_SOR_NEIGHBORS", denoise["sor_neighbors"]),
-        _line("DENOISE_SOR_STD_RATIO", denoise["sor_std_ratio"]),
-        _line("MAX_SCENES_NUM", collection["max_scenes"]),
-        _line("MAX_VEL", collection["max_vel"]),
-        _line("LIDAR_RENDER_ENABLED",
-              "True" if collection["lidar_render_enabled"] else "False"),
-        _line("RECORD_COLOR",
-              "True" if collection["record_color"] else "False"),
-        _line("RECORD_DEPTH",
-              "True" if collection["record_depth"] else "False"),
-        _line("CAPTURE_FPS", collection["capture_fps"]),
-        _line("DEPTH_WIDTH", collection["depth_width"]),
-        _line("DEPTH_HEIGHT", collection["depth_height"]),
-        _line("GSPLAT_PARAMS", collection["gsplat_params"]),
-        _line("V_CMD_MPS", collection["v_cmd_mps"]),
-        _line("COLLECT_MODE", collection["mode"]),
-        _line("COLLECT_BATCH", "True" if collection["batch"] else "False"),
-        _line("COLLECT_RVIZ", 1 if collection["rviz"] else 0),
-        _line("COLLECT_ASSUME_YES", 1 if collection["assume_yes"] else 0),
-        _line("COLLECT_ATTACH", 1 if collection["attach"] else 0),
-        _line("COLLECT_CLEAN_TMP",
-              "True" if collection["clean_tmp"] else "False"),
-        _line("COLLECT_START_AT", collection["start_at"]),
-        _line("COLLECT_STOP_ON_ERROR",
-              "True" if collection["stop_on_error"] else "False"),
-        _line("COLLECT_DRY_RUN",
-              "True" if collection["dry_run"] else "False"),
-        _line("TASK_GROUPS_NUM", task["groups"]),
-    ]
+    variables = {
+        "CONTAINER_NAME": container["name"],
+        "CONTAINER_IMAGE": container["image"],
+        "CONTAINER_RENDERER_IMAGE": container["renderer_image"],
+        "VISUALIZATION_MODE": container["visualization_mode"],
+        "DATASETS_DIR": datasets_dir,
+        "DATA_OUTPUT_DIR": paths.get("data_output_dir", ""),
+        "DATASET_NAME": dataset_name,
+        "TARGET_SCENE_NAME": scene_name,
+        "TARGET_TYPE": dataset["target_type"],
+        "DENOISE_MAX_SIZE": denoise["max_size"],
+        "DENOISE_MIN_OPACITY": denoise["min_opacity"],
+        "DENOISE_SOR_NEIGHBORS": denoise["sor_neighbors"],
+        "DENOISE_SOR_STD_RATIO": denoise["sor_std_ratio"],
+        "MAX_SCENES_NUM": collection["max_scenes"],
+        "MAX_VEL": collection["max_vel"],
+        "LIDAR_RENDER_ENABLED":
+            "True" if collection["lidar_render_enabled"] else "False",
+        "RECORD_COLOR":
+            "True" if collection["record_color"] else "False",
+        "RECORD_DEPTH":
+            "True" if collection["record_depth"] else "False",
+        "CAPTURE_FPS": collection["capture_fps"],
+        "DEPTH_WIDTH": collection["depth_width"],
+        "DEPTH_HEIGHT": collection["depth_height"],
+        "GSPLAT_PARAMS": collection["gsplat_params"],
+        "V_CMD_MPS": collection["v_cmd_mps"],
+        "COLLECT_MODE": collection["mode"],
+        "COLLECT_BATCH": "True" if collection["batch"] else "False",
+        "COLLECT_RVIZ": 1 if collection["rviz"] else 0,
+        "COLLECT_ASSUME_YES": 1 if collection["assume_yes"] else 0,
+        "COLLECT_ATTACH": 1 if collection["attach"] else 0,
+        "COLLECT_CLEAN_TMP":
+            "True" if collection["clean_tmp"] else "False",
+        "COLLECT_START_AT": collection["start_at"],
+        "COLLECT_STOP_ON_ERROR":
+            "True" if collection["stop_on_error"] else "False",
+        "COLLECT_DRY_RUN":
+            "True" if collection["dry_run"] else "False",
+        "TASK_GROUPS_NUM": task["groups"],
+    }
     if "targets" in task:
-        lines.append(_line("TARGETS_NUM", task["targets"]))
-    lines.extend([
-        _line("BATCH_ID", batch["batch_id"]),
-        _line("BATCH_CONCURRENCY", batch["concurrency"]),
-        _line("BATCH_GPU", batch["gpu"]),
-        _line("BATCH_TIMEOUT", batch["timeout"]),
-        _line("BATCH_CLOSE_PARTIAL",
-              "True" if batch["close_partial"] else "False"),
-    ])
-    return lines
+        variables["TARGETS_NUM"] = task["targets"]
+    variables.update({
+        "BATCH_ID": batch["batch_id"],
+        "BATCH_CONCURRENCY": batch["concurrency"],
+        "BATCH_GPU": batch["gpu"],
+        "BATCH_TIMEOUT": batch["timeout"],
+        "BATCH_CLOSE_PARTIAL":
+            "True" if batch["close_partial"] else "False",
+    })
+    return {name: str(value) for name, value in variables.items()}
+
+
+def emit_shell(config):
+    """Return shell-safe export lines for the collection scripts."""
+    return [
+        "export %s=%s" % (name, shlex.quote(value))
+        for name, value in config_variables(config).items()
+    ]

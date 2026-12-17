@@ -5,7 +5,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../../config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$SCRIPT_DIR/config_entry.sh" exec "$0" "$@"
+fi
 
 IMAGE_NAME="$CONTAINER_IMAGE"
 REPO_MOUNT_TARGET="/workspace/ZeroFoundry"
@@ -24,8 +26,8 @@ usage() {
 create 选项（会删除同名容器后重建，终止容器内所有进程）:
   --image IMAGE              镜像名（默认 config 的 container.image）
   --container NAME           容器名（默认 zero-foundry）
-  --datasets-dir DIR         数据集目录（默认 config.sh 的 DATASETS_DIR）
-  --visualization-mode MODE  local / off（默认 config.sh）
+  --datasets-dir DIR         数据集目录（默认配置的 DATASETS_DIR）
+  --visualization-mode MODE  local / off（默认配置）
   --cpus N                   限制 CPU 核数（可选）
   --memory MB                限制内存（MB，可选）
 
@@ -46,7 +48,7 @@ create-scene 选项（批量采集的一个场景）:
   --scene-key KEY            场景键（写入容器标签）
   --gpu UUID|all             显式 GPU 设备，默认 all
   --image IMAGE              镜像名（默认 config 的 container.image）
-  --datasets-dir DIR         数据集目录（只读挂载，默认 config.sh 的 DATASETS_DIR）
+  --datasets-dir DIR         数据集目录（只读挂载，默认配置的 DATASETS_DIR）
   --cpus N                   限制 CPU 核数（可选）
   --memory MB                限制内存（MB，可选）
 EOF

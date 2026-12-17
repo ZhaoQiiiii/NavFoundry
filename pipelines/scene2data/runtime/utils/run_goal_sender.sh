@@ -1,7 +1,9 @@
 #!/bin/bash
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../../config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$SCRIPT_DIR/config_entry.sh" exec "$0" "$@"
+fi
 
 echo "=========================================="
 echo "  Goal Sender 目标点发送脚本"

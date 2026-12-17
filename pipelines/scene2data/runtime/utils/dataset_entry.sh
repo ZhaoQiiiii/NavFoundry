@@ -26,7 +26,9 @@ for argument in "$@"; do
     esac
 done
 
-source "$SCRIPT_DIR/../../config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$SCRIPT_DIR/config_entry.sh" exec "$0" "$@"
+fi
 
 LIMIT="${MAX_SCENES_NUM:-0}"
 START_AT="${COLLECT_START_AT:-}"

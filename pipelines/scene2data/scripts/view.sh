@@ -59,6 +59,7 @@ SOURCE_DIR=""
 SERVE_ROOT=""
 NO_OPEN=0
 DRY_RUN=0
+ORIGINAL_ARGS=("$@")
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -135,7 +136,9 @@ fi
 if [ -n "$CONFIG_FILE" ]; then
     source "$RUNTIME_ROOT/utils/entry_config.sh"
     parse_collect_config --config "$CONFIG_FILE"
-    source "$COLLECTION_ROOT/config.sh"
+    if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+        exec bash "$REPO_ROOT/pipelines/scene2data/runtime/utils/config_entry.sh" exec "$0" "${ORIGINAL_ARGS[@]}"
+    fi
     DATASET_DIR="${DATASET_DIR:-$DATA_OUTPUT_DIR/$DATASET_NAME}"
     if [ -z "$SOURCE_DIR" ] && [ -n "${DATASETS_DIR:-}" ]; then
         SOURCE_DIR="$DATASETS_DIR/$DATASET_NAME"

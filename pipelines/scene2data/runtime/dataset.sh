@@ -2,7 +2,9 @@
 
 # 参数配置
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$SCRIPT_DIR/utils/config_entry.sh" exec "$0" "$@"
+fi
 
 TARGETS_NUM="${TARGETS_NUM:-0}"  # 连续任务可省略
 SCENE_RETRY_BUDGET="${SCENE_RETRY_BUDGET:-1}"
@@ -34,7 +36,7 @@ YAW_MODE="LOOK_TARGET"
 # 路径配置
 PROJECT_ROOT="$COLLECTION_ROOT"  # 采集数据根目录
 SRC_DIR="$PROJECT_ROOT"  # 源代码目录
-DATA_ROOT="$DATA_OUTPUT_DIR"  # 数据根目录：<output>/<dataset>/<scene>/<group>/<target>
+DATA_ROOT="$DATA_OUTPUT_DIR"  # 数据根目录：<output>/<dataset>/<scene>/g<group>_t<target>
 mkdir -p "$DATA_ROOT"
 
 LOGS_DIR="$REPO_ROOT/pipelines/scene2data/logs"  # 日志保存目录
@@ -225,7 +227,7 @@ PY
             run_resume_scene
         else
             echo "[$(date)] failed 场景自动重试 $SCENE_RETRIES/$SCENE_RETRY_BUDGET: $SCENE_NAME"
-            python3 "$TOOLS_ROOT/data_collection/scene_state.py" clean-empty-groups \
+            python3 "$TOOLS_ROOT/data_collection/scene_state.py" clean-empty-sequences \
                 --scene-dir "$SAVE_SCENE_DIR" >/dev/null 2>&1 || true
             ACTUAL_TASK_GROUPS_NUM=$TASK_GROUPS_NUM
             START_ID=1

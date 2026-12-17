@@ -4,7 +4,9 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../../config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$SCRIPT_DIR/config_entry.sh" exec "$0" "$@"
+fi
 SCENE_PLAN_TOOL="$COLLECTION_ROOT/tools/batch_collection/scene_plan.py"
 RUN_SCENE="$RUNTIME_ROOT/utils/run_scene.sh"
 EVALUATE_TOOL="$COLLECTION_ROOT/tools/navigation_eval/evaluate_runs.py"

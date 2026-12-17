@@ -1,10 +1,12 @@
 #!/bin/bash
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$SCRIPT_DIR/utils/config_entry.sh" exec "$0" "$@"
+fi
 source "$RUNTIME_ROOT/utils/record_status.sh"
 source "$RUNTIME_ROOT/utils/sample_retention.sh"
-# config.sh 已把 CFG_* 展开为生效值；这里保证 tmux 子进程可见。
+# 配置已由 config_entry.py 导出；这里保证 tmux 子进程可见。
 export LIDAR_RENDER_ENABLED VISUALIZATION_MODE RECORD_COLOR RECORD_DEPTH CAPTURE_FPS DEPTH_WIDTH DEPTH_HEIGHT
 PROJECT_ROOT="$COLLECTION_ROOT"
 TEMP_DIR="${TEMP_DIR:-$PROJECT_ROOT/temp}"
@@ -188,7 +190,7 @@ launch_tmux_window() {
         fi
     done
 
-    local FLAT="${COMMANDS//$'\n'/ }"$'\n'
+    local FLAT="unset ZF_COLLECTION_CONFIG_LOADED; ${COMMANDS//$'\n'/ }"$'\n'
     tmux send-keys -l -t "${SESSION_NAME}:${WINDOW_NAME}" "${exports}${FLAT%$'\n'}"
     tmux send-keys -t "${SESSION_NAME}:${WINDOW_NAME}" Enter
 }

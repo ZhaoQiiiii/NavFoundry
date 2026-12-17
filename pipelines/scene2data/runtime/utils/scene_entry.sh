@@ -18,7 +18,9 @@ for argument in "$@"; do
     esac
 done
 
-source "$SCRIPT_DIR/../../config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$SCRIPT_DIR/config_entry.sh" exec "$0" "$@"
+fi
 
 SCENE_ARG=""
 ASSUME_YES="${COLLECT_ASSUME_YES:-0}"
@@ -67,7 +69,7 @@ esac
 
 SCENE_NAME="${SCENE_ARG:-$TARGET_SCENE_NAME}"
 if [ -z "$SCENE_NAME" ]; then
-    echo "错误: 需要 --scene NAME，或在 config.sh 设置 TARGET_SCENE_NAME" >&2
+    echo "错误: 需要 --scene NAME，或在 YAML 设置 TARGET_SCENE_NAME" >&2
     exit 2
 fi
 

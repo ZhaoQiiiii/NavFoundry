@@ -1,9 +1,11 @@
 #!/bin/bash
-# 批量采集入口：读取 config.sh，创建/恢复批次目录，交给宿主机调度器。
+# 批量采集入口：读取 YAML 配置，创建/恢复批次目录，交给宿主机调度器。
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../../config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$SCRIPT_DIR/config_entry.sh" exec "$0" "$@"
+fi
 
 usage() {
     cat >&2 <<'EOF'
@@ -14,7 +16,7 @@ usage() {
   --max-scenes N       最大场景数（默认 collection.max_scenes）
   --groups N           每场景任务组数（默认 task.groups）
   --targets N          离散任务每组目标点数（默认 task.targets）
-  --target-scene NAME  只采集指定场景（默认 config.sh；空字符串表示全部）
+  --target-scene NAME  只采集指定场景（默认配置；空字符串表示全部）
   --gpu UUID|all       固定 GPU（默认 YAML batch.gpu；空按场景轮转可用 GPU）
   --timeout SEC        单次场景容器超时（默认 YAML batch.timeout）
   --close-partial      运行结束后显式关闭批次（未完成场景标记为 cancelled；默认 YAML batch.close_partial）

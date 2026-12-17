@@ -44,7 +44,9 @@ esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-source "$REPO_ROOT/pipelines/scene2data/config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$REPO_ROOT/pipelines/scene2data/runtime/utils/config_entry.sh" exec "$0" "$@"
+fi
 
 # 编译固定使用开发镜像；create 会终止容器内所有进程（包括采集）后重建。
 bash "$RUNTIME_ROOT/utils/container.sh" create --image zero-foundry:scene2data

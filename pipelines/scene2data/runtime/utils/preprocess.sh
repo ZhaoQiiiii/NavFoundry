@@ -14,6 +14,8 @@ usage() {
     echo "  --help        显示帮助"
 }
 
+ORIGINAL_ARGS=("$@")
+
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --scene) SCENE_ARG="${2:?missing value for --scene}"; shift 2 ;;
@@ -28,7 +30,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -n "$CONFIG_ARG" ]; then
     export COLLECTION_CONFIG="$CONFIG_ARG"
 fi
-source "$SCRIPT_DIR/../../config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$SCRIPT_DIR/config_entry.sh" exec "$0" "${ORIGINAL_ARGS[@]}"
+fi
 SCENE_FILTER="${SCENE_ARG:-$TARGET_SCENE_NAME}"
 PROJECT_ROOT="$COLLECTION_ROOT"
 SRC_DIR="$TOOLS_ROOT"

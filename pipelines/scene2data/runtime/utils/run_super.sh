@@ -2,7 +2,9 @@
 # 启动 SUPER 规划器（fsm_node）与 perfect_drone 仿真器（含 marsim LiDAR）。
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../../config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$SCRIPT_DIR/config_entry.sh" exec "$0" "$@"
+fi
 TEMP_DIR="${TEMP_DIR:-$COLLECTION_ROOT/temp}"
 SUPER_WS="$REPO_ROOT/pipelines/scene2data/vendor/SUPER"
 

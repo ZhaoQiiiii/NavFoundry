@@ -24,7 +24,9 @@ case "${1:-all}" in
 esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../../config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$SCRIPT_DIR/config_entry.sh" exec "$0" "$@"
+fi
 
 case "$COLLECTION_CONFIG" in
     "$COLLECTION_ROOT"/configs/*) ;;
@@ -40,7 +42,7 @@ if ! docker ps -q -f "name=^/${CONTAINER_NAME}$" | grep -q .; then
     bash "$RUNTIME_ROOT/utils/container.sh" create
 fi
 
-# 容器内路径：数据直接位于 <output>/<dataset>/<scene>/<group>/<target>
+# 容器内路径：数据位于 <output>/<dataset>/<scene>/g<group>_t<target>
 DATA="$DATA_OUTPUT_DIR/$DATASET_NAME"
 DM="/workspace/ZeroFoundry/pipelines/scene2data/runtime/utils/data_manager.sh"
 
