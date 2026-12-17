@@ -115,5 +115,28 @@ def quality(source, folder, config):
                 readable=not reasons, reasons=reasons, stream=stream, frame_count=len(pts),
                 decoded_frames=len(metrics), pts=pts, hard_boundaries=boundaries,
                 anomalies=anomaly, thresholds=thresholds,
+                leading_transition_end=leading_fade_end(metrics, anomaly),
                 threshold_scope="uncalibrated_review_only", metric_resolution_width=320)
+
+
+def leading_fade_end(metrics, anomalies, sample_limit=120, stable_frames=5,
+                     plateau_ratio=0.95):
+    """Return the first stable bright frame after a leading dark fade-in."""
+    dark = anomalies.get("dark") or []
+    starts = [span.get("start_frame") for span in dark
+              if isinstance(span, dict)
+              and type(span.get("start_frame")) is int]
+    if not starts or min(starts) != 0 or not metrics:
+        return 0
+    means = [float(row.get("mean", 0.0)) for row in metrics]
+    sample = sorted(means[:min(len(means), sample_limit)])
+    baseline = sample[int(0.75 * (len(sample) - 1))]
+    if baseline <= 0:
+        return 0
+    threshold = baseline * plateau_ratio
+    for index in range(len(means) - stable_frames + 1):
+        if all(value >= threshold
+               for value in means[index:index + stable_frames]):
+            return index
+    return 0
 
