@@ -7,6 +7,7 @@ import json
 import subprocess
 from pathlib import Path
 
+from video2data.core.shared.contracts.runtime_config import validate_config
 from video2data.core.shared.storage.local import atomic_json, read_json, sha256
 
 SOURCE_KINDS = {"real", "generated", "unknown"}
@@ -88,7 +89,6 @@ def prepare_video_input(video, template, work_root, source_kind="unknown", refer
     config = json.loads(json.dumps(template))
     config["root"] = str(work_root.resolve())
     config["inputs"] = [row]
-    from video2data.core.orch.workflow import validate_config
     validate_config(config)
     return config
 
@@ -157,6 +157,5 @@ def collect_video_inputs(videos, template, work_root, source_kind="unknown"):
     config = json.loads(json.dumps(template))
     config["root"] = str(work_root.resolve())
     config["inputs"] = rows
-    from video2data.core.orch.workflow import validate_config
     validate_config(config)
     return config

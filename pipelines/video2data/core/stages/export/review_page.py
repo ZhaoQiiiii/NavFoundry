@@ -1,7 +1,6 @@
 """Generate the single self-contained review page for a sequence dataset."""
 
 import base64
-import json
 import shutil
 import subprocess
 import tempfile
@@ -15,6 +14,7 @@ from video2data.core.shared.contracts.sequence_bundle import (
     SEQUENCE_FILE_NAMES,
     SEQUENCE_OPTIONAL_FILE_NAMES,
 )
+from video2data.core.shared.utils.json_script import json_for_script
 
 TRAJECTORY_DISPLAY_POINTS = 512
 VIDEO_BUDGET_BYTES = 32 * 1024 * 1024
@@ -505,14 +505,6 @@ def build_review_data(staging_root, index, snapshot):
         "decisions_schema": REVIEW_DECISIONS_SCHEMA,
         "sources": source_payloads,
     }
-
-
-def json_for_script(value):
-    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"),
-                      allow_nan=False)
-    return (text.replace("<", "\\u003c")
-                .replace(">", "\\u003e")
-                .replace("&", "\\u0026"))
 
 
 PAGE_TEMPLATE = r"""<!doctype html>

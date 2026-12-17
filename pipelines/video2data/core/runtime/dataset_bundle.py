@@ -7,15 +7,15 @@ from copy import deepcopy
 from pathlib import Path
 
 from video2data.core.shared.io.video import validate_long_edge
-from video2data.core.profiles.run_config import validate_sequence_export_policy
+from video2data.core.runtime.run_config import validate_sequence_export_policy
 from video2data.core.shared.runtime.gpu_devices import DEFAULT_MIN_FREE_MEMORY_MB, validate_vipe_gpu_config
-from video2data.core.stages.vipe.prediction_contract import (
+from video2data.core.shared.contracts.prediction_contract import (
     MANAGED_PROFILE,
     validate_artifact_mode_for_profile,
 )
-from video2data.core.export.sequence_bundle import export_sequence_dataset
-from video2data.core.export.snapshot import managed_run_snapshot
-from video2data.core.orch.workflow import Workflow
+from video2data.core.stages.export.sequence_bundle import export_sequence_dataset
+from video2data.core.stages.export.snapshot import managed_run_snapshot
+from video2data.core.runtime.workflow import Workflow
 
 
 def apply_managed_vipe_defaults(runtime_config):

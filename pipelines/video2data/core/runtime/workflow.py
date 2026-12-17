@@ -18,15 +18,15 @@ from pathlib import Path
 from video2data.core.shared.lineage.client import Outbox, make_event
 from video2data.core.shared.lineage.naming import dataset_name, job_name
 from video2data.core.shared.storage.local import atomic_bytes, atomic_json, check_files, digest, inventory, locked, read_json, sha256
-from video2data.core.profiles.run_config import reject_removed_config_fields
+from video2data.core.shared.contracts.runtime_config import validate_config
 from video2data.core.shared.utils.logger import get_logger, start_run_logging
 from video2data.core.shared.utils.timing import recorded_run, timed, span
-from video2data.core.shared.contracts import TaskContext, TaskResult, reject_embedded_secrets
+from video2data.core.shared.contracts import TaskContext, TaskResult
 from video2data.core.stages.registry import REGISTRY, STAGES, VIDEO_ORDER
-from video2data.core.verify.video import sequence_run_verification
-from video2data.core.verify.sequence_bundle import verify_sequence_dataset
+from video2data.core.stages.verify.video import sequence_run_verification
+from video2data.core.stages.verify.sequence_bundle import verify_sequence_dataset
 
-__all__ = ['Workflow', 'STAGES', 'snapshot', 'validate_config']
+__all__ = ['Workflow', 'STAGES', 'snapshot', 'validate_config', 'verify_sequence_run']
 
 
 def snapshot():
@@ -47,37 +47,13 @@ def snapshot():
     return records, buff.getvalue()
 
 
-def validate_config(config):
-    reject_embedded_secrets(config)
-    reject_removed_config_fields(config)
-    for removed in ("trajectory", "pi3"):
-        if removed in config:
-            raise ValueError(removed + "_config_removed")
-    root = Path(config["root"])
-    if not root.is_absolute() or root.resolve() in {Path("/"), Path.home()}:
-        raise ValueError("unsafe_processing_root")
-    limit = config.get('batch_limit', 16)
-    if type(limit) is not int or not 1 <= limit <= 64:
-        raise ValueError('invalid_batch_limit')
-    if config.get('lineage_naming') not in {None, 'zh_v1', 'zh_v2'}:
-        raise ValueError('unknown_lineage_naming')
-    if type(config["gpu_enabled"]) is not bool or not 1 <= len(config["inputs"]) <= limit:
-        raise ValueError("invalid_scope")
-    seen = set()
-    for row in config["inputs"]:
-        if row.get("kind") == "spatialvid":
-            raise ValueError("spatialvid_input_removed")
-        sid = row["sample_id"]
-        if not re.fullmatch(r"[a-z0-9_]{1,120}", sid) or sid in seen:
-            raise ValueError("invalid_sample_id")
-        seen.add(sid)
-        for entry in [row] + row.get("sidecars", []):
-            p = Path(entry["path"])
-            if not p.is_absolute() or p.is_symlink() or p.resolve().is_relative_to(root.resolve()):
-                raise ValueError("unsafe_input_path")
-            if not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]):
-                raise ValueError("invalid_sha256")
-    return config
+def verify_sequence_run(run, config):
+    """Re-derive sequence verification for one run from its raw artifacts."""
+    from video2data.core.shared.run_state import load_run_rows
+    from video2data.core.stages.verify import video as sequence_verifier
+    run = Path(run)
+    return sequence_verifier.sequence_run_verification(
+        run, load_run_rows(run), config)
 
 
 class Workflow:

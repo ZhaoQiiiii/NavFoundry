@@ -6,21 +6,21 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from video2data.core.shared.storage.local import read_json, safe_child
-from video2data.core.profiles.run_config import (
+from video2data.core.runtime.run_config import (
     export_config,
     load_run_config,
     read_config,
     run_paths,
     validate_sequence_export_policy,
 )
-from video2data.core.export.sequence_bundle import (
+from video2data.core.stages.export.sequence_bundle import (
     export_sequence_dataset,
 )
-from video2data.core.verify.sequence_bundle import (
+from video2data.core.stages.verify.sequence_bundle import (
     verify_sequence_dataset,
 )
-from video2data.core.orch.dataset_bundle import managed_exit_code
-from video2data.core.export.snapshot import (
+from video2data.core.runtime.dataset_bundle import managed_exit_code
+from video2data.core.stages.export.snapshot import (
     managed_run_snapshot,
     sequence_verification_complete,
 )
@@ -28,8 +28,8 @@ from video2data.core.export.snapshot import (
 
 def _recomputed_sequence_verification(run, runtime_config):
     """Recompute verification from current artifacts for managed sequence runs."""
-    from video2data.core.orch.run_state import load_run_rows
-    from video2data.core.verify.video import sequence_run_verification
+    from video2data.core.shared.run_state import load_run_rows
+    from video2data.core.stages.verify.video import sequence_run_verification
     return sequence_run_verification(
         run, load_run_rows(run), runtime_config)
 

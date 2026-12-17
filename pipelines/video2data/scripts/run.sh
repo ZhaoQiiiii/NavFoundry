@@ -13,4 +13,4 @@ if [[ -z "$PYTHON" ]]; then
         PYTHON="python3"
     fi
 fi
-exec "$PYTHON" -m video2data.core.orch.run_video_dataset "$@"
+exec "$PYTHON" -m video2data.core.runtime.run_video_dataset "$@"

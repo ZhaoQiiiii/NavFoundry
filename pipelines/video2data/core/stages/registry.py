@@ -4,17 +4,16 @@ REGISTRY 是“阶段名 → 实现函数”的地址簿，不复制算法。VID
 主链的四个核心阶段：接入、质检、分析、ViPE；export 是终态操作，不是阶段。
 """
 from video2data.core.shared.base import Operator, OperatorRegistry
+from video2data.core.shared.contracts.video_stages import VIDEO_ORDER
 
 REGISTRY = OperatorRegistry([
     Operator("register", "acquisition", "video2data.core.stages.register.stage:register"),
     Operator("quality", "processing", "video2data.core.stages.quality.stage:quality"),
     Operator("analysis", "processing", "video2data.core.stages.analysis.stage:prepare_analysis"),
     Operator("vipe", "alignment", "video2data.core.stages.vipe:estimate", "gpu", limitation="ViPE camera pose estimation"),
-    Operator("sequence_export", "conversion", "video2data.core.export.sequence_bundle:export_sequence_dataset"),
-    Operator("verify", "evaluation", "video2data.core.verify.video:sequence_run_verification"),
+    Operator("sequence_export", "conversion", "video2data.core.stages.export.sequence_bundle:export_sequence_dataset"),
+    Operator("verify", "evaluation", "video2data.core.stages.verify.video:sequence_run_verification"),
 ])
-
-VIDEO_ORDER = ("register", "quality", "analysis", "vipe")
 
 
 def validate_video_order(order):

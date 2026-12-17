@@ -548,7 +548,7 @@ def verify_base_config(project_root, runner=run_command):
     expected_vipe = project_root / "pipelines/video2data/.venvs/vipe"
     script = (
         "import os; from pathlib import Path; "
-        "from video2data.core.profiles.run_config import load_run_config; "
+        "from video2data.core.runtime.run_config import load_run_config; "
         "from video2data.core.shared.runtime.gpu_runtime import verify_weights; "
         f"config = load_run_config({str(base_config)!r}); "
         "vipe = config['vipe']; "

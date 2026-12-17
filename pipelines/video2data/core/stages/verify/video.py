@@ -5,12 +5,12 @@
 """
 from pathlib import Path
 
-from video2data.core.stages.vipe import shared as models
-from video2data.core.stages.quality.scene_refinement import (
+from video2data.core.shared.contracts import vipe_units
+from video2data.core.shared.contracts.scene_refinement import (
     SCENE_REFINEMENT_VERSION,
     effective_quality,
 )
-from video2data.core.stages.registry import VIDEO_ORDER
+from video2data.core.shared.contracts.video_stages import VIDEO_ORDER
 
 
 def validate_quality_refinement(row):
@@ -104,17 +104,17 @@ def independent_vipe_check(folder, rows):
     for row in rows:
         if not (row.get("quality") or {}).get("readable"):
             continue
-        units = models.units(row.get("analysis", row.get("segments")))
+        units = vipe_units.units(row.get("analysis", row.get("segments")))
         vipe_expected += len(units)
         for shot in (row.get("vipe") or {}).get("shots", []):
-            base = folder / row["vipe"]["artifact_dir"] / models.unit_id(shot)
+            base = folder / row["vipe"]["artifact_dir"] / vipe_units.unit_id(shot)
             if (base / "invocation.json").exists() and shot.get("model_called"):
                 vipe_attempted += 1
             if shot.get("execution") != "succeeded":
                 continue
             try:
                 unit = next(item for item in units
-                            if models.unit_id(item) == models.unit_id(shot))
+                            if vipe_units.unit_id(item) == vipe_units.unit_id(shot))
                 stem = (shot["output_stem"] if "output_stem" in shot
                         else Path(unit["media"]).stem)
                 pose = np.load(base / "pose" / (stem + ".npz"),
@@ -123,7 +123,7 @@ def independent_vipe_check(folder, rows):
                                allow_pickle=False)
                 if not np.array_equal(pose["inds"], intr["inds"]):
                     raise ValueError("independent_pose_index_mismatch")
-                models.validate_pose(
+                vipe_units.validate_pose(
                     pose["data"], intr["data"], pose["inds"],
                     unit["end_frame_exclusive"] - unit["start_frame"])
                 if [item["source_frame_index"] for item in shot["rows"]] != (

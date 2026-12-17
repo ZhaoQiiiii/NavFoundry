@@ -25,7 +25,7 @@ from video2data.core.shared.contracts.sequence_bundle import (
     build_sequence_identity,
     build_source_rows,
 )
-from video2data.core.export.source_splits import assign_source_splits
+from video2data.core.stages.export.source_splits import assign_source_splits
 
 DEPTH_CHUNK_FRAMES = 32
 ROTATION_ATOL = 1e-3

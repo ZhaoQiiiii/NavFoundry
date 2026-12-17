@@ -35,7 +35,7 @@ from video2data.core.shared.runtime.gpu_devices import (
 
 from video2data.core.stages.vipe.shared import *
 from video2data.core.stages.vipe.vipe_depth_entry import build_timeline
-from video2data.core.stages.vipe.prediction_contract import artifact_mode, vipe_command
+from video2data.core.shared.contracts.prediction_contract import artifact_mode, vipe_command
 
 
 def run_logged(command, log_path, env, timeout):

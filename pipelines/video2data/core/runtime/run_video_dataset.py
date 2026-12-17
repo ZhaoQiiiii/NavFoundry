@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from video2data.core.profiles.run_config import (
+from video2data.core.runtime.run_config import (
     export_config,
     load_run_config_with_sources,
     run_paths,
@@ -14,7 +14,7 @@ from video2data.core.stages.register.input import (
     collect_video_inputs,
     input_videos,
 )
-from video2data.core.orch.dataset_bundle import (
+from video2data.core.runtime.dataset_bundle import (
     apply_managed_vipe_defaults,
     managed_exit_code,
     prepare_managed_dataset,

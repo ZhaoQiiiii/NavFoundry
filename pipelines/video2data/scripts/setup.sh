@@ -19,4 +19,4 @@ if [[ -z "$PYTHON" ]]; then
     echo "error: 需要 Python 3.11 或更高版本；请设置 PIPELINE_PYTHON 指向可用解释器" >&2
     exit 2
 fi
-exec "$PYTHON" -m video2data.core.profiles.setup_env "$@"
+exec "$PYTHON" -m video2data.core.runtime.setup_env "$@"

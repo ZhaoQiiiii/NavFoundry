@@ -80,11 +80,9 @@ def main(argv=None):
         rid = args.run_id or read_json(Path(runtime["root"])/"latest.json")["run_id"]
         if family == "video_to_review":
             run_dir = Path(runtime["root"])/"runs"/rid
-            from video2data.core.orch.run_state import load_run_rows
-            from video2data.core.verify.video import sequence_run_verification
-            verification = sequence_run_verification(
-                run_dir, load_run_rows(run_dir),
-                read_json(run_dir/"config.json"))
+            from video2data.core.runtime.workflow import verify_sequence_run
+            verification = verify_sequence_run(
+                run_dir, read_json(run_dir/"config.json"))
             return 0 if verification.get("processing_complete") is True else 2
         return code
     return code

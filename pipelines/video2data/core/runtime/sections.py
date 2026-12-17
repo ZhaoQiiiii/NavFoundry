@@ -5,7 +5,7 @@
 """
 from pathlib import Path
 
-from video2data.core.profiles.run_config import (
+from video2data.core.runtime.run_config import (
     CONFIG_PROFILES,
     ConfigError,
     deep_merge,

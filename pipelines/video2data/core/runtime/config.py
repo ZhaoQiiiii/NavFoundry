@@ -46,8 +46,8 @@ def load_project_profile(path, workflow):
     Branch-required fields are validated here, before any subprocess or frozen
     file is created; the original branch validators remain the final gate.
     """
-    from video2data.core.profiles.run_config import load_run_config
-    from video2data.core.profiles.sections import load_video_template
+    from video2data.core.runtime.run_config import load_run_config
+    from video2data.core.runtime.sections import load_video_template
 
     if workflow not in FAMILIES:
         raise ValueError("workflow_not_registered")
@@ -63,12 +63,12 @@ def load_project_profile(path, workflow):
 
 def materialize_video_inputs(config_path, runtime):
     """Build the video branch inputs from run.video / run.input_dir before freezing."""
-    from video2data.core.profiles.run_config import load_run_config
+    from video2data.core.runtime.run_config import load_run_config
     from video2data.core.stages.register.input import (
         collect_video_inputs,
         input_videos,
     )
-    from video2data.core.orch.workflow import (
+    from video2data.core.runtime.workflow import (
         validate_config,
     )
 

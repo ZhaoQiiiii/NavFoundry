@@ -18,25 +18,28 @@ import jsonschema
 import yaml
 
 from video2data.core.shared.contracts import reject_embedded_secrets
+from video2data.core.shared.contracts.export_policy import (
+    DATA_FORMATS,
+    DEFAULT_DATA_FORMAT,
+    TRAINING_EXPORT_OPTIONS,
+    ExportPolicyError,
+    validate_sequence_export_policy as _validate_sequence_export_policy,
+)
+from video2data.core.shared.contracts.runtime_config import (
+    REMOVED_FIELD_NAMES,
+    ConfigError,
+    reject_removed_config_fields,
+)
 from video2data.core.shared.storage.local import atomic_json, read_json, sha256
 
 CONFIG_PROFILE = "zero-foundry"
 CONFIG_PROFILES = frozenset({CONFIG_PROFILE})
-DEFAULT_DATA_FORMAT = "sequence"
-DATA_FORMATS = ("sequence",)
-TRAINING_EXPORT_OPTIONS = ("history_seconds", "history_min_points",
-                           "pts_tolerance_seconds", "frame_offsets_seconds")
 SCHEMA_PATH = (Path(__file__).resolve().parents[1] / "shared" / "schemas"
                / "run_config.schema.json")
 IDENTITY_FIELDS = ("profile",)
 PATH_FIELDS = {
     "vipe": ("executable", "python", "weights_manifest"),
 }
-REMOVED_FIELD_NAMES = ("qwen", "annotation_workers", "phash_distance")
-
-
-class ConfigError(ValueError):
-    """A user-facing configuration error."""
 
 
 class UniqueKeyLoader(yaml.SafeLoader):
@@ -150,21 +153,10 @@ def resolve_layer_paths(config, base_dir):
 
 def validate_sequence_export_policy(policy):
     """Return a copy of the only supported export policy (sequence)."""
-    if policy is None:
-        policy = {}
-    if not isinstance(policy, dict):
-        raise ConfigError("sequence_export_policy_must_be_mapping")
-    for option in TRAINING_EXPORT_OPTIONS:
-        if option in policy:
-            raise ConfigError("training_export_options_removed: " + option)
-    data_format = policy.get("data_format", DEFAULT_DATA_FORMAT)
-    if data_format not in DATA_FORMATS:
-        raise ConfigError(
-            "unsupported_data_format: %r; only sequence is supported"
-            % (data_format,))
-    validated = dict(policy)
-    validated["data_format"] = DEFAULT_DATA_FORMAT
-    return validated
+    try:
+        return _validate_sequence_export_policy(policy)
+    except ExportPolicyError as error:
+        raise ConfigError(str(error)) from error
 
 
 def check_identity(config):
@@ -241,21 +233,6 @@ def load_run_config_with_sources(base_path, overlay_paths=None):
 def load_run_config(base_path, overlay_paths=None):
     config, _sources = load_run_config_with_sources(base_path, overlay_paths)
     return config
-
-
-def reject_removed_config_fields(value, prefix=""):
-    """Reject retired Qwen/annotation/pHash/tasks settings with their exact path."""
-    if isinstance(value, dict):
-        for key, child in value.items():
-            path = f"{prefix}.{key}" if prefix else str(key)
-            if key in REMOVED_FIELD_NAMES:
-                raise ConfigError("removed_config_field: " + path)
-            if key == "tasks" and not prefix:
-                raise ConfigError("removed_config_field: tasks")
-            reject_removed_config_fields(child, path)
-    elif isinstance(value, list):
-        for index, child in enumerate(value):
-            reject_removed_config_fields(child, f"{prefix}[{index}]")
 
 
 def validate_run_config(config):

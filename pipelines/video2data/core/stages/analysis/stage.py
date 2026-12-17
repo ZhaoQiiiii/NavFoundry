@@ -14,7 +14,7 @@ from pathlib import Path
 from video2data.core.shared.storage.local import atomic_json, digest
 
 
-from video2data.core.stages.quality.scene_refinement import (
+from video2data.core.shared.contracts.scene_refinement import (
     effective_quality,
 )
 from video2data.core.shared.utils.timing import timed, span
