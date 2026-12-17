@@ -45,7 +45,7 @@ data/collection_batches/<batch_id>/
    `output/3dgs.collision.glb` 的大小与 SHA-256；GLB 是目标点生成的必需输入。
    旧冻结计划保持原 schema 校验，不自动迁移。
 3. 容器按冻结计划逐组采集，写 `group_results/group_<id>.json`。
-4. 调度器校验 `record.json(status=ok)` 与样本 summary（`depth.npy`/`trajectory.npz`/`timestamps.npy` 行数、`goal.json`、`meta.json`、启用的 `rgb.npy`），计算 SHA-256，
+4. 调度器校验 `record.json(status=ok)` 与样本 summary（`depth.npy`/`trajectory.npz`/`timestamps.npy` 行数、`meta.json`、启用的 `rgb.npy`），计算 SHA-256，
    把组产物复制到 `artifacts/` 并原子写组 Manifest。校验失败的组不提交。离散任务每组预期
    样本数等于目标点数（默认 5）；连续任务每组预期 1 个样本。
 5. 场景退出后直接进入终态：全部组成功为 `complete`，有提交也有缺失为 `partial`，无提交为 `failed`，计划未生成为 `plan_failed`；不自动重试，重采需使用新的批次 ID。
@@ -83,7 +83,7 @@ data/collection_batches/<batch_id>/
 （`TEMP_DIR`、`PLAN_DIR`、`PLAN_ONLY`、`OUTPUT_ROOT`、`GROUP_RESULT_DIR`、
 `GROUP_IDS`）启用。
 
-样本是 `depth.npy` / `trajectory.npz` / `timestamps.npy` / `goal.json` / `meta.json` / `record.json`
+样本是 `depth.npy` / `trajectory.npz` / `timestamps.npy` / `meta.json` / `record.json`
 （可选 `rgb.npy`）的最小包；`run_data_saver.sh` 先校验样本摘要，再最后原子写 `record.json(status=ok)`。
 编码失败、帧数不一致、缺 goal/meta 或发布校验失败时非 0 退出；交互式离散任务遇到保存失败会按组超时处理
 （丢弃半成品），不再静默归档。

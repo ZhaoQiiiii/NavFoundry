@@ -11,9 +11,10 @@
 | --- | --- |
 | `pipelines/scene2data/` | 场景数据采集模块（独立 `.venv`、镜像与配置） |
 | `pipelines/video2data/` | 视频主链（Python 包、页面与脚本） |
+| `shared/` | 两个 pipeline 共用的纯 NumPy 数据合同、reader 与训练 loader |
 | `docker/` | Scene2Data 采集、渲染与预处理镜像的 Dockerfile |
 
-两个模块的入口分别位于各自 `scripts/` 目录，互不依赖。
+两个模块的运行入口分别位于各自 `scripts/` 目录，不共享 Python 环境；只通过 `shared/sequence_data/` 共享数据格式合同和只读 loader。
 
 ## Scene2Data
 

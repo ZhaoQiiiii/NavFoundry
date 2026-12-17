@@ -1,260 +1,161 @@
 # 统一序列数据格式
 
-`pipelines/video2data/core/shared/sequence_data/` 是 scene2data 样本与 video2data 连续序列的公共只读
-reader。它只依赖 Python >=3.10 与 NumPy，不导入任一 pipeline、ROS、模型或 Web。
-本文件描述 reader 接受的两种落盘格式，以及它返回的统一语义视图。
+`pipelines/scene2data` 与 `pipelines/video2data` 输出的每个 sequence 都遵循同一套合同，
+公共 reader/loader 位于 `shared/sequence_data/`。它只依赖
+Python >=3.10 与 NumPy，不导入任一 pipeline 的 runtime、ROS、模型或 Web。
 
-## 1. 目录布局
-
-### scene2data（正式 flat，兼容旧 grouped）
+## 1. Sequence 目录
 
 ```text
-<scene>/g001_t001/     # 最低层就是一个 sequence
-├── depth.npy        # (N,H,W) uint16，毫米；0 表示无效
-├── trajectory.npz   # p/v/a/j [N,3] float32，q [N,4] float32（wxyz）
-├── timestamps.npy   # (N,) float64，秒
-├── goal.json        # 实际任务目标
-├── meta.json        # 六个固定字段
-├── record.json      # schema=zero-foundry/sample-v1, status=ok, 可选 sequence_id
+<sequence>/
+├── depth.npy        # (N,H,W) float32，米；NaN 为无效值
+├── trajectory.npz   # p/q 必需；v/a/j/intrinsics/native_intrinsics/source_frame_indices 可选
+├── timestamps.npy   # (N,) float64，秒，严格递增
+├── meta.json        # 统一语义字段
+├── record.json      # 统一记录；schema=zero-foundry/sequence，status=ok，最后写入
 └── rgb.npy          # 可选，uint8 [N,H,W,3]
 ```
 
-组号/目标号最少三位补零、不设上限；`group_id` 支持非负整数。旧布局
-`<scene>/<group>/<target>/` 仍可读取和续采；flat 与 grouped 无重复身份时合并发现，
-同一身份多个已发布副本会报布局冲突。`record.sequence_id` 优先作为逻辑身份，
-缺失时 reader 回退为目录名。读取兼容不等于已自动迁移；迁移用
-`migrate_scene_layout.py`（默认 dry-run）。
+不再生成或读取独立 goal 文件；统一 reader 只接受 `zero-foundry/sequence`。
 
-### video2data（唯一导出格式）
+### depth.npy
 
-包根是 `dataset_<id>/`；每个来源一个 `video_<sha256>/`，来源下每个连续序列一个
-`sequence_<24hex>/`：
+- dtype 固定 `float32`，单位为米。
+- 有效值必须有限且 `> 0`；`NaN` 表示无效；拒绝 `Inf`。
+- 形状 `(N,H,W)` 与帧数一致。
 
-```text
-dataset_<id>/
-├── index.html                       # 唯一自包含复核页面（离线双击打开）
-├── manifest.json
-├── dataset.json                     # 根相对路径的来源/序列索引
-├── reports/
-│   ├── summary.json
-│   └── duplicates.json
-└── video_<sha256>/
-    ├── source.json
-    ├── reports/
-    │   ├── summary.json
-    │   ├── stages/<stage>.json
-    │   └── evidence/<range_id>/<file>
-    └── sequence_<24hex>/
-        ├── depth.npy        # (T,H,W) float32，米；NaN 表示无效
-        ├── trajectory.npz   # p/q float64；可选 v/a/j、intrinsics、native_intrinsics
-        ├── timestamps.npy   # (T,) float64，原始源 PTS，秒
-        ├── meta.json        # 严格 JSON，不使用 NaN 数值
-        ├── record.json      # schema=zero-foundry/sequence, status=ok
-        └── rgb.npy          # 仅 record_color=true，uint8 [T,H,W,3]
-```
+### trajectory.npz
 
-样本 record 与所有数值合同不变；`sequence_id` 仍是 `sequence_<24hex>`，路径变化
-不重算逻辑身份。
+必需字段：
 
-## 2. 公开 API
+| 字段 | 形状 | dtype | 说明 |
+| --- | --- | --- | --- |
+| `p` | `(N,3)` | `float64` | 位置，sequence 局部世界系，米 |
+| `q` | `(N,4)` | `float64` | 姿态，wxyz，单位范数，相邻符号对齐 |
 
-```python
-from video2data.core.shared.sequence_data import validate_sequence, load_sequence, read_depth_m
-```
+可选字段：
 
-| 接口 | 行为 |
-| --- | --- |
-| `validate_sequence(directory)` | 返回 `{passed, errors, schema, frames}`；只检查，不写文件，不抛异常。 |
-| `load_sequence(directory)` | 合同通过时返回统一视图；否则抛 `ValueError`，消息包含全部问题。 |
-| `read_depth_m(sequence, rows)` | 按行返回 `float32 [B,H,W]` 米制深度；无效像素为 NaN；非法行号抛 `ValueError`。 |
+- `v`/`a`/`j`：`(N,3)` `float64`，速度/加速度/jerk。
+- `intrinsics`/`native_intrinsics`：`(N,3,3)` `float64`，焦距为正。
+- `source_frame_indices`：`(N,)` `int64`，非负、相邻递增 1。
 
-`load_sequence` 返回：
+坐标系约定：每条 sequence 写出前归一化到 sequence 局部世界系，首帧满足
+`p=[0,0,0]`、`q=[1,0,0,0]`。`meta.world_from_sequence` 是 4x4 矩阵，把局部坐标变换回
+producer 原始世界系（例如 scene2data 的场景世界或 video2data 的 ViPE 估计系）。
+不同 sequence 的局部坐标不能默认属于同一世界域。
 
-```python
+### timestamps.npy 与时间语义
+
+- `timestamps.npy` 统一为 `float64` 秒、严格递增。
+- 不强制重采样：scene2data 通常为 30Hz 均匀网格，video2data 保留源视频 PTS。
+- `meta.time_sampling` 取值 `"uniform"` 或 `"source_pts"`，`meta.fps` 为实测值。
+
+### meta.json
+
+顶层字段固定为：
+
+```json
 {
-    "schema": "zero-foundry/sample-v1" | "zero-foundry/sequence",
-    "sequence_id": str,
-    "directory": Path,          # 解析后的绝对路径
-    "timestamps": np.ndarray,   # float64 [T]
-    "trajectory": {
-        "p": np.ndarray, "q": np.ndarray,
-        "v"/"a"/"j": 可选,       # 原样保留，不补零
-        "intrinsics": np.ndarray | None,
-        "source_frame_indices": np.ndarray | None,
-        "native_intrinsics": 可选,
-    },
-    "meta": dict,               # 统一语义视图，见 §5
-    "goal": dict | None,        # 仅 scene 有任务目标
-    "rgb_path": Path | None,
-    "depth_path": Path,
+  "depth_scale_m": 1.0,
+  "depth_invalid_value": "nan",
+  "timestamps_unit": "seconds",
+  "time_sampling": "uniform",
+  "fps": 30.0,
+  "state_frame": "world",
+  "coordinate_domain": "scene:InteriorGS/scene_a",
+  "pose_subject": "body",
+  "subject_axes": "unspecified",
+  "reference_axes": "unspecified",
+  "orientation_order": "wxyz",
+  "orientation_semantics": "reference_from_subject",
+  "scale_status": "simulator_metric",
+  "ground_truth_fields": ["depth", "p", "v", "q"],
+  "state_sources": {"p": "simulator_odom", "q": "simulator_odom"},
+  "world_from_sequence": [[1, 0, 0, 0], [0, 1, 0, 0],
+                          [0, 0, 1, 0], [0, 0, 0, 1]],
+  "camera": {
+    "width": 640,
+    "height": 480,
+    "intrinsics_source": "meta_camera",
+    "body_extrinsics": null
+  }
 }
 ```
 
-`sequence_id` 在 sequence 中来自 `record.sequence_id`；scene 样本优先使用
-`record.sequence_id`，旧记录没有该字段时回退为目录名。全局样本键必须包含来源
-（dataset、scene/源、sequence_id），不同场景的 `g001_t001` 不能互相合并。
-reader 不依赖当前工作目录，整目录搬移后仍可读取。
+- `camera.intrinsics_source` 为 `"trajectory"`、`"meta_camera"` 或 `"unavailable"`；
+  为 `meta_camera` 时 `camera.K` 存在并广播到统一 reader 的 `trajectory.intrinsics`。
+- `camera` 可保留 `frame_id/K/D/R/P/pitch_deg/pitch_source/native_intrinsics_space`
+  等扩展字段；`body_extrinsics` 必须为 null。
+- `state_sources` 必须覆盖 `p/q` 及实际存在的 `v/a/j`；值为非空来源说明。
+- producer 语义值不同但字段结构相同：scene2data 使用 `simulator_metric`，video2data
+  使用 `predicted_metric`；`pose_subject` 分别为 `body`/`camera`。
 
-## 3. 深度
+### record.json
 
-| 来源 | dtype | 编码 | 无效值 |
-| --- | --- | --- | --- |
-| scene | `uint16` | 毫米，reader 乘 0.001 | 0 → NaN |
-| sequence | `float32` | 米 | NaN |
-
-两种来源的有限有效值必须大于 0；sequence 额外拒绝 Inf。`read_depth_m` 按行
-读取，不复制完整米制深度；`depth.npy` 的原始数组不被修改。
-
-## 4. 时间与轨迹
-
-- `timestamps.npy`：float64、有限、严格递增。video 序列直接保存源 PTS，不平移
-  到零、不重采样、不强制 30 Hz；scene 的 fallback 时间轴原样保留。
-- `trajectory.npz` 公共核心：`p [T,3]` 与 `q [T,4]`。`q` 为 wxyz、
-  `reference ← subject`、单位范数（误差 1e-4）、相邻符号对齐。
-- scene 的 p/v/a/j/q 为 float32，来自仿真 odom 与差分；video 的 p/q 为 float64。
-- `v/a/j` 可选：存在才返回，缺失不补零、不伪造。video 基础导出不生成导数。
-- video 的 `source_frame_indices` 为 int64、非负、相邻差 1，并与
-  `record.source_frame_range` 的半开区间一致。
-- `intrinsics` 可选 `[T,3,3]`，对应 depth 像素网格，焦距为正。scene 由
-  `meta.camera.K` 广播；video 无内参证据时为 `None`，不填单位阵。
-- `native_intrinsics` 可选，仅表示未经验证的原始 K，不作为投影内参。
-
-## 5. 统一 meta 视图
-
-`meta` 是 reader 归一后的语义视图，原 `meta.json` 文件不变。两条来源的字段：
-
-| 字段 | scene | sequence |
-| --- | --- | --- |
-| `depth_scale_m` / `depth_invalid_value` | 0.001 / `"zero"` | 1.0 / `"nan"` |
-| `timestamps_unit` | `"seconds"` | `"seconds"` |
-| `time_sampling` | 实测均匀网格为 `"uniform"`，否则 `"observed"` | `"source_pts"` |
-| `fps` | 实测值；单帧为 null | 实测值 |
-| `state_frame` | `"world"` | `"estimated_world"` |
-| `coordinate_domain` | `state_frame` | 独立轨迹域 ID |
-| `pose_subject` | `"body"` | `"camera"` |
-| `subject_axes` / `reference_axes` | `"unspecified"` | `"OpenCV_right_down_forward"` / `"unspecified"` |
-| `orientation_order` / `orientation_semantics` | `"wxyz"` / `"reference_from_subject"` | 同左 |
-| `scale_status` | `"simulator_metric"` | `"predicted_metric"` |
-| `ground_truth_fields` | `["depth","p","v","q"]` | `[]` |
-| `state_sources` | p/v/q=`simulator_odom`，a/j=`finite_difference` | p/q=`vipe_estimated`，可选导数需声明来源 |
-| `goal_kind` | `"task"` | `"unavailable"` |
-| `camera` | 原相机合同 + `intrinsics_source="meta_camera"`、`body_extrinsics=null` | width/height、`intrinsics_source`、`body_extrinsics=null` |
-
-video 的 `goal` 恒为 `None`；`camera_proxy` 不会被提升为 body state，
-`predicted_metric` 不会升级为 ground truth。
-
-## 6. record 与校验
-
-- schema 由 `record.schema` 严格识别；未知或缺失拒绝，不依据缺字段猜格式。
-- scene：要求 `depth/trajectory/timestamps/goal/meta/record` 六个文件、
-  `record.status=ok`、`exit_code=0`、原有相机合同与行数/时间/fps 校验。
-  scene 不要求历史 record 增加文件哈希。
-- sequence：要求至少两帧；`record.files` 必须恰好列出全部数据文件
-  （不列 `record.json` 自身），逐项核对字节数与 SHA-256；record 的
-  `sequence_id/source_sha256/source_frame_range/analysis_window_id/
-  coordinate_domain/frames/record_color` 参与校验。
-- 所有 `record.files` 路径必须是目录内相对路径；绝对路径、`..` 与经软链逃逸
-  的路径被拒绝。
-- `record.status=ok` 只表示序列数据完整，不代表任务完成或训练准入。
-
-## 7. 边界
-
-reader 不生成窗口、`samples.npz`、`state_goal` 或动作标签；不判断窗口可训练性；
-不把视频的 clip 尾帧当作任务目标；不把相机位姿转换为机体位姿；不从被截断的旧
-归一化深度反推完整深度。训练窗口与 State–Goal 由后续训练流程决定。
-
-## 8. 生成、验证与复核 sequence
-
-video2data 主流程现在只导出 sequence；省略 `export.data_format` 也只导出
-sequence，显式其他值会在启动工作流前以 `unsupported_data_format` 拒绝。旧的
-训练包不再由当前工具读取或校验；保留的是内部预测缓存（wire schema
-`zerofoundry-phase1-prediction`），它可用于纯导出，不需要重新推理。下面是
-`export` 段：
-
-```yaml
-export:
-  data_format: sequence      # 可省略；唯一支持值
-  export_color: false
-  color_pts_tolerance_seconds: 0.04
-  max_gap_factor: 1.5
-  split_seed: 0
-```
-
-`history_seconds`、`history_min_points`、`pts_tolerance_seconds` 和
-`frame_offsets_seconds` 属于旧训练窗口配置，出现在 YAML、overlay 或纯导出
-JSON 中都会以 `training_export_options_removed` 拒绝；顶层 `contract` 以
-`training_contract_removed` 拒绝。历史 sequence index 中残留的 `policy` 字段
-只作为冻结 provenance 被读取，不会重新当作当前用户配置校验。
-
-阶段 A 的过渡输出曾使用 `sequences/`；最终交付（本版本）是包根
-`video_<sha>/sequence_<id>/`、来源级报告和根 `index.html`。旧 schema 导出包不再
-支持 verify/read，也不会原地迁移或改写历史文件。
-
-### 从已完成的视频 run 纯导出
-
-```bash
-# 方式一：完整 run 配置（--run-config 会读取其中的 export 段）
-PYTHONPATH=pipelines:. .venv/bin/python -m video2data.core.runtime.managed_dataset \
-  export --processing-root /absolute/processing --run-id <uuid> \
-  --output-root /absolute/output --run-config /absolute/sequence_run_config.yaml
-
-# 方式二：扁平导出策略（--config 直接读取顶层键）
-PYTHONPATH=pipelines:. .venv/bin/python -m video2data.core.runtime.managed_dataset \
-  export --processing-root /absolute/processing --run-id <uuid> \
-  --output-root /absolute/output --config /absolute/sequence_policy.json
-```
-
-`--config` 的扁平策略形如：
+必需字段：
 
 ```json
-{"export_color": false}
+{
+  "schema": "zero-foundry/sequence",
+  "status": "ok",
+  "producer": "video2data",
+  "sequence_id": "sequence_<id>",
+  "coordinate_domain": "domain_1",
+  "frames": 120,
+  "record_color": false,
+  "files": {
+    "depth.npy": {"bytes": 1, "sha256": "<64hex>"},
+    "trajectory.npz": {"bytes": 1, "sha256": "<64hex>"},
+    "timestamps.npy": {"bytes": 1, "sha256": "<64hex>"},
+    "meta.json": {"bytes": 1, "sha256": "<64hex>"}
+  }
+}
 ```
 
-`data_format` 可写 `"sequence"`，省略也是同一结果；写成其他值会被拒绝。注意不要把 run 配置的嵌套 `export:` 段直接交给 `--config`；那种文件应使用
-`--run-config`。
+- `files` 必须恰好列出全部必需数据文件及存在的 `rgb.npy`，逐项核对字节数与 SHA-256。
+- `record.json` 是完成标记，最后写入；无 `record.json` 或 `status != ok` 的目录不算完整 sequence。
+- 允许 preserves producer 扩展字段：video2data 的 `source_sha256/source_frame_range/
+  analysis_window_id`，scene2data 的 `dataset/scene/group_id/target_index/target_type/
+  config/renderer/simulator/exit_code` 等。`coordinate_domain` 必须与 meta 一致。
 
-纯导出只读取该 run 自己的 `results.json`、阶段回执、`sequence_verification.json`
-与预测产物，不调用模型、不重新推理、不构造训练窗口。旧预测缺少 `image_geometry`
-receipt 时仍可导出 depth/p/q：原 K 只写入 `native_intrinsics` 并标记
-`unverified`，`intrinsics_source=unavailable`；`export_color=true` 会以
-`image_geometry_unverified` 拒绝本次导出。
+## 2. 公共 Reader 与训练 Loader
 
-### 验证与复核
+```python
+from shared.sequence_data import (
+    load_sequence,
+    load_sequence_dataset,
+    read_depth_m,
+    validate_sequence,
+)
 
-```bash
-PYTHONPATH=pipelines:. .venv/bin/python -m video2data.core.runtime.managed_dataset \
-  verify --dataset-dir /absolute/output/dataset_<id>
+report = validate_sequence("/path/to/sequence")   # {passed, errors, schema, frames}
+sequence = load_sequence("/path/to/sequence")     # 完整语义视图
+depth = read_depth_m(sequence, [0, 1])            # float32 [B,H,W] 米，无效为 NaN
+
+dataset = load_sequence_dataset("/path/to/dataset")
+for item in dataset:
+    print(item["sequence_id"], item["depth"].shape, item["p"].shape)
 ```
 
-`verify` 直接进入 sequence verifier，按 `resolve_sequence_layout` 只支持唯一来源布局，
-逐层核对根库存、index 库存、record 文件哈希、数组合同、行数、来源范围、每来源
-source/reports 引用、证据 scope 与未列出文件；非当前根 schema 返回
-`unknown_manifest_schema`，不会尝试打开数据文件。复核时用浏览器直接打开包根
-`index.html`：页面内嵌来源筛选、阶段报告、序列信息、首/中/末帧缩略图、轨迹摘要、
-本地复核意见及导出/导入 JSON；不需要本地服务，也不生成每来源复核页或追加文件。
+`load_sequence_dataset(root)` 递归发现所有 `record.json` 为
+`zero-foundry/sequence` 且 `status=ok` 的 sequence，不依赖各自 pipeline 的
+`dataset.json` / `records.json` 布局。`SequenceDataset[index]` 返回统一 NumPy 视图：
 
-### 根状态与退出码
-
-| 状态 | 含义 |
-| --- | --- |
-| `artifact_complete` | 包内库存与合同已通过独立验证 |
-| `processing_complete` | 本次 run 的处理快照完整 |
-| `sequence_available` | 至少一个有效 sequence |
-| `training_eligible` | 恒为 false；只代表数据完整 |
-
-两个 CLI 共用退出码：`0`=处理完整且至少一个有效 sequence；`1`=处理未完整或零
-有效 sequence（仍生成诊断包）；`2`=配置/合同/验证错误。
-
-### 公共 reader
-
-```bash
-PYTHONPATH=pipelines:. .venv/bin/python - <<'PY'
-from video2data.core.shared.sequence_data import load_sequence, read_depth_m
-sequence = load_sequence(
-    "/absolute/output/dataset_<id>/video_<sha>/sequence_<id>")
-rows = read_depth_m(sequence, [0, 1])     # float32 [B,H,W] 米，无效像素 NaN
-print(sequence["timestamps"], sequence["trajectory"]["p"].shape)
-PY
+```python
+{
+    "sequence_id", "directory",
+    "depth", "depth_valid", "timestamps",
+    "p", "q", "v", "a", "j", "intrinsics", "rgb",
+    "meta", "record",
+}
 ```
 
-窗口/State–Goal/动作策略边界由下游训练流程负责。
+`depth_valid` 为 `isfinite(depth) & (depth > 0)`；缺失的可选字段为 `None`。loader 不导入
+torch，可直接作为 `torch.utils.data.Dataset` 使用。
+
+## 3. 边界
+
+- scene2data 与 video2data 保持独立运行环境，不互相 import；只通过同一落盘合同对齐。
+- 统一格式不等于统一物理精度：`scale_status`、`ground_truth_fields`、`pose_subject`
+  等字段保留来源语义，训练时按需筛选或归一化。
+- 不生成训练窗口、State–Goal、动作标签或导航 goal；这些属于下游训练流程。

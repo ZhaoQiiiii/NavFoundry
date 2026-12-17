@@ -108,7 +108,6 @@ data/InteriorGS/0001_839920/
 │   ├── depth.npy
 │   ├── trajectory.npz
 │   ├── timestamps.npy
-│   ├── goal.json
 │   ├── meta.json
 │   ├── record.json
 │   └── rgb.npy            # 可选；record_color=true 时存在
@@ -144,7 +143,7 @@ python3 pipelines/scene2data/tools/data_manager/migrate_scene_layout.py \
 
 每个目标复制到目标父目录的 staging，逐文件核对 SHA-256、补齐 record 身份、重建 `records.json` 后整体 rename；既有目标拒绝覆盖。源 `states.json` 的 `finished` 与有效样本配额矛盾时，目标写成 `partial`。预览 `index.html` 在场景发布后单独原子重建，失败只报告重建命令，不回滚已验证样本。读取兼容不等于已自动迁移。
 
-深度是必需数据，`record_color` 控制是否另写 `rgb.npy`。`depth.npy` 默认 `640×480`；FlowPilot 配置通过 `collection.gsplat_params: gsplat_params_flowpilot.yaml` 使用 `160×96`、90° 水平 FOV 的相机，并通过 `collection.depth_width/depth_height` 保持输出尺寸一致。DataSaver 会在尺寸不一致时同步缩放 `meta.json` 的 `K/P`。`depth.npy`、`trajectory.npz` 各字段与 `timestamps.npy` 行数必须一致；finalize 会把序列重采样到固定 30Hz 网格：`timestamps` 为 `t_first + k / 30`，深度取最近真实帧（不插值像素），`p/v` 线性插值、`q` 用 SLERP，`a/j` 在均匀网格上由 `v` 做有限差分。源最大间隔超过 `0.5s` 时跳过重采样并告警。`goal.json` 只记录最终到达的目标，不保存目标调整历史。
+深度是必需数据，`record_color` 控制是否另写 `rgb.npy`。`depth.npy` 默认 `640×480`，以 `float32` 米 + `NaN` 无效值写出；FlowPilot 配置通过 `collection.gsplat_params: gsplat_params_flowpilot.yaml` 使用 `160×96`、90° 水平 FOV 的相机，并通过 `collection.depth_width/depth_height` 保持输出尺寸一致。DataSaver 会在尺寸不一致时同步缩放 `meta.json` 的 `K/P`。`depth.npy`、`trajectory.npz` 各字段与 `timestamps.npy` 行数必须一致；finalize 会把序列重采样到固定 30Hz 网格：`timestamps` 为 `t_first + k / 30`，深度取最近真实帧（不插值像素），`p/v` 线性插值、`q` 用 SLERP，`a/j` 在均匀网格上由 `v` 做有限差分。轨迹写出前归一化到 sequence 局部世界系，原始场景变换保存在 `meta.world_from_sequence`。独立 goal 文件不再生成。
 
 渲染器 `publish_rate`、odom/state、DataSaver 统一为 30 Hz；一个目标点在内存累积（payload 上限 4 GiB），结束后一次性原子写盘。`record.json` 在所有数据文件之后由 `run_data_saver.sh` 原子写入，`status=ok` 是样本已发布的唯一标记；`DataSaver` 只有在目标到达、尾帧收尾完成且 finalize 成功时才以 0 退出。崩溃残留目录不会被 retention、batch、records.json 汇总或导航读取。
 
@@ -178,8 +177,8 @@ python pipelines/scene2data/tools/data_manager/preview_builder.py \
 - 场景筛选为“全部/完成/待关注/空场景”，样本筛选为“全部/已发布/未发布”，都与文本搜索组合；当前查看项被筛掉时只提示“当前查看项不在筛选结果中”，不清空当前内容。待关注仅指 `partial`、`failed`、`interrupted`；`empty` 单独归类；未知状态显示原值。已发布严格使用 `sample.published`，样本 `ok` 不等于已发布。
 - 彩色图与深度共用一套播放/暂停、上一帧/下一帧、时间轴和帧号/时间；选择样本后仍自动以 30 Hz 播放。未选择样本、加载中、正常未采集和加载失败分开展示。
 - 未采集 RGB 时不会请求 `rgb.npy`；声明存在但 404、格式错误或与深度尺寸不符时，彩色面板显示“彩色图不可用”和具体原因，深度与轨迹继续可用。
-- 深度色带与渲染使用同一 `DEPTH_LUT`，标注 0–8 m、0 为无效值、≥8 m 使用上限颜色。
-- 3D 图例标出起点、终点、目标、当前位置和轨迹时间方向；拖动旋转、滚轮缩放，“重置视角”按当前可见轨迹与点云重新取景。
+- 深度色带与渲染使用同一 `DEPTH_LUT`，读取 `float32` 米，`NaN`/非正为无效值；标注 0–8 m，≥8 m 使用上限颜色。
+- 3D 图例标出起点、终点、当前位置和轨迹时间方向；拖动旋转、滚轮缩放，“重置视角”按当前可见轨迹与点云重新取景。
 - 场景级 `failed_targets` 在失败详情中展开，保留原始 reason 与 exit code；样本的 RGB/深度帧数、发布状态和 exit code 位于当前样本详情。
 
 必须通过静态 HTTP 服务访问；浏览器会拦截 `file://` 下的 `fetch()`。推荐用 `view.sh` 启动服务并自动打开浏览器：
@@ -269,5 +268,5 @@ pipelines/scene2data/.venv/bin/python -m unittest discover -s pipelines/scene2da
 ## 与视频模块的边界
 
 - 采集模块不 import `pipelines/video2data/`，视频模块也不 import 本模块。
-- 两者不共享 `configs/`、Python 环境、镜像或数据目录。
-- 视频清洗仍使用 `pipelines/video2data/`、`pipelines/video2data/scripts/pipeline/`、根 `configs/` 和根 `.venv`。
+- 两者不共享 `configs/`、Python 环境、镜像或数据目录；只通过仓库根 `shared/sequence_data/` 的纯 NumPy 合同/reader/loader 对齐数据格式。
+- 视频清洗仍使用 `pipelines/video2data/`、`pipelines/video2data/scripts/` 和根 `.venv`。

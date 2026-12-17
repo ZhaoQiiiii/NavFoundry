@@ -31,6 +31,25 @@ dataset_<id>/
         └── rgb.npy             optional (record_color=true)
 ```
 
+### Unified sequence contract
+
+Scene2Data and Video2Data write the same per-sequence contract:
+
+- `record.json` uses `schema: "zero-foundry/sequence"` with `files` byte/SHA-256 entries
+- `depth.npy` is `float32` metres with `NaN` for invalid pixels
+- `trajectory.npz` has required `float64` `p`/`q`; trajectories are anchored to the sequence-local frame at frame 0 (`world_from_sequence` is stored in `meta.json`)
+- `timestamps.npy` is `float64` seconds; `meta.time_sampling` is `"uniform"` or `"source_pts"`
+- no standalone goal file is generated
+
+A single NumPy-backed loader reads both pipelines without source-specific branches:
+
+```python
+from shared.sequence_data import load_sequence_dataset
+
+dataset = load_sequence_dataset("/path/to/dataset")
+item = dataset[0]  # depth, depth_valid, timestamps, p/q, optional fields, meta, record
+```
+
 ## Setup
 
 ```bash
