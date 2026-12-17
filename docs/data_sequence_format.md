@@ -194,12 +194,12 @@ JSON 中都会以 `training_export_options_removed` 拒绝；顶层 `contract` �
 
 ```bash
 # 方式一：完整 run 配置（--run-config 会读取其中的 export 段）
-PYTHONPATH=pipelines:. .venv/bin/python -m video2data.core.export.managed_dataset \
+PYTHONPATH=pipelines:. .venv/bin/python -m video2data.core.runtime.managed_dataset \
   export --processing-root /absolute/processing --run-id <uuid> \
   --output-root /absolute/output --run-config /absolute/sequence_run_config.yaml
 
 # 方式二：扁平导出策略（--config 直接读取顶层键）
-PYTHONPATH=pipelines:. .venv/bin/python -m video2data.core.export.managed_dataset \
+PYTHONPATH=pipelines:. .venv/bin/python -m video2data.core.runtime.managed_dataset \
   export --processing-root /absolute/processing --run-id <uuid> \
   --output-root /absolute/output --config /absolute/sequence_policy.json
 ```
@@ -222,7 +222,7 @@ receipt 时仍可导出 depth/p/q：原 K 只写入 `native_intrinsics` 并标�
 ### 验证与复核
 
 ```bash
-PYTHONPATH=pipelines:. .venv/bin/python -m video2data.core.export.managed_dataset \
+PYTHONPATH=pipelines:. .venv/bin/python -m video2data.core.runtime.managed_dataset \
   verify --dataset-dir /absolute/output/dataset_<id>
 ```
 

@@ -55,21 +55,27 @@ bash pipelines/video2data/scripts/run.sh \
 
 `run.sh` uses `configs/base.yaml` by default. To customize settings, create a new YAML file with `extends: base.yaml` and pass it with `--config`.
 
+Review dataset and remove rejected sequences:
+
+```bash
+bash pipelines/video2data/scripts/review.sh \
+  --dataset /path/to/dataset_<id>
+```
+
 ## Structure
 
 ```text
 pipelines/video2data/
   core/                 main pipeline and shared infrastructure
     __main__.py         video pipeline CLI
-    orch/               orchestration, run state, managed pipeline entry
-    stages/             registry and four stage implementations
-    export/             sequence export, snapshot, offline review page
-    verify/             run / dataset verification
-    profiles/           config entry points, validation, and setup_env.py
+    runtime/            workflow, orchestration, managed_dataset, prepare_video, config profiles and setup_env
+    stages/             registry, four stage implementations, export and verify modules
+      analysis/ quality/ register/ vipe/ export/ verify/
+    review/             review server and disk cleanup
     shared/             contracts, schemas, storage, lineage, runtime, public reader
       base/ contracts/ io/ lineage/ runtime/ schemas/ sequence_data/ storage/ utils/
   configs/              base.yaml / example.yaml
-  scripts/              setup.sh / run.sh
+  scripts/              setup.sh / run.sh / review.sh
 ```
 
 ## Acknowledgement
