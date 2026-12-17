@@ -14,7 +14,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 PIPELINE_ROOT = PROJECT_ROOT / "pipelines/video2data"
@@ -29,7 +28,9 @@ VIPE_COMMIT = "d48641590f1431963d7b5363b7acf7dcbea6ab4d"
 VIPE_PYTHON_VERSION = "3.12"
 VIPE_TORCH = "torch==2.7.0+cu128"
 VIPE_TORCHVISION = "torchvision==0.22.0+cu128"
-VIPE_GTSAM_FALLBACK = "gtsam-develop==4.3.2.dev202612020150"
+# gtsam-develop publishes expiring nightly builds; do not pin a dev build that
+# disappears from the index after a few days.
+VIPE_GTSAM_FALLBACK = "gtsam-develop"
 VIPE_TORCH_INDEX = "https://download.pytorch.org/whl/cu128"
 VIPE_ROOT = PIPELINE_ROOT / ".venvs/vipe"
 VIPE_SOURCE = PIPELINE_ROOT / ".venvs/vipe-src"
@@ -197,9 +198,10 @@ def ensure_vipe_source(source_dir=VIPE_SOURCE, runner=run_command):
     if command_stdout(status).strip():
         raise SetupError(f"ViPE 源码目录存在未提交修改: {source_dir}")
     head = runner(
-        ["git", "-C", str(source_dir), "rev-parse", "HEAD"], capture=True)
-    require_success(head, "读取 ViPE 源码版本")
-    if command_stdout(head).strip() != VIPE_COMMIT:
+        ["git", "-C", str(source_dir), "rev-parse", "--verify", "HEAD"],
+        capture=True)
+    if (getattr(head, "returncode", 1) != 0
+            or command_stdout(head).strip() != VIPE_COMMIT):
         require_success(
             runner([
                 "git", "-C", str(source_dir), "fetch", "--depth", "1",
@@ -215,22 +217,42 @@ def ensure_vipe_source(source_dir=VIPE_SOURCE, runner=run_command):
     return source_dir
 
 
+def conda_executable():
+    """Resolve conda from PATH, CONDA_EXE, or common install prefixes."""
+    if shutil.which("conda") is not None:
+        return "conda"
+    candidates = []
+    configured = os.environ.get("CONDA_EXE")
+    if configured:
+        candidates.append(Path(configured))
+    roots = [Path.home(), Path("/opt"), Path("/usr/local"),
+             *PROJECT_ROOT.parents]
+    for root in roots:
+        for name in ("miniconda3", "anaconda3", "miniforge3", "mambaforge",
+                     "conda"):
+            candidates.extend((root / name / "bin/conda",
+                               root / name / "condabin/conda"))
+    for candidate in candidates:
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    raise SetupError(
+        "conda 未找到；请安装 conda/mamba 以创建 ViPE 构建工具链")
+
+
 def ensure_vipe_toolchain(source_dir, toolchain_dir, runner=run_command):
     """Create or reuse the conda toolchain required to compile ViPE."""
     source_dir = Path(source_dir)
     toolchain_dir = Path(toolchain_dir)
-    if shutil.which("conda") is None:
-        raise SetupError(
-            "conda 未找到；请安装 conda/mamba 以创建 ViPE 构建工具链")
     uv_path = toolchain_dir / "bin/uv"
     nvcc_path = toolchain_dir / "bin/nvcc"
     if uv_path.exists() and nvcc_path.exists():
         return toolchain_dir
+    conda = conda_executable()
     environment_file = source_dir / "envs/cu128.yml"
     if not environment_file.is_file():
         raise SetupError(f"ViPE 工具链定义不存在: {environment_file}")
     result = runner([
-        "conda", "env", "create", "--prefix", str(toolchain_dir),
+        conda, "env", "create", "--prefix", str(toolchain_dir),
         "-f", str(environment_file),
     ])
     require_success(result, "创建 ViPE conda 工具链")
@@ -243,6 +265,7 @@ def ensure_vipe_toolchain(source_dir, toolchain_dir, runner=run_command):
 
 def build_vipe_requirements(source_dir):
     """Read ViPE runtime dependencies with local CUDA/build overrides."""
+    import tomllib
     pyproject_path = Path(source_dir) / "pyproject.toml"
     try:
         pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
@@ -342,6 +365,14 @@ def install_vipe_environment(source_dir, toolchain_dir, vipe_root,
         str(toolchain_dir / "bin") + os.pathsep
         + build_environment.get("PATH", ""))
     build_environment["CUDA_HOME"] = str(toolchain_dir)
+    include_dirs = [toolchain_dir / "include"]
+    include_dirs.extend(sorted((toolchain_dir / "targets").glob("*/include")))
+    visible_includes = [str(path) for path in include_dirs if path.is_dir()]
+    if visible_includes:
+        existing_cpath = build_environment.get("CPATH")
+        if existing_cpath:
+            visible_includes.append(existing_cpath)
+        build_environment["CPATH"] = os.pathsep.join(visible_includes)
     if not build_environment.get("MAX_JOBS"):
         build_environment["MAX_JOBS"] = "4"
     build_environment["TORCH_CUDA_ARCH_LIST"] = detect_torch_cuda_arch(
@@ -466,7 +497,7 @@ def stage_vipe_weights(vipe_root=VIPE_ROOT, runner=run_command):
             video_result = runner([
                 "ffmpeg", "-v", "error",
                 "-f", "lavfi",
-                "-i", "testsrc2=size=64x64:rate=10:duration=2.0",
+                "-i", "testsrc2=size=320x240:rate=10:duration=2.0",
                 "-c:v", "libx264", "-threads", "1",
                 "-pix_fmt", "yuv420p", "-y", str(clip_path),
             ], capture=True)
@@ -521,7 +552,7 @@ def verify_base_config(project_root, runner=run_command):
     base_config = project_root / "pipelines/video2data/configs/base.yaml"
     expected_vipe = project_root / "pipelines/video2data/.venvs/vipe"
     script = (
-        "from pathlib import Path; "
+        "import os; from pathlib import Path; "
         "from video2data.core.profiles.run_config import load_run_config; "
         "from video2data.core.shared.runtime.gpu_runtime import verify_weights; "
         f"config = load_run_config({str(base_config)!r}); "
@@ -529,7 +560,7 @@ def verify_base_config(project_root, runner=run_command):
         "verify_weights(vipe['weights_manifest']); "
         f"expected = Path({str(expected_vipe)!r}).resolve(); "
         "keys = ('executable', 'python', 'weights_manifest'); "
-        "assert all(Path(vipe[key]).resolve().is_relative_to(expected) "
+        "assert all(Path(os.path.normpath(vipe[key])).is_relative_to(expected) "
         "for key in keys), vipe"
     )
     environment = os.environ.copy()

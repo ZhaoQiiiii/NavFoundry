@@ -36,7 +36,8 @@ def snapshot():
     base = Path(__file__).resolve().parents[3]
     paths = [p for directory in ("video2data",)
              for p in (base/directory).rglob("*") if p.is_file() and p.suffix in {".py", ".html", ".json", ".yaml"}
-             and "__pycache__" not in p.parts and not p.name.startswith("test_") and not p.name.endswith(".local.json")]
+             and ".venvs" not in p.parts and "__pycache__" not in p.parts
+             and not p.name.startswith("test_") and not p.name.endswith(".local.json")]
     records, buff = [], io.BytesIO()
     with zipfile.ZipFile(buff, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(paths):
