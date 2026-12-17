@@ -6,7 +6,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../config.sh"
 SCENE_PLAN_TOOL="$COLLECTION_ROOT/tools/batch_collection/scene_plan.py"
-RUN_ATTEMPT="$RUNTIME_ROOT/utils/run_attempt.sh"
+RUN_SCENE="$RUNTIME_ROOT/utils/run_scene.sh"
 EVALUATE_TOOL="$COLLECTION_ROOT/tools/navigation_eval/evaluate_runs.py"
 EVAL_PY="$COLLECTION_ROOT/.venv/bin/python"
 [ -x "$EVAL_PY" ] || EVAL_PY="python3"
@@ -334,16 +334,15 @@ run_candidate_attempt() {
     local candidate_name="$1" repeat="$2"
     local candidate_scene="$WORKSPACE_DIR/$candidate_name/$DATASET_NAME/$SCENE_NAME"
     local candidate_plan="$WORKSPACE_DIR/$candidate_name/plan"
-    local attempt_dir="$OUTPUT_DIR/attempts/$candidate_name/r$repeat"
-    mkdir -p "$attempt_dir"
+    local work_dir="$OUTPUT_DIR/scenes/$candidate_name/r$repeat"
+    mkdir -p "$work_dir"
     echo "[compare] 运行候选 $candidate_name（第 $repeat 轮）"
     local args=(
         --batch-dir "$OUTPUT_DIR"
         --batch-id "$EXPERIMENT_ID"
-        --attempt-id "r$repeat"
         --scene-key "$candidate_name"
         --scene-dir "$candidate_scene"
-        --attempt-dir "$attempt_dir"
+        --work-dir "$work_dir"
         --collect-only
         --plan-dir "$candidate_plan"
         --target-type "$TARGET_TYPE"
@@ -351,15 +350,16 @@ run_candidate_attempt() {
         --groups "$GROUPS_REQUESTED"
         --targets "$TARGETS"
         --nav-eval
+        --repeat-id "r$repeat"
         --timeout "$ATTEMPT_TIMEOUT"
         --image "$IMAGE"
     )
     [ -n "$GROUP_FILTER" ] && args+=(--group-ids "$GROUP_FILTER")
     [ -n "$GPU" ] && args+=(--gpu "$GPU")
-    bash "$RUN_ATTEMPT" --datasets-dir "$WORKSPACE_DIR" "${args[@]}"
+    bash "$RUN_SCENE" --datasets-dir "$WORKSPACE_DIR" "${args[@]}"
     local rc=$?
 
-    local runs_src="$attempt_dir/navigation_eval/runs"
+    local runs_src="$work_dir/navigation_eval/runs"
     if [ -d "$runs_src" ]; then
         mkdir -p "$OUTPUT_DIR/$candidate_name/runs"
         for run_dir in "$runs_src"/*/; do
@@ -367,20 +367,20 @@ run_candidate_attempt() {
             cp -a "$run_dir" "$OUTPUT_DIR/$candidate_name/runs/r${repeat}_$(basename "$run_dir")"
         done
     fi
-    for artifact in attempt_status.json container.log; do
-        [ -f "$attempt_dir/$artifact" ] && cp "$attempt_dir/$artifact" \
+    for artifact in scene_status.json container.log; do
+        [ -f "$work_dir/$artifact" ] && cp "$work_dir/$artifact" \
             "$OUTPUT_DIR/$candidate_name/r${repeat}_$artifact"
     done
-    if [ -d "$attempt_dir/group_results" ]; then
+    if [ -d "$work_dir/group_results" ]; then
         mkdir -p "$OUTPUT_DIR/$candidate_name/group_results"
-        for group_result in "$attempt_dir/group_results"/*.json; do
+        for group_result in "$work_dir/group_results"/*.json; do
             [ -f "$group_result" ] || continue
             cp "$group_result" \
                 "$OUTPUT_DIR/$candidate_name/group_results/r${repeat}_$(basename "$group_result")"
         done
     fi
-    printf '{"candidate":"%s","repeat":%d,"exit_code":%d,"attempt_dir":"%s"}\n' \
-        "$candidate_name" "$repeat" "$rc" "$attempt_dir" >> "$OUTPUT_DIR/runs.jsonl"
+    printf '{"candidate":"%s","repeat":%d,"exit_code":%d,"work_dir":"%s"}\n' \
+        "$candidate_name" "$repeat" "$rc" "$work_dir" >> "$OUTPUT_DIR/runs.jsonl"
     return "$rc"
 }
 

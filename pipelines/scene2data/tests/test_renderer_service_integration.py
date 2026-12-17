@@ -4,7 +4,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 COLLECT_GROUP = REPO_ROOT / "pipelines/scene2data/runtime/group.sh"
 SCENE = REPO_ROOT / "pipelines/scene2data/runtime/utils/scene_entry.sh"
-RUN_ATTEMPT = REPO_ROOT / "pipelines/scene2data/runtime/utils/run_attempt.sh"
+RUN_SCENE = REPO_ROOT / "pipelines/scene2data/runtime/utils/run_scene.sh"
 CONTAINER = REPO_ROOT / "pipelines/scene2data/runtime/utils/container.sh"
 
 
@@ -54,8 +54,8 @@ class RendererServiceIntegrationTests(unittest.TestCase):
         ):
             self.assertIn(assignment, text)
 
-    def test_run_attempt_ensures_service_and_writes_attempt_env(self):
-        text = RUN_ATTEMPT.read_text(encoding="utf-8")
+    def test_run_scene_ensures_service_and_writes_scene_env(self):
+        text = RUN_SCENE.read_text(encoding="utf-8")
         self.assertIn('renderer_service.sh" ensure', text)
         self.assertIn("RENDERER_DATASETS_DIR", text)
         self.assertNotIn("renderer_sidecar.sh", text)

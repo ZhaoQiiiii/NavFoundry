@@ -38,12 +38,11 @@ stop 选项:
   --container NAME           容器名
   注: stop 不检查采集状态，等价于 docker rm -f
 
-create-attempt 选项（批量采集的一次场景尝试）:
+create-scene 选项（批量采集的一个场景）:
   --container NAME           容器名（必填）
-  --attempt-dir DIR          尝试工作目录（挂载为 /workspace/attempt）
+  --work-dir DIR             场景工作目录（挂载为 /workspace/scene）
   --plans-dir DIR            批次计划目录（只读挂载为 /workspace/plans）
   --batch-id ID              批次 ID（写入容器标签）
-  --attempt-id ID            尝试 ID（写入容器标签）
   --scene-key KEY            场景键（写入容器标签）
   --gpu UUID|all             显式 GPU 设备，默认 all
   --image IMAGE              镜像名（默认 config 的 container.image）
@@ -284,13 +283,12 @@ stop_command() {
     echo "[Container] '$container' removed."
 }
 
-create_attempt_command() {
+create_scene_command() {
     local container=""
     local image="$IMAGE_NAME"
-    local attempt_dir=""
+    local work_dir=""
     local plans_dir=""
     local batch_id=""
-    local attempt_id=""
     local scene_key=""
     local gpu="all"
     local datasets_dir="$DATASETS_DIR"
@@ -301,10 +299,9 @@ create_attempt_command() {
         case "$1" in
             --container) container="${2:?missing value for $1}"; shift 2 ;;
             --image) image="${2:?missing value for $1}"; shift 2 ;;
-            --attempt-dir) attempt_dir="${2:?missing value for $1}"; shift 2 ;;
+            --work-dir) work_dir="${2:?missing value for $1}"; shift 2 ;;
             --plans-dir) plans_dir="${2:?missing value for $1}"; shift 2 ;;
             --batch-id) batch_id="${2:?missing value for $1}"; shift 2 ;;
-            --attempt-id) attempt_id="${2:?missing value for $1}"; shift 2 ;;
             --scene-key) scene_key="${2:?missing value for $1}"; shift 2 ;;
             --gpu) gpu="${2:?missing value for $1}"; shift 2 ;;
             --datasets-dir) datasets_dir="${2:?missing value for $1}"; shift 2 ;;
@@ -315,17 +312,25 @@ create_attempt_command() {
         esac
     done
 
-    [ -n "$container" ] || die "create-attempt requires --container"
-    [ -n "$attempt_dir" ] && [ -d "$attempt_dir" ] || die "create-attempt requires an existing --attempt-dir"
-    [ -n "$plans_dir" ] && [ -d "$plans_dir" ] || die "create-attempt requires an existing --plans-dir"
-    [ -n "$batch_id" ] || die "create-attempt requires --batch-id"
-    [ -n "$attempt_id" ] || die "create-attempt requires --attempt-id"
-    [ -n "$scene_key" ] || die "create-attempt requires --scene-key"
-    attempt_dir="$(realpath "$attempt_dir")"
+    [ -n "$container" ] || die "create-scene requires --container"
+    [ -n "$work_dir" ] && [ -d "$work_dir" ] || die "create-scene requires an existing --work-dir"
+    [ -n "$plans_dir" ] && [ -d "$plans_dir" ] || die "create-scene requires an existing --plans-dir"
+    [ -n "$batch_id" ] || die "create-scene requires --batch-id"
+    [ -n "$scene_key" ] || die "create-scene requires --scene-key"
+    work_dir="$(realpath "$work_dir")"
     plans_dir="$(realpath "$plans_dir")"
     [ -n "$REAL_HOME" ] || die "cannot resolve home directory for $REAL_USER"
     docker image inspect "$image" >/dev/null 2>&1 || die "image '$image' not found; build it first"
-    [ -z "$(docker ps -aq -f "name=^/${container}$")" ] || die "container '$container' already exists"
+    if [ -n "$(docker ps -aq -f "name=^/${container}$")" ]; then
+        local existing_batch existing_scene
+        existing_batch="$(docker inspect -f '{{index .Config.Labels "zero-foundry.batch_id"}}' "$container" 2>/dev/null || true)"
+        existing_scene="$(docker inspect -f '{{index .Config.Labels "zero-foundry.scene_key"}}' "$container" 2>/dev/null || true)"
+        if [ "$existing_batch" = "$batch_id" ] && [ "$existing_scene" = "$scene_key" ]; then
+            docker rm -f "$container" >/dev/null
+        else
+            die "container '$container' already exists and does not belong to batch=$batch_id scene=$scene_key"
+        fi
+    fi
 
     local -a datasets_args=()
     if [ -n "$datasets_dir" ] && [ -d "$datasets_dir" ]; then
@@ -354,10 +359,9 @@ create_attempt_command() {
         "${gpu_args[@]}" \
         --user "${REAL_UID}:${REAL_GID}" \
         --label "zero-foundry.batch_id=${batch_id}" \
-        --label "zero-foundry.attempt_id=${attempt_id}" \
         --label "zero-foundry.scene_key=${scene_key}" \
-        --label "zero-foundry.role=collection-attempt" \
-        -e "HOME=/workspace/attempt/home" \
+        --label "zero-foundry.role=collection-scene" \
+        -e "HOME=/workspace/scene/home" \
         -e "USER=${REAL_USER}" \
         -e "NVIDIA_DRIVER_CAPABILITIES=all" \
         -e "PYTHONDONTWRITEBYTECODE=1" \
@@ -370,17 +374,17 @@ create_attempt_command() {
         -v /etc/passwd:/etc/passwd:ro \
         -v /etc/group:/etc/group:ro \
         -v "${REPO_ROOT}:/workspace/ZeroFoundry:ro" \
-        -v "${attempt_dir}:/workspace/attempt:rw" \
+        -v "${work_dir}:/workspace/scene:rw" \
         -v "${plans_dir}:/workspace/plans:ro" \
         "${datasets_args[@]}" \
         "${models_args[@]}" \
         "${limit_args[@]}" \
-        "$image" bash /workspace/ZeroFoundry/pipelines/scene2data/runtime/utils/attempt_entry.sh >/dev/null
+        "$image" bash /workspace/ZeroFoundry/pipelines/scene2data/runtime/utils/batch_scene_entry.sh >/dev/null
 
     # docker run -d 成功即视为已创建；入口脚本可能立即退出（如输入缺失），
-    # 由 run_attempt 读取真实退出码，不能把“已退出”误判为“未启动”。
+    # 由 run_scene 读取真实退出码，不能把“已退出”误判为“未启动”。
     [ -n "$(docker ps -aq -f "name=^/${container}$")" ] || die "container '$container' was not created"
-    echo "[Container] attempt container '$container' created."
+    echo "[Container] scene container '$container' created."
 }
 
 case "${1:-}" in
@@ -388,9 +392,9 @@ case "${1:-}" in
         shift
         create_command "$@"
         ;;
-    create-attempt)
+    create-scene)
         shift
-        create_attempt_command "$@"
+        create_scene_command "$@"
         ;;
     enter)
         shift

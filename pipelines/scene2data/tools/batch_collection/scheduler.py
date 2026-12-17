@@ -23,7 +23,7 @@ if str(TOOLS_ROOT) not in sys.path:
     sys.path.insert(0, str(TOOLS_ROOT))
 
 PLAN_SCHEMA = "zero-foundry/batch-plan-v1"
-MANIFEST_SCHEMA = "zero-foundry/batch-manifest-v1"
+MANIFEST_SCHEMA = "zero-foundry/batch-manifest-v2"
 TERMINAL = {"complete", "partial", "failed", "plan_failed", "cancelled"}
 CONFIG_KEYS = ("target_type", "groups", "targets", "yaw_mode", "lidar")
 
@@ -67,12 +67,37 @@ def discover_scenes(dataset_dir, target_scene="", max_scenes=0):
     return names
 
 
+def _validate_scene_uniqueness(scenes, dataset_name, batch_id):
+    seen_keys = {}
+    seen_containers = {}
+    for scene in scenes:
+        key = scene["scene_key"]
+        scene_name = scene["scene_name"]
+        if key in seen_keys:
+            raise RuntimeError(
+                "duplicate scene_key for scenes %r and %r: %s"
+                % (seen_keys[key], scene_name, key))
+        seen_keys[key] = scene_name
+        container = re.sub(
+            r"[^A-Za-z0-9_.-]", "-",
+            f"zf-{batch_id}-dataset_{dataset_name}-scene_{scene_name}")
+        if container in seen_containers:
+            raise RuntimeError(
+                "duplicate scene container name for scenes %r and %r: %s"
+                % (seen_containers[container], scene_name, container))
+        seen_containers[container] = scene_name
+
+
 def create_or_load_batch_plan(batch_dir, batch_id, config):
     path = Path(batch_dir) / "batch_plan.json"
     if path.is_file():
         plan = json.loads(path.read_text(encoding="utf-8"))
         if plan.get("schema") != PLAN_SCHEMA or plan.get("batch_id") != batch_id:
             raise RuntimeError("existing batch_plan.json does not belong to this batch")
+        _validate_scene_uniqueness(
+            plan.get("scenes", []),
+            plan.get("dataset_name", config["dataset_name"]),
+            batch_id)
         return plan
 
     cfg_hash = config_hash(config)
@@ -87,6 +112,7 @@ def create_or_load_batch_plan(batch_dir, batch_id, config):
             config["dataset_dir"], config.get("target_scene", ""), config.get("max_scenes", 0)
         )
     ]
+    _validate_scene_uniqueness(scenes, config["dataset_name"], batch_id)
     plan = {
         "schema": PLAN_SCHEMA,
         "batch_id": batch_id,
@@ -104,11 +130,10 @@ def create_or_load_batch_plan(batch_dir, batch_id, config):
 def initial_scene_entry():
     return {
         "status": "pending",
-        "attempts": [],
         "committed_groups": {},
         "missing_groups": None,
-        "plan_ready": False,
         "last_error": "",
+        "exit_code": None,
     }
 
 
@@ -153,7 +178,6 @@ def build_batch_manifest(batch_dir, batch_id, state, plan, closed_partial=False)
             manifest_path = batch_dir / ref["manifest"]
             groups.append({
                 "group_id": gid,
-                "attempt_id": ref["attempt_id"],
                 "manifest": ref["manifest"],
                 "sha256": sha256_file(manifest_path) if manifest_path.is_file() else "",
             })
@@ -202,7 +226,7 @@ def build_batch_manifest(batch_dir, batch_id, state, plan, closed_partial=False)
 
 
 class RealRunner:
-    """调用 pipelines/scene2data/runtime/utils/run_attempt.sh 的默认执行器。"""
+    """调用 pipelines/scene2data/runtime/utils/run_scene.sh 的默认执行器。"""
 
     def __init__(self, project_root, log=print):
         self.project_root = Path(project_root)
@@ -217,15 +241,14 @@ class RealRunner:
         )
 
     def run(self, spec):
-        script = self.project_root / "pipelines" / "scene2data" / "runtime" / "utils" / "run_attempt.sh"
+        script = self.project_root / "pipelines" / "scene2data" / "runtime" / "utils" / "run_scene.sh"
         cmd = [
             "bash", str(script),
             "--batch-dir", str(spec["batch_dir"]),
             "--batch-id", str(spec["batch_id"]),
-            "--attempt-id", str(spec["attempt_id"]),
             "--scene-key", str(spec["scene_key"]),
             "--scene-dir", str(spec["scene_dir"]),
-            "--attempt-dir", str(spec["attempt_dir"]),
+            "--work-dir", str(spec["work_dir"]),
             "--target-type", str(spec["target_type"]),
             "--yaw-mode", str(spec["yaw_mode"]),
             "--groups", str(spec["groups"]),
@@ -235,22 +258,15 @@ class RealRunner:
             "--image", str(spec["image"]),
             "--timeout", str(spec["timeout"]),
         ]
-        if spec.get("collect_only"):
-            cmd += [
-                "--collect-only",
-                "--plan-dir", str(Path(spec["batch_dir"]) / "plans" / spec["scene_key"]),
-                "--group-ids", ",".join(spec.get("group_ids") or []),
-            ]
-        else:
-            cmd += ["--plan-callback", self._plan_callback()]
+        cmd += ["--plan-callback", self._plan_callback()]
 
-        attempt_dir = Path(spec["attempt_dir"])
+        work_dir = Path(spec["work_dir"])
         proc = subprocess.run(cmd, capture_output=True, text=True)
-        (attempt_dir / "runner.log").write_text(
+        (work_dir / "runner.log").write_text(
             f"$ {' '.join(cmd)}\n\n[stdout]\n{proc.stdout}\n[stderr]\n{proc.stderr}\n",
             encoding="utf-8",
         )
-        status_file = attempt_dir / "attempt_status.json"
+        status_file = work_dir / "scene_status.json"
         if status_file.is_file():
             try:
                 return json.loads(status_file.read_text(encoding="utf-8"))
@@ -260,15 +276,12 @@ class RealRunner:
 
 
 class Scheduler:
-    def __init__(self, batch_dir, batch_id, config, runner, max_attempts=None,
+    def __init__(self, batch_dir, batch_id, config, runner,
                  log=print, reconcile=None):
         self.batch_dir = Path(batch_dir)
         self.batch_id = batch_id
         self.config = config
         self.runner = runner
-        self.max_attempts = int(max_attempts if max_attempts is not None else config.get("max_attempts", 2))
-        if self.max_attempts < 1:
-            raise ValueError("max_attempts must be >= 1")
         self.log = log
         self.reconcile = reconcile
         self.store = batch_state.StateStore(self.batch_dir, batch_id)
@@ -361,7 +374,7 @@ class Scheduler:
             except queue.Empty:
                 return
             try:
-                if self.state["scenes"][key].get("status") in ("complete", "cancelled"):
+                if self.state["scenes"][key].get("status") in TERMINAL:
                     continue
                 self._process_scene(key)
             except Exception as exc:  # 单个场景失败不拖垮整批
@@ -374,149 +387,88 @@ class Scheduler:
                 return scene
         raise KeyError(key)
 
-    def _recover_committed_groups(self, key, plan_ids):
-        """重扫已提交的组 Manifest；恢复“Manifest 已写、状态未落盘”的场景。"""
-        entry = self.state["scenes"][key]
-        recovered = []
-        for group_id in plan_ids:
-            if group_id in entry["committed_groups"]:
-                continue
-            manifest_dir = self.batch_dir / "groups" / key / group_id
-            if not manifest_dir.is_dir():
-                continue
-            for manifest_path in sorted(manifest_dir.glob("*.json"), reverse=True):
-                if not manifest.verify_manifest(manifest_path):
-                    continue
-                try:
-                    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
-                except ValueError:
-                    continue
-                entry["committed_groups"][group_id] = {
-                    "attempt_id": payload.get("attempt_id", manifest_path.stem),
-                    "manifest": manifest_path.relative_to(self.batch_dir).as_posix(),
-                    "committed_at": payload.get("committed_at", ""),
-                }
-                recovered.append(group_id)
-                break
-        return recovered
+    def _prepare_scene_run(self, key):
+        work_dir = self.batch_dir / "scenes" / key
+        for path in (
+                work_dir,
+                self.batch_dir / "plans" / key,
+                self.batch_dir / "artifacts" / key,
+                self.batch_dir / "groups" / key):
+            shutil.rmtree(path, ignore_errors=True)
+        self._update_scene(key, lambda entry: (
+            entry.clear(),
+            entry.update(initial_scene_entry()),
+            entry.update(status="collecting"),
+        ))
+        return work_dir
 
     def _process_scene(self, key):
         scene = self._find_scene(key)
         entry = self.state["scenes"][key]
-
-        # 恢复时始终以已冻结计划为准：重扫已提交组、推导缺失组，绝不重新生成计划
-        existing_plan = self.batch_dir / "plans" / key / "plan.json"
-        frozen_plan = None
-        plan_ids = []
-        if existing_plan.is_file():
-            frozen_plan = json.loads(existing_plan.read_text(encoding="utf-8"))
-            plan_ids = [str(group["group_id"]) for group in frozen_plan.get("groups", [])]
-            recovered = self._recover_committed_groups(key, plan_ids)
-            missing = [gid for gid in plan_ids if gid not in entry["committed_groups"]]
-            if entry.get("missing_groups") != missing or not entry.get("plan_ready") or recovered:
-                self._update_scene(key, lambda state_entry: state_entry.update(
-                    plan_ready=True, missing_groups=missing))
-            if not missing:
-                self._update_scene(key, lambda state_entry: state_entry.update(status="complete"))
-                return
-
-        attempt_no = len(entry["attempts"])
-        if attempt_no >= self.max_attempts:
-            # 尝试次数已耗尽（含上次被硬杀的情况）：直接落终态，避免永久卡住
-            if frozen_plan is None:
-                self._update_scene(key, lambda state_entry: state_entry.update(
-                    status="plan_failed", missing_groups=state_entry.get("missing_groups") or [],
-                    last_error="no frozen plan and attempt budget exhausted"))
-            else:
-                missing = [gid for gid in plan_ids if gid not in entry["committed_groups"]]
-                status = "partial" if entry["committed_groups"] else "failed"
-                self._update_scene(key, lambda state_entry: state_entry.update(
-                    status=status, missing_groups=missing,
-                    last_error="attempt budget exhausted"))
+        if entry.get("status") in TERMINAL:
             return
-        while attempt_no < self.max_attempts and not self.stop_event.is_set():
-            attempt_no += 1
-            attempt_id = f"a{attempt_no}"
-            missing = entry.get("missing_groups")
-            collect_only = bool(entry.get("plan_ready")) and missing is not None
-            group_ids = _sort_group_ids(missing) if collect_only else []
-            attempt_dir = self.batch_dir / "attempts" / key / attempt_id
-            spec = {
-                "batch_dir": str(self.batch_dir),
-                "batch_id": self.batch_id,
-                "attempt_id": attempt_id,
-                "scene_key": key,
-                "scene_name": scene["scene_name"],
-                "scene_dir": scene["scene_dir"],
-                "attempt_dir": str(attempt_dir),
-                "target_type": self.config["target_type"],
-                "yaw_mode": self.config.get("yaw_mode", "LOOK_FORWARD"),
-                "groups": self.config.get("groups", 1),
-                "targets": self.config.get("targets", 0),
-                "lidar": self.config.get("lidar", True),
-                "gpu": self._next_gpu(),
-                "image": self.config.get("image", "zero-foundry:scene2data"),
-                "timeout": self.config.get("timeout", 3600),
-                "collect_only": collect_only,
-                "group_ids": group_ids,
-            }
-            attempt_record = {
-                "attempt_id": attempt_id,
-                "attempt_dir": str(attempt_dir),
-                "collect_only": collect_only,
-                "group_ids": group_ids,
-                "status": "running",
-                "started_at": now(),
-            }
-            self._update_scene(key, lambda state_entry: (
-                state_entry["attempts"].append(attempt_record),
-                state_entry.update(status="collecting" if collect_only else "planning"),
+        work_dir = self._prepare_scene_run(key)
+        spec = {
+            "batch_dir": str(self.batch_dir),
+            "batch_id": self.batch_id,
+            "scene_key": key,
+            "scene_name": scene["scene_name"],
+            "scene_dir": scene["scene_dir"],
+            "work_dir": str(work_dir),
+            "target_type": self.config["target_type"],
+            "yaw_mode": self.config.get("yaw_mode", "LOOK_FORWARD"),
+            "groups": self.config.get("groups", 1),
+            "targets": self.config.get("targets", 0),
+            "lidar": self.config.get("lidar", True),
+            "gpu": self._next_gpu(),
+            "image": self.config.get("image", "zero-foundry:scene2data"),
+            "timeout": self.config.get("timeout", 3600),
+        }
+        self.log(f"[scheduler] {key} start")
+        result = self.runner.run(spec) or {}
+        status = self._read_json(work_dir / "scene_status.json") or {}
+        exit_code = int(status.get("exit_code", result.get("exit_code", 1)))
+        if self.stop_event.is_set():
+            self._update_scene(key, lambda state_entry: state_entry.update(
+                status="pending", exit_code=exit_code, last_error="interrupted"))
+            return
+        plan_file = self.batch_dir / "plans" / key / "plan.json"
+        if not plan_file.is_file():
+            self._update_scene(key, lambda state_entry: state_entry.update(
+                status="plan_failed",
+                missing_groups=[],
+                exit_code=exit_code,
+                last_error="frozen plan was not persisted",
             ))
+            return
+        plan = json.loads(plan_file.read_text(encoding="utf-8"))
+        plan_groups = {
+            str(group["group_id"]): group
+            for group in plan.get("groups", [])
+        }
+        committed_now = self._commit_scene(
+            scene, entry, plan, work_dir, plan_groups)
+        missing_now = [
+            gid for gid in plan_groups if gid not in entry["committed_groups"]
+        ]
+        if not missing_now:
+            final_status = "complete"
+        elif entry["committed_groups"]:
+            final_status = "partial"
+        else:
+            final_status = "failed"
+        self._update_scene(key, lambda state_entry: state_entry.update(
+            status=final_status,
+            missing_groups=missing_now,
+            exit_code=exit_code,
+        ))
+        self.log(
+            f"[scheduler] {key} done: status={final_status} "
+            f"committed={committed_now} missing={missing_now}")
 
-            self.log(f"[scheduler] {key} {attempt_id} start (collect_only={collect_only})")
-            result = self.runner.run(spec) or {}
-            status = self._read_json(attempt_dir / "attempt_status.json") or {}
-            exit_code = int(status.get("exit_code", result.get("exit_code", 1)))
-            attempt_record.update(exit_code=exit_code, finished_at=now())
-
-            plan_file = self.batch_dir / "plans" / key / "plan.json"
-            if not plan_file.is_file():
-                final = attempt_no >= self.max_attempts
-                self._update_scene(key, lambda state_entry: state_entry.update(
-                    status="plan_failed" if final else "planning",
-                    last_error="frozen plan was not persisted",
-                ))
-                if final:
-                    return
-                continue
-
-            plan = json.loads(plan_file.read_text(encoding="utf-8"))
-            plan_groups = {str(group["group_id"]): group for group in plan.get("groups", [])}
-            self._update_scene(key, lambda state_entry: state_entry.update(plan_ready=True))
-            committed_now = self._commit_attempt(scene, entry, plan, attempt_dir, attempt_id, plan_groups)
-            missing_now = [gid for gid in plan_groups if gid not in entry["committed_groups"]]
-
-            with self._lock:
-                attempt_record["status"] = "complete" if not missing_now else "failed"
-                attempt_record["committed_groups"] = committed_now
-                entry["missing_groups"] = missing_now
-                if not missing_now:
-                    entry["status"] = "complete"
-                elif attempt_no >= self.max_attempts or self.stop_event.is_set():
-                    entry["status"] = "partial" if entry["committed_groups"] else "failed"
-                else:
-                    entry["status"] = "collecting"
-                entry["updated_at"] = now()
-                self.store.save(self.state)
-            self.log(
-                f"[scheduler] {key} {attempt_id} done: committed={committed_now} missing={missing_now}"
-            )
-            if not missing_now or attempt_no >= self.max_attempts:
-                return
-
-    def _commit_attempt(self, scene, entry, plan, attempt_dir, attempt_id, plan_groups):
+    def _commit_scene(self, scene, entry, plan, work_dir, plan_groups):
         committed = []
-        results_dir = attempt_dir / "group_results"
+        results_dir = work_dir / "group_results"
         if not results_dir.is_dir():
             return committed
         for result_file in sorted(results_dir.glob("group_*.json")):
@@ -527,25 +479,25 @@ class Scheduler:
             group_id = str(result.get("group_id", ""))
             if group_id not in plan_groups or result.get("status") != "complete":
                 continue
-            candidate = attempt_dir / "groups" / group_id
+            candidate = work_dir / "groups" / group_id
             expected = int(plan_groups[group_id]["expected_samples"])
             try:
                 payload = manifest.commit_group(
                     batch_dir=self.batch_dir,
                     scene_key=scene["scene_key"],
                     group_id=group_id,
-                    attempt_id=attempt_id,
                     candidate_dir=candidate,
                     expected_samples=expected,
                     plan_sha256=plan.get("plan_sha256", ""),
                     batch_id=self.batch_id,
                 )
             except (manifest.ManifestError, OSError) as exc:
-                self.log(f"[scheduler] commit {scene['scene_key']} group {group_id} failed: {exc}")
+                self.log(
+                    f"[scheduler] commit {scene['scene_key']} "
+                    f"group {group_id} failed: {exc}")
                 continue
             entry["committed_groups"][group_id] = {
-                "attempt_id": attempt_id,
-                "manifest": f"groups/{scene['scene_key']}/{group_id}/{attempt_id}.json",
+                "manifest": f"groups/{scene['scene_key']}/{group_id}.json",
                 "committed_at": payload.get("committed_at", ""),
             }
             committed.append(group_id)
@@ -616,7 +568,6 @@ def _config_from_args(args):
         "max_scenes": args.max_scenes,
         "target_scene": args.target_scene,
         "concurrency": args.concurrency,
-        "max_attempts": args.max_attempts,
         "image": args.image,
         "timeout": args.timeout,
         "gpu": args.gpu,
@@ -640,7 +591,6 @@ def main(argv=None):
     run_parser.add_argument("--max-scenes", type=int, default=0)
     run_parser.add_argument("--target-scene", default="")
     run_parser.add_argument("--concurrency", default="auto")
-    run_parser.add_argument("--max-attempts", type=int, default=2)
     run_parser.add_argument("--image", default="zero-foundry:scene2data")
     run_parser.add_argument("--timeout", type=int, default=3600)
     run_parser.add_argument("--gpu", default="")
@@ -685,14 +635,14 @@ def main(argv=None):
     runner = RealRunner(args.project_root)
     scheduler = Scheduler(
         args.batch_dir, args.batch_id, config, runner,
-        max_attempts=args.max_attempts, reconcile=reconcile_containers,
+        reconcile=reconcile_containers,
     )
 
     def stop(signum, frame):
         if scheduler.stop_event.is_set():
             os._exit(130)
         scheduler.stop_event.set()
-        print("[scheduler] stop requested; stopping running attempt containers", file=sys.stderr)
+        print("[scheduler] stop requested; stopping running scene containers", file=sys.stderr)
         threading.Thread(target=reconcile_containers, args=(scheduler.batch_id,), daemon=True).start()
 
     import signal

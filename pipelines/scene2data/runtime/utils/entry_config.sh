@@ -6,8 +6,13 @@
 parse_collect_config() {
     local config_file=""
     COLLECT_ARGS=()
+    COLLECT_BATCH_MODE=0
     while [ "$#" -gt 0 ]; do
         case "$1" in
+            --batch)
+                COLLECT_BATCH_MODE=1
+                shift
+                ;;
             --config)
                 if [ "$#" -lt 2 ]; then
                     echo "错误: --config 需要文件路径" >&2

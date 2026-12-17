@@ -391,6 +391,61 @@ class CollectionConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ConfigError, "batch"):
             load_collection_config(path)
 
+    def test_batch_defaults_and_emit(self):
+        config, _ = load_collection_config(self.write_config())
+        self.assertEqual(config["batch"], {
+            "batch_id": "",
+            "concurrency": "auto",
+            "gpu": "",
+            "timeout": 3600,
+            "close_partial": False,
+        })
+        text = "\n".join(emit_shell(config))
+        self.assertIn("export CFG_BATCH_ID=''", text)
+        self.assertIn("export CFG_BATCH_CONCURRENCY=auto", text)
+        self.assertNotIn("CFG_BATCH_MAX_ATTEMPTS", text)
+        self.assertIn("export CFG_BATCH_GPU=''", text)
+        self.assertIn("export CFG_BATCH_TIMEOUT=3600", text)
+        self.assertIn("export CFG_BATCH_CLOSE_PARTIAL=False", text)
+
+    def test_batch_section_values_and_emit(self):
+        text = MINIMAL + (
+            "batch: {batch_id: batch_demo, concurrency: 2, "
+            "gpu: all, timeout: 1200, close_partial: true}\n")
+        config, _ = load_collection_config(self.write_config(text=text))
+        self.assertEqual(config["batch"], {
+            "batch_id": "batch_demo",
+            "concurrency": "2",
+            "gpu": "all",
+            "timeout": 1200,
+            "close_partial": True,
+        })
+        emitted = "\n".join(emit_shell(config))
+        self.assertIn("export CFG_BATCH_ID=batch_demo", emitted)
+        self.assertIn("export CFG_BATCH_CONCURRENCY=2", emitted)
+        self.assertNotIn("CFG_BATCH_MAX_ATTEMPTS", emitted)
+        self.assertIn("export CFG_BATCH_GPU=all", emitted)
+        self.assertIn("export CFG_BATCH_TIMEOUT=1200", emitted)
+        self.assertIn("export CFG_BATCH_CLOSE_PARTIAL=True", emitted)
+
+    def test_batch_rejects_invalid_values(self):
+        cases = (
+            ("batch: {concurrency: 0}", "batch.concurrency"),
+            ("batch: {concurrency: fast}", "batch.concurrency"),
+            ("batch: {concurrency: true}", "batch.concurrency"),
+            ("batch: {max_attempts: 2}", "batch.max_attempts"),
+            ("batch: {timeout: 0}", "batch.timeout"),
+            ("batch: {close_partial: 'true'}", "batch.close_partial"),
+            ("batch: {batch_id: 'bad id'}", "batch.batch_id"),
+            ("batch: {unknown: 1}", "batch.unknown"),
+            ("batch: []", "batch"),
+        )
+        for extra, message in cases:
+            with self.subTest(extra=extra):
+                path = self.write_config(text=MINIMAL + extra + "\n")
+                with self.assertRaisesRegex(ConfigError, message):
+                    load_collection_config(path)
+
     def test_v_cmd_defaults_to_three(self):
         config, _ = load_collection_config(self.write_config())
         self.assertEqual(config["collection"]["v_cmd_mps"], 3.0)

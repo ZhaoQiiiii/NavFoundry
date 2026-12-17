@@ -2,8 +2,8 @@
 """组产物校验与组 Manifest 提交。
 
 调度器是唯一提交者：只有完成记录存在且校验通过的组才写入
-artifacts/<scene_key>/<group_id>/<attempt_id>/ 与
-groups/<scene_key>/<group_id>/<attempt_id>.json。
+artifacts/<scene_key>/<group_id>/ 与
+groups/<scene_key>/<group_id>.json。
 """
 
 import hashlib
@@ -20,7 +20,7 @@ if str(TOOLS_ROOT) not in sys.path:
 
 from data_collection.sample_summary import summarize_sample
 
-SCHEMA = "zero-foundry/group-manifest-v1"
+SCHEMA = "zero-foundry/group-manifest-v2"
 SAMPLE_SCHEMA = "zero-foundry/sample-v1"
 SAMPLE_MARKERS = {"record.json"}
 ROLES = {
@@ -170,7 +170,7 @@ def verify_manifest(manifest_path):
         return False
     if payload.get("schema") != SCHEMA:
         return False
-    batch_dir = manifest_path.resolve().parents[3]
+    batch_dir = manifest_path.resolve().parents[2]
     for entry in payload.get("files", []):
         path = batch_dir / entry.get("path", "")
         if not path.is_file():
@@ -182,7 +182,7 @@ def verify_manifest(manifest_path):
     return True
 
 
-def commit_group(batch_dir, scene_key, group_id, attempt_id, candidate_dir,
+def commit_group(batch_dir, scene_key, group_id, candidate_dir,
                  expected_samples, plan_sha256, batch_id=None):
     batch_dir = Path(batch_dir)
     candidate_dir = Path(candidate_dir)
@@ -190,7 +190,7 @@ def commit_group(batch_dir, scene_key, group_id, attempt_id, candidate_dir,
     if errors:
         raise ManifestError("; ".join(errors))
 
-    artifact_dir = batch_dir / "artifacts" / scene_key / group_id / attempt_id
+    artifact_dir = batch_dir / "artifacts" / scene_key / group_id
     tmp_dir = artifact_dir.with_name(artifact_dir.name + ".tmp")
     shutil.rmtree(tmp_dir, ignore_errors=True)
     artifact_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -204,7 +204,6 @@ def commit_group(batch_dir, scene_key, group_id, attempt_id, candidate_dir,
         "batch_id": batch_id if batch_id is not None else batch_dir.name,
         "scene_key": scene_key,
         "group_id": group_id,
-        "attempt_id": attempt_id,
         "plan_sha256": plan_sha256,
         "sample_count": len(samples),
         "total_bytes": sum(entry["size"] for entry in files),
@@ -212,7 +211,7 @@ def commit_group(batch_dir, scene_key, group_id, attempt_id, candidate_dir,
         "files": files,
         "committed_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
-    manifest_path = batch_dir / "groups" / scene_key / group_id / f"{attempt_id}.json"
+    manifest_path = batch_dir / "groups" / scene_key / f"{group_id}.json"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_manifest = manifest_path.with_name(manifest_path.name + ".tmp")
     tmp_manifest.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")

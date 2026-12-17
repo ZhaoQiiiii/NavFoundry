@@ -18,7 +18,7 @@ SCENE_PLAN = REPO_ROOT / "pipelines/scene2data/tools/batch_collection/scene_plan
 PRODUCTION_NAV_FILES = (
     RUNTIME / "utils/scene_entry.sh",
     RUNTIME / "utils/run_super.sh",
-    RUNTIME / "utils/attempt_entry.sh",
+    RUNTIME / "utils/batch_scene_entry.sh",
     SCENE_PLAN,
 )
 
@@ -189,8 +189,8 @@ class NavigationPathContractTests(unittest.TestCase):
             for token in forbidden:
                 self.assertNotIn(token, text, f"{path} exposes forbidden map selection token {token}")
 
-    def test_attempt_entry_required_inputs_match_fixed_path(self):
-        text = (RUNTIME / "utils/attempt_entry.sh").read_text(encoding="utf-8")
+    def test_batch_scene_entry_required_inputs_match_fixed_path(self):
+        text = (RUNTIME / "utils/batch_scene_entry.sh").read_text(encoding="utf-8")
         match = re.search(r"for rel in ([^;]+); do", text)
         self.assertIsNotNone(match)
         required = match.group(1).split()
@@ -201,8 +201,8 @@ class NavigationPathContractTests(unittest.TestCase):
         for gone in ("output/3dgs.pcd", "output/3dgs.occ", "output/3dgs_inflated.occ"):
             self.assertNotIn(gone, required)
 
-    def test_attempt_entry_checks_inputs_before_collection_and_never_writes_scene(self):
-        text = (RUNTIME / "utils/attempt_entry.sh").read_text(encoding="utf-8")
+    def test_batch_scene_entry_checks_inputs_before_collection_and_never_writes_scene(self):
+        text = (RUNTIME / "utils/batch_scene_entry.sh").read_text(encoding="utf-8")
         check_index = text.index("missing scene input")
         self.assertLess(check_index, text.index("runtime/scene.sh"))
         self.assertNotIn('> "$SCENE_DIR', text)
@@ -212,8 +212,8 @@ class NavigationPathContractTests(unittest.TestCase):
         for path in (RUNTIME / "utils/run_super.sh",):
             text = path.read_text(encoding="utf-8")
             self.assertIn('[ ! -s "$PCD_FILE" ]', text, str(path))
-        attempt_text = (RUNTIME / "utils/attempt_entry.sh").read_text(encoding="utf-8")
-        self.assertIn('[ -s "$SCENE_DIR/$rel" ]', attempt_text)
+        batch_entry_text = (RUNTIME / "utils/batch_scene_entry.sh").read_text(encoding="utf-8")
+        self.assertIn('[ -s "$SCENE_DIR/$rel" ]', batch_entry_text)
 
     def test_super_and_lidar_share_the_same_fixed_path(self):
         super_text = (RUNTIME / "utils/run_super.sh").read_text(encoding="utf-8")

@@ -44,7 +44,7 @@ GROUP_RESULT_DIR="${GROUP_RESULT_DIR:-}"
 GROUP_FILTER="${GROUP_IDS:-}"
 GROUP_FILTER="${GROUP_FILTER//,/ }"
 SCENE_KEY="${SCENE_KEY:-}"
-ATTEMPT_ID="${ATTEMPT_ID:-}"
+REPEAT_ID="${REPEAT_ID:-}"
 
 # scene.sh 被批量入口直接调用时没有 dataset.sh 导出的函数
 if ! declare -F IS_DISCRETE_TASK >/dev/null; then
@@ -186,8 +186,8 @@ write_group_result() {
     local gid="$1" status="$2" expected="$3" actual="$4" cycles="$5" reason="$6"
     [ -n "$GROUP_RESULT_DIR" ] || return 0
     mkdir -p "$GROUP_RESULT_DIR"
-    printf '{"schema":"zero-foundry/group-result-v1","scene_key":"%s","attempt_id":"%s","group_id":"%s","status":"%s","expected_samples":%d,"actual_samples":%d,"collect_cycles":%d,"reason":"%s","artifact_rel":"groups/%s","finished_at":"%s"}\n' \
-        "$SCENE_KEY" "$ATTEMPT_ID" "$gid" "$status" "$expected" "$actual" "$cycles" "$reason" "$gid" "$(date -Iseconds)" \
+    printf '{"schema":"zero-foundry/group-result-v1","scene_key":"%s","repeat_id":"%s","group_id":"%s","status":"%s","expected_samples":%d,"actual_samples":%d,"collect_cycles":%d,"reason":"%s","artifact_rel":"groups/%s","finished_at":"%s"}\n' \
+        "$SCENE_KEY" "$REPEAT_ID" "$gid" "$status" "$expected" "$actual" "$cycles" "$reason" "$gid" "$(date -Iseconds)" \
         > "$GROUP_RESULT_DIR/group_${gid}.json"
     if [ -n "${NAV_EVAL_DIR:-}" ]; then
         python3 - "$NAV_EVAL_DIR/lifecycle.jsonl" "$gid" "$status" "$reason" \
@@ -229,19 +229,19 @@ start_nav_eval_run() {
     export NAV_RUN_DIR="$NAV_EVAL_DIR/runs/$stamp"
     mkdir -p "$NAV_RUN_DIR"
     python3 - "$NAV_RUN_DIR/collection.json" "$stamp" "$SCENE_DIR" "$SCENE_NAME" \
-        "${SCENE_KEY:-}" "${ATTEMPT_ID:-}" "$gid" "$cycle" <<'PY'
+        "${SCENE_KEY:-}" "${REPEAT_ID:-}" "$gid" "$cycle" <<'PY'
 import json
 import sys
 import time
 
-path, run_id, scene_dir, scene_name, scene_key, attempt_id, group_id, cycle = sys.argv[1:9]
+path, run_id, scene_dir, scene_name, scene_key, repeat_id, group_id, cycle = sys.argv[1:9]
 payload = {
     "schema": "zero-foundry/collection-run-v1",
     "run_id": run_id,
     "scene_dir": scene_dir,
     "scene_name": scene_name,
     "scene_key": scene_key,
-    "attempt_id": attempt_id,
+    "repeat_id": repeat_id,
     "group_id": group_id,
     "cycle": int(cycle),
     "exit_code": None,

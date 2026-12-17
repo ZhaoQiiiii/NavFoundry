@@ -12,7 +12,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 COMPARE = REPO_ROOT / "pipelines/scene2data/runtime/utils/compare_map_sources.sh"
-RUN_ATTEMPT = REPO_ROOT / "pipelines/scene2data/runtime/utils/run_attempt.sh"
+RUN_SCENE = REPO_ROOT / "pipelines/scene2data/runtime/utils/run_scene.sh"
 CONFIGS = REPO_ROOT / "pipelines/scene2data/configs"
 
 
@@ -219,7 +219,7 @@ class PrepareTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, filename)
 
 class NavigationEvalPropagationTests(unittest.TestCase):
-    def test_prepare_does_not_forward_map_options_to_attempt(self):
+    def test_prepare_does_not_forward_map_options_to_scene(self):
         text = COMPARE.read_text(encoding="utf-8")
         self.assertIn("--candidate-pcd", text)
         self.assertIn("--nav-eval", text)
@@ -227,9 +227,9 @@ class NavigationEvalPropagationTests(unittest.TestCase):
         self.assertIn('--yaw-mode "$YAW_MODE"', text)
         for token in ('--groups "$GROUPS_REQUESTED"', '--targets "$TARGETS"'):
             self.assertIn(token, text, token)
-        attempt_text = RUN_ATTEMPT.read_text(encoding="utf-8")
+        scene_text = RUN_SCENE.read_text(encoding="utf-8")
         for token in ("--candidate-pcd", "--map-pcd", "--map-source"):
-            self.assertNotIn(token, attempt_text)
+            self.assertNotIn(token, scene_text)
 
     def test_evaluation_failure_is_not_reported_as_success(self):
         text = COMPARE.read_text(encoding="utf-8")
@@ -242,7 +242,7 @@ class NavigationEvalPropagationTests(unittest.TestCase):
         text = COMPARE.read_text(encoding="utf-8")
         self.assertIn('$OUTPUT_DIR/$candidate_name/group_results', text)
 
-    def test_run_attempt_nav_eval_writes_container_path(self):
+    def test_run_scene_nav_eval_writes_container_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             scene = root / "datasets/InteriorGS/scene_a"
@@ -258,10 +258,9 @@ class NavigationEvalPropagationTests(unittest.TestCase):
             env["PATH"] = f"{stub_bin}:{env['PATH']}"
             result = subprocess.run(
                 [
-                    "bash", str(RUN_ATTEMPT),
+                    "bash", str(RUN_SCENE),
                     "--batch-dir", str(batch),
                     "--batch-id", "test",
-                    "--attempt-id", "r1",
                     "--scene-key", "final",
                     "--scene-dir", str(scene),
                     "--datasets-dir", str(root / "datasets"),
@@ -274,25 +273,25 @@ class NavigationEvalPropagationTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            attempt_dir = batch / "attempts" / "final" / "r1"
-            attempt_env = (attempt_dir / "attempt.env").read_text()
-            self.assertIn("NAV_EVAL_DIR=/workspace/attempt/navigation_eval", attempt_env)
+            work_dir = batch / "scenes" / "final"
+            scene_env = (work_dir / "scene.env").read_text()
+            self.assertIn("NAV_EVAL_DIR=/workspace/scene/navigation_eval", scene_env)
             self.assertIn(
                 "COLLECTION_CONFIG=/workspace/ZeroFoundry/pipelines/scene2data/configs/base.yaml",
-                attempt_env,
+                scene_env,
             )
-            self.assertIn("LIDAR_RENDER_ENABLED=", attempt_env)
-            self.assertIn("VISUALIZATION_MODE=off", attempt_env)
-            self.assertTrue((attempt_dir / "navigation_eval").is_dir())
+            self.assertIn("LIDAR_RENDER_ENABLED=", scene_env)
+            self.assertIn("VISUALIZATION_MODE=off", scene_env)
+            self.assertTrue((work_dir / "navigation_eval").is_dir())
             # 容器由 stub 立即退出；关键是环境与目录在启动前已落盘
-            self.assertIn("attempt_status.json", " ".join(p.name for p in attempt_dir.iterdir()))
+            self.assertIn("scene_status.json", " ".join(p.name for p in work_dir.iterdir()))
 
     def test_compare_passes_isolated_datasets_dir(self):
         text = COMPARE.read_text(encoding="utf-8")
         self.assertIn('--datasets-dir "$WORKSPACE_DIR"', text)
         self.assertNotIn("env DATASETS_DIR=", text)
 
-    def test_run_attempt_translates_nested_config_for_container(self):
+    def test_run_scene_translates_nested_config_for_container(self):
         with tempfile.TemporaryDirectory(dir=CONFIGS) as config_dir:
             nested = Path(config_dir) / "nested.yaml"
             nested.write_text(
@@ -315,10 +314,9 @@ class NavigationEvalPropagationTests(unittest.TestCase):
                 env["COLLECTION_CONFIG"] = str(nested)
                 subprocess.run(
                     [
-                        "bash", str(RUN_ATTEMPT),
+                        "bash", str(RUN_SCENE),
                         "--batch-dir", str(batch),
                         "--batch-id", "test",
-                        "--attempt-id", "r1",
                         "--scene-key", "final",
                         "--scene-dir", str(scene),
                         "--datasets-dir", str(root / "datasets"),
@@ -328,16 +326,16 @@ class NavigationEvalPropagationTests(unittest.TestCase):
                     ],
                     env=env, capture_output=True, text=True,
                 )
-                attempt_env = (
-                    batch / "attempts" / "final" / "r1" / "attempt.env"
+                scene_env = (
+                    batch / "scenes" / "final" / "scene.env"
                 ).read_text(encoding="utf-8")
                 expected = (
                     "/workspace/ZeroFoundry/pipelines/scene2data/configs/"
                     "%s/nested.yaml" % Path(config_dir).name
                 )
-                self.assertIn("COLLECTION_CONFIG=%s" % expected, attempt_env)
+                self.assertIn("COLLECTION_CONFIG=%s" % expected, scene_env)
 
-    def test_run_attempt_rejects_config_outside_configs(self):
+    def test_run_scene_rejects_config_outside_configs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             outside = root / "outside.yaml"
@@ -349,7 +347,7 @@ class NavigationEvalPropagationTests(unittest.TestCase):
             env = os.environ.copy()
             env["COLLECTION_CONFIG"] = str(outside)
             result = subprocess.run(
-                ["bash", str(RUN_ATTEMPT), "--batch-dir", str(root)],
+                ["bash", str(RUN_SCENE), "--batch-dir", str(root)],
                 env=env, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 2)

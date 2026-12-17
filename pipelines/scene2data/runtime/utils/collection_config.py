@@ -3,6 +3,7 @@
 import copy
 import math
 import os
+import re
 import shlex
 
 from config_loader import ConfigError, load_config_chain
@@ -12,7 +13,7 @@ TARGET_TYPES = ("point",)
 
 TOP_KEYS = {
     "profile", "container", "paths", "dataset",
-    "preprocess", "collection", "task",
+    "preprocess", "collection", "batch", "task",
 }
 SECTION_KEYS = {
     "container": {"name", "image", "renderer_image", "visualization_mode"},
@@ -27,6 +28,9 @@ SECTION_KEYS = {
         "mode", "scene_path", "dataset_path", "batch",
         "rviz", "assume_yes", "attach", "clean_tmp",
         "start_at", "stop_on_error", "dry_run",
+    },
+    "batch": {
+        "batch_id", "concurrency", "gpu", "timeout", "close_partial",
     },
     "task": {"groups", "targets"},
 }
@@ -243,7 +247,58 @@ def validate_config(config):
             % target_type)
     _integer(task, "targets", "task.targets", 1)
 
+    _validate_batch(config)
     _collect_scope(config)
+
+
+def _validate_batch(config):
+    batch = config.get("batch")
+    if batch is None:
+        batch = {}
+    elif not isinstance(batch, dict):
+        raise ConfigError("collection_config_type: batch 必须是映射")
+    _check_keys(batch, "batch", "batch")
+    config["batch"] = batch
+
+    batch_id = batch.get("batch_id", "")
+    if not isinstance(batch_id, str):
+        raise ConfigError("collection_config_type: batch.batch_id 必须是字符串")
+    if batch_id and not re.fullmatch(r"[A-Za-z0-9._-]+", batch_id):
+        raise ConfigError(
+            "collection_config_batch_id_invalid: batch.batch_id "
+            "只能包含字母、数字、点、下划线、横线: %s" % batch_id)
+    batch["batch_id"] = batch_id
+
+    concurrency = batch.get("concurrency", "auto")
+    if isinstance(concurrency, bool):
+        raise ConfigError(
+            "collection_config_type: batch.concurrency 必须是 auto 或正整数")
+    if isinstance(concurrency, int):
+        if concurrency < 1:
+            raise ConfigError(
+                "collection_config_range: batch.concurrency 必须 >= 1")
+        concurrency = str(concurrency)
+    elif isinstance(concurrency, str):
+        if concurrency != "auto" and not (
+                concurrency.isdigit() and int(concurrency) >= 1):
+            raise ConfigError(
+                "collection_config_range: batch.concurrency 必须是 auto "
+                "或正整数: %s" % concurrency)
+    else:
+        raise ConfigError(
+            "collection_config_type: batch.concurrency 必须是 auto 或正整数")
+    batch["concurrency"] = concurrency
+
+    gpu = batch.get("gpu", "")
+    if not isinstance(gpu, str):
+        raise ConfigError("collection_config_type: batch.gpu 必须是字符串")
+    batch["gpu"] = gpu
+
+    batch.setdefault("timeout", 3600)
+    _integer(batch, "timeout", "batch.timeout", 1)
+
+    batch.setdefault("close_partial", False)
+    _boolean(batch, "close_partial", "batch.close_partial")
 
 
 def validate_v_cmd(collection):
@@ -335,6 +390,7 @@ def emit_shell(config):
     dataset = config["dataset"]
     denoise = config["preprocess"]["denoise"]
     collection = config["collection"]
+    batch = config["batch"]
     task = config["task"]
     datasets_dir, dataset_name, scene_name = _collect_scope(config)
 
@@ -381,4 +437,12 @@ def emit_shell(config):
     ]
     if "targets" in task:
         lines.append(_line("TARGETS_NUM", task["targets"]))
+    lines.extend([
+        _line("BATCH_ID", batch["batch_id"]),
+        _line("BATCH_CONCURRENCY", batch["concurrency"]),
+        _line("BATCH_GPU", batch["gpu"]),
+        _line("BATCH_TIMEOUT", batch["timeout"]),
+        _line("BATCH_CLOSE_PARTIAL",
+              "True" if batch["close_partial"] else "False"),
+    ])
     return lines

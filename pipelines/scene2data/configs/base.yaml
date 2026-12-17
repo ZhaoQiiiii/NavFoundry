@@ -32,7 +32,7 @@ collection:
   mode: scene                    # scene | dataset；collect.sh 按此分发
   scene_path: /media/wzq/dr132/Datasets/InteriorGS/0001_839920  # scene 模式
   dataset_path: /media/wzq/dr132/Datasets/InteriorGS            # dataset 模式
-  batch: false                   # dataset 模式预留；暂未接线
+  batch: false                   # 兼容保留；批量采集使用 collect.sh --batch（见 batch 段）
   rviz: false                    # scene 模式：启动 host-network RViz sidecar
   assume_yes: false              # scene 模式：跳过回车确认
   attach: true                   # scene 模式：弹终端接管 tmux 会话
@@ -50,6 +50,15 @@ collection:
   depth_width: 640               # 写入 depth.npy 的宽度；默认与 gsplat 相机一致
   depth_height: 480              # 写入 depth.npy 的高度；默认与 gsplat 相机一致
   gsplat_params: gsplat_params.yaml  # 相对 configs/ 的渲染相机参数文件
+
+# 多容器批量采集参数（collect.sh --batch / runtime/utils/batch.sh）。
+# max_scenes 沿用 collection.max_scenes，groups/targets 沿用 task.*。
+batch:
+  batch_id: ""                 # 批次 ID；空 = batch_<YYYYMMDD_HHMM>；同名批次用于恢复
+  concurrency: auto            # 并发采集容器数：auto | 正整数（auto 当前固定为 1）
+  gpu: ""                      # 固定 GPU UUID 或 all；空 = 按场景轮转可用 GPU
+  timeout: 3600                # 单次场景容器超时（秒）
+  close_partial: false         # 批次未完成时显式部分关闭，未完成场景标记 cancelled
 
 task:
   groups: 10

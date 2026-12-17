@@ -10,13 +10,13 @@ RUNTIME_ROOT="$COLLECTION_ROOT/runtime"
 
 usage() {
     cat <<'EOF'
-用法: collect.sh [--config FILE]
+用法: collect.sh [--batch] [--config FILE]
 
 采集模式和所有运行参数都在 YAML 中设置：
   collection.mode            scene | dataset
   collection.scene_path      scene 模式的场景目录
   collection.dataset_path    dataset 模式的数据集目录
-  collection.batch           dataset 模式预留开关（暂未接线）
+  collection.batch           兼容保留字段；批量采集请使用 --batch
   collection.rviz            scene 模式是否启动 RViz
   collection.assume_yes      scene 模式是否跳过回车确认
   collection.attach          scene 模式是否弹终端接管 tmux
@@ -26,7 +26,15 @@ usage() {
   collection.stop_on_error   dataset 模式是否硬失败后停止
   collection.dry_run         dataset 模式是否只打印场景
 
+批量采集参数（--batch）来自 YAML 的 batch 段：
+  batch.batch_id             批次 ID；空 = batch_<YYYYMMDD_HHMM>
+  batch.concurrency          并发采集容器数：auto | 正整数
+  batch.gpu                  固定 GPU UUID 或 all；空 = 自动轮转
+  batch.timeout              单次场景容器超时（秒）
+  batch.close_partial        批次未完成时显式部分关闭
+
 全局选项:
+  --batch        启动多容器批量采集（分发到 runtime/utils/batch.sh）
   --config FILE  采集 YAML（必须在 pipelines/scene2data/configs/ 下，默认 base.yaml）
 EOF
 }
@@ -40,11 +48,15 @@ done
 source "$RUNTIME_ROOT/utils/entry_config.sh"
 parse_collect_config "$@"
 if [ "${#COLLECT_ARGS[@]}" -gt 0 ]; then
-    echo "错误: collect.sh 只接受 --config；其他参数请写入 YAML" >&2
+    echo "错误: collect.sh 只接受 --config 和 --batch；其他参数请写入 YAML" >&2
     exit 2
 fi
 
 source "$COLLECTION_ROOT/config.sh"
+
+if [ "${COLLECT_BATCH_MODE:-0}" = "1" ]; then
+    exec bash "$RUNTIME_ROOT/utils/batch.sh"
+fi
 
 case "$COLLECT_MODE" in
     scene)

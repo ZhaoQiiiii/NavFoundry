@@ -18,11 +18,11 @@ RUNTIME = COLLECTION / "runtime"
 UTILS = RUNTIME / "utils"
 COLLECT_DATASET = RUNTIME / "dataset.sh"
 COLLECT_GROUP = RUNTIME / "group.sh"
-ATTEMPT_ENTRY = UTILS / "attempt_entry.sh"
+BATCH_SCENE_ENTRY = UTILS / "batch_scene_entry.sh"
 DATASET_ENTRY = UTILS / "dataset_entry.sh"
 MANAGER = UTILS / "manager.sh"
 SCENE = UTILS / "scene_entry.sh"
-RUN_ATTEMPT = UTILS / "run_attempt.sh"
+RUN_SCENE = UTILS / "run_scene.sh"
 RUN_SUPER = UTILS / "run_super.sh"
 BATCH = UTILS / "batch.sh"
 COLLECT_SCENE = RUNTIME / "scene.sh"
@@ -268,13 +268,13 @@ class CollectionRuntimeTests(unittest.TestCase):
         self.assertNotIn("renderer_sidecar.sh", text)
 
     def test_renderer_status_dirs_live_outside_temp(self):
-        scene_text = SCENE.read_text(encoding="utf-8")
-        self.assertIn('RENDERER_DIR="$COLLECTION_ROOT/renderer"', scene_text)
-        self.assertIn('"$RENDERER_DIR/status"', scene_text)
+        scene_entry_text = SCENE.read_text(encoding="utf-8")
+        self.assertIn('RENDERER_DIR="$COLLECTION_ROOT/renderer"', scene_entry_text)
+        self.assertIn('"$RENDERER_DIR/status"', scene_entry_text)
 
-        attempt_text = RUN_ATTEMPT.read_text(encoding="utf-8")
-        self.assertIn('RENDERER_DIR="$ATTEMPT_DIR/work/renderer"', attempt_text)
-        self.assertIn('"$RENDERER_DIR/status"', attempt_text)
+        run_scene_text = RUN_SCENE.read_text(encoding="utf-8")
+        self.assertIn('RENDERER_DIR="$SCENE_WORK_DIR/work/renderer"', run_scene_text)
+        self.assertIn('"$RENDERER_DIR/status"', run_scene_text)
 
     def test_scene_paths_do_not_include_target_type(self):
         for path in (COLLECT_SCENE, COLLECT_DATASET):
@@ -317,7 +317,7 @@ class CollectionRuntimeTests(unittest.TestCase):
         self.assertNotIn("DATA_OUTPUT_DIR/ready", scene_entry_text)
 
     def test_execution_plumbing_removed(self):
-        for path in (BATCH, RUN_ATTEMPT, COLLECT_DATASET, COLLECT_SCENE, SCENE, MANAGER):
+        for path in (BATCH, RUN_SCENE, COLLECT_DATASET, COLLECT_SCENE, SCENE, MANAGER):
             text = path.read_text(encoding="utf-8")
             self.assertNotIn("EXECUTIONS_NUM", text)
             self.assertNotIn("--executions", text)
@@ -345,8 +345,8 @@ class CollectionRuntimeTests(unittest.TestCase):
         self.assertNotIn("RENDERER_SUPERVISOR_PID", text)
         self.assertIn("rviz_sidecar.sh", text)
 
-    def test_run_attempt_ensures_renderer_service(self):
-        text = RUN_ATTEMPT.read_text(encoding="utf-8")
+    def test_run_scene_ensures_renderer_service(self):
+        text = RUN_SCENE.read_text(encoding="utf-8")
         self.assertIn('renderer_service.sh" ensure', text)
         self.assertNotIn("renderer_sidecar.sh", text)
         self.assertNotIn("RENDERER_SUPERVISOR_PID", text)
@@ -374,8 +374,8 @@ class CollectionRuntimeTests(unittest.TestCase):
         for path, token in cases:
             self.assertNotIn(token, path.read_text(encoding="utf-8"), str(path))
 
-    def test_attempt_entry_exports_runtime_overrides(self):
-        text = ATTEMPT_ENTRY.read_text(encoding="utf-8")
+    def test_batch_scene_entry_exports_runtime_overrides(self):
+        text = BATCH_SCENE_ENTRY.read_text(encoding="utf-8")
         self.assertIn("LIDAR_RENDER_ENABLED", text)
         self.assertIn("VISUALIZATION_MODE", text)
         self.assertIn(
@@ -392,14 +392,14 @@ class CollectionRuntimeTests(unittest.TestCase):
         text = COLLECT_GROUP.read_text(encoding="utf-8")
         self.assertIn("RECORD_COLOR RECORD_DEPTH CAPTURE_FPS", text)
 
-    def test_run_attempt_writes_capture_flags(self):
-        text = RUN_ATTEMPT.read_text(encoding="utf-8")
+    def test_run_scene_writes_capture_flags(self):
+        text = RUN_SCENE.read_text(encoding="utf-8")
         self.assertIn("RECORD_COLOR=", text)
         self.assertIn("RECORD_DEPTH=", text)
 
     def test_capture_fps_plumbing(self):
-        attempt_text = RUN_ATTEMPT.read_text(encoding="utf-8")
-        self.assertIn("CAPTURE_FPS", attempt_text)
+        scene_text = RUN_SCENE.read_text(encoding="utf-8")
+        self.assertIn("CAPTURE_FPS", scene_text)
         group_text = COLLECT_GROUP.read_text(encoding="utf-8")
         self.assertIn("RECORD_COLOR RECORD_DEPTH CAPTURE_FPS", group_text)
 
@@ -683,7 +683,7 @@ class CollectionRuntimeTests(unittest.TestCase):
         self.assertNotIn("WAM_", text)
 
     def test_v_cmd_reaches_entry_points(self):
-        for path in (SCENE, ATTEMPT_ENTRY, RUN_ATTEMPT):
+        for path in (SCENE, BATCH_SCENE_ENTRY, RUN_SCENE):
             text = path.read_text(encoding="utf-8")
             self.assertIn("V_CMD_MPS", text, str(path))
 
@@ -1022,8 +1022,8 @@ class CollectionRuntimeTests(unittest.TestCase):
             self.assertEqual(
                 call_count.read_text(encoding="utf-8").strip(), "1")
 
-    def test_run_attempt_writes_super_diagnostic_flag(self):
-        text = RUN_ATTEMPT.read_text(encoding="utf-8")
+    def test_run_scene_writes_super_diagnostic_flag(self):
+        text = RUN_SCENE.read_text(encoding="utf-8")
         self.assertIn("SUPER_DIAGNOSTIC_LOG", text)
 
     def test_run_super_enables_optimizer_log_only_when_requested(self):
@@ -1039,12 +1039,12 @@ class CollectionRuntimeTests(unittest.TestCase):
         self.assertIn("SUPER_DIAGNOSTIC_LOG", planner)
         self.assertIn("path_search", planner)
 
-    def test_attempt_env_uses_container_attempt_dir(self):
-        text = RUN_ATTEMPT.read_text(encoding="utf-8")
-        self.assertIn("ATTEMPT_DIR=/workspace/attempt", text)
+    def test_scene_env_uses_container_scene_dir(self):
+        text = RUN_SCENE.read_text(encoding="utf-8")
+        self.assertIn("SCENE_WORK_DIR=/workspace/scene", text)
 
-    def test_run_attempt_has_no_undefined_renderer_supervisor(self):
-        text = RUN_ATTEMPT.read_text(encoding="utf-8")
+    def test_run_scene_has_no_undefined_renderer_supervisor(self):
+        text = RUN_SCENE.read_text(encoding="utf-8")
         self.assertNotIn("stop_renderer_supervisor", text)
 
 

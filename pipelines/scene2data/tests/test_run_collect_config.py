@@ -37,6 +37,11 @@ class CollectConfigTests(unittest.TestCase):
                 '"${COLLECTION_CONFIG:-unset}"\n',
                 encoding="utf-8",
             )
+        (utils / "batch.sh").write_text(
+            "#!/bin/bash\n"
+            'printf "%s %s\\n" "batch" "${COLLECTION_CONFIG:-unset}"\n',
+            encoding="utf-8",
+        )
         self.entry = scripts / "collect.sh"
         self.base = configs / "base.yaml"
         self.write_config("scene")
@@ -88,6 +93,14 @@ class CollectConfigTests(unittest.TestCase):
         self.assertEqual(
             result.stdout.split(),
             ["dataset", "scene_a", str(self.base)],
+        )
+
+    def test_batch_flag_dispatches_batch_entry(self):
+        result = self.run_entry("--batch", "--config", str(self.base))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.split(),
+            ["batch", str(self.base)],
         )
 
     def test_config_outside_configs_dir_rejected(self):
