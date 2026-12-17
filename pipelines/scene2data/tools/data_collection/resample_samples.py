@@ -133,7 +133,7 @@ def resample_sample_dir(sample_dir, fps=30.0, apply=False):
     write_json(record_path, record)
     converting_path.unlink()
 
-    scene_dir = sample_dir.parent.parent
+    scene_dir = sample_dir.parent
     if (scene_dir / "records.json").is_file():
         try:
             write_records(scene_dir, build_records(scene_dir))

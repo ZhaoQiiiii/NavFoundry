@@ -15,7 +15,7 @@ if str(DATA_COLLECTION) not in sys.path:
 
 from sample_layout import list_scene_samples  # noqa: E402
 
-SCHEMA = "zero-foundry/scene-records-v2"
+SCHEMA = "zero-foundry/scene-records"
 
 
 def build_records(scene_dir):

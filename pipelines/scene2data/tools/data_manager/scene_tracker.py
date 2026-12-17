@@ -16,7 +16,7 @@ from sample_layout import list_scene_samples  # noqa: E402
 def count_task_groups(scene_path):
     """统计场景记录中的唯一逻辑 group_id。"""
     rows = list_scene_samples(scene_path)
-    return len({row["group_id"] for row in rows})
+    return len({row["group_id"] for row in rows if row["record"] is not None})
 
 
 def scan_and_print_stats(args):

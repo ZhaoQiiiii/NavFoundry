@@ -14,6 +14,7 @@ import numpy as np
 
 from sample_layout import (
     SceneLayoutError,
+    is_formal_flat_name,
     list_scene_samples,
 )
 from sample_summary import SEQUENCE_SCHEMA
@@ -72,14 +73,6 @@ def write_state(scene_dir, state):
         json.dump(state, handle, indent=2, ensure_ascii=False)
         handle.write("\n")
     os.replace(tmp, output)
-
-
-def numeric_dirs(path):
-    return sorted(
-        [entry for entry in Path(path).iterdir()
-         if entry.is_dir() and entry.name.isdigit()],
-        key=lambda entry: int(entry.name),
-    )
 
 
 def record_is_published(payload):
@@ -199,6 +192,22 @@ def count_published(scene_dir, group_id=None):
         scene_dir, published_only=True, group_id=group_id))
 
 
+def count_published_in_dir(directory):
+    """Count published sequences in any directory tree (batch group work dirs)."""
+    directory = Path(directory)
+    if not directory.is_dir():
+        return 0
+    count = 0
+    for record_path in directory.rglob("record.json"):
+        try:
+            payload = json.loads(record_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if record_is_published(payload):
+            count += 1
+    return count
+
+
 def has_published_sample(directory):
     directory = Path(directory)
     for record_path in directory.rglob("record.json"):
@@ -211,19 +220,23 @@ def has_published_sample(directory):
     return False
 
 
-def clean_empty_groups(scene_dir):
-    """删除没有任何已发布样本的组目录，返回被删除的组编号。"""
+def clean_empty_sequences(scene_dir):
+    """删除没有任何已发布样本的 flat 序列目录，返回被删除的目录名。"""
     scene_dir = Path(scene_dir)
     try:
-        groups = numeric_dirs(scene_dir)
+        entries = sorted(scene_dir.iterdir(), key=lambda entry: entry.name)
     except OSError:
         return []
     removed = []
-    for group_dir in groups:
-        if has_published_sample(group_dir):
+    for entry in entries:
+        if not is_formal_flat_name(entry.name):
             continue
-        shutil.rmtree(group_dir, ignore_errors=True)
-        removed.append(group_dir.name)
+        if entry.is_symlink() or not entry.is_dir():
+            continue
+        if has_published_sample(entry):
+            continue
+        shutil.rmtree(entry, ignore_errors=True)
+        removed.append(entry.name)
     return removed
 
 
@@ -326,13 +339,16 @@ def main(argv=None):
     complete_parser.add_argument(
         "--target-groups-num", type=int, required=True)
 
-    clean_parser = subparsers.add_parser("clean-empty-groups")
+    clean_parser = subparsers.add_parser("clean-empty-sequences")
     clean_parser.add_argument("--scene-dir", type=Path, required=True)
 
     count_parser = subparsers.add_parser("count-published")
     count_parser.add_argument("--scene-dir", type=Path, required=True)
     count_parser.add_argument("--group-id", default=None)
     count_parser.add_argument("--target-type", default=None)
+
+    count_dir_parser = subparsers.add_parser("count-published-dir")
+    count_dir_parser.add_argument("--dir", type=Path, required=True)
 
     args = parser.parse_args(argv)
     try:
@@ -371,11 +387,13 @@ def dispatch(args):
         return 0 if scene_complete(
             args.scene_dir, args.target_type, args.targets_num,
             args.target_groups_num) else 1
-    elif args.command == "clean-empty-groups":
-        for group_id in clean_empty_groups(args.scene_dir):
-            print(group_id)
+    elif args.command == "clean-empty-sequences":
+        for name in clean_empty_sequences(args.scene_dir):
+            print(name)
     elif args.command == "count-published":
         print(count_published(args.scene_dir, args.group_id))
+    elif args.command == "count-published-dir":
+        print(count_published_in_dir(args.dir))
     return 0
 
 

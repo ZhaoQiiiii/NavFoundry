@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Formal scene sample layout: naming, discovery and identity checks.
 
-A scene may contain flat formal sequences (``g001_t001``) and legacy
-numeric groups (``<group>/<target>``).
+Formal scenes contain flat sequences named ``g<group>_t<target>``.
 Discovery never mutates files and raises ``SceneLayoutError`` for identity
 conflicts or symlinks instead of letting a caller treat the scene as empty.
 """
@@ -122,32 +121,6 @@ def flat_row(directory, group_id, target_index, record, problem):
         "target_index": target_index,
         "record": record,
         "published": published,
-        "layout": "flat",
-        "problem": problem,
-    }
-
-
-def grouped_row(directory, group_id, target_index, record, problem):
-    published = record_is_published(record)
-    sequence_id = scene_sequence_name(group_id, target_index)
-    if record is not None:
-        declared = declared_identity(record)
-        if "group_id" in declared and declared["group_id"] != group_id:
-            raise SceneLayoutError(
-                "record_identity_conflict: " + str(directory))
-        if "target_index" in declared \
-                and declared["target_index"] != target_index:
-            raise SceneLayoutError(
-                "record_identity_conflict: " + str(directory))
-        sequence_id = declared.get("sequence_id", sequence_id)
-    return {
-        "directory": directory,
-        "sequence_id": sequence_id,
-        "group_id": group_id,
-        "target_index": target_index,
-        "record": record,
-        "published": published,
-        "layout": "grouped",
         "problem": problem,
     }
 
@@ -171,37 +144,17 @@ def candidate_rows(scene_dir):
         return rows
     for entry in entries:
         if entry.is_symlink():
-            if is_formal_flat_name(entry.name) or DIGITS_PATTERN.fullmatch(entry.name):
+            if is_formal_flat_name(entry.name):
                 raise SceneLayoutError("symlink_not_allowed: " + str(entry))
             continue
         if not entry.is_dir():
             continue
         parsed = parse_flat_name(entry.name)
-        if parsed is not None:
-            group_id, target_index = parsed
-            record, problem = read_record(entry)
-            rows.append(flat_row(entry, group_id, target_index, record, problem))
+        if parsed is None:
             continue
-        if not DIGITS_PATTERN.fullmatch(entry.name):
-            continue
-        group_id = canonical_group_id(entry.name)
-        try:
-            targets = sorted(entry.iterdir(), key=lambda target: target.name)
-        except OSError:
-            continue
-        for target in targets:
-            if target.is_symlink():
-                if DIGITS_PATTERN.fullmatch(target.name):
-                    raise SceneLayoutError("symlink_not_allowed: " + str(target))
-                continue
-            if not target.is_dir() or not DIGITS_PATTERN.fullmatch(target.name):
-                continue
-            target_index = int(target.name)
-            if target_index <= 0:
-                continue
-            record, problem = read_record(target)
-            rows.append(grouped_row(target, group_id, target_index,
-                                    record, problem))
+        group_id, target_index = parsed
+        record, problem = read_record(entry)
+        rows.append(flat_row(entry, group_id, target_index, record, problem))
     return rows
 
 
@@ -231,7 +184,7 @@ def select_rows(rows, group_id):
 
 
 def list_scene_samples(scene_dir, *, published_only=False, group_id=None):
-    """Return formal scene samples with their logical identity and layout."""
+    """Return formal flat scene samples with their logical identity."""
     scene_dir = Path(scene_dir)
     if scene_dir.is_symlink():
         raise SceneLayoutError("symlink_not_allowed: " + str(scene_dir))

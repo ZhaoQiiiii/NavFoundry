@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Archive collected samples into flat formal sequences or legacy groups.
+"""Archive collected samples into flat formal sequences or batch group directories.
 
 Formal scenes use one flat directory per sequence (``g001_t001``);
-batch attempts keep their numeric ``<group>/<target>`` layout. Flat archives
-copy into a sibling staging directory, validate the sample and its identity,
-then rename; an existing target is never overwritten.
+batch scene work directories keep their internal ``<group>/<target>`` layout.
+Flat archives copy into a sibling staging directory, validate the sample and
+its identity, then rename; an existing target is never overwritten.
 """
 
 import argparse
