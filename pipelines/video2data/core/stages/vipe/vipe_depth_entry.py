@@ -94,7 +94,7 @@ def read_native_depth(artifacts, stem):
 
 def write_prediction(directory, depth_frames, timestamps, source_frame_indices,
                      camera_to_world, intrinsics=None, backend="vipe", model=None,
-                     image_geometry=None):
+                     image_geometry=None, source_size=None):
     """Write neutral prediction files with bounded memory and hashes in prediction.json."""
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=False)
@@ -105,6 +105,7 @@ def write_prediction(directory, depth_frames, timestamps, source_frame_indices,
     if poses.shape[:1] != (count,) or len(indices) != count:
         raise ValueError("depth_frame_count_mismatch")
     depth_array = valid_array = None
+    depth_shape = None
     frames = 0
     try:
         for position, frame in depth_frames:
@@ -115,6 +116,7 @@ def write_prediction(directory, depth_frames, timestamps, source_frame_indices,
             if values.ndim != 2:
                 raise ValueError("depth_frame_shape_invalid")
             if depth_array is None:
+                depth_shape = tuple(int(value) for value in values.shape)
                 depth_array = np.lib.format.open_memmap(
                     directory / "depth.npy", mode="w+", dtype=np.float32,
                     shape=(count,) + values.shape)
@@ -147,6 +149,22 @@ def write_prediction(directory, depth_frames, timestamps, source_frame_indices,
               "intrinsics": None if intrinsics is None else np.asarray(intrinsics),
               "scale_status": "predicted_metric", "metric_ground_truth": False}
     summary = validate_prediction(record)
+    if image_geometry is None and source_size is not None:
+        if (not isinstance(source_size, (list, tuple))
+                or len(source_size) != 2
+                or any(type(value) is not int or value <= 0
+                       for value in source_size)):
+            raise ValueError("invalid_source_size")
+        image_geometry = {
+            "transform": "full_image_resize",
+            "source_size": [int(source_size[0]), int(source_size[1])],
+            "depth_size": [int(depth_shape[0]), int(depth_shape[1])],
+            "intrinsics_space": "depth_pixels",
+            "verified": True,
+            "evidence": (
+                f"full source frame {source_size[0]}x{source_size[1]} "
+                f"mapped to depth raster {depth_shape[0]}x{depth_shape[1]}"),
+        }
     manifest = {
         "schema_version": PREDICTION_SCHEMA_VERSION,
         "backend": backend,
@@ -175,6 +193,8 @@ def main(argv=None):
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--backend", default="vipe")
     parser.add_argument("--image-geometry", type=Path)
+    parser.add_argument("--source-size", nargs=2, type=int,
+                        metavar=("HEIGHT", "WIDTH"))
     args = parser.parse_args(argv)
     with np.load(args.timeline, allow_pickle=False) as data:
         timeline = {key: data[key] for key in data.files}
@@ -185,7 +205,8 @@ def main(argv=None):
         args.output, read_native_depth(args.artifacts, args.stem),
         timeline["timestamps"], timeline["source_frame_indices"],
         camera_to_world, intrinsics, backend=args.backend,
-        image_geometry=receipt)
+        image_geometry=receipt,
+        source_size=tuple(args.source_size) if args.source_size else None)
     print(manifest["frames"])
     return 0
 

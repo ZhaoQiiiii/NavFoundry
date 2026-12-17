@@ -68,6 +68,10 @@ def prediction_entry(source, seg, qc, out, output_stem, model):
                "--artifacts", str(out), "--stem", output_stem,
                "--timeline", str(timeline_path), "--output", str(out / "prediction"),
                "--backend", "vipe"]
+    stream = qc.get("stream") or {}
+    width, height = stream.get("width"), stream.get("height")
+    if type(width) is int and type(height) is int and width > 0 and height > 0:
+        command += ["--source-size", str(height), str(width)]
     code, timed_out, seconds = run_logged(command, out / "prediction.log",
                                           gpu_environment(model),
                                           model.get("timeout_seconds", 1800))
