@@ -1,8 +1,8 @@
 """Sequence dataset/index contracts, identities and payload validation.
 
-The root manifest owns only reports/review; the sequence index owns sequence
-data and records; each record owns its own data files. Validation is payload
-only and never imports the writer, models or the workflow.
+The sequence index owns the source/sequence manifest and records; each record
+owns its own data files. Validation is payload only and never imports the
+writer, models or the workflow.
 """
 
 import re
@@ -14,7 +14,6 @@ from video2data.core.shared.storage.local import digest, read_json
 
 SEQUENCE_RECORD_SCHEMA_VERSION = "zero-foundry/sequence"
 SEQUENCE_INDEX_SCHEMA_VERSION = "zero-foundry/sequence-index"
-SEQUENCE_BUNDLE_SCHEMA_VERSION = "zero-foundry/sequence-dataset"
 SOURCE_LAYOUT_VERSION = "source-layout"
 SEQUENCE_EXPORT_RULES_VERSION = "sequence-export"
 SEQUENCE_DATA_FORMAT = "sequence"
@@ -39,7 +38,6 @@ WINDOW_POLICY_KEYS = {
 }
 SCHEMA_DIRECTORY = Path(__file__).resolve().parents[1] / "schemas"
 SEQUENCE_INDEX_SCHEMA_PATH = SCHEMA_DIRECTORY / "sequence_index.schema.json"
-SEQUENCE_BUNDLE_SCHEMA_PATH = SCHEMA_DIRECTORY / "sequence_bundle.schema.json"
 REMOTE_URI_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 WINDOWS_ABSOLUTE_PATTERN = re.compile(r"^[A-Za-z]:[\\/]")
 SCHEMA_CACHE = {}
@@ -147,15 +145,6 @@ def source_sequence_path(video_id, sequence_id):
     return directory + "/sequence_" + sequence_id[len("sequence_"):]
 
 
-def resolve_sequence_layout(manifest):
-    """Return the source-scoped index path and data root."""
-    schema = manifest.get("schema_version") if isinstance(manifest, dict) else None
-    if schema == SEQUENCE_BUNDLE_SCHEMA_VERSION:
-        return {"index_path": SEQUENCE_INDEX_PATH,
-                "data_root": SEQUENCE_DATA_ROOT, "source_scoped": True}
-    raise ValueError("unknown_manifest_schema")
-
-
 def build_sequence_dataset_identity(batch, policy):
     """Dataset identity: format, rules, layout, batch and export policy."""
     policy = dict(policy or {})
@@ -164,7 +153,7 @@ def build_sequence_dataset_identity(batch, policy):
                        and key not in {"dataset_id", "data_format",
                                        "output_profile"}}
     payload = {
-        "schema_version": SEQUENCE_BUNDLE_SCHEMA_VERSION,
+        "schema_version": SEQUENCE_INDEX_SCHEMA_VERSION,
         "source_layout_version": SOURCE_LAYOUT_VERSION,
         "data_format": SEQUENCE_DATA_FORMAT,
         "export_rules_version": SEQUENCE_EXPORT_RULES_VERSION,
@@ -184,15 +173,10 @@ def reject_schema(schema_path, payload, code):
 
 
 def validate_sequence_index(payload):
-    """Validate the source-scoped sequence index."""
+    """Validate the minimal source-scoped sequence index."""
     if not isinstance(payload, dict) \
             or payload.get("schema_version") != SEQUENCE_INDEX_SCHEMA_VERSION:
         raise ValueError("sequence_index_invalid")
-    validate_sequence_index_current(payload)
-
-
-def validate_sequence_index_current(payload):
-    """Validate a source-scoped index and per-source counts."""
     reject_schema(SEQUENCE_INDEX_SCHEMA_PATH, payload,
                   "sequence_index_invalid")
 
@@ -202,26 +186,8 @@ def validate_sequence_index_current(payload):
         if video_id in source_ids:
             raise ValueError("sequence_index_duplicate_source: " + video_id)
         source_ids.add(video_id)
-        if source["sha256"] != video_id:
-            raise ValueError("sequence_index_source_sha_mismatch: " + video_id)
-        directory = source_directory(video_id)
-        if source["source_path"] != directory + "/source.json":
-            raise ValueError("sequence_index_source_path_mismatch: "
-                             + video_id)
-        reports = source["reports"]
-        if reports["summary"] != directory + "/reports/summary.json":
-            raise ValueError("sequence_index_source_report_path_mismatch: "
-                             + video_id)
-        for path in reports["stages"]:
-            sequence_relative_parts(path, "sequence_index")
-            if not path.startswith(directory + "/reports/stages/") \
-                    or not path.endswith(".json"):
-                raise ValueError(
-                    "sequence_index_source_report_path_mismatch: " + video_id)
 
-    sequence_ids, relative_paths, declared = set(), set(), set()
-    frames_by_video = {video_id: 0 for video_id in source_ids}
-    sequences_by_video = {video_id: 0 for video_id in source_ids}
+    sequence_ids, relative_paths = set(), set()
     frames = 0
     for row in payload["sequences"]:
         sequence_id = row["sequence_id"]
@@ -229,9 +195,6 @@ def validate_sequence_index_current(payload):
             raise ValueError("sequence_index_duplicate_sequence: "
                              + sequence_id)
         sequence_ids.add(sequence_id)
-        if not SEQUENCE_ID_PATTERN.fullmatch(sequence_id):
-            raise ValueError("sequence_index_invalid_sequence_id: "
-                             + sequence_id)
         video_id = row["video_id"]
         if video_id not in source_ids:
             raise ValueError("sequence_index_unknown_video: " + video_id)
@@ -247,103 +210,12 @@ def validate_sequence_index_current(payload):
         start, end = row["source_frame_range"]
         if end - start != row["frames"]:
             raise ValueError("sequence_index_range_mismatch: " + sequence_id)
-        files = row["files"]
-        expected_names = dict(SEQUENCE_FILE_NAMES)
-        if row["record_color"]:
-            expected_names.update(SEQUENCE_OPTIONAL_FILE_NAMES)
-        if set(files) != set(expected_names):
-            raise ValueError("sequence_index_file_set_mismatch: "
-                             + sequence_id)
-        for kind, name in expected_names.items():
-            relative = row["relative_path"] + "/" + name
-            if files.get(kind) != relative:
-                raise ValueError(
-                    "sequence_index_file_path_mismatch: " + sequence_id)
-            declared.add(relative)
+        if row["frames"] < 2:
+            raise ValueError("sequence_index_frames_invalid: " + sequence_id)
         frames += row["frames"]
-        frames_by_video[video_id] += row["frames"]
-        sequences_by_video[video_id] += 1
-
-    for source in payload["sources"]:
-        counts = source["counts"]
-        video_id = source["video_id"]
-        if (counts["sequences"] != sequences_by_video[video_id]
-                or counts["frames"] != frames_by_video[video_id]):
-            raise ValueError("sequence_index_source_counts_mismatch: "
-                             + video_id)
-
-    seen = set()
-    for row in payload["files"]:
-        path = row["path"]
-        sequence_relative_parts(path, "sequence_index")
-        if path in seen:
-            raise ValueError("sequence_index_duplicate_file: " + path)
-        seen.add(path)
-    if SEQUENCE_INDEX_PATH in seen:
-        raise ValueError("sequence_index_lists_itself")
-    orphaned = seen - declared
-    if orphaned:
-        raise ValueError("sequence_index_inventory_orphan_file: "
-                         + sorted(orphaned)[0])
-    missing = declared - seen
-    if missing:
-        raise ValueError("sequence_index_inventory_missing_file: "
-                         + sorted(missing)[0])
 
     counts = payload["counts"]
-    expected_inputs = sum(len(source["aliases"])
-                          for source in payload["sources"])
     if (counts["videos"] != len(payload["sources"])
             or counts["sequences"] != len(payload["sequences"])
-            or counts["frames"] != frames
-            or counts["inputs"] != expected_inputs):
+            or counts["frames"] != frames):
         raise ValueError("sequence_index_counts_mismatch")
-
-
-def validate_sequence_bundle_manifest(payload):
-    """Validate the sequence root manifest."""
-    if not isinstance(payload, dict) \
-            or payload.get("schema_version") != SEQUENCE_BUNDLE_SCHEMA_VERSION:
-        raise ValueError("sequence_bundle_invalid")
-    validate_sequence_bundle_manifest_current(payload)
-
-
-def validate_sequence_bundle_manifest_current(payload):
-    """Validate the root manifest: root-owned files never own sequence data."""
-    reject_schema(SEQUENCE_BUNDLE_SCHEMA_PATH, payload,
-                  "sequence_bundle_invalid")
-    data = payload["data"]
-    if data["kind"] != "sequence":
-        raise ValueError("sequence_bundle_data_kind")
-    if data["manifest"] != SEQUENCE_INDEX_PATH:
-        raise ValueError("sequence_bundle_index_path_invalid")
-    sequence_relative_parts(data["manifest"], "sequence_bundle")
-
-    files = payload["files"]
-    seen = set()
-    for row in files:
-        path = row["path"]
-        sequence_relative_parts(path, "sequence_bundle")
-        if path in seen:
-            raise ValueError("sequence_bundle_duplicate_file: " + path)
-        seen.add(path)
-        if path == "manifest.json":
-            raise ValueError("sequence_bundle_lists_itself")
-        if path == SEQUENCE_INDEX_PATH:
-            raise ValueError("sequence_bundle_lists_own_index")
-        if SEQUENCE_DIRECTORY_PATTERN.match(path):
-            raise ValueError("sequence_bundle_duplicates_index_inventory: "
-                             + path)
-    if payload["review"]["index"] != "index.html":
-        raise ValueError("sequence_bundle_review_index_invalid")
-    referenced = [payload["reports"]["summary"],
-                  payload["reports"]["duplicates"]]
-    referenced += list(payload["reports"].get("stages") or [])
-    referenced += [payload["review"]["index"]]
-    for path in referenced:
-        sequence_relative_parts(path, "sequence_bundle")
-        if path not in seen:
-            raise ValueError("sequence_bundle_reference_not_in_inventory: "
-                             + path)
-    if (payload["counts"]["sequences"] > 0) != payload["sequence_available"]:
-        raise ValueError("sequence_bundle_availability_counts_mismatch")

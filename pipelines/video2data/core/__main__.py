@@ -5,7 +5,6 @@ import logging
 import sys
 from pathlib import Path
 
-from video2data.core.shared.lineage.client import Outbox
 from video2data.core.shared.storage.local import read_json
 from .orch.workflow import Workflow
 
@@ -26,7 +25,7 @@ def diagnostics_to_stderr():
 
 def main(argv=None):
     p = argparse.ArgumentParser(description="视频复核管线；默认不调用 GPU")
-    p.add_argument("action", choices=["init", "stages", "step", "result", "inspect", "run", "resume", "verify", "lineage", "replay-lineage"])
+    p.add_argument("action", choices=["init", "stages", "step", "result", "inspect", "run", "resume", "verify"])
     p.add_argument("--config", required=True)
     p.add_argument("--run-id")
     p.add_argument("--sample-id")
@@ -73,11 +72,6 @@ def main(argv=None):
         output = sequence_run_verification(
             run_dir, load_run_rows(run_dir),
             read_json(run_dir/"config.json"))
-    elif args.action == "lineage":
-        from video2data.core.export.lineage import lineage_view
-        output = lineage_view(root, run)
-    elif args.action == "replay-lineage":
-        output = Outbox(root/"runs"/run/"outbox",config["lineage_endpoint"]).drain(attempts=1)
     print(json.dumps(output,ensure_ascii=False,indent=2))
 
 

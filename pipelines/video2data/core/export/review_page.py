@@ -11,12 +11,11 @@ import cv2
 import numpy as np
 
 from video2data.core.shared.storage.local import atomic_bytes, read_json, safe_child
-from video2data.core.shared.lineage.package import build_package_lineage
+from video2data.core.shared.contracts.sequence_bundle import (
+    SEQUENCE_FILE_NAMES,
+    SEQUENCE_OPTIONAL_FILE_NAMES,
+)
 
-PREVIEW_BUDGET_BYTES = 16 * 1024 * 1024
-PREVIEW_MAX_EDGE = 256
-PREVIEW_JPEG_QUALITY = 80
-PREVIEW_SAMPLE_POSITIONS = 64
 TRAJECTORY_DISPLAY_POINTS = 512
 VIDEO_BUDGET_BYTES = 32 * 1024 * 1024
 SEQUENCE_VIDEO_FPS = 12
@@ -28,168 +27,45 @@ REVIEW_DECISIONS_SCHEMA = "zero-foundry/sequence-review-decisions"
 REVIEW_PAGE_SCHEMA = "zero-foundry/sequence-review-page"
 
 
-def read_staged_json(staging_root, relative):
-    return read_json(safe_child(staging_root, relative))
-
-
 def portable_source_text(value):
     if isinstance(value, str) and value.strip() and Path(value).is_absolute():
         return Path(value).name or value
     return value
 
 
-def portable_source_document(document):
-    if not isinstance(document, dict):
-        return document
-    portable = dict(document)
-    if isinstance(portable.get("aliases"), list):
-        portable["aliases"] = [portable_source_text(alias)
-                               for alias in portable["aliases"]]
-    if "origin_name" in portable:
-        portable["origin_name"] = portable_source_text(
-            portable["origin_name"])
-    return portable
-
-
 def source_display_name(source):
     origin_name = portable_source_text(source.get("origin_name"))
     if isinstance(origin_name, str) and origin_name.strip():
         return origin_name
-    aliases = [portable_source_text(alias)
-               for alias in (source.get("aliases") or [])]
-    if aliases:
-        return Path(str(aliases[0])).name
     return "video_" + str(source.get("video_id", ""))[:12]
-
-
-def frame_indices(frame_count):
-    if frame_count <= 0:
-        return []
-    return sorted({0, frame_count // 2, frame_count - 1})
-
-
-def resize_preview(image):
-    height, width = image.shape[:2]
-    longest = max(height, width)
-    if longest <= PREVIEW_MAX_EDGE:
-        return image
-    scale = PREVIEW_MAX_EDGE / float(longest)
-    new_width = max(1, int(round(width * scale)))
-    new_height = max(1, int(round(height * scale)))
-    return cv2.resize(image, (new_width, new_height),
-                      interpolation=cv2.INTER_AREA)
-
-
-def encode_preview(image):
-    contiguous = np.ascontiguousarray(image)
-    resized = resize_preview(contiguous)
-    ok, buffer = cv2.imencode(
-        ".jpg", resized, [cv2.IMWRITE_JPEG_QUALITY, PREVIEW_JPEG_QUALITY])
-    if not ok:
-        raise ValueError("preview_encode_failed")
-    encoded = base64.b64encode(buffer.tobytes()).decode("ascii")
-    return "data:image/jpeg;base64," + encoded
-
-
-def depth_preview_image(depth, index):
-    values = np.clip(
-        np.nan_to_num(np.asarray(depth[index], dtype=np.float64) / 20.0,
-                      nan=0.0),
-        0.0, 1.0)
-    return (values * 255.0).astype(np.uint8)
-
-
-def rgb_preview_image(rgb, index):
-    color = np.asarray(rgb[index])
-    if color.ndim != 3 or color.shape[2] != 3:
-        raise ValueError("preview_rgb_shape_invalid")
-    return np.ascontiguousarray(color[..., ::-1])
 
 
 def validate_sequence_files(staging_root, sequence):
     frames = int(sequence["frames"])
-    files = sequence["files"]
-    for name in ("depth", "trajectory", "timestamps", "meta", "record"):
-        relative = files.get(name)
-        if not isinstance(relative, str) or not relative:
-            raise ValueError("preview_file_missing: " + name)
-        if not safe_child(staging_root, relative).is_file():
-            raise FileNotFoundError("preview_file_missing: " + relative)
-    depth = np.load(safe_child(staging_root, files["depth"]), mmap_mode="r")
+    relative = sequence["relative_path"]
+    expected = {"depth": SEQUENCE_FILE_NAMES["depth"],
+                "trajectory": SEQUENCE_FILE_NAMES["trajectory"],
+                "timestamps": SEQUENCE_FILE_NAMES["timestamps"],
+                "meta": SEQUENCE_FILE_NAMES["meta"],
+                "record": SEQUENCE_FILE_NAMES["record"]}
+    if sequence.get("record_color"):
+        expected["rgb"] = SEQUENCE_OPTIONAL_FILE_NAMES["rgb"]
+    paths = {}
+    for kind, name in expected.items():
+        path = safe_child(staging_root, relative + "/" + name)
+        if not path.is_file():
+            raise FileNotFoundError("preview_file_missing: "
+                                    + relative + "/" + name)
+        paths[kind] = path
+    depth = np.load(paths["depth"], mmap_mode="r")
     if depth.ndim != 3 or depth.shape[0] != frames:
         raise ValueError("preview_depth_shape_mismatch")
     if sequence.get("record_color"):
-        rgb_path = files.get("rgb")
-        if not isinstance(rgb_path, str) or not rgb_path:
-            raise ValueError("preview_file_missing: rgb")
-        if not safe_child(staging_root, rgb_path).is_file():
-            raise FileNotFoundError("preview_file_missing: " + rgb_path)
-        rgb = np.load(safe_child(staging_root, rgb_path), mmap_mode="r")
+        rgb = np.load(paths["rgb"], mmap_mode="r")
         if rgb.ndim != 4 or rgb.shape[0] != frames:
             raise ValueError("preview_rgb_shape_mismatch")
-    read_json(safe_child(staging_root, files["meta"]))
-    read_json(safe_child(staging_root, files["record"]))
-
-
-def render_sequence_previews(staging_root, sequence):
-    frames = int(sequence["frames"])
-    depth_path = safe_child(staging_root, sequence["files"]["depth"])
-    depth = np.load(depth_path, mmap_mode="r")
-    if depth.ndim != 3 or depth.shape[0] != frames:
-        raise ValueError("preview_depth_shape_mismatch")
-    rgb = None
-    rgb_path = sequence["files"].get("rgb")
-    if sequence.get("record_color") and rgb_path:
-        rgb = np.load(safe_child(staging_root, rgb_path), mmap_mode="r")
-        if rgb.ndim != 4 or rgb.shape[0] != frames:
-            raise ValueError("preview_rgb_shape_mismatch")
-    previews = []
-    for index in frame_indices(frames):
-        row = {"frame_index": int(index),
-               "depth": encode_preview(depth_preview_image(depth, index))}
-        if rgb is not None:
-            row["rgb"] = encode_preview(rgb_preview_image(rgb, index))
-        previews.append(row)
-    return previews
-
-
-def project_trajectory_points(positions):
-    count = min(len(positions), PREVIEW_SAMPLE_POSITIONS)
-    if count == 0:
-        return [], []
-    indices = sorted(set(
-        int(round(value)) for value in np.linspace(0, len(positions) - 1, count)))
-    points = np.asarray(positions, dtype=np.float64)[indices, :2]
-    return points, indices
-
-
-def trajectory_svg(positions):
-    if len(positions) == 0:
-        return ""
-    points, _ = project_trajectory_points(positions)
-    x_min = float(points[:, 0].min())
-    x_max = float(points[:, 0].max())
-    y_min = float(points[:, 1].min())
-    y_max = float(points[:, 1].max())
-    scale = max(x_max - x_min, y_max - y_min, 1e-9)
-
-    def map_point(x_value, y_value):
-        x_coord = 10.0 + (x_value - x_min) / scale * 80.0
-        y_coord = 90.0 - (y_value - y_min) / scale * 80.0
-        return x_coord, y_coord
-
-    projected = [map_point(float(x), float(y)) for x, y in points]
-    coordinates = " ".join(f"{x:.2f},{y:.2f}" for x, y in projected)
-    start_x, start_y = projected[0]
-    end_x, end_y = projected[-1]
-    return (
-        '<svg viewBox="0 0 100 100" width="160" height="160" '
-        'role="img" aria-label="二维轨迹">'
-        f'<polyline points="{coordinates}" fill="none" '
-        'stroke="#2563eb" stroke-width="2"/>'
-        f'<circle cx="{start_x:.2f}" cy="{start_y:.2f}" r="3" fill="#2e7d32"/>'
-        f'<circle cx="{end_x:.2f}" cy="{end_y:.2f}" r="3" fill="#b3261e"/>'
-        '</svg>')
+    read_json(paths["meta"])
+    read_json(paths["record"])
 
 
 def sampled_indices(count, limit):
@@ -361,9 +237,9 @@ def render_sequence_media(source_path, staging_root, sequence, media_fps):
     if not source_path.is_file():
         return None
     try:
-        depth_path = safe_child(staging_root, sequence["files"]["depth"])
+        depth_path = safe_child(staging_root, sequence["relative_path"] + "/" + SEQUENCE_FILE_NAMES["depth"])
         timestamps_path = safe_child(
-            staging_root, sequence["files"]["timestamps"])
+            staging_root, sequence["relative_path"] + "/" + SEQUENCE_FILE_NAMES["timestamps"])
         depth = np.load(depth_path, mmap_mode="r")
         try:
             if depth.ndim != 3 \
@@ -499,8 +375,11 @@ def trajectory_velocities(positions, timestamps):
 
 
 def sequence_trajectory_summary(staging_root, sequence):
-    trajectory_path = safe_child(staging_root, sequence["files"]["trajectory"])
-    timestamps_path = safe_child(staging_root, sequence["files"]["timestamps"])
+    relative = sequence["relative_path"]
+    trajectory_path = safe_child(
+        staging_root, relative + "/" + SEQUENCE_FILE_NAMES["trajectory"])
+    timestamps_path = safe_child(
+        staging_root, relative + "/" + SEQUENCE_FILE_NAMES["timestamps"])
     with np.load(trajectory_path, allow_pickle=False) as trajectory:
         positions = np.asarray(trajectory["p"], dtype=np.float64)
         try:
@@ -508,16 +387,11 @@ def sequence_trajectory_summary(staging_root, sequence):
                            if "q" in trajectory.files else None)
         except (TypeError, ValueError):
             quaternions = None
-        intrinsics_available = "intrinsics" in trajectory.files
     timestamps = np.asarray(np.load(timestamps_path), dtype=np.float64)
     if positions.ndim != 2 or positions.shape[1] != 3 \
             or not np.isfinite(positions).all() \
             or not np.isfinite(timestamps).all():
         raise ValueError("preview_trajectory_invalid")
-    displacement = 0.0
-    if len(positions) > 1:
-        displacement = float(
-            np.linalg.norm(np.diff(positions, axis=0), axis=1).sum())
     display_points, display_rotations = trajectory_display_points(
         positions, quaternions)
     velocities = trajectory_velocities(positions, timestamps)
@@ -527,18 +401,9 @@ def sequence_trajectory_summary(staging_root, sequence):
         for index in display_indices
     ]
     return {
-        "frames": len(positions),
-        "start_timestamp": float(timestamps[0]) if len(timestamps) else None,
-        "end_timestamp": float(timestamps[-1]) if len(timestamps) else None,
-        "start_position": positions[0].tolist() if len(positions) else None,
-        "end_position": positions[-1].tolist() if len(positions) else None,
-        "displacement": displacement,
-        "coordinate_domain": sequence.get("coordinate_domain"),
-        "intrinsics_available": bool(intrinsics_available),
         "positions": display_points,
         "velocities": display_velocities,
         "quaternions": display_rotations,
-        "svg": trajectory_svg(positions),
     }
 
 
@@ -561,28 +426,15 @@ def source_video_paths(snapshot):
 
 def build_review_data(staging_root, index, snapshot):
     staging_root = Path(staging_root)
-    root_summary = read_staged_json(staging_root, "reports/summary.json")
-    root_duplicates = read_staged_json(staging_root, "reports/duplicates.json")
-    remaining_budget = PREVIEW_BUDGET_BYTES
-    budget_exhausted = False
     remaining_video_budget = VIDEO_BUDGET_BYTES
     ffmpeg = ffmpeg_executable()
     video_paths = source_video_paths(snapshot)
     index_sources = index.get("sources") or []
-    raw_source_documents = {}
     resolved_source_videos = {}
     original_videos = {}
     for source in index_sources:
         video_id = source["video_id"]
-        raw_document = read_staged_json(
-            staging_root, source["source_path"])
-        raw_source_documents[video_id] = raw_document
         resolved = video_paths.get(video_id)
-        if resolved is None:
-            for alias in raw_document.get("aliases") or []:
-                if isinstance(alias, str) and Path(alias).is_file():
-                    resolved = Path(alias)
-                    break
         resolved_source_videos[video_id] = resolved
         original_video = None
         if ffmpeg and resolved is not None and remaining_video_budget > 0:
@@ -601,58 +453,19 @@ def build_review_data(staging_root, index, snapshot):
     payload_by_sequence = {}
     for source in index_sources:
         video_id = source["video_id"]
-        raw_source_document = raw_source_documents[video_id]
-        source_document = portable_source_document(raw_source_document)
-        report_summary = read_staged_json(
-            staging_root, source["reports"]["summary"])
-        stage_reports = {}
-        for stage_path in source["reports"].get("stages") or []:
-            stage_name = Path(stage_path).stem
-            stage_reports[stage_name] = read_staged_json(
-                staging_root, stage_path)
+        metadata = source.get("metadata")
+        metadata = dict(metadata) if isinstance(metadata, dict) else {}
         sequence_payloads = []
         for sequence in (row for row in index.get("sequences") or []
                          if row["video_id"] == video_id):
             validate_sequence_files(staging_root, sequence)
             trajectory = sequence_trajectory_summary(staging_root, sequence)
-            previews = []
-            preview_omitted = False
-            preview_omitted_reason = None
-            if not budget_exhausted:
-                generated = render_sequence_previews(staging_root, sequence)
-                generated_bytes = sum(
-                    len(row["depth"]) + len(row.get("rgb", ""))
-                    for row in generated)
-                if generated_bytes <= remaining_budget:
-                    previews = generated
-                    remaining_budget -= generated_bytes
-                else:
-                    budget_exhausted = True
-            if budget_exhausted and not previews:
-                preview_omitted = True
-                preview_omitted_reason = "page_size_budget"
             payload = {
                 "sequence_id": sequence["sequence_id"],
-                "video_id": sequence["video_id"],
-                "relative_path": sequence["relative_path"],
                 "source_frame_range": list(sequence["source_frame_range"]),
-                "analysis_window_id": sequence["analysis_window_id"],
-                "coordinate_domain": sequence["coordinate_domain"],
                 "split": sequence["split"],
                 "frames": sequence["frames"],
-                "scale_status": sequence["scale_status"],
-                "geometry_status": sequence.get("geometry_status"),
-                "shot_start": sequence.get("shot_start"),
-                "start_reason": sequence.get("start_reason"),
-                "end_reason": sequence.get("end_reason"),
-                "time_gap_threshold_seconds": sequence.get(
-                    "time_gap_threshold_seconds"),
                 "record_color": bool(sequence.get("record_color")),
-                "intrinsics_source": sequence.get("intrinsics_source"),
-                "native_intrinsics": bool(sequence.get("native_intrinsics")),
-                "previews": previews,
-                "preview_omitted": preview_omitted,
-                "preview_omitted_reason": preview_omitted_reason,
                 "media": None,
                 "trajectory": trajectory,
             }
@@ -661,16 +474,8 @@ def build_review_data(staging_root, index, snapshot):
         source_payloads.append({
             "video_id": video_id,
             "name": source_display_name(source),
-            "aliases": [portable_source_text(alias)
-                        for alias in (source.get("aliases") or [])],
-            "origin_name": portable_source_text(source.get("origin_name")),
             "split": source.get("split"),
-            "status": source.get("status") or "unknown",
-            "reasons": list(source.get("reasons") or []),
-            "counts": dict(source.get("counts") or {}),
-            "source": source_document,
-            "report_summary": report_summary,
-            "stage_reports": stage_reports,
+            "metadata": metadata,
             "original_video": original_videos.get(video_id),
             "sequences": sequence_payloads,
         })
@@ -694,19 +499,11 @@ def build_review_data(staging_root, index, snapshot):
             if media_cost <= remaining_video_budget:
                 payload["media"] = candidate_media
                 remaining_video_budget -= media_cost
-    counts = dict(index.get("counts") or {})
     return {
         "schema": REVIEW_PAGE_SCHEMA,
         "dataset_id": index["dataset_id"],
-        "counts": counts,
-        "processing_complete": bool(snapshot.get("processing_complete", False)),
-        "sequence_available": bool(int(counts.get("sequences", 0) or 0) > 0),
-        "training_eligible": False,
         "decisions_schema": REVIEW_DECISIONS_SCHEMA,
-        "root_reports": {"summary": root_summary,
-                         "duplicates": root_duplicates},
         "sources": source_payloads,
-        "lineage": build_package_lineage(snapshot, index),
     }
 
 
@@ -921,33 +718,7 @@ PAGE_TEMPLATE = r"""<!doctype html>
     .counter { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums;
       min-width: 90px; text-align: right; }
     .generated-meta { padding: 4px 12px 2px; }
-    .legacy-preview { margin-top: var(--space-3); }
-    .frames { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); }
-    figure { margin: 0; }
-    figcaption { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
-    .frames img { width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #0f172a;
-      image-rendering: pixelated; }
     .bottom-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr); gap: 16px; }
-    .pipeline-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch; gap: 10px; }
-    .pipeline-step { min-width: 0; border: 1px solid var(--line); border-radius: 10px;
-      background: var(--panel-soft); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
-    .pipeline-step .step-head { display: flex; align-items: center; gap: 6px; }
-    .pipeline-step .step-title { font-weight: 650; font-size: 14px; white-space: nowrap; }
-    .pipeline-step .step-key { color: var(--muted); font-size: 12px; padding-left: 15px; }
-    .pipeline-step .step-detail { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-    .pipeline-step.failed { border-color: #fca5a5; background: #fff7f7; }
-    .pipeline-step.needs_review { border-color: #fcd34d; background: #fffdf5; }
-    .technical-details { margin-top: var(--space-3); font-size: 13px; }
-    .technical-details summary, .technical-panel summary { cursor: pointer; color: var(--muted); padding: var(--space-2) 0; }
-    .technical-details pre, .technical-panel pre, .meta-raw { margin: var(--space-2) 0 0; padding: 10px; max-height: 280px;
-      overflow: auto; background: var(--panel-soft); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
-    .meta-raw { white-space: pre-wrap; word-break: break-word; }
-    .technical-panel { margin-top: 0; }
-    .technical-panel > .body { padding: 0 var(--space-3) var(--space-3); }
-    .technical-panel label { display: block; color: var(--muted); font-size: 13px; margin-bottom: var(--space-2); }
-    .technical-panel select { display: block; margin-top: 4px; padding: 7px 10px; border: 1px solid var(--line);
-      border-radius: 8px; background: var(--panel); color: var(--text); width: 100%; max-width: 320px; }
-    .technical-panel h3 { font-size: 13px; color: var(--muted); margin-top: var(--space-3); }
     .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
     .buttons button, .file-button { width: auto; cursor: pointer; padding: 4px 8px; border: 1px solid var(--line);
       border-radius: 8px; background: var(--panel); color: var(--text); font-size: 13px; }
@@ -979,8 +750,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
     .batch-action.primary:not(:disabled):hover { background: #1d4ed8; border-color: #1d4ed8; }
     .file-button { display: inline-block; margin: 0; }
     .file-button input { display: none; }
-    .lineage-stage { padding: 5px 9px; margin-top: 4px; border: 1px solid var(--line); border-radius: 6px;
-      font-size: 12px; color: var(--muted); overflow-wrap: anywhere; background: var(--panel-soft); }
     @media (max-width: 1180px) {
       .review-layout { grid-template-columns: 1fr; }
       .bottom-grid { grid-template-columns: 1fr; }
@@ -994,7 +763,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
       #source-list { max-height: 220px; overflow: auto; }
       .workspace { padding: var(--space-2); }
       .sequence-rail { grid-template-columns: 1fr; }
-      .pipeline-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .playback-bar .counter { text-align: left; }
       .trajectory-canvas-wrap { height: 320px; }
     }
@@ -1004,7 +772,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
   <header class="app-header">
     <div class="brand">
       <h1>ZeroFoundry 数据集复核</h1>
-      <span id="dataset-meta" hidden>正在读取内嵌数据…</span>
     </div>
   </header>
   <main>
@@ -1017,7 +784,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
           </button>
         </div>
         <label class="visually-hidden" for="source-search"></label>
-        <select id="status-filter" class="visually-hidden" tabindex="-1" aria-hidden="true"><option value=""></option></select>
       </div>
       <ul id="source-list" class="sources"></ul>
     </aside>
@@ -1071,7 +837,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
                   </section>
                 </div>
                 <section class="panel trajectory-panel">
-                  <span id="trajectory-status" hidden></span>
                   <div class="body">
                     <div class="canvas-wrap trajectory-canvas-wrap">
                       <div class="media-title">3D Trajectory</div>
@@ -1109,10 +874,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
                   <span id="frame-counter" class="counter">—</span>
                 </div>
               </div>
-              <div id="legacy-preview-panel" class="legacy-preview" hidden>
-                <p id="preview-notice" class="hint"></p>
-                <div id="preview-frames" class="frames"></div>
-              </div>
             </section>
           </div>
         </section>
@@ -1126,7 +887,7 @@ PAGE_TEMPLATE = r"""<!doctype html>
             </div>
           </section>
           <section id="review-panel" class="panel review-panel">
-            <div class="panel-head"><h3>人工复核</h3><span id="review-progress" class="hint"></span><span id="decision-status" hidden></span></div>
+            <div class="panel-head"><h3>人工复核</h3><span id="review-progress" class="hint"></span></div>
             <div class="body review-body">
               <div id="decision-buttons" class="buttons review-choices">
                 <button type="button" data-decision="keep"><span class="choice-label">Accept</span><span class="choice-sub">保留片段</span></button>
@@ -1142,34 +903,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
           </section>
         </div>
       </div>
-      <div class="visually-hidden" aria-hidden="true">
-        <section id="lineage-panel" class="panel lineage-panel">
-          <div class="panel-head"><h3>处理流程（执行血缘）</h3><span id="lineage-brief" class="hint"></span></div>
-          <div class="body">
-            <div id="pipeline-steps" class="pipeline-steps"></div>
-            <details class="technical-details">
-              <summary>技术详情</summary>
-              <p id="lineage-meta" class="hint"></p>
-              <div id="lineage-stages"></div>
-              <pre id="lineage-json">{}</pre>
-            </details>
-          </div>
-        </section>
-        <details class="panel technical-panel">
-          <summary>技术详情：阶段报告 / 原始字段 / 轨迹摘要</summary>
-          <div class="body">
-            <label>阶段报告<select id="report-select"></select></label>
-            <pre id="report-json">{}</pre>
-            <h3>序列原始字段</h3>
-            <p id="sequence-meta" class="meta-raw"></p>
-            <h3>二维轨迹</h3>
-            <div id="trajectory-svg" hidden></div>
-            <pre id="trajectory-json">{}</pre>
-            <h3>数据集报告</h3>
-            <pre id="root-report-json">{}</pre>
-          </div>
-        </details>
-      </div>
     </section>
   </main>
   <script id="review-data" type="application/json">__REVIEW_DATA__</script>
@@ -1179,34 +912,12 @@ PAGE_TEMPLATE = r"""<!doctype html>
     const PROCESSED_KEY = "zero-foundry/review-processed:" + DATA.dataset_id;
     const state = {
       filter: "",
-      status: "",
       sourceIndex: 0,
       sequenceIndex: 0,
       decisions: loadDecisions(),
       processed: loadProcessed(),
     };
-    const REASON_LABELS = {
-      quality_needs_review: "需人工复核",
-      blur: "模糊",
-      dark: "偏暗",
-      flicker: "闪烁",
-      freeze: "静止",
-    };
-    const QUALITY_REASONS = new Set([
-      "quality_needs_review", "blur", "dark", "flicker", "freeze",
-    ]);
-
-    function isQualityReason(reason) {
-      return QUALITY_REASONS.has(reason) || String(reason).startsWith("quality_");
-    }
     const DECISION_LABELS = {keep: "Accept", pending: "TBD", reject: "Reject"};
-    const STAGE_META = {
-      register: {title: "接入与校验", fallback: "源视频已读取并通过校验"},
-      quality: {title: "质量检查", fallback: "检查清晰度、曝光与闪烁等问题"},
-      analysis: {title: "镜头切分", fallback: "按镜头和时长切分为片段"},
-      vipe: {title: "3D 估计", fallback: "ViPE 估计相机轨迹、深度和内参"},
-      export: {title: "导出数据集", fallback: "写出 sequence 数据与复核页面"},
-    };
     const playback = {
       media: null,
       frames: 0,
@@ -1293,157 +1004,13 @@ PAGE_TEMPLATE = r"""<!doctype html>
       return videoId + "::" + sequenceId;
     }
 
-    function shortId(value, length = 10) {
-      if (!value) return "—";
-      const text = String(value);
-      return text.length > length ? text.slice(0, length) + "…" : text;
-    }
-
-    function formatElapsed(seconds) {
-      if (typeof seconds !== "number" || !Number.isFinite(seconds)) return "";
-      if (seconds < 60) return seconds.toFixed(1) + " 秒";
-      if (seconds < 3600) return Math.round(seconds / 60) + " 分钟";
-      const hours = Math.floor(seconds / 3600);
-      const minutes = Math.round((seconds - hours * 3600) / 60);
-      return hours + " 小时 " + minutes + " 分钟";
-    }
-
-    function formatBytes(bytes) {
-      if (typeof bytes !== "number" || !Number.isFinite(bytes)) return "";
-      if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(1) + " GB";
-      if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-      return Math.round(bytes) + " B";
-    }
-
-    function statusClass(status) {
-      return ["succeeded", "needs_review", "failed", "blocked", "rejected", "ok", "partial"]
-        .includes(status) ? status : "unknown";
-    }
-
-    function renderMeta() {
-      const counts = DATA.counts || {};
-      document.getElementById("dataset-meta").textContent =
-        DATA.dataset_id + " · videos " + (counts.videos ?? "?") +
-        " · sequences " + (counts.sequences ?? "?") +
-        " · frames " + (counts.frames ?? "?") +
-        " · processing_complete=" + DATA.processing_complete +
-        " · training_eligible=" + DATA.training_eligible;
-      document.getElementById("root-report-json").textContent =
-        JSON.stringify(DATA.root_reports || {}, null, 2);
-    }
-
-    function renderLineage() {
-      const lineage = DATA.lineage || {};
-      const stages = Array.isArray(lineage.stages) ? lineage.stages : [];
-      const stageMap = Object.fromEntries(stages.map((row) => [row.stage, row]));
-      const counts = DATA.counts || {};
-      const summary = (DATA.root_reports || {}).summary || {};
-      const sources = DATA.sources || [];
-      const qualitySources = sources.filter((source) =>
-        (source.reasons || []).some(isQualityReason));
-      const reasonLabels = [...new Set(qualitySources.flatMap((source) =>
-        (source.reasons || []).filter(isQualityReason)
-          .map((reason) => REASON_LABELS[reason] || reason)))];
-      const specificLabels = reasonLabels.filter((label) => label !== "需人工复核");
-      const qualityText = qualitySources.length
-        ? qualitySources.length + " 个视频有质量提示：" +
-          (specificLabels.length ? specificLabels : reasonLabels).join("、")
-        : "没有发现需要人工关注的质量问题";
-      const qualityExecution = qualitySources.length
-        ? "needs_review"
-        : ((stageMap.quality || {}).execution || "succeeded");
-      const exportExecution = DATA.processing_complete && DATA.sequence_available
-        ? "succeeded" : "needs_review";
-      const steps = [
-        {key: "register", execution: (stageMap.register || {}).execution || "succeeded",
-          detail: (counts.videos ?? sources.length) + " 个视频已接入并完成文件校验"},
-        {key: "quality", execution: qualityExecution,
-          detail: qualityText},
-        {key: "analysis", execution: (stageMap.analysis || {}).execution || "succeeded",
-          detail: "切分出 " + (counts.sequences ?? 0) + " 个连续片段"},
-        {key: "vipe", execution: (stageMap.vipe || {}).execution || "succeeded",
-          detail: "ViPE 为 " + (counts.sequences ?? 0) + " 个片段生成 3D 轨迹与深度"},
-        {key: "export", execution: exportExecution,
-          detail: "导出 " + DATA.dataset_id + "（" + (counts.frames ?? 0) + " 帧）"},
-      ];
-      const container = document.getElementById("pipeline-steps");
-      container.replaceChildren();
-      for (const step of steps) {
-        const meta = STAGE_META[step.key] || {title: step.key, fallback: ""};
-        const card = document.createElement("div");
-        card.className = "pipeline-step " + statusClass(step.execution);
-        const head = document.createElement("div");
-        head.className = "step-head";
-        const dot = document.createElement("span");
-        dot.className = "dot " + statusClass(step.execution);
-        const title = document.createElement("span");
-        title.className = "step-title";
-        title.textContent = meta.title;
-        const key = document.createElement("span");
-        key.className = "step-key";
-        key.textContent = step.key;
-        head.append(dot, title);
-        const detail = document.createElement("div");
-        detail.className = "step-detail";
-        detail.textContent = step.detail || meta.fallback;
-        card.append(head, key, detail);
-        if (step.execution && !["succeeded", "ok"].includes(step.execution)) {
-          const stage = stageMap[step.key] || {};
-          const reason = stage.reason || stage.error_code;
-          if (reason) detail.textContent += "（" + reason + "）";
-        }
-        container.append(card);
-      }
-      const elapsed = formatElapsed(summary.elapsed_seconds);
-      const parts = [];
-      if (elapsed) parts.push("耗时 " + elapsed);
-      if (summary.data_bytes) parts.push("数据量 " + formatBytes(summary.data_bytes));
-      if (lineage.run_id) parts.push("运行 " + shortId(lineage.run_id, 8));
-      document.getElementById("lineage-brief").textContent = parts.join(" · ");
-      const dataset = lineage.dataset || {};
-      document.getElementById("lineage-meta").textContent =
-        "Run " + (lineage.run_id || "未记录") +
-        " · namespace " + (lineage.namespace || "未记录") +
-        " · wire_namespace " + (lineage.wire_namespace || "未记录") +
-        " · code " + (lineage.code_sha256 || "未记录") +
-        " · execution " + (lineage.execution || "未记录") +
-        " · dataset " + (dataset.dataset_id || "未记录");
-      const stagesBox = document.getElementById("lineage-stages");
-      stagesBox.replaceChildren();
-      for (const stage of stages) {
-        const row = document.createElement("div");
-        row.className = "lineage-stage";
-        const stageParts = [
-          "阶段：" + stage.stage,
-          "状态：" + (stage.execution || "not_executed"),
-          "Run：" + (stage.run_id || "无记录"),
-          "输入：" + (stage.input_dataset || "无记录"),
-          "输出：" + (stage.output_dataset || "无记录"),
-        ];
-        if (stage.reason) stageParts.push("原因：" + stage.reason);
-        if (stage.error_code) stageParts.push("错误码：" + stage.error_code);
-        row.textContent = stageParts.join(" · ");
-        stagesBox.append(row);
-      }
-      document.getElementById("lineage-json").textContent =
-        JSON.stringify(lineage, null, 2);
-    }
-
     function filteredSources() {
       const needle = state.filter.trim().toLowerCase();
       return (DATA.sources || []).filter((source) => {
-        if (state.status && source.status !== state.status) return false;
         if (!needle) return true;
-        return [source.name, source.video_id, source.status, ...(source.reasons || []), ...(source.aliases || [])]
+        return [source.name, source.video_id]
           .join(" ").toLowerCase().includes(needle);
       });
-    }
-
-    function renderStatusFilter() {
-      const select = document.getElementById("status-filter");
-      while (select.options.length > 1) select.remove(1);
-      const statuses = [...new Set((DATA.sources || []).map((source) => source.status))].sort();
-      for (const status of statuses) select.append(new Option("", status));
     }
 
     function renderSources() {
@@ -1461,30 +1028,7 @@ PAGE_TEMPLATE = r"""<!doctype html>
         name.className = "source-name";
         name.textContent = source.name;
         line.append(name);
-        const showFailureStatus = !["succeeded", "needs_review", "ok", "partial"]
-          .includes(source.status);
-        if (showFailureStatus) {
-          const status = document.createElement("span");
-          status.className = "source-status";
-          status.textContent = source.status || "unknown";
-          line.append(status);
-        }
         button.append(line);
-        if ((source.aliases || []).length) {
-          const aliases = document.createElement("span");
-          aliases.hidden = true;
-          aliases.textContent = "别名：" + source.aliases.join(", ");
-          button.append(aliases);
-        }
-        const failureReasons = (source.reasons || []).filter((reason) =>
-          !isQualityReason(reason));
-        if (failureReasons.length) {
-          const reasons = document.createElement("span");
-          reasons.className = "source-sub";
-          reasons.textContent = "原因：" + failureReasons.map((reason) =>
-            REASON_LABELS[reason] || reason).join(", ");
-          button.append(reasons);
-        }
         button.addEventListener("click", () => {
           state.sourceIndex = DATA.sources.indexOf(source);
           state.sequenceIndex = 0;
@@ -1526,29 +1070,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
       const sequence = selectedSequence();
       if (!source || !sequence) return null;
       return state.decisions[decisionKey(source.video_id, sequence.sequence_id)] || null;
-    }
-
-    function renderReportOptions() {
-      const source = selectedSource();
-      const select = document.getElementById("report-select");
-      select.replaceChildren();
-      if (!source) return;
-      select.append(new Option("summary", "summary"));
-      for (const stage of Object.keys(source.stage_reports || {})) {
-        select.append(new Option(stage, stage));
-      }
-      renderReport();
-    }
-
-    function renderReport() {
-      const source = selectedSource();
-      if (!source) return;
-      const selected = document.getElementById("report-select").value || "summary";
-      const payload = selected === "summary"
-        ? source.report_summary
-        : (source.stage_reports || {})[selected];
-      document.getElementById("report-json").textContent =
-        JSON.stringify(payload, null, 2);
     }
 
     function setVideoSource(video, src) {
@@ -1639,9 +1160,8 @@ PAGE_TEMPLATE = r"""<!doctype html>
     }
 
     function sourceMetadata(source) {
-      if (!source) return {};
-      if (source.source && source.source.source_metadata) return source.source.source_metadata;
-      return source.source_metadata || {};
+      if (!source || !source.metadata) return {};
+      return source.metadata || {};
     }
 
     function renderSourceFacts(source) {
@@ -1654,11 +1174,14 @@ PAGE_TEMPLATE = r"""<!doctype html>
       title.textContent = meta.title || source.name || "—";
       const tags = document.createElement("div");
       tags.className = "video-tags";
+      const sequences = source.sequences || [];
+      const totalFrames = sequences.reduce(
+        (total, sequence) => total + (Number(sequence.frames) || 0), 0);
       const entries = [
         ["分辨率", meta.width && meta.height ? meta.width + "×" + meta.height : "—"],
         ["帧率", meta.fps ? meta.fps + " fps" : "—"],
-        ["片段", visibleSequences(source).length + " clips"],
-        ["帧数", (source.counts.frames ?? 0) + " frames"],
+        ["片段", sequences.length + " clips"],
+        ["帧数", totalFrames + " frames"],
       ];
       for (const [label, value] of entries) {
         const tag = document.createElement("span");
@@ -1692,7 +1215,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
       document.getElementById("source-title").textContent = source.name;
       renderOriginalVideo(source);
       renderSourceFacts(source);
-      renderReportOptions();
       renderSequences();
     }
 
@@ -1733,24 +1255,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
       renderSequence();
     }
 
-    function renderLegacyPreviews(sequence) {
-      const container = document.getElementById("preview-frames");
-      container.replaceChildren();
-      for (const preview of sequence.previews || []) {
-        for (const kind of ["rgb", "depth"]) {
-          if (!preview[kind]) continue;
-          const figure = document.createElement("figure");
-          const caption = document.createElement("figcaption");
-          caption.textContent = "帧 " + preview.frame_index + " · " + (kind === "depth" ? "深度" : "RGB");
-          const image = document.createElement("img");
-          image.alt = caption.textContent;
-          image.src = preview[kind];
-          figure.append(caption, image);
-          container.append(figure);
-        }
-      }
-    }
-
     function renderSequence() {
       const source = selectedSource();
       const sequence = selectedSequence();
@@ -1759,19 +1263,10 @@ PAGE_TEMPLATE = r"""<!doctype html>
         detail.hidden = true;
         clearSequenceMedia();
         pendingDecision = null;
-        document.getElementById("decision-status").textContent = "当前意见：未记录";
         updateDecisionActions();
         return;
       }
       detail.hidden = false;
-      document.getElementById("sequence-meta").textContent =
-        "来源 " + source.name + " · " + sequence.frames + " 帧 · split=" + sequence.split +
-        " · " + sequence.analysis_window_id + " · " + sequence.coordinate_domain +
-        " · scale=" + sequence.scale_status + " · geometry=" + (sequence.geometry_status ?? "null") +
-        " · record_color=" + sequence.record_color +
-        " · start_reason=" + (sequence.start_reason ?? "null") +
-        " · end_reason=" + (sequence.end_reason ?? "null");
-      renderLegacyPreviews(sequence);
       renderSequenceMedia(sequence);
       renderSequenceTrajectory(sequence);
       renderDecisionFields();
@@ -1782,9 +1277,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
       const media = sequence.media;
       const rgbVideo = document.getElementById("rgb-video");
       const depthVideo = document.getElementById("depth-video");
-      const legacyPanel = document.getElementById("legacy-preview-panel");
-      const legacyNotice = document.getElementById("preview-notice");
-      const hasPreviews = Boolean(sequence.previews && sequence.previews.length);
       if (media && media.rgb && media.depth) {
         setVideoSource(rgbVideo, media.rgb);
         setVideoSource(depthVideo, media.depth);
@@ -1797,7 +1289,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
         document.getElementById("depth-min-label").textContent = low.toFixed(1) + " m";
         document.getElementById("depth-mid-label").textContent = mid.toFixed(1) + " m";
         document.getElementById("depth-max-label").textContent = high.toFixed(1) + " m";
-        legacyPanel.hidden = true;
         playback.media = media;
         playback.frames = media.frames;
         playback.fps = media.fps || 10;
@@ -1818,19 +1309,13 @@ PAGE_TEMPLATE = r"""<!doctype html>
       } else {
         rgbVideo.hidden = true;
         depthVideo.hidden = true;
-        const message = hasPreviews
-          ? "当前片段没有视频预览，使用抽样帧展示"
-          : "当前片段没有可用的 RGB / 深度预览";
+        const message = "当前片段没有可用的 RGB / 深度预览";
         document.getElementById("rgb-placeholder").textContent = message;
         document.getElementById("depth-placeholder").textContent = message;
         document.getElementById("rgb-placeholder").hidden = false;
         document.getElementById("depth-placeholder").hidden = false;
         renderClipMeta(null);
         document.getElementById("playback-loop").disabled = true;
-        legacyPanel.hidden = !hasPreviews;
-        legacyNotice.textContent = sequence.preview_omitted
-          ? "预览已省略（页面体积预算）"
-          : (hasPreviews ? "当前片段无视频预览，以下为首、中、尾抽样帧。" : "");
       }
     }
 
@@ -1842,17 +1327,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
       trajectoryView.quaternions = Array.isArray(trajectory.quaternions) ? trajectory.quaternions : null;
       trajectoryView.fraction = 0;
       trajectoryView.fitted = false;
-      document.getElementById("trajectory-status").textContent =
-        "当前片段 · " + (trajectory.frames ?? positions.length) +
-        " 帧 · 位移 " +
-        (typeof trajectory.displacement === "number" ? trajectory.displacement.toFixed(1) : "—") +
-        (trajectory.intrinsics_available ? " · 内参可用" : " · 内参不可用");
-      document.getElementById("trajectory-svg").innerHTML = trajectory.svg || "";
-      const summary = Object.assign({}, trajectory);
-      delete summary.svg;
-      delete summary.positions;
-      delete summary.quaternions;
-      document.getElementById("trajectory-json").textContent = JSON.stringify(summary, null, 2);
       const placeholder = document.getElementById("trajectory-placeholder");
       if (!positions.length) {
         placeholder.hidden = false;
@@ -1869,9 +1343,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
     let pendingDecision = null;
 
     function updateDecisionActions() {
-      const decision = currentDecision();
-      document.getElementById("decision-status").textContent =
-        decision ? "当前意见：" + (DECISION_LABELS[decision.decision] || decision.decision) : "当前意见：未记录";
       for (const button of document.querySelectorAll("[data-decision]")) {
         button.classList.toggle("active", Boolean(pendingDecision && pendingDecision === button.dataset.decision));
       }
@@ -2575,11 +2046,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
         state.filter = document.getElementById("source-search").value;
         renderSources();
       });
-      document.getElementById("status-filter").addEventListener("change", (event) => {
-        state.status = event.target.value;
-        renderSources();
-      });
-      document.getElementById("report-select").addEventListener("change", renderReport);
       for (const button of document.querySelectorAll("[data-decision]")) {
         button.addEventListener("click", () => selectDecision(button.dataset.decision));
       }
@@ -2613,9 +2079,6 @@ PAGE_TEMPLATE = r"""<!doctype html>
       rgbVideo.addEventListener("ended", () => stopPlayback());
     }
 
-    renderMeta();
-    renderLineage();
-    renderStatusFilter();
     renderSources();
     renderSource();
     initTrajectoryCanvas();

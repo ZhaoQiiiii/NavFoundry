@@ -21,7 +21,7 @@ from video2data.core.stages.registry import REGISTRY
 def main(argv=None):
     p = argparse.ArgumentParser(description="统一数据管线；配置计划与实际运行证据分开")
     p.add_argument("action", choices=["operators", "plan", "inspect", "run", "resume", "verify",
-        "lineage", "replay-lineage", "init", "stages", "step", "result"])
+        "init", "stages", "step", "result"])
     source = p.add_mutually_exclusive_group()
     source.add_argument("--profile")
     source.add_argument("--config")
@@ -56,7 +56,7 @@ def main(argv=None):
     if args.action == "resume" and not args.run_id:
         p.error("resume requires explicit --run-id")
     allowed = {
-        "video_to_review": {"init","stages","step","result","inspect","run","resume","verify","lineage","replay-lineage"},
+        "video_to_review": {"init","stages","step","result","inspect","run","resume","verify"},
     }
     if args.action not in allowed[family]:
         p.error("action not supported by this workflow")

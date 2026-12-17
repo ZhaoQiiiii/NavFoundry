@@ -16,12 +16,10 @@ from scipy.spatial.transform import Rotation
 
 from video2data.core.shared.storage.local import (
     atomic_json,
-    inventory,
     safe_child,
     sha256,
 )
 from video2data.core.shared.contracts.sequence_bundle import (
-    SEQUENCE_EXPORT_RULES_VERSION,
     SEQUENCE_INDEX_SCHEMA_VERSION,
     SEQUENCE_RECORD_SCHEMA_VERSION,
     build_sequence_identity,
@@ -34,10 +32,44 @@ ROTATION_ATOL = 1e-3
 QUATERNION_ATOL = 1e-4
 
 
+def source_metadata_view(metadata):
+    """Keep only the small display metadata carried by the minimal index."""
+    if not isinstance(metadata, dict):
+        return None
+    view = {}
+    for key in ("title", "width", "height", "fps"):
+        value = metadata.get(key)
+        if key == "title":
+            if isinstance(value, str) and value.strip():
+                view[key] = value
+        elif key in {"width", "height"}:
+            if (isinstance(value, int) and not isinstance(value, bool)
+                    and value > 0):
+                view[key] = value
+        elif (isinstance(value, (int, float))
+              and not isinstance(value, bool)
+              and math.isfinite(float(value)) and float(value) > 0):
+            view[key] = value
+    return view or None
+
+
+def source_display_row(row):
+    """Project one grouped source row onto the minimal index fields."""
+    display = {"video_id": row["video_id"], "split": row["split"]}
+    origin_name = row.get("origin_name")
+    if isinstance(origin_name, str) and origin_name.strip():
+        display["origin_name"] = origin_name
+    metadata = source_metadata_view(row.get("source_metadata"))
+    if metadata is not None:
+        display["metadata"] = metadata
+    return display
+
+
 def sequence_source_rows(sources):
     """Group raw inputs by content identity, or accept already grouped rows."""
-    if all(isinstance(row, dict) and "video_id" in row and "aliases" in row
-           for row in sources):
+    grouped = all(isinstance(row, dict) and "video_id" in row
+                  and "aliases" in row for row in sources)
+    if grouped:
         rows = []
         for row in sources:
             copied = dict(row)
@@ -46,6 +78,17 @@ def sequence_source_rows(sources):
             rows.append(copied)
     else:
         rows = build_source_rows(sources)
+    incoming = {row.get("sha256"): row for row in sources
+                if isinstance(row, dict)}
+    for row in rows:
+        original = incoming.get(row["video_id"]) or {}
+        for key in ("origin_name", "source_metadata"):
+            if row.get(key) is None and original.get(key) is not None:
+                row[key] = original[key]
+        if not row.get("origin_name"):
+            aliases = row.get("aliases") or []
+            if aliases:
+                row["origin_name"] = Path(str(aliases[0])).name
     seen = set()
     for row in rows:
         if row["video_id"] in seen:
@@ -397,50 +440,27 @@ def write_sequence_data(staging_root, sources, clips, policy):
         write_sequence_record(folder, identity, clip, len(times), record_color)
 
         relative = identity["relative_path"]
-        files = {
-            "depth": relative + "/depth.npy",
-            "trajectory": relative + "/trajectory.npz",
-            "timestamps": relative + "/timestamps.npy",
-            "meta": relative + "/meta.json",
-            "record": relative + "/record.json",
-        }
-        if record_color:
-            files["rgb"] = relative + "/rgb.npy"
         written.append({
             "sequence_id": identity["sequence_id"],
             "video_id": clip["video_id"],
             "relative_path": relative,
+            "split": source["split"],
             "source_frame_range": [int(clip["source_frame_range"][0]),
                                    int(clip["source_frame_range"][1])],
-            "analysis_window_id": clip["analysis_window_id"],
-            "coordinate_domain": clip["coordinate_domain"],
-            "split": source["split"],
             "frames": int(len(times)),
-            "scale_status": "predicted_metric",
-            "geometry_status": clip.get("geometry_status"),
-            "shot_start": clip.get("shot_start"),
-            "start_reason": clip.get("start_reason"),
-            "end_reason": clip.get("end_reason"),
-            "time_gap_threshold_seconds": clip.get("time_gap_threshold_seconds"),
             "record_color": bool(record_color),
-            "intrinsics_source": intrinsics_source,
-            "native_intrinsics": bool(native_intrinsics),
-            "files": files,
         })
 
     counts = {
-        "inputs": sum(len(row.get("aliases") or []) for row in source_rows),
         "videos": len(source_rows),
         "sequences": len(written),
         "frames": sum(row["frames"] for row in written),
     }
     index = {
         "schema_version": SEQUENCE_INDEX_SCHEMA_VERSION,
-        "export_rules_version": SEQUENCE_EXPORT_RULES_VERSION,
-        "sources": [dict(row) for row in source_rows],
+        "sources": [source_display_row(row) for row in source_rows],
         "sequences": written,
         "counts": counts,
-        "files": inventory(sequences_root),
     }
     return {"index": index, "counts": counts,
             "rejected_sequences": rejected}

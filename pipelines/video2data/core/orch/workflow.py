@@ -350,7 +350,7 @@ class Workflow:
         """Bind one verified sequence package to this run and finish its lineage."""
         dataset_dir = Path(export_result["dataset_dir"])
         dataset_id = export_result["dataset_id"]
-        manifest_path = dataset_dir / "manifest.json"
+        manifest_path = dataset_dir / "dataset.json"
         manifest_sha256 = export_result.get("manifest_sha256")
         with locked(self.run / "run.lock"):
             receipt_root = self.run / "sequence_exports"
