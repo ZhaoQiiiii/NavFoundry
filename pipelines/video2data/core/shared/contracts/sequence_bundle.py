@@ -11,10 +11,10 @@ from pathlib import Path
 
 from video2data.core.shared.storage.local import digest
 
-SEQUENCE_RECORD_SCHEMA_VERSION = "zero-foundry/sequence"
+SEQUENCE_RECORD_SCHEMA_VERSION = "sequence"
 # Alias of shared.sequence_export.DATASET_INDEX_SCHEMA; kept local so this
 # contract module imports with only ``pipelines`` on PYTHONPATH.
-SEQUENCE_INDEX_SCHEMA_VERSION = "zero-foundry/sequence"
+SEQUENCE_INDEX_SCHEMA_VERSION = "sequence"
 SOURCE_LAYOUT_VERSION = "source-layout"
 SEQUENCE_EXPORT_RULES_VERSION = "sequence-export"
 SEQUENCE_DATA_FORMAT = "sequence"

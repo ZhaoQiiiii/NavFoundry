@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-SEQUENCE_SCHEMA = "zero-foundry/sequence"
+SEQUENCE_SCHEMA = "sequence"
 SEQUENCE_PRODUCERS = {"video2data", "scene2data"}
 QUATERNION_ATOL = 1e-4
 

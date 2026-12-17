@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-SEQUENCE_SCHEMA = "zero-foundry/sequence"
+SEQUENCE_SCHEMA = "sequence"
 TRAJECTORY_FIELDS = {"p": 3, "v": 3, "a": 3, "j": 3, "q": 4}
 META_FIELDS = {
     "depth_scale_m", "depth_invalid_value", "timestamps_unit",

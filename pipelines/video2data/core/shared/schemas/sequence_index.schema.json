@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://zerofoundry.invalid/schemas/sequence_index.schema.json",
   "title": "sequence_index",
-  "description": "Video2Data view of the shared zero-foundry/sequence dataset manifest.",
+  "description": "Video2Data view of the shared sequence dataset manifest.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -16,7 +16,7 @@
   ],
   "properties": {
     "schema": {
-      "const": "zero-foundry/sequence"
+      "const": "sequence"
     },
     "producer": {
       "const": "video2data"

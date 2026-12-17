@@ -13,7 +13,7 @@ from pathlib import Path
 
 from shared.sequence_data import validate_sequence
 
-DATASET_INDEX_SCHEMA = "zero-foundry/sequence"
+DATASET_INDEX_SCHEMA = "sequence"
 DATASET_INDEX_FILENAME = "dataset.json"
 PRODUCERS = ("video2data", "scene2data")
 

@@ -147,7 +147,7 @@ else:
     sequence_id = "target_%03d" % target_index
 
 payload = {
-    "schema": "zero-foundry/sequence",
+    "schema": "sequence",
     "status": os.environ["RECORD_STATUS"],
     "producer": "scene2data",
     "sequence_id": sequence_id,

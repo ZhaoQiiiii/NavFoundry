@@ -13,7 +13,7 @@ from shared.sequence_data import (
     validate_sequence,
 )
 
-SEQUENCE_SCHEMA = "zero-foundry/sequence"
+SEQUENCE_SCHEMA = "sequence"
 
 
 def sha256(path):

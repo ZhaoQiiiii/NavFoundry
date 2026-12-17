@@ -63,7 +63,7 @@ def test_loader_returns_unified_numpy_views(tmp_path):
         assert item["q"].dtype == np.float64
         assert item["v"].dtype == np.float64
         assert item["intrinsics"] is None
-        assert item["record"]["schema"] == "zero-foundry/sequence"
+        assert item["record"]["schema"] == "sequence"
     assert items["sequence_a"]["rgb"] is not None
     assert items["g001_t001"]["rgb"] is None
     assert items["g001_t001"]["depth"].shape == items["sequence_a"]["depth"].shape
@@ -84,7 +84,7 @@ def test_invalid_published_sequence_raises_on_access(tmp_path):
     broken = root / "broken"
     broken.mkdir(parents=True)
     (broken / "record.json").write_text(json.dumps({
-        "schema": "zero-foundry/sequence",
+        "schema": "sequence",
         "status": "ok",
     }), encoding="utf-8")
     dataset = load_sequence_dataset(root)

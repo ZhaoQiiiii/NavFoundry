@@ -26,7 +26,7 @@ from sample_summary import (  # noqa: E402
     require_published,
 )
 
-SEQUENCE_SCHEMA = "zero-foundry/sequence"
+SEQUENCE_SCHEMA = "sequence"
 
 
 def source_folders(source_dir):

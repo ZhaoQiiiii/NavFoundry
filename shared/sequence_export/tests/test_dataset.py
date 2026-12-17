@@ -15,7 +15,7 @@ from shared.sequence_export import (
     write_index_atomic,
 )
 
-SEQUENCE_SCHEMA = "zero-foundry/sequence"
+SEQUENCE_SCHEMA = "sequence"
 
 
 def sha256(path):
@@ -131,7 +131,7 @@ def test_build_index_computes_counts_and_validates(tmp_path):
             "record_color": False,
         }],
     )
-    assert index["schema"] == "zero-foundry/sequence"
+    assert index["schema"] == "sequence"
     assert index["producer"] == "scene2data"
     assert index["dataset_id"] == "InteriorGS"
     assert index["counts"] == {"sources": 1, "sequences": 1, "frames": 2}
@@ -414,5 +414,5 @@ def test_write_index_atomic_requires_existing_root(tmp_path):
 
 
 def test_constants_match_contract():
-    assert DATASET_INDEX_SCHEMA == "zero-foundry/sequence"
+    assert DATASET_INDEX_SCHEMA == "sequence"
     assert DATASET_INDEX_FILENAME == "dataset.json"

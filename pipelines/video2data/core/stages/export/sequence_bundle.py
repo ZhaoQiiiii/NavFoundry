@@ -1,4 +1,4 @@
-"""Atomic source-scoped sequence dataset export (zero-foundry/sequence).
+"""Atomic source-scoped sequence dataset export (sequence).
 
 Sequence files and one self-contained root review page are staged at package
 root alongside ``dataset.json``, validated independently, then renamed to

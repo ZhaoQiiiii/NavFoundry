@@ -10,7 +10,7 @@ import json
 import re
 from pathlib import Path
 
-SEQUENCE_SCHEMA = "zero-foundry/sequence"
+SEQUENCE_SCHEMA = "sequence"
 FLAT_TARGET_PATTERN = re.compile(r"^g(\d{3,})_t(\d{3,})$")
 DIGITS_PATTERN = re.compile(r"^\d+$")
 IDENTITY_FIELDS = ("group_id", "target_index", "sequence_id")
