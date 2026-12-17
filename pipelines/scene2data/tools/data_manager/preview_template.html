@@ -446,7 +446,7 @@ function sampleMatchesFilter(sample, mode) {
 }
 
 function updateDatasetStats() {
-  const scenes = manifest.scenes || [];
+  const scenes = manifest.sources || [];
   const published = scenes.reduce(
     (sum, scene) => sum + (scene.samples || [])
       .filter((sample) => sample.published === true).length, 0);
@@ -460,7 +460,7 @@ function updateDatasetStats() {
 }
 
 function renderSceneFilters() {
-  const scenes = manifest.scenes || [];
+  const scenes = manifest.sources || [];
   const counts = {
     all: scenes.length,
     finished: scenes.filter((scene) => scene.status === "finished").length,
@@ -517,7 +517,7 @@ function renderSceneList() {
   const list = byId("scene-list");
   const query = byId("scene-filter").value;
   list.textContent = "";
-  const visible = (manifest.scenes || []).filter(
+  const visible = (manifest.sources || []).filter(
     (scene) => sceneMatchesFilter(scene, query, sceneFilterMode));
   for (const scene of visible) {
     const button = document.createElement("button");
@@ -543,7 +543,7 @@ function renderSceneList() {
   if (!visible.length) {
     const empty = document.createElement("div");
     empty.className = "placeholder";
-    empty.textContent = (manifest.scenes || []).length
+    empty.textContent = (manifest.sources || []).length
       ? "没有匹配的场景" : "数据集没有场景";
     list.append(empty);
   }
@@ -732,8 +732,22 @@ function setSampleMessage(text, isError = false) {
   element.className = isError ? "hint error" : "hint";
 }
 
+function encodePathSegments(path) {
+  return String(path || "").split("/")
+    .filter((part) => part.length > 0)
+    .map((part) => encodeURIComponent(part))
+    .join("/");
+}
+
+function sampleUrl(sample) {
+  const prefix = currentScene.base_path
+    ? encodePathSegments(currentScene.base_path)
+    : encodeURIComponent(currentScene.name);
+  return `${prefix}/${encodePathSegments(sample.path)}`;
+}
+
 function sampleBase(sample) {
-  return `${encodeURIComponent(currentScene.name)}/${sample.path}`;
+  return sampleUrl(sample);
 }
 
 function updateFrameControls() {
@@ -1207,14 +1221,14 @@ for (const button of byId("sample-filters").querySelectorAll("button")) {
     renderSampleList();
   });
 }
-byId("dataset-meta").textContent = `${manifest.dataset} · 数据快照`;
+byId("dataset-meta").textContent = `${manifest.dataset_id} · 数据快照`;
 byId("depth-legend-gradient").style.background = depthLegendGradient();
 updateDatasetStats();
 renderSceneList();
 renderSampleList();
 renderTrajectoryPlaceholder("选择场景后加载 3D 场景");
 render3dgsButton();
-if (manifest.scenes.length) selectScene(manifest.scenes[0]);
+if (manifest.sources.length) selectScene(manifest.sources[0]);
 </script>
 <script type="importmap">
 {

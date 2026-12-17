@@ -6,18 +6,22 @@ import html
 import json
 import os
 import sys
-import time
 from pathlib import Path
 
 TOOLS_ROOT = Path(__file__).resolve().parents[1]
 DATA_MANAGER = Path(__file__).resolve().parent
-for path in (TOOLS_ROOT / "data_collection", DATA_MANAGER):
+REPO_ROOT = Path(__file__).resolve().parents[4]
+for path in (REPO_ROOT, TOOLS_ROOT / "data_collection", DATA_MANAGER):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
 from records_generator import build_records  # noqa: E402
+from shared.sequence_export import (  # noqa: E402
+    DATASET_INDEX_SCHEMA,
+    build_index,
+)
 
-SCHEMA = "zero-foundry/dataset-preview-v1"
+SCHEMA = DATASET_INDEX_SCHEMA
 TEMPLATE_PATH = Path(__file__).with_name("preview_template.html")
 
 
@@ -95,7 +99,8 @@ def scene_3dgs(dataset_dir, source_dir, scene_name):
 def build_manifest(dataset_dir, source_dir=None):
     dataset_dir = Path(dataset_dir)
     source_dir = Path(source_dir) if source_dir is not None else None
-    scenes = []
+    sources = []
+    sequences = []
     for scene_dir in sorted(
             (entry for entry in dataset_dir.iterdir() if entry.is_dir()),
             key=lambda entry: entry.name):
@@ -104,22 +109,43 @@ def build_manifest(dataset_dir, source_dir=None):
         collections = states.get("collections")
         if not isinstance(collections, dict):
             collections = {}
-        scenes.append({
+        samples = [
+            sample_entry(scene_dir, record)
+            for record in records.get("samples", [])
+        ]
+        sources.append({
+            "source_id": scene_dir.name,
             "name": scene_dir.name,
             "status": scene_status(records, states),
             "collections": collections,
             "3dgs": scene_3dgs(dataset_dir, source_dir, scene_dir.name),
-            "samples": [
-                sample_entry(scene_dir, record)
-                for record in records.get("samples", [])
-            ],
+            "samples": samples,
         })
-    return {
-        "schema": SCHEMA,
-        "dataset": dataset_dir.name,
-        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "scenes": scenes,
-    }
+        for record in records.get("samples", []):
+            if not record.get("published"):
+                continue
+            payload = read_json(
+                scene_dir / record["path"] / "record.json", {})
+            record_sequence_id = record["sequence_id"]
+            sequences.append({
+                "sequence_id": "%s/%s" % (scene_dir.name,
+                                          record_sequence_id),
+                "record_sequence_id": record_sequence_id,
+                "source_id": scene_dir.name,
+                "relative_path": "%s/%s" % (scene_dir.name, record["path"]),
+                "frames": payload.get("frames"),
+                "record_color": payload.get("record_color"),
+                "group_id": record["group_id"],
+                "target_index": record["target_index"],
+                "status": "ok",
+                "published": True,
+            })
+    return build_index(
+        producer="scene2data",
+        dataset_id=dataset_dir.name,
+        sources=sources,
+        sequences=sequences,
+    )
 
 
 def render_html(manifest, template_text, title):
@@ -131,19 +157,31 @@ def render_html(manifest, template_text, title):
             .replace("__MANIFEST__", manifest_json))
 
 
-def write_preview(dataset_dir, output, source_dir=None, template_path=None,
-                  title="Scene2Data Preview"):
-    dataset_dir = Path(dataset_dir)
+def write_preview_file(manifest, output, template_path=None,
+                       title="Scene2Data Preview"):
     output = Path(output)
     template_path = Path(template_path) if template_path else TEMPLATE_PATH
-    manifest = build_manifest(dataset_dir, source_dir)
     template_text = template_path.read_text(encoding="utf-8")
     payload = render_html(manifest, template_text, title)
     output.parent.mkdir(parents=True, exist_ok=True)
     tmp = output.with_name(output.name + ".tmp")
-    tmp.write_text(payload, encoding="utf-8")
-    os.replace(tmp, output)
+    try:
+        tmp.write_text(payload, encoding="utf-8")
+        os.replace(tmp, output)
+    except Exception:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
     return output
+
+
+def write_preview(dataset_dir, output, source_dir=None, template_path=None,
+                  title="Scene2Data Preview"):
+    manifest = build_manifest(dataset_dir, source_dir)
+    return write_preview_file(
+        manifest, output, template_path=template_path, title=title)
 
 
 def main(argv=None):

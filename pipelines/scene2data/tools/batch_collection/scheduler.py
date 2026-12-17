@@ -166,6 +166,16 @@ def _sort_group_ids(group_ids):
     return sorted(group_ids, key=lambda gid: (0, int(gid)) if str(gid).isdigit() else (1, str(gid)))
 
 
+def _maybe_export_batch(batch_dir, log=print):
+    try:
+        if str(TOOLS_ROOT) not in sys.path:
+            sys.path.insert(0, str(TOOLS_ROOT))
+        from data_manager.export_batch import export_batch_dataset
+        export_batch_dataset(Path(batch_dir))
+    except Exception as exc:
+        log(f"[scheduler] export failed: {exc}")
+
+
 def build_batch_manifest(batch_dir, batch_id, state, plan, closed_partial=False):
     batch_dir = Path(batch_dir)
     scenes = []
@@ -363,6 +373,7 @@ class Scheduler:
                 payload = build_batch_manifest(self.batch_dir, self.batch_id, self.state, self.plan)
                 self.state["closed"] = True
                 self.store.save(self.state)
+                _maybe_export_batch(self.batch_dir, self.log)
                 return payload
             self.store.save(self.state)
             return None
@@ -537,8 +548,10 @@ def close_batch(batch_dir, batch_id, partial=False):
                 cancelled.append(scene["scene_key"])
         state["closed"] = True
         store.save(state)
-        return build_batch_manifest(
+        payload = build_batch_manifest(
             batch_dir, batch_id, state, plan, closed_partial=bool(partial and cancelled))
+        _maybe_export_batch(batch_dir)
+        return payload
 
 
 def reconcile_containers(batch_id):

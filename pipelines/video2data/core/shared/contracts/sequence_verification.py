@@ -68,8 +68,16 @@ def verify_sequence_records(bundle_dir, index, errors):
             total_frames += row["frames"]
         except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
             errors.append("%s: %s" % (sequence_id, error))
-    if index["counts"]["frames"] != total_frames:
-        errors.append("sequence_counts_frames_mismatch")
+    counts = index.get("counts")
+    if not isinstance(counts, dict):
+        errors.append("sequence_counts_missing")
+    else:
+        if counts.get("sources") != len(index["sources"]):
+            errors.append("sequence_counts_sources_mismatch")
+        if counts.get("sequences") != len(index["sequences"]):
+            errors.append("sequence_counts_sequences_mismatch")
+        if counts.get("frames") != total_frames:
+            errors.append("sequence_counts_frames_mismatch")
 
 
 def verify_completeness(bundle_dir, index, errors):

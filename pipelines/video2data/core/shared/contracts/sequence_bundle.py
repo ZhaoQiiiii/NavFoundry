@@ -5,15 +5,16 @@ owns its own data files. Validation is payload only and never imports the
 writer, models or the workflow.
 """
 
+import math
 import re
 from pathlib import Path
 
-import jsonschema
-
-from video2data.core.shared.storage.local import digest, read_json
+from video2data.core.shared.storage.local import digest
 
 SEQUENCE_RECORD_SCHEMA_VERSION = "zero-foundry/sequence"
-SEQUENCE_INDEX_SCHEMA_VERSION = "zero-foundry/sequence-index"
+# Alias of shared.sequence_export.DATASET_INDEX_SCHEMA; kept local so this
+# contract module imports with only ``pipelines`` on PYTHONPATH.
+SEQUENCE_INDEX_SCHEMA_VERSION = "zero-foundry/sequence"
 SOURCE_LAYOUT_VERSION = "source-layout"
 SEQUENCE_EXPORT_RULES_VERSION = "sequence-export"
 SEQUENCE_DATA_FORMAT = "sequence"
@@ -34,14 +35,15 @@ WINDOW_POLICY_KEYS = {
     "history_min_points",
 }
 SCHEMA_DIRECTORY = Path(__file__).resolve().parents[1] / "schemas"
-SEQUENCE_INDEX_SCHEMA_PATH = SCHEMA_DIRECTORY / "sequence_index.schema.json"
-SCHEMA_CACHE = {}
-
-
-def contract_schema(path):
-    if path not in SCHEMA_CACHE:
-        SCHEMA_CACHE[path] = read_json(path)
-    return SCHEMA_CACHE[path]
+SOURCE_INDEX_FIELDS = {"source_id", "video_id", "split", "origin_name",
+                       "metadata"}
+SEQUENCE_INDEX_FIELDS = {
+    "sequence_id", "source_id", "video_id", "relative_path", "split",
+    "source_frame_range", "frames", "record_color",
+}
+SOURCE_SPLITS = {"train", "validation", "test"}
+SOURCE_METADATA_FIELDS = {"title", "width", "height", "fps"}
+SHA256_PATTERN = re.compile(r"^[a-f0-9]{64}$")
 
 
 def build_source_rows(inputs):
@@ -141,58 +143,120 @@ def build_sequence_dataset_identity(batch, policy):
             "identity": payload}
 
 
-def reject_schema(schema_path, payload, code):
-    try:
-        jsonschema.Draft202012Validator(
-            contract_schema(schema_path)).validate(payload)
-    except jsonschema.ValidationError as error:
-        raise ValueError(code + ": " + error.message) from None
+def validate_source_metadata(metadata):
+    if not isinstance(metadata, dict):
+        raise ValueError("sequence_index_invalid: metadata must be an object")
+    extra = set(metadata) - SOURCE_METADATA_FIELDS
+    if extra:
+        raise ValueError("sequence_index_invalid: metadata fields unknown: "
+                         + ", ".join(sorted(extra)))
+    if "title" in metadata and not isinstance(metadata["title"], str):
+        raise ValueError("sequence_index_invalid: metadata.title must be a string")
+    for key in ("width", "height"):
+        if key in metadata:
+            value = metadata[key]
+            if (isinstance(value, bool) or not isinstance(value, int)
+                    or value < 1):
+                raise ValueError(
+                    "sequence_index_invalid: metadata.%s must be a positive integer"
+                    % key)
+    if "fps" in metadata:
+        value = metadata["fps"]
+        if (isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value)) or value <= 0):
+            raise ValueError(
+                "sequence_index_invalid: metadata.fps must be positive")
+
+
+def validate_source_row(source):
+    if not isinstance(source, dict):
+        raise ValueError("sequence_index_invalid: source row must be an object")
+    extra = set(source) - SOURCE_INDEX_FIELDS
+    if extra:
+        raise ValueError("sequence_index_invalid: source fields unknown: "
+                         + ", ".join(sorted(extra)))
+    for key in ("source_id", "video_id", "split"):
+        if key not in source:
+            raise ValueError("sequence_index_invalid: source missing " + key)
+    video_id = source["video_id"]
+    if not isinstance(video_id, str) or not SHA256_PATTERN.fullmatch(video_id):
+        raise ValueError(
+            "sequence_index_invalid: source video_id must be a SHA-256")
+    if source["source_id"] != video_id:
+        raise ValueError(
+            "sequence_index_invalid: source_id must equal video_id")
+    if (not isinstance(source["split"], str)
+            or source["split"] not in SOURCE_SPLITS):
+        raise ValueError(
+            "sequence_index_invalid: source split must be train, validation, or test")
+    if "origin_name" in source and (
+            not isinstance(source["origin_name"], str)
+            or not source["origin_name"]):
+        raise ValueError(
+            "sequence_index_invalid: source origin_name must be a non-empty string")
+    if "metadata" in source:
+        validate_source_metadata(source["metadata"])
+
+
+def validate_sequence_row(row):
+    if not isinstance(row, dict):
+        raise ValueError("sequence_index_invalid: sequence row must be an object")
+    extra = set(row) - SEQUENCE_INDEX_FIELDS
+    if extra:
+        raise ValueError("sequence_index_invalid: sequence fields unknown: "
+                         + ", ".join(sorted(extra)))
+    missing = SEQUENCE_INDEX_FIELDS - set(row)
+    if missing:
+        raise ValueError("sequence_index_invalid: sequence missing "
+                         + ", ".join(sorted(missing)))
+    sequence_id = row["sequence_id"]
+    video_id = row["video_id"]
+    if (not isinstance(sequence_id, str)
+            or not SEQUENCE_ID_PATTERN.fullmatch(sequence_id)):
+        raise ValueError(
+            "sequence_index_invalid: sequence_id must match sequence_<24hex>")
+    if not isinstance(video_id, str) or not SHA256_PATTERN.fullmatch(video_id):
+        raise ValueError(
+            "sequence_index_invalid: sequence video_id must be a SHA-256")
+    if row["source_id"] != video_id:
+        raise ValueError(
+            "sequence_index_invalid: sequence source_id must equal video_id")
+    if (not isinstance(row["split"], str)
+            or row["split"] not in SOURCE_SPLITS):
+        raise ValueError(
+            "sequence_index_invalid: sequence split must be train, validation, or test")
+    relative_path = row["relative_path"]
+    expected = source_sequence_path(video_id, sequence_id)
+    if not isinstance(relative_path, str) \
+            or relative_path != expected \
+            or not SEQUENCE_PATH_PATTERN.fullmatch(relative_path):
+        raise ValueError("sequence_index_path_mismatch: " + sequence_id)
+    frames = row["frames"]
+    if isinstance(frames, bool) or not isinstance(frames, int) or frames < 2:
+        raise ValueError("sequence_index_frames_invalid: " + sequence_id)
+    source_range = row["source_frame_range"]
+    if (not isinstance(source_range, list) or len(source_range) != 2
+            or any(isinstance(value, bool) or not isinstance(value, int)
+                   for value in source_range)
+            or source_range[0] < 0 or source_range[1] < 1):
+        raise ValueError(
+            "sequence_index_invalid: source_frame_range must be [start, end)")
+    if source_range[1] - source_range[0] != frames:
+        raise ValueError("sequence_index_range_mismatch: " + sequence_id)
+    if not isinstance(row["record_color"], bool):
+        raise ValueError(
+            "sequence_index_invalid: record_color must be a boolean")
 
 
 def validate_sequence_index(payload):
-    """Validate the minimal source-scoped sequence index."""
-    if not isinstance(payload, dict) \
-            or payload.get("schema_version") != SEQUENCE_INDEX_SCHEMA_VERSION:
-        raise ValueError("sequence_index_invalid")
-    reject_schema(SEQUENCE_INDEX_SCHEMA_PATH, payload,
-                  "sequence_index_invalid")
-
-    source_ids = set()
+    """Validate the video2data manifest against the shared + video contract."""
+    from shared.sequence_export import validate_index as validate_shared_index
+    validate_shared_index(payload)
+    if payload.get("producer") != "video2data":
+        raise ValueError(
+            "sequence_index_invalid: producer must be video2data")
     for source in payload["sources"]:
-        video_id = source["video_id"]
-        if video_id in source_ids:
-            raise ValueError("sequence_index_duplicate_source: " + video_id)
-        source_ids.add(video_id)
-
-    sequence_ids, relative_paths = set(), set()
-    frames = 0
+        validate_source_row(source)
     for row in payload["sequences"]:
-        sequence_id = row["sequence_id"]
-        if sequence_id in sequence_ids:
-            raise ValueError("sequence_index_duplicate_sequence: "
-                             + sequence_id)
-        sequence_ids.add(sequence_id)
-        video_id = row["video_id"]
-        if video_id not in source_ids:
-            raise ValueError("sequence_index_unknown_video: " + video_id)
-        expected = source_sequence_path(video_id, sequence_id)
-        if row["relative_path"] != expected \
-                or not SEQUENCE_PATH_PATTERN.fullmatch(
-                    row["relative_path"]):
-            raise ValueError("sequence_index_path_mismatch: " + sequence_id)
-        if row["relative_path"] in relative_paths:
-            raise ValueError("sequence_index_duplicate_path: "
-                             + row["relative_path"])
-        relative_paths.add(row["relative_path"])
-        start, end = row["source_frame_range"]
-        if end - start != row["frames"]:
-            raise ValueError("sequence_index_range_mismatch: " + sequence_id)
-        if row["frames"] < 2:
-            raise ValueError("sequence_index_frames_invalid: " + sequence_id)
-        frames += row["frames"]
-
-    counts = payload["counts"]
-    if (counts["videos"] != len(payload["sources"])
-            or counts["sequences"] != len(payload["sequences"])
-            or counts["frames"] != frames):
-        raise ValueError("sequence_index_counts_mismatch")
+        validate_sequence_row(row)

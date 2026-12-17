@@ -52,7 +52,9 @@ if [ "${#COLLECT_ARGS[@]}" -gt 0 ]; then
     exit 2
 fi
 
-source "$COLLECTION_ROOT/config.sh"
+if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
+    exec bash "$REPO_ROOT/pipelines/scene2data/runtime/utils/config_entry.sh" exec "$0" "$@"
+fi
 
 if [ "${COLLECT_BATCH_MODE:-0}" = "1" ]; then
     exec bash "$RUNTIME_ROOT/utils/batch.sh"
@@ -60,13 +62,29 @@ fi
 
 case "$COLLECT_MODE" in
     scene)
-        exec bash "$RUNTIME_ROOT/utils/scene_entry.sh"
+        COLLECT_RC=0
+        bash "$RUNTIME_ROOT/utils/scene_entry.sh" || COLLECT_RC=$?
         ;;
     dataset)
-        exec bash "$RUNTIME_ROOT/utils/dataset_entry.sh"
+        COLLECT_RC=0
+        bash "$RUNTIME_ROOT/utils/dataset_entry.sh" || COLLECT_RC=$?
         ;;
     *)
         echo "错误: 未知采集模式: $COLLECT_MODE" >&2
         exit 2
         ;;
 esac
+
+DATASET_OUTPUT_DIR="$DATA_OUTPUT_DIR/$DATASET_NAME"
+if [ -d "$DATASET_OUTPUT_DIR" ]; then
+    EXPORT_RC=0
+    "$COLLECTION_PYTHON_BIN" "$TOOLS_ROOT/data_manager/export_dataset.py" \
+        --dataset-dir "$DATASET_OUTPUT_DIR" \
+        --source-dir "$DATASETS_DIR/$DATASET_NAME" \
+        || EXPORT_RC=$?
+    if [ "$EXPORT_RC" -ne 0 ]; then
+        echo "[Export] 警告: 数据集索引刷新失败 (exit $EXPORT_RC)，不影响采集退出码" >&2
+    fi
+fi
+
+exit "$COLLECT_RC"

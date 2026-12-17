@@ -2,30 +2,41 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://zerofoundry.invalid/schemas/sequence_index.schema.json",
   "title": "sequence_index",
+  "description": "Video2Data view of the shared zero-foundry/sequence dataset manifest.",
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "schema_version",
+    "schema",
+    "producer",
     "dataset_id",
+    "generated_at",
     "sources",
     "sequences",
     "counts"
   ],
   "properties": {
-    "schema_version": {
-      "const": "zero-foundry/sequence-index"
+    "schema": {
+      "const": "zero-foundry/sequence"
+    },
+    "producer": {
+      "const": "video2data"
     },
     "dataset_id": {
       "type": "string",
-      "pattern": "^dataset_[a-f0-9]{24}$"
+      "minLength": 1
+    },
+    "generated_at": {
+      "type": "string",
+      "minLength": 1
     },
     "sources": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["video_id", "split"],
+        "required": ["source_id", "video_id", "split"],
         "properties": {
+          "source_id": {"$ref": "#/$defs/sha256"},
           "video_id": {"$ref": "#/$defs/sha256"},
           "split": {"enum": ["train", "validation", "test"]},
           "origin_name": {"type": "string", "minLength": 1},
@@ -49,6 +60,7 @@
         "additionalProperties": false,
         "required": [
           "sequence_id",
+          "source_id",
           "video_id",
           "relative_path",
           "split",
@@ -61,6 +73,7 @@
             "type": "string",
             "pattern": "^sequence_[a-f0-9]{24}$"
           },
+          "source_id": {"$ref": "#/$defs/sha256"},
           "video_id": {"$ref": "#/$defs/sha256"},
           "relative_path": {
             "type": "string",
@@ -84,9 +97,9 @@
     "counts": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["videos", "sequences", "frames"],
+      "required": ["sources", "sequences", "frames"],
       "properties": {
-        "videos": {"type": "integer", "minimum": 0},
+        "sources": {"type": "integer", "minimum": 0},
         "sequences": {"type": "integer", "minimum": 0},
         "frames": {"type": "integer", "minimum": 0}
       }

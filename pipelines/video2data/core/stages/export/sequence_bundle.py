@@ -1,4 +1,4 @@
-"""Atomic source-scoped sequence dataset export (zero-foundry/sequence-index).
+"""Atomic source-scoped sequence dataset export (zero-foundry/sequence).
 
 Sequence files and one self-contained root review page are staged at package
 root alongside ``dataset.json``, validated independently, then renamed to
@@ -10,8 +10,8 @@ import shutil
 import uuid
 from pathlib import Path
 
+from shared.sequence_export import write_index_atomic
 from video2data.core.shared.storage.local import (
-    atomic_json,
     digest,
     read_json,
     sha256,
@@ -23,7 +23,6 @@ from video2data.core.shared.contracts.sequence_bundle import (
     SEQUENCE_INDEX_PATH,
     SEQUENCE_DATA_FORMAT,
     build_sequence_dataset_identity,
-    validate_sequence_index,
 )
 from video2data.core.shared.contracts.sequence_verification import (
     verify_sequence_dataset,
@@ -102,11 +101,9 @@ def export_sequence_dataset(run_snapshot, output_root, policy):
             run_snapshot.get("clips") or [], sequence_policy)
         index = writer_result["index"]
         index["dataset_id"] = dataset_id
-        validate_sequence_index(index)
         write_review_page(staging, index, run_snapshot)
 
-        index_path = staging / SEQUENCE_INDEX_PATH
-        atomic_json(index_path, index)
+        write_index_atomic(staging, index)
         verification = verify_sequence_dataset(staging)
         if not verification["passed"]:
             raise ValueError("sequence_bundle_verification_failed: "

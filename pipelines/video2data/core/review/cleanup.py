@@ -124,7 +124,7 @@ def apply_review_decisions(dataset_dir, video_id, decisions):
             if row["sequence_id"] not in rejected_id_set]
     index["sequences"] = kept
     index["counts"] = {
-        "videos": len(index["sources"]),
+        "sources": len(index["sources"]),
         "sequences": len(kept),
         "frames": sum(row["frames"] for row in kept),
     }

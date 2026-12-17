@@ -19,13 +19,13 @@ from video2data.core.shared.storage.local import (
     safe_child,
     sha256,
 )
+from shared.sequence_data.normalize import normalize_pose_sequence
+from shared.sequence_export import build_index
 from video2data.core.shared.contracts.sequence_bundle import (
-    SEQUENCE_INDEX_SCHEMA_VERSION,
     SEQUENCE_RECORD_SCHEMA_VERSION,
     build_sequence_identity,
     build_source_rows,
 )
-from shared.sequence_data.normalize import normalize_pose_sequence
 from video2data.core.stages.export.source_splits import assign_source_splits
 
 DEPTH_CHUNK_FRAMES = 32
@@ -56,7 +56,8 @@ def source_metadata_view(metadata):
 
 def source_display_row(row):
     """Project one grouped source row onto the minimal index fields."""
-    display = {"video_id": row["video_id"], "split": row["split"]}
+    display = {"source_id": row["video_id"],
+               "video_id": row["video_id"], "split": row["split"]}
     origin_name = row.get("origin_name")
     if isinstance(origin_name, str) and origin_name.strip():
         display["origin_name"] = origin_name
@@ -446,6 +447,7 @@ def write_sequence_data(staging_root, sources, clips, policy):
         relative = identity["relative_path"]
         written.append({
             "sequence_id": identity["sequence_id"],
+            "source_id": clip["video_id"],
             "video_id": clip["video_id"],
             "relative_path": relative,
             "split": source["split"],
@@ -455,16 +457,11 @@ def write_sequence_data(staging_root, sources, clips, policy):
             "record_color": bool(record_color),
         })
 
-    counts = {
-        "videos": len(source_rows),
-        "sequences": len(written),
-        "frames": sum(row["frames"] for row in written),
-    }
-    index = {
-        "schema_version": SEQUENCE_INDEX_SCHEMA_VERSION,
-        "sources": [source_display_row(row) for row in source_rows],
-        "sequences": written,
-        "counts": counts,
-    }
-    return {"index": index, "counts": counts,
+    index = build_index(
+        producer="video2data",
+        dataset_id=policy.get("dataset_id", "dataset_" + "0" * 24),
+        sources=[source_display_row(row) for row in source_rows],
+        sequences=written,
+    )
+    return {"index": index, "counts": index["counts"],
             "rejected_sequences": rejected}
