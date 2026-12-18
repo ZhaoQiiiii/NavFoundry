@@ -88,3 +88,23 @@ def test_render_sequence_clears_3dgs_view_when_no_sequence_is_selected():
     end = text.index("function renderSequenceMedia", start)
     branch = text[start:end]
     assert "scene3dgsViewer.setView(null)" in branch
+
+
+def test_shared_review_template_formats_fps_and_centers_trajectory_plot():
+    text = REVIEW_TEMPLATE_PATH.read_text(encoding="utf-8")
+    assert "function formatFps" in text
+    assert "formatFps(media.fps)" in text
+    assert "formatFps(meta.fps)" in text
+    assert "Array.isArray(source.facts)" in text
+    assert "function trajectoryPlotOrigin" in text
+    assert "trajectoryView.plotOrigin" in text
+    assert "function toPlotPoint" in text
+    assert "gridCenter = [0, 0, gridZ]" in text
+    assert "Math.min(boundsMin[0], 0)" not in text
+    assert 'queueAxisLabel([0, 0, 0], "0"' not in text
+
+
+def test_shared_review_template_reports_missing_3dgs_file():
+    text = REVIEW_TEMPLATE_PATH.read_text(encoding="utf-8")
+    assert 'error.code === "missing_3dgs"' in text
+    assert 'textValue("missing_3dgs", "未找到 3DGS 文件")' in text

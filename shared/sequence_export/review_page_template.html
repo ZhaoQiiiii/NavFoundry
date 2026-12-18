@@ -468,6 +468,7 @@
         up: [0, -1, 0],
         right: [1, 0, 0],
       },
+      plotOrigin: [0, 0, 0],
       fraction: 0,
       yaw: 0.75,
       pitch: 0.42,
@@ -640,7 +641,7 @@
       document.getElementById("clip-meta-size").textContent =
         media.width && media.height ? media.width + "×" + media.height : "—";
       document.getElementById("clip-meta-fps").textContent =
-        media.fps ? media.fps + " fps" : "—";
+        formatFps(media.fps);
       container.hidden = false;
     }
 
@@ -748,6 +749,11 @@
         }).catch((error) => {
           if (token !== sourceViewerToken) return;
           scenePlaceholder.hidden = false;
+          if (error && error.code === "missing_3dgs") {
+            scenePlaceholder.textContent =
+              textValue("missing_3dgs", "未找到 3DGS 文件");
+            return;
+          }
           scenePlaceholder.textContent = textValue("load_failed", "加载失败") +
             ": " + (error && error.message ? error.message : String(error));
         });
@@ -780,12 +786,14 @@
         (total, sequence) => total + (Number(sequence.frames) || 0), 0);
       const defaultEntries = [
         ["分辨率", meta.width && meta.height ? meta.width + "×" + meta.height : "—"],
-        ["帧率", meta.fps ? meta.fps + " fps" : "—"],
+        ["帧率", formatFps(meta.fps)],
         ["片段", sequences.length + " clips"],
         ["帧数", totalFrames + " frames"],
       ];
-      const entries = Array.isArray(source.facts) && source.facts.length
-        ? source.facts.map((row) => [String(row[0]), String(row[1])])
+      const entries = Array.isArray(source.facts)
+        ? source.facts
+          .filter((row) => Array.isArray(row) && row.length >= 2)
+          .map((row) => [String(row[0]), String(row[1])])
         : defaultEntries;
       for (const [label, value] of entries) {
         const tag = document.createElement("span");
@@ -798,7 +806,8 @@
         tag.append(labelNode, valueNode);
         tags.append(tag);
       }
-      facts.append(title, tags);
+      facts.append(title);
+      if (entries.length) facts.append(tags);
     }
 
     function renderSourceNotes(source) {
@@ -1421,6 +1430,16 @@
       resize();
     }
 
+    function trajectoryPlotOrigin(bounds, radius) {
+      const centerX = (bounds.min[0] + bounds.max[0]) / 2;
+      const centerY = (bounds.min[1] + bounds.max[1]) / 2;
+      const threshold = Math.max(radius * 2, 10);
+      let originZ = 0;
+      if (bounds.min[2] > threshold) originZ = bounds.min[2];
+      else if (bounds.max[2] < -threshold) originZ = bounds.max[2];
+      return [centerX, centerY, originZ];
+    }
+
     function fitTrajectory() {
       const positions = trajectoryView.positions;
       if (!positions.length) {
@@ -1438,12 +1457,14 @@
       const center = [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2];
       const dx = maxX - minX, dy = maxY - minY, dz = maxZ - minZ;
       const radius = Math.max(Math.sqrt(dx * dx + dy * dy + dz * dz) / 2, 1e-3);
-      trajectoryView.target = center;
-      trajectoryView.radius = radius;
-      trajectoryView.bounds = {
+      const bounds = {
         min: [minX, minY, minZ],
         max: [maxX, maxY, maxZ],
       };
+      trajectoryView.target = center;
+      trajectoryView.radius = radius;
+      trajectoryView.bounds = bounds;
+      trajectoryView.plotOrigin = trajectoryPlotOrigin(bounds, radius);
       trajectoryView.yaw = 0.75;
       trajectoryView.pitch = 0.42;
       trajectoryView.distance = radius * 2.6;
@@ -1488,14 +1509,28 @@
       return values.length ? values : [minimum];
     }
 
-    function formatAxisTick(value) {
+    function formatAxisTick(value, step = 0) {
       if (!Number.isFinite(value)) return "";
       const normalized = Math.abs(value) < 1e-9 ? 0 : value;
       const magnitude = Math.abs(normalized);
-      const digits = magnitude >= 10 ? 0 : (magnitude >= 1 ? 1 : 2);
+      let digits = magnitude >= 10 ? 0 : (magnitude >= 1 ? 1 : 2);
+      if (step > 0) {
+        const stepDigits = Math.max(
+          0, Math.min(6, Math.ceil(-Math.log10(step) - 1e-9)));
+        digits = Math.max(digits, stepDigits);
+      }
       return normalized.toFixed(digits)
         .replace(/\.0+$/, "")
         .replace(/(\.\d*?)0+$/, "$1");
+    }
+
+    function formatFps(value) {
+      if (typeof value === "string" && value.trim()) {
+        const numeric = Number(value);
+        return Number.isFinite(numeric) ? numeric.toFixed(1) + " fps" : "—";
+      }
+      if (typeof value !== "number" || !Number.isFinite(value)) return "—";
+      return value.toFixed(1) + " fps";
     }
 
     function formatReadoutNumber(value, digits = 2) {
@@ -1572,7 +1607,20 @@
       ctx.clearRect(0, 0, width, height);
       const positions = trajectoryView.positions;
       if (!positions.length) return;
-      const target = trajectoryView.target;
+      const bounds = trajectoryView.bounds || trajectoryBounds(positions);
+      const radius = trajectoryView.radius;
+      const ratio = trajectoryView.pixelRatio || 1;
+      const origin = Array.isArray(trajectoryView.plotOrigin)
+        ? trajectoryView.plotOrigin
+        : trajectoryPlotOrigin(bounds, radius);
+      function toPlotPoint(point) {
+        return [
+          point[0] - origin[0],
+          point[1] - origin[1],
+          point[2] - origin[2],
+        ];
+      }
+      const target = toPlotPoint(trajectoryView.target);
       const distance = trajectoryView.distance;
       const cosPitch = Math.cos(trajectoryView.pitch);
       const sinPitch = Math.sin(trajectoryView.pitch);
@@ -1624,14 +1672,11 @@
         ctx.lineTo(pb[0], pb[1]);
         ctx.stroke();
       };
-      const radius = trajectoryView.radius;
-      const ratio = trajectoryView.pixelRatio || 1;
-      const bounds = trajectoryView.bounds || trajectoryBounds(positions);
-      const boundsMin = bounds.min;
-      const boundsMax = bounds.max;
       const gridZ = 0;
       const gridHalf = Math.max(radius * 1.4, 1e-3);
-      const gridCenter = [target[0], target[1], gridZ];
+      const gridCenter = [0, 0, gridZ];
+      const localMin = toPlotPoint(bounds.min);
+      const localMax = toPlotPoint(bounds.max);
       ctx.globalAlpha = 0.45;
       for (let index = -5; index <= 5; index += 1) {
         const offset = gridHalf * index / 5;
@@ -1664,49 +1709,59 @@
       const addTickCandidate = (axis, point, text, color, offsetX, offsetY) => {
         tickCandidates[axis].push({point, text, color, offsetX, offsetY});
       };
-      const xMin = Math.min(boundsMin[0], 0);
-      const xMax = Math.max(boundsMax[0], 0);
-      const yMin = Math.min(boundsMin[1], 0);
-      const yMax = Math.max(boundsMax[1], 0);
-      const zMin = Math.min(boundsMin[2], 0);
-      const zMax = Math.max(boundsMax[2], 0);
+      const xMin = Math.min(localMin[0], 0);
+      const xMax = Math.max(localMax[0], 0);
+      const yMin = Math.min(localMin[1], 0);
+      const yMax = Math.max(localMax[1], 0);
+      const zMin = Math.min(localMin[2], 0);
+      const zMax = Math.max(localMax[2], zMin + Math.max(radius * 0.25, 0.25));
+      const xTicks = axisTickValues(xMin, xMax);
+      const yTicks = axisTickValues(yMin, yMax);
+      const zTicks = axisTickValues(zMin, zMax);
+      const tickStep = (values) => values.length > 1
+        ? Math.abs(values[1] - values[0]) : 0;
+      const xStep = tickStep(xTicks);
+      const yStep = tickStep(yTicks);
+      const zStep = tickStep(zTicks);
       drawSegment([xMin - axisExtension, 0, 0], [xMax + axisExtension, 0, 0],
         axisColors.x, axisLineWidth);
-      for (const value of axisTickValues(xMin, xMax)) {
+      for (const value of xTicks) {
         const point = [value, 0, 0];
         drawSegment(point, [value, -tickLength, 0], axisColors.x, tickLineWidth);
         if (Math.abs(value) > 1e-9) {
-          addTickCandidate("x", point, formatAxisTick(value), axisColors.x,
-            0, fontPx + 4 * ratio);
+          addTickCandidate("x", point,
+            formatAxisTick(origin[0] + value, xStep),
+            axisColors.x, 0, fontPx + 4 * ratio);
         }
       }
       queueAxisLabel([xMax + axisExtension, 0, 0], "X (m)",
         axisColors.x, 0, -fontPx * 1.1, true);
       drawSegment([0, 0, zMin - axisExtension], [0, 0, zMax + axisExtension],
         axisColors.z, axisLineWidth);
-      for (const value of axisTickValues(zMin, zMax)) {
+      for (const value of zTicks) {
         const point = [0, 0, value];
         drawSegment(point, [0, -tickLength, value], axisColors.z, tickLineWidth);
         if (Math.abs(value) > 1e-9) {
-          addTickCandidate("z", point, formatAxisTick(value), axisColors.z,
-            6 * ratio, -fontPx * 0.5);
+          addTickCandidate("z", point,
+            formatAxisTick(origin[2] + value, zStep),
+            axisColors.z, 6 * ratio, -fontPx * 0.5);
         }
       }
       queueAxisLabel([0, 0, zMax + axisExtension], "Z (m)",
         axisColors.z, 4 * ratio, -4 * ratio, true);
       drawSegment([0, yMin - axisExtension, 0], [0, yMax + axisExtension, 0],
         axisColors.y, axisLineWidth);
-      for (const value of axisTickValues(yMin, yMax)) {
+      for (const value of yTicks) {
         const point = [0, value, 0];
         drawSegment(point, [tickLength, value, 0], axisColors.y, tickLineWidth);
         if (Math.abs(value) > 1e-9) {
-          addTickCandidate("y", point, formatAxisTick(value), axisColors.y,
-            6 * ratio, 0);
+          addTickCandidate("y", point,
+            formatAxisTick(origin[1] + value, yStep),
+            axisColors.y, 6 * ratio, 0);
         }
       }
       queueAxisLabel([0, yMax + axisExtension, 0],
         "Y (m)", axisColors.y, 4 * ratio, -fontPx, true);
-      queueAxisLabel([0, 0, 0], "0", "#475569", -fontPx * 0.8, fontPx * 0.9);
       for (const axis of ["x", "y", "z"]) {
         const candidates = tickCandidates[axis];
         const chosen = [];
@@ -1742,7 +1797,7 @@
           });
         }
       }
-      const projected = positions.map(project);
+      const projected = positions.map((point) => project(toPlotPoint(point)));
       for (let index = 1; index < positions.length; index += 1) {
         if (!projected[index - 1] || !projected[index]) continue;
         const progress = index / Math.max(1, positions.length - 1);
@@ -1764,7 +1819,8 @@
       drawDot(projected[0], "#16a34a", 5);
       drawDot(projected[projected.length - 1], "#2563eb", 5);
       const fractionIndex = Math.round(trajectoryView.fraction * (positions.length - 1));
-      const currentPoint = positions[Math.max(0, Math.min(positions.length - 1, fractionIndex))];
+      const currentPoint = toPlotPoint(
+        positions[Math.max(0, Math.min(positions.length - 1, fractionIndex))]);
       const currentProjected = project(currentPoint);
       if (trajectoryView.quaternions && trajectoryView.quaternions.length === positions.length) {
         const quat = trajectoryView.quaternions[Math.max(0, Math.min(positions.length - 1, fractionIndex))];
