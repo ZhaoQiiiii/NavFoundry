@@ -17,7 +17,8 @@
 - `preview_3dgs.js` — Scene2Data 浏览器端真实 Gaussian Splatting 渲染器（仅注入 Scene2Data 页面）：基于 `vendor/gaussian-splats-3d.bundle.min.js` 提供的 `GaussianSplats3D` + Three.js WebGL2 渲染完整 3DGS PLY（位置/旋转/缩放/opacity/SH），支持拖拽旋转、滚轮缩放和重置视角；初始/重置视角优先使用共享轨迹 payload 的 `view` 提示沿轨迹朝向；软链缺失、目标文件不存在时窗口显示 `未找到 3DGS 文件`，其他加载失败显示失败原因，不影响其他预览。渲染器完全离线内置，不依赖 CDN 或 SharedArrayBuffer。
 - `export_dataset.py` — 原地导出数据集级 `dataset.json` + `review.html`：通过 `shared.sequence_export` 校验所有被索引 sequence 并原子替换；`collect.sh` 在采集结束时自动调用，失败只向 stderr 警告且不改变采集退出码。
 - `export_batch.py` — 读取批次 `manifests/batch-v1.json`、已提交组 Manifest 与 `artifacts/<scene_key>/<group_id>/...`，在批次目录生成同样的 `dataset.json` + `review.html`；同时按 `batch_plan.json` 的场景目录在 `preview_3dgs/` 下创建场景 `3dgs.ply` 的相对软链并写入 `source["3dgs"]`，不复制大文件。调度器在批次冻结/关闭时尽力调用，失败只记录 `[scheduler] export failed`，不影响批次结果。批次预览用 `source.base_path` 拼接样本 URL。
-- `preview_server.py` — 预览页静态服务器；支持 `OPTIONS`/CORS 预检和 `Cache-Control: no-store`，供 `scripts/view.sh` 本地/远端启动。
+- `review.py` — 本地复核服务器：复用 Video2Data 的 review 流程，启动 `review.html` 并注入决策桥接；通过 `POST /api/process` 应用 keep/reject 决策，删除被 reject 的 sequence 目录并原子更新 `dataset.json` 与 `review.html`。
+- `preview_server.py` — 预览页静态服务器；支持 `OPTIONS`/CORS 预检和 `Cache-Control: no-store`，用于独立静态预览。
 
 ## 数据预览
 
@@ -30,7 +31,7 @@ python pipelines/scene2data/tools/data_manager/preview_builder.py \
   --output "$DATA_OUTPUT_ROOT/InteriorGS/review.html"
 ```
 
-`--source-dir` 用于在 `dataset.json` 中记录场景 `3dgs` 相对路径，并在预览页右侧 3DGS 窗口加载对应 `3dgs.ply`（Video2Data 的同一位置显示原始视频）。生成的 HTML 必须通过静态 HTTP 服务打开，不能用 `file://`；推荐用 `scripts/view.sh` 启动本地/远端服务。预览页与 Video2Data 复核页共用同一套模板与布局：左侧来源/场景列表，中间 2D 轨迹与 RGB/深度序列，右侧列为 3DGS 场景窗口及人工 keep/reject 复核面板；彩色面板在没有 `rgb.npy` 时显示 `未采集彩色图`。
+`--source-dir` 用于在 `dataset.json` 中记录场景 `3dgs` 相对路径，并在预览页右侧 3DGS 窗口加载对应 `3dgs.ply`（Video2Data 的同一位置显示原始视频）。生成的 HTML 必须通过 HTTP 服务打开，不能用 `file://`；推荐用 `scripts/review.sh --dataset <dataset>` 启动本地复核服务并应用复核决策。预览页与 Video2Data 复核页共用同一套模板与布局：左侧来源/场景列表，中间 2D 轨迹与 RGB/深度序列，右侧列为 3DGS 场景窗口及人工 keep/reject 复核面板；彩色面板在没有 `rgb.npy` 时显示 `未采集彩色图`。
 
 同一数据集可原地生成共享索引与预览（校验通过后原子写入，失败不会留下半成品）：
 

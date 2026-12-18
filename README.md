@@ -1,10 +1,28 @@
 # ZeroFoundry
 
-ZeroFoundry is a drone data pipeline repository with two independent modules.
+ZeroFoundry is a drone data pipeline repository for collecting navigation data, with two independent pipelines: [Scene2Data](#scene2data) and [Video2Data](#video2data).
 
-- **Scene2Data** converts reconstructed 3DGS scenes into navigation collection sequences, driving the SUPER planner and perfect_drone simulator with RoboKit rendering.
-- **Video2Data** is the main video pipeline covering registration, quality inspection, analysis, ViPE trajectory estimation and sequence export, with final independent verification.
+## Output layout
 
+Both pipelines export the same per-sequence structure:
+
+```text
+<dataset>/
+├── dataset.json                  # shared sequence manifest
+├── review.html                   # self-contained offline review page
+├── preview_3dgs/                 # Scene2Data only: relative symlinks to source scene 3dgs.ply
+│   └── <scene>.ply
+└── <source>/                     # Scene2Data: <scene>; Video2Data: video_<source_sha256>
+    ├── states.json               # Scene2Data only: collection status, exit codes and failed target regions
+    ├── records.json              # Scene2Data only: rebuildable scene summary
+    └── <sequence>/               # Scene2Data: g<group>_t<target>; Video2Data: sequence_<id>
+        ├── depth.npy             # float32 metres, NaN invalid; timeline per meta.time_sampling
+        ├── trajectory.npz        # float64 p/q/v/a/j
+        ├── timestamps.npy        # float64 seconds
+        ├── meta.json             # camera, time sampling and world_from_sequence
+        ├── record.json           # schema sequence, SHA-256 file entries
+        └── rgb.npy               # optional when record_color=true
+```
 
 ## Scene2Data
 
@@ -18,28 +36,8 @@ preprocess → plan → collect → export → review
 - plan: generates discrete targets and task plans with targets_generator
 - collect: runs SUPER, perfect_drone, the RoboKit renderer service and DataSaver to collect RGB, depth and LiDAR samples
 - export: writes the shared dataset.json and self-contained review.html via export_dataset.py / export_batch.py and shared.sequence_export
-- review: opens review.html via view.sh to inspect samples and mark keep/reject decisions
+- review: opens review.html via review.sh to inspect samples and apply keep/reject decisions
 
-
-### Output layout
-
-```text
-data/<dataset>/
-├── dataset.json           # shared manifest (sequence), refreshed at collection end
-├── review.html            # single-file preview refreshed with dataset.json
-├── preview_3dgs/          # relative symlinks to source scene 3dgs.ply (not copied)
-│   └── <scene>.ply
-└── <scene>/
-    ├── states.json        # collection status, exit codes and failed target regions
-    ├── records.json       # rebuildable scene summary (zero-foundry/scene-records)
-    └── g001_t001/         # one published sequence (g<group>_t<target>, 3+ digits)
-        ├── depth.npy      # float32 metres, NaN invalid; timeline per meta.time_sampling
-        ├── trajectory.npz # float64 p/q/v/a/j
-        ├── timestamps.npy # float64 seconds
-        ├── meta.json      # camera, time sampling and world_from_sequence
-        ├── record.json    # schema sequence, SHA-256 file entries
-        └── rgb.npy        # optional when record_color=true
-```
 
 ### Setup
 
@@ -57,10 +55,17 @@ Before running `collect.sh`, configure a YAML config file. `collect.sh` uses `co
 
 ```bash
 # collect one scene or dataset
-bash pipelines/scene2data/scripts/collect.sh --config pipelines/scene2data/configs/zerowam.yaml
+bash pipelines/scene2data/scripts/collect.sh \
+  --config pipelines/scene2data/configs/<config>.yaml
 
 # start batch multi-container collection
-bash pipelines/scene2data/scripts/collect.sh --batch --config pipelines/scene2data/configs/zerowam.yaml
+bash pipelines/scene2data/scripts/collect.sh \
+  --batch \
+  --config pipelines/scene2data/configs/<config>.yaml
+
+# review the dataset and apply keep/reject decisions
+bash pipelines/scene2data/scripts/review.sh \
+  --dataset /path/to/data/<dataset>
 ```
 
 ### Structure
@@ -68,7 +73,7 @@ bash pipelines/scene2data/scripts/collect.sh --batch --config pipelines/scene2da
 ```text
 pipelines/scene2data/
   configs/                       Collection YAML configs (base, examples, gsplat params)
-  scripts/                       Host entry points (setup.sh, build.sh, collect.sh, view.sh)
+  scripts/                       Host entry points (setup.sh, build.sh, collect.sh, review.sh)
   runtime/                       Collection runtime (scene/dataset/group/session scripts)
     renderer_service/            HTTP/JSON renderer service server and client
     utils/                       Preprocess, container, renderer, data-saver and config helpers
@@ -111,22 +116,6 @@ register → quality → analysis → vipe → export → sequence dataset
 - `verify`: re-reads the exported package to validate the sequence index, files and records without rerunning models
 
 
-### Output layout
-
-```text
-dataset_<id>/
-├── review.html                 self-contained offline review page (shared review template)
-├── dataset.json                shared sequence dataset manifest
-└── video_<source_sha256>/
-    └── sequence_<id>/
-        ├── depth.npy
-        ├── trajectory.npz
-        ├── timestamps.npy
-        ├── meta.json
-        ├── record.json
-        └── rgb.npy             optional (record_color=true)
-```
-
 ### Setup
 
 ```bash
@@ -141,10 +130,12 @@ Before running `run.sh`, configure a YAML config file. `run.sh` uses `configs/ba
 ```bash
 # run the pipeline on a single video
 bash pipelines/video2data/scripts/run.sh \
+  --config pipelines/video2data/configs/<config>.yaml \
   --video-path /absolute/one_clip.mp4
 
 # run the pipeline on a directory of videos
 bash pipelines/video2data/scripts/run.sh \
+  --config pipelines/video2data/configs/<config>.yaml \
   --videos-dir /absolute/videos
 
 # review a dataset and remove rejected sequences
