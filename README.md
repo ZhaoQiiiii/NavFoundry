@@ -20,12 +20,14 @@ Both pipelines export the same per-sequence structure:
     ├── records.json              # Scene2Data only: rebuildable scene summary
     └── <sequence>/               # Scene2Data: g<group>_t<target>; Video2Data: sequence_<id>
         ├── depth.npy             # float32 metres, NaN invalid; timeline per meta.time_sampling
-        ├── trajectory.npz        # float64 p/q/v/a/j
+        ├── trajectory.npz        # float64: Scene2Data p/q/v/a/j; Video2Data p/q/source_frame_indices/intrinsics
         ├── timestamps.npy        # float64 seconds
         ├── meta.json             # camera, time sampling and world_from_sequence
         ├── record.json           # schema sequence, SHA-256 file entries
         └── rgb.npy               # optional when record_color=true
 ```
+
+`review.html` is served by `review.sh` via a local HTTP server; pass `--no-open` on headless hosts.
 
 ## Install
 
@@ -44,6 +46,8 @@ bash pipelines/scene2data/scripts/build.sh
 # Video2Data: prepare .venv, ViPE environment and model weights
 bash pipelines/video2data/scripts/setup.sh
 ```
+
+Video2Data `setup.sh` accepts `VIDEO2DATA_PIP_INDEX_URL` (PyPI mirror) and `VIDEO2DATA_SETUP_OFFLINE=1` (reuse cached ViPE weights). Scene2Data `setup.sh` accepts `SCENE2DATA_PIP_INDEX_URL` or `PIP_INDEX_URL`.
 
 <a id="scene2data" name="scene2data"></a>
 
@@ -75,7 +79,7 @@ bash pipelines/scene2data/scripts/collect.sh \
   --batch \
   --config pipelines/scene2data/configs/<config>.yaml
 
-# review the dataset and apply keep/reject decisions
+# review the dataset and apply keep/reject decisions (headless: add --no-open)
 bash pipelines/scene2data/scripts/review.sh \
   --dataset /path/to/data/<dataset>
 ```
@@ -133,7 +137,7 @@ bash pipelines/video2data/scripts/run.sh \
   --config pipelines/video2data/configs/<config>.yaml \
   --videos-dir /absolute/videos
 
-# review a dataset and remove rejected sequences
+# review a dataset and remove rejected sequences (headless: add --no-open)
 bash pipelines/video2data/scripts/review.sh \
   --dataset /path/to/dataset_<id>
 ```
@@ -154,6 +158,13 @@ pipelines/video2data/
   configs/              base.yaml / example.yaml
   scripts/              setup.sh / run.sh / review.sh
 ```
+
+## Validation
+
+For a small-scale smoke run, create an overlay config extending `base.yaml`:
+
+- Scene2Data: set `container.visualization_mode: off`, `paths.datasets_dir` / `paths.data_output_dir`, `dataset.target_scene`, `collection.{mode: scene, scene_path, dataset_path, assume_yes: true, attach: false}`, and `task.{groups: 1, targets: 1}`; run `collect.sh --config ...`, then `review.sh --dataset <output>/<dataset> --no-open`.
+- Video2Data: set `common.run.{work_root, output_root}`, `register.{input_dir, source_kind}`, `analysis.max_seconds`, and `vipe.gpus`; run `run.sh --config ... --video-path <clip>`, then `review.sh --dataset <output>/dataset_<id> --no-open`.
 
 ## Acknowledgement
 
