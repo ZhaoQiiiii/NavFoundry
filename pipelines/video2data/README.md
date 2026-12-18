@@ -38,6 +38,7 @@ Scene2Data and Video2Data write the same per-sequence contract:
 - `record.json` uses `schema: "sequence"` with `files` byte/SHA-256 entries
 - `depth.npy` is `float32` metres with `NaN` for invalid pixels
 - `trajectory.npz` has required `float64` `p`/`q`; trajectories are anchored to the sequence-local frame at frame 0 (`world_from_sequence` is stored in `meta.json`)
+- `world_from_sequence` maps `p/q` into a z-up reference world: Video2Data rotates the mean camera up axis to `+Z` and writes `reference_axes: "estimated_gravity_z_up"` and `subject_axes: "OpenCV_right_down_forward"`; the xy origin/yaw and `predicted_metric` scale remain ViPE estimates rather than simulator-map registration
 - `timestamps.npy` is `float64` seconds; `meta.time_sampling` is `"uniform"` or `"source_pts"`
 - no standalone goal file is generated
 - at dataset level, `dataset.json` uses the shared `schema: "sequence"` manifest (producer `video2data`, counts `sources`/`sequences`/`frames`); its validation and atomic writer live in `shared/sequence_export`, while rows keep Video2Data fields (`video_id`, `split`, `source_frame_range`) alongside `source_id`
@@ -56,6 +57,17 @@ item = dataset[0]  # depth, depth_valid, timestamps, p/q, optional fields, meta,
 ```bash
 bash pipelines/video2data/scripts/setup.sh
 ```
+
+Optional environment overrides:
+
+- `VIDEO2DATA_PIP_INDEX_URL`: CPU pip `--index-url`.
+- `VIDEO2DATA_TORCH_INDEX`: torch wheel index.
+- `VIDEO2DATA_VIPE_REPOSITORY`: ViPE git repository or mirror.
+- `VIDEO2DATA_VIPE_SOURCE`: pre-populated ViPE source checkout path.
+- `VIDEO2DATA_SETUP_OFFLINE`: keep Hugging Face caches offline during weight warmup.
+- `HF_ENDPOINT`: Hugging Face endpoint passed to weight warmup.
+
+Existing `.venv` (matching requirements stamp), `.venvs/vipe-src` at the pinned commit, `.venvs/vipe`, and a valid `weights_manifest.json` are reused.
 
 ## Usage
 

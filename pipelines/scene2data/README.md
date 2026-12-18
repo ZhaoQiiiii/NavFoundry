@@ -11,7 +11,7 @@ preprocess → plan → freeze → collect → publish → preview
 - `preprocess`: decompress, denoise and voxelize the scene into `mesh_surface.pcd` and `3dgs.collision.glb`; the unpacked `3dgs.ply` stays at the scene root
 - `plan`: generate discrete targets (spacing capped at `4.5m`, 90% of `planning_horizon=5.0m`) and task plans; batch mode writes a candidate plan and waits for the scheduler to freeze it
 - `collect`: run `roscore`, SUPER and perfect_drone in a collection container while the renderer service supplies gsplat/LiDAR rendering; the goal watchdog ends unreachable targets with exit code `42`
-- `publish`: DataSaver buffers one target (payload cap 4 GiB), resamples to a uniform 30 Hz grid and atomically writes the sequence; `record.json` with `status=ok` and `exit_code=0` is the publication marker
+- `publish`: DataSaver buffers one target (payload cap 4 GiB), attempts fixed-rate resampling at `capture_fps` when safe (2+ frames, source gap <= 0.5s, span >= one frame period), and otherwise publishes source timestamps; `meta.time_sampling` is `uniform` only when `np.allclose(np.diff(timestamps), median_diff, rtol=1e-6, atol=1e-9)` holds, otherwise `source_pts`; `record.json` with `status=ok` and `exit_code=0` is the publication marker
 - `preview`: build a shared-layout single-file `index.html` with a right-column 3DGS scene viewer, keep/reject review controls and serve it with `view.sh`
 
 ### Output layout
@@ -24,7 +24,7 @@ data/<dataset>/
     ├── states.json        # collection status, exit codes and failed target regions
     ├── records.json       # rebuildable scene summary (zero-foundry/scene-records)
     └── g001_t001/         # one published sequence (g<group>_t<target>, 3+ digits)
-        ├── depth.npy      # float32 metres, NaN invalid, 30 Hz
+        ├── depth.npy      # float32 metres, NaN invalid; timeline per meta.time_sampling
         ├── trajectory.npz # float64 p/q/v/a/j
         ├── timestamps.npy # float64 seconds
         ├── meta.json      # camera, time sampling and world_from_sequence
@@ -34,10 +34,10 @@ data/<dataset>/
 
 - Only flat `<scene>/g<group>_t<target>` sequences are indexed; legacy `<group>/<target>` directories are ignored.
 - `collect.sh` refreshes `dataset.json` and `index.html` in place when collection finishes (best-effort; export failure does not change the collection exit code). Manual refresh: `python pipelines/scene2data/tools/data_manager/export_dataset.py --dataset-dir <dataset> --source-dir <source_dataset>`.
-- Batch mode writes the same manifest under the batch directory at freeze/close via `tools/data_manager/export_batch.py`.
+- Batch mode prepares missing scene assets on the host with the same `runtime/utils/preprocess.sh` before creating a scene container, serialized by a per-scene lock, and writes the same manifest under the batch directory at freeze/close via `tools/data_manager/export_batch.py`.
 
 - `base.yaml` defaults to `task.groups: 10` and `task.targets: 5` per scene.
-- Targets are recorded in the sequence-local frame at frame 0; `world_from_sequence` is kept in `meta.json`. No standalone goal file is generated.
+- Targets are recorded in the sequence-local frame at frame 0; `world_from_sequence` maps them to the simulator z-up world and is kept in `meta.json`. `meta.pose_subject` is `body`, `meta.subject_axes` is `flu_x_forward_y_left_z_up`, and `meta.reference_axes` is `simulator_world_z_up`. No standalone goal file is generated.
 
 The shared loader reads these sequences without source-specific branches:
 
@@ -50,6 +50,8 @@ Docker with GPU access is required. From the repository root:
 bash pipelines/scene2data/scripts/setup.sh all
 bash pipelines/scene2data/scripts/build.sh
 ```
+
+Host `.venv` installation tries the Tsinghua, Aliyun, and PyPI mirrors in order. Set `SCENE2DATA_PIP_INDEX_URL` or `PIP_INDEX_URL` to use a single explicit index.
 
 ## Usage
 

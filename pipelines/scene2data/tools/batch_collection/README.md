@@ -18,7 +18,11 @@ bash pipelines/scene2data/runtime/utils/batch.sh --batch-id batch_demo --close-p
 `pipelines/scene2data/runtime/utils/container.sh create-scene`），容器内运行
 `pipelines/scene2data/runtime/utils/batch_scene_entry.sh`。容器名固定为
 `zf-<batch_id>-dataset_<dataset>-scene_<scene>`，场景成功或失败后容器销毁，
-不做 attempt 重试。
+不做 attempt 重试。创建容器前，`run_scene.sh` 会在宿主机复用单场景的
+`runtime/utils/preprocess.sh` 自动补齐缺失的场景产物（`3dgs.ply`、
+`output/mesh_surface.pcd`、`output/3dgs.collision.glb`），同一场景通过
+`$SCENE_DIR/.preprocess.lock` 的 `flock` 串行，避免并发重复预处理；预处理失败则
+不创建场景容器。
 
 ## 目录
 
@@ -32,9 +36,12 @@ data/collection_batches/<batch_id>/
   artifacts/<scene_key>/<group_id>/        校验后提交的组产物
   groups/<scene_key>/<group_id>.json       组 Manifest
   manifests/batch-v1.json          批次 Manifest（全部场景终态或显式关闭后冻结）
+  preview_3dgs/<safe_scene_key>.ply        批次预览用的场景 3DGS 相对软链（export_batch 创建）
 ```
 
 `scene_key` = `<dataset>.<scene>.<target_type>.<config_hash>`，目录名中的非法字符替换为 `-`。
+
+批次预览导出（`tools/data_manager/export_batch.py`）读取 `batch_plan.json` 的 `scenes[].scene_dir`，在 `preview_3dgs/` 下创建指向场景 `3dgs.ply`（优先场景根，其次 `output/3dgs.ply`）的相对软链，并把链接路径写入 `dataset.json` 与 `index.html` 的 `source["3dgs"]`；场景缺少 `3dgs.ply` 时 `source["3dgs"]` 保持 `null`。以批次目录为静态 HTTP 根即可加载批次预览页中的 3DGS 画面。
 
 ## 计划与组提交
 
