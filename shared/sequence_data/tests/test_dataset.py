@@ -10,6 +10,7 @@ from shared.sequence_data import (
     load_sequence_dataset,
 )
 from shared.sequence_data.tests.test_reader import write_sequence
+from shared.sequence_export import build_index
 
 
 def make_dataset(root):
@@ -96,3 +97,42 @@ def test_invalid_published_sequence_raises_on_access(tmp_path):
 def test_missing_root_is_rejected(tmp_path):
     with pytest.raises(ValueError, match="does not exist"):
         load_sequence_dataset(tmp_path / "missing")
+
+
+def test_loader_prefers_manifest_and_ignores_duplicate_scene_records(tmp_path):
+    root = tmp_path / "batch"
+    artifact = write_sequence(
+        root / "artifacts" / "scene_key" / "1" / "1",
+        frames=2, sequence_id="g001_t001")
+    duplicate = write_sequence(
+        root / "scenes" / "scene_key" / "groups" / "1",
+        frames=2, sequence_id="g001_t001")
+    index = build_index(
+        producer="scene2data",
+        dataset_id="batch",
+        sources=[{"source_id": "scene_key", "name": "scene_a"}],
+        sequences=[{
+            "sequence_id": "scene_key/g001_t001",
+            "record_sequence_id": "g001_t001",
+            "source_id": "scene_key",
+            "relative_path": "artifacts/scene_key/1/1",
+            "frames": 2,
+            "record_color": False,
+        }],
+    )
+    (root / "dataset.json").write_text(
+        json.dumps(index), encoding="utf-8")
+    assert discover_sequences(root) == [artifact]
+    assert len(load_sequence_dataset(root)) == 1
+    assert duplicate.is_dir()
+
+
+def test_loader_rejects_invalid_manifest_relative_path(tmp_path):
+    root = tmp_path / "dataset"
+    root.mkdir()
+    (root / "dataset.json").write_text(json.dumps({
+        "schema": "sequence",
+        "sequences": [{"relative_path": "../escape"}],
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="manifest"):
+        discover_sequences(root)
