@@ -2,6 +2,8 @@
 """Export a Scene2Data batch directory as dataset.json + index.html."""
 
 import json
+import os
+import re
 import sys
 from pathlib import Path
 
@@ -11,10 +13,12 @@ for path in (REPO_ROOT, DATA_MANAGER):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from preview_builder import write_preview_file  # noqa: E402
+from preview_builder import find_scene_3dgs, write_preview_file  # noqa: E402
 from shared.sequence_export import build_index, write_index_atomic  # noqa: E402
 
 BATCH_MANIFEST_PATH = Path("manifests") / "batch-v1.json"
+BATCH_PLAN_PATH = Path("batch_plan.json")
+PREVIEW_3DGS_DIR = "preview_3dgs"
 STATUS_MAP = {"complete": "finished", "partial": "partial"}
 
 
@@ -94,8 +98,49 @@ def batch_sample(record, group_id, record_dir, artifact_dir):
     }
 
 
-def build_batch_index(batch_dir):
+def prepare_batch_3dgs_links(batch_dir):
     batch_dir = Path(batch_dir)
+    plan_path = batch_dir / BATCH_PLAN_PATH
+    try:
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(plan, dict) or not isinstance(plan.get("scenes"), list):
+        return {}
+    target_dir = batch_dir / PREVIEW_3DGS_DIR
+    links = {}
+    for scene in plan["scenes"]:
+        if not isinstance(scene, dict):
+            continue
+        scene_key = scene.get("scene_key")
+        scene_dir = scene.get("scene_dir")
+        if not isinstance(scene_key, str) or not scene_key:
+            continue
+        if not isinstance(scene_dir, str) or not scene_dir:
+            continue
+        source = find_scene_3dgs(Path(scene_dir))
+        if source is None:
+            continue
+        safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", scene_key)
+        if safe_name in ("", ".", ".."):
+            continue
+        link_path = target_dir / (safe_name + ".ply")
+        relative = os.path.relpath(
+            source.resolve(), target_dir.resolve())
+        try:
+            target_dir.mkdir(parents=True, exist_ok=True)
+            if link_path.is_symlink() or link_path.exists():
+                link_path.unlink()
+            os.symlink(relative, link_path)
+        except OSError:
+            continue
+        links[scene_key] = "%s/%s" % (PREVIEW_3DGS_DIR, link_path.name)
+    return links
+
+
+def build_batch_index(batch_dir, *, preview_3dgs=None):
+    batch_dir = Path(batch_dir)
+    preview_3dgs = preview_3dgs or {}
     manifest_path = batch_dir / BATCH_MANIFEST_PATH
     if not manifest_path.is_file():
         raise ValueError("batch_manifest_missing: %s" % manifest_path)
@@ -187,7 +232,7 @@ def build_batch_index(batch_dir):
             "status": preview_status(batch_status),
             "collections": {},
             "base_path": "artifacts/" + scene_key,
-            "3dgs": None,
+            "3dgs": preview_3dgs.get(scene_key),
             "samples": samples,
         })
 
@@ -204,7 +249,8 @@ def export_batch_dataset(batch_dir, *, template_path=None,
     batch_dir = Path(batch_dir)
     if not batch_dir.is_dir():
         raise ValueError("batch_directory_missing: %s" % batch_dir)
-    index = build_batch_index(batch_dir)
+    preview_3dgs = prepare_batch_3dgs_links(batch_dir)
+    index = build_batch_index(batch_dir, preview_3dgs=preview_3dgs)
     index_path = write_index_atomic(batch_dir, index)
     preview_path = write_preview_file(
         index, batch_dir / "index.html",
