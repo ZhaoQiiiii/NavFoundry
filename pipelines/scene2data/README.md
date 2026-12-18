@@ -12,14 +12,16 @@ preprocess → plan → freeze → collect → publish → preview
 - `plan`: generate discrete targets (spacing capped at `4.5m`, 90% of `planning_horizon=5.0m`) and task plans; batch mode writes a candidate plan and waits for the scheduler to freeze it
 - `collect`: run `roscore`, SUPER and perfect_drone in a collection container while the renderer service supplies gsplat/LiDAR rendering; the goal watchdog ends unreachable targets with exit code `42`
 - `publish`: DataSaver buffers one target (payload cap 4 GiB), attempts fixed-rate resampling at `capture_fps` when safe (2+ frames, source gap <= 0.5s, span >= one frame period), and otherwise publishes source timestamps; `meta.time_sampling` is `uniform` only when `np.allclose(np.diff(timestamps), median_diff, rtol=1e-6, atol=1e-9)` holds, otherwise `source_pts`; `record.json` with `status=ok` and `exit_code=0` is the publication marker
-- `preview`: build a shared-layout single-file `index.html` with a right-column 3DGS scene viewer, keep/reject review controls and serve it with `view.sh`
+- `preview`: build a shared-layout single-file `review.html` with a right-column 3DGS scene viewer, keep/reject review controls and serve it with `view.sh`
 
 ### Output layout
 
 ```text
 data/<dataset>/
 ├── dataset.json           # shared manifest (sequence), refreshed at collection end
-├── index.html             # single-file preview refreshed with dataset.json
+├── review.html             # single-file preview refreshed with dataset.json
+├── preview_3dgs/          # relative symlinks to source scene 3dgs.ply (not copied)
+│   └── <scene>.ply
 └── <scene>/
     ├── states.json        # collection status, exit codes and failed target regions
     ├── records.json       # rebuildable scene summary (zero-foundry/scene-records)
@@ -33,7 +35,7 @@ data/<dataset>/
 ```
 
 - Only flat `<scene>/g<group>_t<target>` sequences are indexed; legacy `<group>/<target>` directories are ignored.
-- `collect.sh` refreshes `dataset.json` and `index.html` in place when collection finishes (best-effort; export failure does not change the collection exit code). Manual refresh: `python pipelines/scene2data/tools/data_manager/export_dataset.py --dataset-dir <dataset> --source-dir <source_dataset>`.
+- `collect.sh` refreshes `dataset.json` and `review.html` in place when collection finishes (best-effort; export failure does not change the collection exit code). Manual refresh: `python pipelines/scene2data/tools/data_manager/export_dataset.py --dataset-dir <dataset> --source-dir <source_dataset>`. The exporter creates `preview_3dgs/<scene>.ply` relative symlinks to the source scene `3dgs.ply` (no PLY copy); if a link or target file is missing, the preview shows `未找到 3DGS 文件`.
 - Batch mode prepares missing scene assets on the host with the same `runtime/utils/preprocess.sh` before creating a scene container, serialized by a per-scene lock, and writes the same manifest under the batch directory at freeze/close via `tools/data_manager/export_batch.py`.
 
 - `base.yaml` defaults to `task.groups: 10` and `task.targets: 5` per scene.

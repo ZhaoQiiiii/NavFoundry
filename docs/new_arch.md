@@ -62,7 +62,7 @@ input/
 
 ```text
 dataset_<id>/
-├── index.html                         # 唯一自包含复核页面
+├── review.html                         # 唯一自包含复核页面
 ├── manifest.json
 ├── dataset.json
 ├── reports/

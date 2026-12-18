@@ -19,7 +19,7 @@ Exported dataset layout:
 
 ```text
 dataset_<id>/
-├── index.html                 self-contained offline review page (shared review template)
+├── review.html                 self-contained offline review page (shared review template)
 ├── dataset.json               shared sequence dataset manifest
 └── video_<source_sha256>/
     └── sequence_<id>/

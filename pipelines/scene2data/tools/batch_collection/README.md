@@ -41,7 +41,7 @@ data/collection_batches/<batch_id>/
 
 `scene_key` = `<dataset>.<scene>.<target_type>.<config_hash>`，目录名中的非法字符替换为 `-`。
 
-批次预览导出（`tools/data_manager/export_batch.py`）读取 `batch_plan.json` 的 `scenes[].scene_dir`，在 `preview_3dgs/` 下创建指向场景 `3dgs.ply`（优先场景根，其次 `output/3dgs.ply`）的相对软链，并把链接路径写入 `dataset.json` 与 `index.html` 的 `source["3dgs"]`；场景缺少 `3dgs.ply` 时 `source["3dgs"]` 保持 `null`。以批次目录为静态 HTTP 根即可加载批次预览页中的 3DGS 画面。
+批次预览导出（`tools/data_manager/export_batch.py`）读取 `batch_plan.json` 的 `scenes[].scene_dir`，在 `preview_3dgs/` 下创建指向场景 `3dgs.ply`（优先场景根，其次 `output/3dgs.ply`）的相对软链，并把链接路径写入 `dataset.json` 与 `review.html` 的 `source["3dgs"]`；场景缺少 `3dgs.ply` 时 `source["3dgs"]` 保持 `null`。以批次目录为静态 HTTP 根即可加载批次预览页中的 3DGS 画面。
 
 ## 计划与组提交
 

@@ -108,7 +108,7 @@ PYTHONPATH=pipelines:. python -m video2data.core.runtime run --config <run.yaml>
 
 ### 复核
 
-当前 Run 不提供网页中间查看；单步状态和结果用 `python -m video2data.core init/stages/step/result` 命令行读取。正式 sequence 数据集包根只有一个自包含 `index.html`，用浏览器直接打开即可离线复核，不需要本地服务；页面内嵌执行血缘与 Marquez 风格关系图，同目录 `lineage.json` 保存机器可读副本；复核意见保存在浏览器本地并可导出/导入 JSON。
+当前 Run 不提供网页中间查看；单步状态和结果用 `python -m video2data.core init/stages/step/result` 命令行读取。正式 sequence 数据集包根只有一个自包含 `review.html`，用浏览器直接打开即可离线复核，不需要本地服务；页面内嵌执行血缘与 Marquez 风格关系图，同目录 `lineage.json` 保存机器可读副本；复核意见保存在浏览器本地并可导出/导入 JSON。
 
 ### 测试
 
