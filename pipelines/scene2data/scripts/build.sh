@@ -54,7 +54,8 @@ if [ -t 0 ] && [ -t 1 ]; then
 fi
 
 # 编译固定使用开发镜像；create 会终止容器内所有进程（包括采集）后重建。
-bash "$RUNTIME_ROOT/utils/container.sh" create --image nav-foundry:scene2data
+# 编译不需要 GUI，显式关闭可视化，避免 headless 环境 xhost 失败。
+bash "$RUNTIME_ROOT/utils/container.sh" create --image nav-foundry:scene2data --visualization-mode off
 
 if [[ "$MODE" == "clean" || "$MODE" == "rebuild" ]]; then
     echo "[info] 清理编译产物"
