@@ -1,6 +1,6 @@
 # ZeroFoundry
 
-ZeroFoundry is a drone data pipeline repository for collecting navigation data, with two independent pipelines: [Scene2Data](#scene2data) and [Video2Data](#video2data).
+ZeroFoundry is a drone data pipeline repository for collecting navigation data, with two independent pipelines: [Scene2Data](#-scene2data) and [Video2Data](#-video2data).
 
 ## Output layout
 
@@ -24,9 +24,9 @@ Both pipelines export the same per-sequence structure:
         └── rgb.npy               # optional when record_color=true
 ```
 
-## Scene2Data
+## 🗺️ Scene2Data
 
-Scene2Data converts reconstructed 3DGS scenes into navigation collection sequences for ZeroFoundry. It preprocesses each scene into navigation assets, plans discrete targets, runs the SUPER planner and perfect_drone simulator with RoboKit rendering, and publishes finalized sequences. 
+Scene2Data converts reconstructed 3DGS scenes into navigation sequence datasets. It takes reconstructed 3DGS scenes as input and outputs standardized sequence packages containing RGB, depth, LiDAR samples, trajectories, and offline review pages.
 
 ```text
 preprocess → plan → collect → export → review
@@ -100,9 +100,9 @@ pipelines/scene2data/
 - [RoboKit](https://github.com/ZhaoQiiiii/RoboKit): gsplat/LiDAR renderer service
 
 
-## Video2Data
+## 🎥 Video2Data
 
-Video2Data turns raw videos into reviewable sequence datasets. Only the video main chain is retained; generated-video, screening-experiment and ROS bag branches are removed.
+Video2Data converts raw videos into reviewable sequence datasets. It takes raw videos as input and outputs standardized sequence packages containing depth, camera trajectories, timestamps, and offline review pages.
 
 ```text
 register → quality → analysis → vipe → export → sequence dataset
