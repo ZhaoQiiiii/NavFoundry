@@ -19,6 +19,7 @@ SOURCE_LAYOUT_VERSION = "source-layout"
 SEQUENCE_EXPORT_RULES_VERSION = "sequence-export"
 SEQUENCE_DATA_FORMAT = "sequence"
 SEQUENCE_INDEX_PATH = "dataset.json"
+SEQUENCE_REVIEW_PAGE_FILENAME = "review.html"
 SEQUENCE_ID_PATTERN = re.compile(r"^sequence_[a-f0-9]{24}$")
 SEQUENCE_PATH_PATTERN = re.compile(
     r"^video_[a-f0-9]{64}/sequence_[a-f0-9]{24}$")

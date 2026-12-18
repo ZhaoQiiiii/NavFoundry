@@ -1,4 +1,4 @@
-"""Local review server: serve index.html and apply its decisions to disk."""
+"""Local review server: serve review.html and apply its decisions to disk."""
 
 import json
 import threading
@@ -9,6 +9,9 @@ from urllib.parse import urlsplit
 from video2data.core.review.cleanup import (
     apply_review_decisions,
     load_dataset_index,
+)
+from video2data.core.shared.contracts.sequence_bundle import (
+    SEQUENCE_REVIEW_PAGE_FILENAME,
 )
 
 MAX_REQUEST_BYTES = 2 * 1024 * 1024
@@ -94,7 +97,7 @@ class ReviewState:
             raise ValueError("dataset_directory_missing")
         self.lock = threading.Lock()
         self.index = load_dataset_index(self.dataset_dir)
-        if not (self.dataset_dir / "index.html").is_file():
+        if not (self.dataset_dir / SEQUENCE_REVIEW_PAGE_FILENAME).is_file():
             raise ValueError("review_page_missing")
         self.processed_sources = {
             source["video_id"] for source in self.index["sources"]
@@ -171,8 +174,9 @@ class ReviewRequestHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path in {"", "/", "/index.html"}:
-            page_path = self.server.review_state.dataset_dir / "index.html"
+        if path in {"", "/", "/" + SEQUENCE_REVIEW_PAGE_FILENAME}:
+            page_path = (self.server.review_state.dataset_dir
+                         / SEQUENCE_REVIEW_PAGE_FILENAME)
             try:
                 html = page_path.read_text(encoding="utf-8")
             except OSError:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export a Scene2Data dataset in place as dataset.json + index.html."""
+"""Export a Scene2Data dataset in place as dataset.json + review.html."""
 
 import argparse
 import json
@@ -12,8 +12,15 @@ for path in (REPO_ROOT, DATA_MANAGER):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from preview_builder import build_manifest, write_preview_file  # noqa: E402
-from shared.sequence_export import write_index_atomic  # noqa: E402
+from preview_builder import (  # noqa: E402
+    build_manifest,
+    remove_legacy_preview,
+    write_preview_file,
+)
+from shared.sequence_export import (  # noqa: E402
+    REVIEW_PAGE_FILENAME,
+    write_index_atomic,
+)
 
 
 def export_dataset(dataset_dir, *, source_dir=None, template_path=None,
@@ -24,8 +31,9 @@ def export_dataset(dataset_dir, *, source_dir=None, template_path=None,
     index = build_manifest(dataset_dir, source_dir)
     index_path = write_index_atomic(dataset_dir, index)
     preview_path = write_preview_file(
-        index, dataset_dir / "index.html",
+        index, dataset_dir / REVIEW_PAGE_FILENAME,
         template_path=template_path, title=title, dataset_dir=dataset_dir)
+    remove_legacy_preview(dataset_dir)
     return {
         "dataset_dir": str(dataset_dir),
         "index": str(index_path),
@@ -36,7 +44,7 @@ def export_dataset(dataset_dir, *, source_dir=None, template_path=None,
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Export dataset.json and index.html for a Scene2Data dataset.")
+        description="Export dataset.json and review.html for a Scene2Data dataset.")
     parser.add_argument("--dataset-dir", type=Path, required=True)
     parser.add_argument("--source-dir", type=Path)
     parser.add_argument("--template", type=Path)

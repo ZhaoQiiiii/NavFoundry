@@ -16,6 +16,7 @@ from video2data.core.shared.contracts.sequence_bundle import (
 )
 from video2data.core.shared.utils.json_script import json_for_script
 from shared.sequence_export import (
+    REVIEW_PAGE_FILENAME,
     REVIEW_TEMPLATE_PATH,
     build_trajectory_payload,
     render_review_page,
@@ -530,6 +531,6 @@ def write_review_page(staging_root, index, snapshot):
         title="ZeroFoundry 数据集复核",
         text=REVIEW_PAGE_TEXT,
     )
-    output_path = staging_root / "index.html"
+    output_path = staging_root / REVIEW_PAGE_FILENAME
     atomic_bytes(output_path, html.encode("utf-8"))
     return output_path

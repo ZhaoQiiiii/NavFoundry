@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Export a Scene2Data batch directory as dataset.json + index.html."""
+"""Export a Scene2Data batch directory as dataset.json + review.html."""
 
 import json
 import os
-import re
 import sys
 from pathlib import Path
 
@@ -13,12 +12,21 @@ for path in (REPO_ROOT, DATA_MANAGER):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from preview_builder import find_scene_3dgs, write_preview_file  # noqa: E402
-from shared.sequence_export import build_index, write_index_atomic  # noqa: E402
+from preview_builder import (  # noqa: E402
+    PREVIEW_3DGS_DIR,
+    find_scene_3dgs,
+    remove_legacy_preview,
+    safe_preview_3dgs_stem,
+    write_preview_file,
+)
+from shared.sequence_export import (  # noqa: E402
+    REVIEW_PAGE_FILENAME,
+    build_index,
+    write_index_atomic,
+)
 
 BATCH_MANIFEST_PATH = Path("manifests") / "batch-v1.json"
 BATCH_PLAN_PATH = Path("batch_plan.json")
-PREVIEW_3DGS_DIR = "preview_3dgs"
 STATUS_MAP = {"complete": "finished", "partial": "partial"}
 
 
@@ -121,7 +129,7 @@ def prepare_batch_3dgs_links(batch_dir):
         source = find_scene_3dgs(Path(scene_dir))
         if source is None:
             continue
-        safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", scene_key)
+        safe_name = safe_preview_3dgs_stem(scene_key)
         if safe_name in ("", ".", ".."):
             continue
         link_path = target_dir / (safe_name + ".ply")
@@ -253,8 +261,9 @@ def export_batch_dataset(batch_dir, *, template_path=None,
     index = build_batch_index(batch_dir, preview_3dgs=preview_3dgs)
     index_path = write_index_atomic(batch_dir, index)
     preview_path = write_preview_file(
-        index, batch_dir / "index.html",
+        index, batch_dir / REVIEW_PAGE_FILENAME,
         template_path=template_path, title=title, dataset_dir=batch_dir)
+    remove_legacy_preview(batch_dir)
     return {
         "batch_dir": str(batch_dir),
         "index": str(index_path),

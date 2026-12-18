@@ -8,6 +8,7 @@ from pathlib import Path
 from video2data.core.shared.utils.json_script import json_for_script
 from video2data.core.shared.contracts.sequence_bundle import (
     SEQUENCE_INDEX_PATH,
+    SEQUENCE_REVIEW_PAGE_FILENAME,
     validate_sequence_index,
 )
 from video2data.core.shared.storage.local import (
@@ -65,7 +66,7 @@ def validate_source_decisions(index, video_id, decisions):
 
 def update_review_page(dataset_dir, removed_sequence_ids):
     """Update the embedded review page after rejected sequences are removed."""
-    page_path = Path(dataset_dir) / "index.html"
+    page_path = Path(dataset_dir) / SEQUENCE_REVIEW_PAGE_FILENAME
     if not page_path.is_file():
         raise ValueError("review_page_missing")
     text = page_path.read_text(encoding="utf-8")

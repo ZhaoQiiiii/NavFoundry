@@ -11,6 +11,7 @@ from pathlib import Path
 
 REVIEW_PAGE_SCHEMA = "zero-foundry/sequence-review-page"
 REVIEW_DECISIONS_SCHEMA = "zero-foundry/sequence-review-decisions"
+REVIEW_PAGE_FILENAME = "review.html"
 REVIEW_TEMPLATE_PATH = Path(__file__).with_name("review_page_template.html")
 
 TEXT_TOKENS = {

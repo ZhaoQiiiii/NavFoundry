@@ -32,12 +32,12 @@ usage() {
   --serve-root DIR    HTTP 根目录；默认取 dataset-dir 与 source-dir 的公共父目录
   --config FILE       采集 YAML（必须在 pipelines/scene2data/configs/ 下）
   --no-open           不自动打开浏览器
-  --dry-run           只打印 serve_root 和首选 index.html URL
+  --dry-run           只打印 serve_root 和首选 review.html URL
   -h, --help          显示本帮助
 
-目录下必须有 index.html；生成方式:
+目录下必须有 review.html；生成方式:
   python pipelines/scene2data/tools/data_manager/preview_builder.py \
-    --dataset-dir DIR --source-dir SRC --output DIR/index.html
+    --dataset-dir DIR --source-dir SRC --output DIR/review.html
 EOF
 }
 
@@ -155,14 +155,14 @@ if [ -n "$SOURCE_DIR" ]; then
     SOURCE_DIR="$(realpath -m "$SOURCE_DIR")"
 fi
 
-index_file="$DATASET_DIR/index.html"
+review_file="$DATASET_DIR/review.html"
 if [ "$MODE" = "remote" ]; then
-    if ! ssh "$HOST" "test -f $(shell_quote "$index_file")"; then
-        die "远端找不到 $index_file；先运行 preview_builder.py 生成"
+    if ! ssh "$HOST" "test -f $(shell_quote "$review_file")"; then
+        die "远端找不到 $review_file；先运行 preview_builder.py 生成"
     fi
 else
-    if [ ! -f "$index_file" ]; then
-        die "找不到 $index_file；先运行 preview_builder.py 生成"
+    if [ ! -f "$review_file" ]; then
+        die "找不到 $review_file；先运行 preview_builder.py 生成"
     fi
 fi
 
@@ -182,7 +182,7 @@ else
 fi
 
 case "$DATASET_DIR" in
-    "$SERVE_ROOT"/*) url_path="${DATASET_DIR#"$SERVE_ROOT"/}/index.html" ;;
+    "$SERVE_ROOT"/*) url_path="${DATASET_DIR#"$SERVE_ROOT"/}/review.html" ;;
     *) die "dataset-dir 必须位于 serve-root 下: $DATASET_DIR" ;;
 esac
 

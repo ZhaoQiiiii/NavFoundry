@@ -12,6 +12,7 @@ from .dataset import (
 )
 from .review_page import (
     REVIEW_DECISIONS_SCHEMA,
+    REVIEW_PAGE_FILENAME,
     REVIEW_PAGE_SCHEMA,
     REVIEW_TEMPLATE_PATH,
     json_for_script,
@@ -34,6 +35,7 @@ __all__ = [
     "DEFAULT_VIEW_PITCH",
     "PRODUCERS",
     "REVIEW_DECISIONS_SCHEMA",
+    "REVIEW_PAGE_FILENAME",
     "REVIEW_PAGE_SCHEMA",
     "REVIEW_TEMPLATE_PATH",
     "build_index",

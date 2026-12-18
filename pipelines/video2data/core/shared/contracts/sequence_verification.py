@@ -1,6 +1,6 @@
 """Independent verification for source-scoped sequence dataset packages.
 
-A minimal package owns only ``dataset.json``, ``index.html`` and one
+A minimal package owns only ``dataset.json``, ``review.html`` and one
 ``video_<sha>/sequence_<id>/`` directory per indexed sequence. Numeric contracts
 come from the public ``shared.sequence_data`` reader; this
 module never imports the writer, models or the workflow.
@@ -17,6 +17,7 @@ from video2data.core.shared.contracts.sequence_bundle import (
     SEQUENCE_FILE_NAMES,
     SEQUENCE_INDEX_PATH,
     SEQUENCE_OPTIONAL_FILE_NAMES,
+    SEQUENCE_REVIEW_PAGE_FILENAME,
     validate_sequence_index,
 )
 
@@ -81,7 +82,7 @@ def verify_sequence_records(bundle_dir, index, errors):
 
 
 def verify_completeness(bundle_dir, index, errors):
-    allowed = {SEQUENCE_INDEX_PATH, "index.html"}
+    allowed = {SEQUENCE_INDEX_PATH, SEQUENCE_REVIEW_PAGE_FILENAME}
     if index is not None:
         for row in index["sequences"]:
             for name in sequence_file_names(row["record_color"]).values():
