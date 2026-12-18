@@ -2,7 +2,7 @@
 
 ![NavFoundry overview](assets/teaser.png)
 
-NavFoundry is a drone data pipeline repository for collecting navigation data, with two independent pipelines: [Scene2Data](#scene2data) and [Video2Data](#video2data).
+NavFoundry produces navigation sequence datasets from two sources: simulated expert trajectories ([Scene2Data](#scene2data)) and real-world observation sequences estimated from videos ([Video2Data](#video2data)).
 
 
 ## Output layout
@@ -170,6 +170,7 @@ For a small-scale smoke run, create an overlay config extending `base.yaml`:
 
 - [SUPER](https://github.com/hku-mars/SUPER): safety-assured high-speed navigation and trajectory planning framework for MAVs, vendored by Scene2Data as its planner.
 - [gsplat](https://github.com/nerfstudio-project/gsplat): CUDA-accelerated Gaussian Splatting rasterization library used by [RoboKit](https://github.com/ZhaoQiiiii/RoboKit) to render RGB and depth images for Scene2Data.
+- [splat-transform](https://github.com/playcanvas/splat-transform): Gaussian splat conversion toolkit used by Scene2Data to decompress, denoise and voxelize 3DGS scenes.
 - [vipe](https://github.com/nv-tlabs/vipe): video pose estimation model used by Video2Data to estimate camera trajectories, depth maps and intrinsics.
 
 ## License
