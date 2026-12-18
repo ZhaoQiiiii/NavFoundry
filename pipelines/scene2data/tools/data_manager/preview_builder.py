@@ -21,6 +21,7 @@ from shared.sequence_export import (  # noqa: E402
     REVIEW_PAGE_SCHEMA,
     REVIEW_TEMPLATE_PATH,
     build_index,
+    load_trajectory_payload,
     render_review_page,
 )
 
@@ -119,20 +120,27 @@ def sample_entry(scene_dir, record):
     }
 
 
-def scene_3dgs(dataset_dir, source_dir, scene_name):
-    if source_dir is None:
-        return None
-    source_scene = Path(source_dir) / scene_name
+def find_scene_3dgs(scene_dir):
+    scene_dir = Path(scene_dir)
     for candidate in (
-        source_scene / "3dgs.ply",
-        source_scene / "output" / "3dgs.ply",
+        scene_dir / "3dgs.ply",
+        scene_dir / "output" / "3dgs.ply",
     ):
         try:
             if candidate.is_file() and candidate.stat().st_size > 0:
-                return os.path.relpath(candidate, dataset_dir)
+                return candidate
         except OSError:
             continue
     return None
+
+
+def scene_3dgs(dataset_dir, source_dir, scene_name):
+    if source_dir is None:
+        return None
+    candidate = find_scene_3dgs(Path(source_dir) / scene_name)
+    if candidate is None:
+        return None
+    return os.path.relpath(candidate, dataset_dir)
 
 
 def build_manifest(dataset_dir, source_dir=None):
@@ -187,65 +195,13 @@ def build_manifest(dataset_dir, source_dir=None):
     )
 
 
-def sampled_indices(np, count, limit=512):
-    if count <= 0 or limit <= 0:
-        return []
-    if count <= limit:
-        return list(range(count))
-    return sorted(set(int(round(value))
-                      for value in np.linspace(0, count - 1, limit)))
-
-
 def sequence_trajectory_summary(dataset_dir, relative_path, limit=512):
     if dataset_dir is None:
         return None
     try:
-        import numpy as np
-        folder = Path(dataset_dir) / relative_path
-        with np.load(folder / "trajectory.npz", allow_pickle=False) as data:
-            if "p" not in data.files:
-                return None
-            positions = np.asarray(data["p"], dtype=np.float64)
-            quaternions = (np.asarray(data["q"], dtype=np.float64)
-                           if "q" in data.files else None)
-        timestamps = np.asarray(np.load(folder / "timestamps.npy"),
-                                dtype=np.float64)
+        return load_trajectory_payload(dataset_dir, relative_path, limit)
     except Exception:
         return None
-    if positions.ndim != 2 or positions.shape[1] != 3 or not len(positions) \
-            or not np.isfinite(positions).all():
-        return None
-    indices = sampled_indices(np, len(positions), limit)
-    points = [[round(float(value), 5) for value in positions[index]]
-              for index in indices]
-    rotations = None
-    if isinstance(quaternions, np.ndarray) and quaternions.ndim == 2 \
-            and quaternions.shape[1] == 4 \
-            and len(quaternions) == len(positions) \
-            and np.isfinite(quaternions).all():
-        rotations = [[round(float(value), 6) for value in quaternions[index]]
-                     for index in indices]
-    velocities = np.zeros((len(positions), 3), dtype=np.float64)
-    if timestamps.shape == (len(positions),) \
-            and np.isfinite(timestamps).all() \
-            and len(positions) > 1 and np.all(np.diff(timestamps) > 0):
-        steps = (np.diff(positions, axis=0)
-                 / np.diff(timestamps)[:, None])
-        if len(steps) == 1:
-            velocities[:] = steps[0]
-        else:
-            velocities[0] = steps[0]
-            velocities[-1] = steps[-1]
-            velocities[1:-1] = (steps[:-1] + steps[1:]) * 0.5
-    display_velocities = [
-        [round(float(value), 4) for value in velocities[index]]
-        for index in indices
-    ]
-    return {
-        "positions": points,
-        "velocities": display_velocities,
-        "quaternions": rotations,
-    }
 
 
 def source_notes(source):

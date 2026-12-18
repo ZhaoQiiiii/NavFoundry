@@ -15,7 +15,13 @@ from video2data.core.shared.contracts.sequence_bundle import (
     SEQUENCE_OPTIONAL_FILE_NAMES,
 )
 from video2data.core.shared.utils.json_script import json_for_script
-from shared.sequence_export import REVIEW_TEMPLATE_PATH, render_review_page
+from shared.sequence_export import (
+    REVIEW_TEMPLATE_PATH,
+    build_trajectory_payload,
+    render_review_page,
+    sampled_indices as shared_sampled_indices,
+    trajectory_velocities as shared_trajectory_velocities,
+)
 
 TRAJECTORY_DISPLAY_POINTS = 512
 VIDEO_BUDGET_BYTES = 32 * 1024 * 1024
@@ -99,12 +105,7 @@ def validate_sequence_files(staging_root, sequence):
 
 
 def sampled_indices(count, limit):
-    if count <= 0 or limit <= 0:
-        return []
-    if count <= limit:
-        return list(range(count))
-    return sorted(set(int(round(value))
-                      for value in np.linspace(0, count - 1, limit)))
+    return shared_sampled_indices(count, limit)
 
 
 DEPTH_STOPS = (
@@ -382,59 +383,38 @@ def trajectory_display_points(positions, quaternions):
 
 
 def trajectory_velocities(positions, timestamps):
-    positions = np.asarray(positions, dtype=np.float64)
-    count = len(positions)
-    if count < 2:
-        return np.zeros((count, 3), dtype=np.float64)
-    times = np.asarray(timestamps, dtype=np.float64)
-    if times.ndim != 1 or len(times) != count \
-            or not np.isfinite(times).all():
-        return np.zeros((count, 3), dtype=np.float64)
-    deltas = np.diff(times)
-    if np.any(deltas <= 0):
-        return np.zeros((count, 3), dtype=np.float64)
-    steps = np.diff(positions, axis=0) / deltas[:, None]
-    velocities = np.zeros((count, 3), dtype=np.float64)
-    if count == 2:
-        velocities[:] = steps[0]
-        return velocities
-    velocities[0] = steps[0]
-    velocities[-1] = steps[-1]
-    velocities[1:-1] = (steps[:-1] + steps[1:]) * 0.5
-    return velocities
+    return shared_trajectory_velocities(positions, timestamps)
 
 
 def sequence_trajectory_summary(staging_root, sequence):
     relative = sequence["relative_path"]
+    meta_path = safe_child(
+        staging_root, relative + "/" + SEQUENCE_FILE_NAMES["meta"])
     trajectory_path = safe_child(
         staging_root, relative + "/" + SEQUENCE_FILE_NAMES["trajectory"])
     timestamps_path = safe_child(
         staging_root, relative + "/" + SEQUENCE_FILE_NAMES["timestamps"])
+    meta = read_json(meta_path)
+    if not isinstance(meta, dict):
+        raise ValueError("preview_trajectory_invalid")
     with np.load(trajectory_path, allow_pickle=False) as trajectory:
         positions = np.asarray(trajectory["p"], dtype=np.float64)
         try:
             quaternions = (np.asarray(trajectory["q"], dtype=np.float64)
                            if "q" in trajectory.files else None)
         except (TypeError, ValueError):
-            quaternions = None
+            raise ValueError("preview_trajectory_invalid") from None
     timestamps = np.asarray(np.load(timestamps_path), dtype=np.float64)
     if positions.ndim != 2 or positions.shape[1] != 3 \
             or not np.isfinite(positions).all() \
             or not np.isfinite(timestamps).all():
         raise ValueError("preview_trajectory_invalid")
-    display_points, display_rotations = trajectory_display_points(
-        positions, quaternions)
-    velocities = trajectory_velocities(positions, timestamps)
-    display_indices = sampled_indices(len(positions), TRAJECTORY_DISPLAY_POINTS)
-    display_velocities = [
-        [round(float(value), 4) for value in velocities[index]]
-        for index in display_indices
-    ]
-    return {
-        "positions": display_points,
-        "velocities": display_velocities,
-        "quaternions": display_rotations,
-    }
+    try:
+        return build_trajectory_payload(
+            meta, positions, quaternions, timestamps,
+            TRAJECTORY_DISPLAY_POINTS)
+    except ValueError as exc:
+        raise ValueError("preview_trajectory_invalid") from exc
 
 
 def source_video_paths(snapshot):
@@ -531,6 +511,7 @@ def build_review_data(staging_root, index, snapshot):
                 remaining_video_budget -= media_cost
     return {
         "schema": REVIEW_PAGE_SCHEMA,
+        "producer": "video2data",
         "dataset_id": index["dataset_id"],
         "decisions_schema": REVIEW_DECISIONS_SCHEMA,
         "sources": source_payloads,
