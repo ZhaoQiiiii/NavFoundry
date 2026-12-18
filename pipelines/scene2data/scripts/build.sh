@@ -48,12 +48,17 @@ if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
     exec bash "$REPO_ROOT/pipelines/scene2data/runtime/utils/config_entry.sh" exec "$0" "$@"
 fi
 
+DOCKER_EXEC_ARGS=(-i)
+if [ -t 0 ] && [ -t 1 ]; then
+    DOCKER_EXEC_ARGS+=(-t)
+fi
+
 # 编译固定使用开发镜像；create 会终止容器内所有进程（包括采集）后重建。
 bash "$RUNTIME_ROOT/utils/container.sh" create --image zero-foundry:scene2data
 
 if [[ "$MODE" == "clean" || "$MODE" == "rebuild" ]]; then
     echo "[info] 清理编译产物"
-    docker exec -it "$CONTAINER_NAME" bash -c "
+    docker exec "${DOCKER_EXEC_ARGS[@]}" "$CONTAINER_NAME" bash -c "
         for ws in SUPER; do
             echo \"[clean] \$ws ...\"
             rm -rf /workspace/ZeroFoundry/pipelines/scene2data/vendor/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null
@@ -169,4 +174,4 @@ esac
 BUILD_EOF
 )"
 
-docker exec -it -e "JOBS=${JOBS:-}" "$CONTAINER_NAME" bash -c "$BUILD_SCRIPT" build "$TARGET"
+docker exec "${DOCKER_EXEC_ARGS[@]}" -e "JOBS=${JOBS:-}" "$CONTAINER_NAME" bash -c "$BUILD_SCRIPT" build "$TARGET"
