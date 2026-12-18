@@ -19,13 +19,13 @@ from video2data.core.shared.storage.local import (
     safe_child,
     sha256,
 )
-from shared.sequence_data.coordinates import (
+from shared.sequence_reader.coordinates import (
     CAMERA_SUBJECT_AXES,
     ESTIMATED_GRAVITY_AXES,
     mean_camera_up,
     rotation_to_z_up,
 )
-from shared.sequence_data.normalize import normalize_pose_sequence
+from shared.sequence_reader.normalize import normalize_pose_sequence
 from shared.sequence_export import build_index
 from video2data.core.shared.contracts.sequence_bundle import (
     SEQUENCE_RECORD_SCHEMA_VERSION,

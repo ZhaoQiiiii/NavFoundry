@@ -15,6 +15,7 @@ from video2data.core.shared.contracts.sequence_bundle import (
     SEQUENCE_OPTIONAL_FILE_NAMES,
 )
 from video2data.core.shared.utils.json_script import json_for_script
+from shared.sequence_caption import load_caption
 from shared.sequence_export import (
     REVIEW_PAGE_FILENAME,
     REVIEW_TEMPLATE_PATH,
@@ -41,6 +42,7 @@ REVIEW_PAGE_TEXT = {
     "rgb_placeholder": "未选择片段",
     "depth_placeholder": "未选择片段",
     "trajectory_placeholder": "选择片段后显示当前片段 3D 轨迹",
+    "caption_placeholder": "未生成 caption 标注",
     "original_panel_title": "原始视频",
     "original_placeholder": "选择来源视频后显示原始视频",
     "original_unavailable": "当前来源没有可用的原始视频预览",
@@ -418,6 +420,13 @@ def sequence_trajectory_summary(staging_root, sequence):
         raise ValueError("preview_trajectory_invalid") from exc
 
 
+def sequence_caption(staging_root, relative_path):
+    try:
+        return load_caption(Path(staging_root) / relative_path)
+    except (OSError, ValueError):
+        return None
+
+
 def source_video_paths(snapshot):
     mapping = {}
     for entry in (snapshot or {}).get("sources") or []:
@@ -479,6 +488,8 @@ def build_review_data(staging_root, index, snapshot):
                 "record_color": bool(sequence.get("record_color")),
                 "media": None,
                 "trajectory": trajectory,
+                "caption": sequence_caption(
+                    staging_root, sequence["relative_path"]),
             }
             payload_by_sequence[id(sequence)] = payload
             sequence_payloads.append(payload)

@@ -16,6 +16,7 @@ for path in (REPO_ROOT, TOOLS_ROOT / "data_collection", DATA_MANAGER):
         sys.path.insert(0, str(path))
 
 from records_generator import build_records  # noqa: E402
+from shared.sequence_caption import load_caption  # noqa: E402
 from shared.sequence_export import (  # noqa: E402
     DATASET_INDEX_SCHEMA,
     REVIEW_DECISIONS_SCHEMA,
@@ -42,6 +43,7 @@ PAGE_TEXT = {
     "rgb_placeholder": "未选择样本",
     "depth_placeholder": "未选择样本",
     "trajectory_placeholder": "选择样本后显示当前样本 3D 轨迹",
+    "caption_placeholder": "未生成 caption 标注",
     "original_panel_title": "3DGS 场景",
     "original_placeholder": "未找到 3DGS 文件",
     "original_unavailable": "未找到 3DGS 文件",
@@ -73,6 +75,15 @@ def read_json(path, default):
     except (OSError, ValueError):
         return default
     return payload if isinstance(payload, dict) else default
+
+
+def sequence_caption(dataset_dir, relative_path):
+    if dataset_dir is None:
+        return None
+    try:
+        return load_caption(Path(dataset_dir) / relative_path)
+    except (OSError, ValueError):
+        return None
 
 
 def scene_status(records, states):
@@ -294,6 +305,7 @@ def build_review_data(manifest, dataset_dir=None):
                     else bool(sample.get("has_rgb")))
                 trajectory = (sequence_trajectory_summary(dataset_dir, relative)
                               if published else None)
+                caption = sequence_caption(dataset_dir, relative)
                 group_id = sample.get("group_id")
                 target_index = sample.get("target_index")
                 sequences_payload.append({
@@ -304,6 +316,7 @@ def build_review_data(manifest, dataset_dir=None):
                     "record_color": record_color,
                     "media": None,
                     "trajectory": trajectory,
+                    "caption": caption,
                     "fetch_base": relative if published else None,
                     "has_rgb": bool(sample.get("has_rgb")) or record_color,
                     "status": str(sample.get("status", "unknown")),
@@ -323,6 +336,7 @@ def build_review_data(manifest, dataset_dir=None):
                     "media": None,
                     "trajectory": sequence_trajectory_summary(
                         dataset_dir, relative),
+                    "caption": sequence_caption(dataset_dir, relative),
                     "fetch_base": relative,
                     "has_rgb": bool(matched.get("record_color")),
                     "status": "ok",

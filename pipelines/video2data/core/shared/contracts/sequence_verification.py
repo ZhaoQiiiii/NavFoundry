@@ -2,7 +2,7 @@
 
 A minimal package owns only ``dataset.json``, ``review.html`` and one
 ``video_<sha>/sequence_<id>/`` directory per indexed sequence. Numeric contracts
-come from the public ``shared.sequence_data`` reader; this
+come from the public ``shared.sequence_reader`` reader; this
 module never imports the writer, models or the workflow.
 """
 
@@ -23,7 +23,7 @@ from video2data.core.shared.contracts.sequence_bundle import (
 
 
 def load_sequence_validator():
-    from shared.sequence_data import validate_sequence
+    from shared.sequence_reader import validate_sequence
     return validate_sequence
 
 
@@ -32,6 +32,36 @@ def sequence_file_names(record_color):
     if record_color:
         names.update(SEQUENCE_OPTIONAL_FILE_NAMES)
     return names
+
+
+def verify_sequence_caption(directory, sequence_id, errors):
+    caption_name = "caption.json"
+    caption_path = directory / caption_name
+    if not caption_path.exists() and not caption_path.is_symlink():
+        return
+    try:
+        from shared.sequence_caption import load_caption, validate_caption
+        from shared.sequence_reader.contract import resolve_data_member
+    except ImportError:
+        errors.append(sequence_id + ": caption: reader_unavailable")
+        return
+    local_errors = []
+    resolved = resolve_data_member(directory, caption_name, local_errors)
+    if resolved is None:
+        for error in local_errors:
+            errors.append("%s: caption: %s" % (sequence_id, error))
+        return
+    try:
+        payload = load_caption(directory)
+    except ValueError as exc:
+        errors.append("%s: caption: %s" % (sequence_id, exc))
+        return
+    if payload is None:
+        errors.append("%s: caption: missing caption.json" % sequence_id)
+        return
+    report = validate_caption(payload, sequence_dir=directory)
+    for error in report["errors"]:
+        errors.append("%s: caption: %s" % (sequence_id, error))
 
 
 def verify_sequence_records(bundle_dir, index, errors):
@@ -47,9 +77,10 @@ def verify_sequence_records(bundle_dir, index, errors):
         sequence_id = row["sequence_id"]
         try:
             directory = safe_child(bundle_dir, row["relative_path"])
-            report = validate_sequence(directory)
+            report = validate_sequence(directory, include_caption=False)
             for error in report["errors"][:8]:
                 errors.append("%s: %s" % (sequence_id, error))
+            verify_sequence_caption(directory, sequence_id, errors)
             record = read_json(directory / "record.json")
             if not isinstance(record, dict):
                 errors.append(sequence_id + ": record_invalid")
@@ -83,10 +114,14 @@ def verify_sequence_records(bundle_dir, index, errors):
 
 def verify_completeness(bundle_dir, index, errors):
     allowed = {SEQUENCE_INDEX_PATH, SEQUENCE_REVIEW_PAGE_FILENAME}
+    caption_name = "caption.json"
     if index is not None:
         for row in index["sequences"]:
             for name in sequence_file_names(row["record_color"]).values():
                 allowed.add(row["relative_path"] + "/" + name)
+            caption_relative = row["relative_path"] + "/" + caption_name
+            if (bundle_dir / row["relative_path"] / caption_name).is_file():
+                allowed.add(caption_relative)
     seen = set()
     for path in bundle_dir.rglob("*"):
         if path.is_symlink():
