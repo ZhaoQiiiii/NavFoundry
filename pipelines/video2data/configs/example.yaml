@@ -9,8 +9,8 @@ extends: base.yaml
 
 common:
   run:
-    work_root: /data/navfoundry/work
-    output_root: /data/navfoundry/output
+    work_root: /absolute/processing
+    output_root: /absolute/output
     namespace: navfoundry_site
 register:
   input_dir: /absolute/input

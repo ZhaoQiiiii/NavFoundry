@@ -1,7 +1,6 @@
 # 基于 base.yaml 的覆盖示例：作为 --config 使用。
 #
 #   bash pipelines/scene2data/scripts/collect.sh --config pipelines/scene2data/configs/example.yaml
-#       --scene 0001_839920
 
 extends: base.yaml
 

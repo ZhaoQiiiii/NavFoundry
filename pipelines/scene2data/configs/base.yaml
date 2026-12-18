@@ -13,7 +13,7 @@ container:
   visualization_mode: local      # local | off
 
 paths:
-  datasets_dir: /media/wzq/dr132/Datasets   # 必须是绝对路径（Docker 挂载源）
+  datasets_dir: /absolute/datasets          # 必须是绝对路径（Docker 挂载源）；使用时改为真实目录
   data_output_dir: ""                       # 空 = pipelines/scene2data/data
 
 dataset:
@@ -30,8 +30,8 @@ preprocess:
 
 collection:
   mode: scene                    # scene | dataset；collect.sh 按此分发
-  scene_path: /media/wzq/dr132/Datasets/InteriorGS/0001_839920  # scene 模式
-  dataset_path: /media/wzq/dr132/Datasets/InteriorGS            # dataset 模式
+  scene_path: /absolute/datasets/InteriorGS/0001_839920  # scene 模式
+  dataset_path: /absolute/datasets/InteriorGS            # dataset 模式
   batch: false                   # 兼容保留；批量采集使用 collect.sh --batch（见 batch 段）
   rviz: false                    # scene 模式：启动 host-network RViz sidecar
   assume_yes: false              # scene 模式：跳过回车确认
