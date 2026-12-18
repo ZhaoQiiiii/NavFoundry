@@ -6,8 +6,8 @@ from pathlib import Path
 
 import numpy as np
 
-from shared.sequence_data.coordinates import subject_basis, trajectory_to_world
-from shared.sequence_data.normalize import rotation_from_quaternion
+from shared.sequence_reader.coordinates import subject_basis, trajectory_to_world
+from shared.sequence_reader.normalize import rotation_from_quaternion
 
 DEFAULT_DISPLAY_POINTS = 512
 DEFAULT_VIEW_PITCH = 0.35

@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from shared.sequence_data.coordinates import (
+from shared.sequence_reader.coordinates import (
     BODY_SUBJECT_AXES, CAMERA_SUBJECT_AXES, ESTIMATED_GRAVITY_AXES,
     SIMULATOR_WORLD_AXES, mean_camera_up, rotation_to_z_up,
     subject_basis, trajectory_to_world,

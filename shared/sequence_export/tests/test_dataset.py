@@ -416,3 +416,9 @@ def test_write_index_atomic_requires_existing_root(tmp_path):
 def test_constants_match_contract():
     assert DATASET_INDEX_SCHEMA == "sequence"
     assert DATASET_INDEX_FILENAME == "dataset.json"
+
+
+def test_validate_index_ignores_invalid_optional_caption(tmp_path):
+    payload, sequence_dir = index_payload(tmp_path)
+    (sequence_dir / "caption.json").write_text("{bad", encoding="utf-8")
+    validate_index(payload, root=tmp_path)

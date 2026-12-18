@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from shared.sequence_data import (
+from shared.sequence_reader import (
     load_sequence,
     normalize_pose_sequence,
     read_depth_m,
@@ -278,7 +278,7 @@ def test_rgb_metadata_checks_and_optional_rgb(tmp_path):
 def test_meta_camera_intrinsics_broadcast(tmp_path):
     root = write_sequence(tmp_path / "camera")
     meta = json.loads((root / "meta.json").read_text())
-    from shared.sequence_data.contract import SEQUENCE_META_FIELDS
+    from shared.sequence_reader.contract import SEQUENCE_META_FIELDS
     meta["camera"] = {
         "width": 3, "height": 2, "intrinsics_source": "meta_camera",
         "body_extrinsics": None, "frame_id": "camera",
@@ -337,3 +337,97 @@ def test_normalized_output_passes_contract(tmp_path):
     sequence = load_sequence(root)
     np.testing.assert_allclose(sequence["trajectory"]["p"][0], [0, 0, 0])
     np.testing.assert_allclose(sequence["trajectory"]["q"][0], [1, 0, 0, 0])
+
+
+def valid_caption_payload(root):
+    from shared.sequence_caption.schema import (
+        CAPTION_SCHEMA, MOTION_VOCABULARY,
+    )
+    root = Path(root)
+    record = json.loads((root / "record.json").read_text(encoding="utf-8"))
+    timestamps = np.load(root / "timestamps.npy")
+    end_time = float(timestamps[-1])
+    return {
+        "schema": CAPTION_SCHEMA,
+        "sequence_id": record["sequence_id"],
+        "generated_at": "2026-12-19T00:00:00+00:00",
+        "caption_type": "trajectory_motion_with_semantic",
+        "motion": {
+            "vocabulary": list(MOTION_VOCABULARY),
+            "instructions": [{
+                "start_frame": 0, "end_frame": len(timestamps),
+                "start_time": 0.0, "end_time": end_time,
+                "instructions": ["stay"],
+            }],
+            "summary": "0.00-%.2fs: stay" % end_time,
+            "parameters": {
+                "intervals": [1, 3, 5],
+                "alphas": [0.03, 0.05, 0.1],
+                "translation_scale": 1.1,
+                "min_translation_threshold": 0.01,
+                "rotation_threshold_deg": 1.5,
+                "max_instructions": 4,
+            },
+            "generator": {
+                "name": "trajectory-motion-template", "version": "1",
+            },
+        },
+        "semantic": {
+            "camera_motion": "The camera stays still.",
+            "scene_summary": "A simple test scene.",
+            "motion_trends": ["stay"],
+            "scene_keywords": ["test"],
+            "shot_summary": "A static test shot.",
+            "tags": {
+                "scene_type": "Unknown",
+                "lighting": "Unknown",
+                "time_of_day": "Unknown",
+                "weather": "Unknown",
+                "crowd_density": "Unknown",
+            },
+            "generator": {
+                "name": "vlm-openai-compatible",
+                "model": "test-model",
+                "prompt_version": "v1",
+                "frame_count": 1,
+            },
+        },
+        "review_status": "unreviewed",
+    }
+
+
+def test_optional_caption_sidecar_loads_without_record_entry(tmp_path):
+    root = write_sequence(tmp_path / "with_caption")
+    payload = valid_caption_payload(root)
+    (root / "caption.json").write_text(json.dumps(payload), encoding="utf-8")
+    assert validate_sequence(root)["passed"] is True
+    loaded = load_sequence(root)
+    assert loaded["caption"]["schema"] == "nav-foundry/sequence-caption-v1"
+    assert "caption.json" not in json.loads(
+        (root / "record.json").read_text())["files"]
+
+
+def test_invalid_caption_json_is_rejected(tmp_path):
+    root = write_sequence(tmp_path / "bad_caption")
+    (root / "caption.json").write_text("{not json", encoding="utf-8")
+    report = validate_sequence(root)
+    assert report["passed"] is False
+    assert any("caption.json" in error for error in report["errors"])
+
+
+def test_invalid_caption_does_not_block_sequence_loading(tmp_path):
+    malformed = write_sequence(tmp_path / "malformed_caption")
+    (malformed / "caption.json").write_text("{not json", encoding="utf-8")
+    report = validate_sequence(malformed)
+    assert report["passed"] is False
+    assert any("caption" in error for error in report["errors"])
+    assert load_sequence(malformed)["caption"] is None
+    invalid = write_sequence(tmp_path / "schema_caption")
+    payload = valid_caption_payload(invalid)
+    payload["schema"] = "wrong"
+    (invalid / "caption.json").write_text(
+        json.dumps(payload), encoding="utf-8")
+    report = validate_sequence(invalid)
+    assert report["passed"] is False
+    assert any("caption.schema" in error for error in report["errors"])
+    assert load_sequence(invalid)["caption"] is None

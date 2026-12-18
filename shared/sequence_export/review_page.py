@@ -22,6 +22,7 @@ TEXT_TOKENS = {
     "__RGB_PLACEHOLDER__": "rgb_placeholder",
     "__DEPTH_PLACEHOLDER__": "depth_placeholder",
     "__TRAJECTORY_PLACEHOLDER__": "trajectory_placeholder",
+    "__CAPTION_PLACEHOLDER__": "caption_placeholder",
     "__ORIGINAL_PANEL_TITLE__": "original_panel_title",
     "__ORIGINAL_PLACEHOLDER__": "original_placeholder",
     "__REVIEW_PANEL_TITLE__": "review_panel_title",

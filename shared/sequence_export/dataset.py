@@ -2,7 +2,7 @@
 
 A dataset manifest (``dataset.json``) references already-written unified
 sequences by POSIX relative path.  Validation is payload based and depends
-only on the standard library and :mod:`shared.sequence_data`.
+only on the standard library and :mod:`shared.sequence_reader`.
 """
 
 import copy
@@ -11,7 +11,7 @@ import os
 import time
 from pathlib import Path
 
-from shared.sequence_data import validate_sequence
+from shared.sequence_reader import validate_sequence
 
 DATASET_INDEX_SCHEMA = "sequence"
 DATASET_INDEX_FILENAME = "dataset.json"
@@ -186,7 +186,7 @@ def validate_index(index, *, root=None):
                     raise ValueError(
                         "sequence_index_record_mismatch: %s record_color"
                         % sequence_id)
-            report = validate_sequence(directory)
+            report = validate_sequence(directory, include_caption=False)
             if not report["passed"]:
                 raise ValueError(
                     "sequence_index_sequence_invalid: %s: %s"

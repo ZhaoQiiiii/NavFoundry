@@ -150,6 +150,7 @@ class SequenceDataset:
             "rgb": rgb,
             "meta": info["meta"],
             "record": record,
+            "caption": info.get("caption"),
         }
 
 

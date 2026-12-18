@@ -7,12 +7,15 @@ import numpy as np
 from .contract import SEQUENCE_SCHEMA, inspect_sequence_directory
 
 
-def validate_sequence(directory):
+def validate_sequence(directory, *, include_caption=True):
     """Return passed/errors/schema/frames; never raises for malformed data."""
     report = inspect_sequence_directory(Path(directory))
+    errors = list(report["errors"])
+    if include_caption:
+        errors.extend(report.get("caption_errors", []))
     return {
-        "passed": not report["errors"],
-        "errors": list(report["errors"]),
+        "passed": not errors,
+        "errors": errors,
         "schema": report["schema"],
         "frames": report["frames"],
     }

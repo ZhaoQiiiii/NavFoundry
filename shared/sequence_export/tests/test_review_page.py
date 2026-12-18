@@ -108,3 +108,10 @@ def test_shared_review_template_reports_missing_3dgs_file():
     text = REVIEW_TEMPLATE_PATH.read_text(encoding="utf-8")
     assert 'error.code === "missing_3dgs"' in text
     assert 'textValue("missing_3dgs", "未找到 3DGS 文件")' in text
+
+
+def test_shared_review_template_has_caption_panel():
+    text = REVIEW_TEMPLATE_PATH.read_text(encoding="utf-8")
+    assert 'id="caption-panel"' in text
+    assert "__CAPTION_PLACEHOLDER__" in text
+    assert "renderSequenceCaption" in text

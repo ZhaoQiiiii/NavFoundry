@@ -10,6 +10,7 @@ from .coordinates import (
     subject_basis,
     trajectory_to_world,
 )
+from .contract import SEQUENCE_CAPTION_FILENAME
 from .dataset import SequenceDataset, discover_sequences, load_sequence_dataset
 from .normalize import normalize_pose_sequence
 from .reader import load_sequence, read_depth_m, validate_sequence
@@ -17,6 +18,7 @@ from .reader import load_sequence, read_depth_m, validate_sequence
 __all__ = [
     "BODY_SUBJECT_AXES",
     "CAMERA_SUBJECT_AXES",
+    "SEQUENCE_CAPTION_FILENAME",
     "ESTIMATED_GRAVITY_AXES",
     "SequenceDataset",
     "SIMULATOR_WORLD_AXES",

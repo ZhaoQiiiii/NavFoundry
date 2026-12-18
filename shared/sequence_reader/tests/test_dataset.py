@@ -4,12 +4,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from shared.sequence_data import (
+from shared.sequence_reader import (
     SequenceDataset,
     discover_sequences,
     load_sequence_dataset,
 )
-from shared.sequence_data.tests.test_reader import write_sequence
+from shared.sequence_reader.tests.test_reader import write_sequence
 from shared.sequence_export import build_index
 
 
@@ -51,6 +51,7 @@ def test_loader_returns_unified_numpy_views(tmp_path):
     expected_keys = {
         "sequence_id", "directory", "depth", "depth_valid", "timestamps",
         "p", "q", "v", "a", "j", "intrinsics", "rgb", "meta", "record",
+        "caption",
     }
     items = {item["sequence_id"]: item for item in dataset}
     assert set(items) == {"sequence_a", "g001_t001"}
@@ -65,6 +66,7 @@ def test_loader_returns_unified_numpy_views(tmp_path):
         assert item["v"].dtype == np.float64
         assert item["intrinsics"] is None
         assert item["record"]["schema"] == "sequence"
+        assert item["caption"] is None
     assert items["sequence_a"]["rgb"] is not None
     assert items["g001_t001"]["rgb"] is None
     assert items["g001_t001"]["depth"].shape == items["sequence_a"]["depth"].shape

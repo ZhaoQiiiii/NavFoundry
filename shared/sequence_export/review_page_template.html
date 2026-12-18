@@ -231,6 +231,11 @@
     .generated-panel .media-panel .body { padding: 0 13px; }
     .generated-panel .trajectory-panel .body { padding: 0 13px; }
     .generated-panel .playback-bar { margin: 0 13px; }
+    .generated-panel .caption-panel { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+    .caption-content { display: grid; gap: 6px; padding: 0 13px 10px; }
+    .caption-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; }
+    .caption-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+    .caption-value { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
     #review-panel { flex: 0 0 auto; display: flex; flex-direction: column; }
     #review-panel .review-body { flex: none; display: flex; flex-direction: column;
       justify-content: flex-start; align-items: stretch; gap: 7px; padding: 9px 12px 11px; }
@@ -376,6 +381,13 @@
                   <span id="frame-counter" class="counter">—</span>
                 </div>
               </div>
+              <section id="caption-panel" class="panel caption-panel" hidden>
+                <div class="panel-head"><h3>Caption</h3></div>
+                <div class="body">
+                  <div id="caption-placeholder" class="placeholder">__CAPTION_PLACEHOLDER__</div>
+                  <div id="caption-content" class="caption-content" hidden></div>
+                </div>
+              </section>
             </section>
           </div>
         </section>
@@ -898,6 +910,7 @@
         if (window.scene3dgsViewer && typeof window.scene3dgsViewer.setView === "function") {
           window.scene3dgsViewer.setView(null);
         }
+        renderSequenceCaption(null);
         pendingDecision = null;
         updateDecisionActions();
         return;
@@ -905,6 +918,7 @@
       detail.hidden = false;
       renderSequenceMedia(sequence);
       renderSequenceTrajectory(sequence);
+      renderSequenceCaption(sequence);
       renderDecisionFields();
     }
 
@@ -1092,6 +1106,81 @@
       placeholder.hidden = true;
       fitTrajectory();
       updateTrajectoryMarker(0);
+    }
+
+    function appendCaptionRow(content, label, value) {
+      if (value === null || value === undefined || value === "") return;
+      const row = document.createElement("div");
+      row.className = "caption-row";
+      const key = document.createElement("span");
+      key.className = "caption-label";
+      key.textContent = label;
+      const text = document.createElement("div");
+      text.className = "caption-value";
+      text.textContent = String(value);
+      row.append(key, text);
+      content.append(row);
+    }
+
+    function renderSequenceCaption(sequence) {
+      const panel = document.getElementById("caption-panel");
+      const placeholder = document.getElementById("caption-placeholder");
+      const content = document.getElementById("caption-content");
+      if (!panel || !placeholder || !content) return;
+      content.textContent = "";
+      if (!sequence) {
+        panel.hidden = true;
+        content.hidden = true;
+        placeholder.hidden = false;
+        return;
+      }
+      const caption = (sequence.caption && typeof sequence.caption === "object"
+        && !Array.isArray(sequence.caption)) ? sequence.caption : null;
+      panel.hidden = false;
+      if (!caption) {
+        placeholder.hidden = false;
+        placeholder.textContent = textValue("caption_placeholder", "未生成 caption 标注");
+        content.hidden = true;
+        return;
+      }
+      const motion = (caption.motion && typeof caption.motion === "object")
+        ? caption.motion : {};
+      if (typeof motion.summary === "string" && motion.summary) {
+        appendCaptionRow(content, "Motion", motion.summary);
+      }
+      const semantic = (caption.semantic && typeof caption.semantic === "object"
+        && !Array.isArray(caption.semantic)) ? caption.semantic : null;
+      if (semantic) {
+        for (const [label, key] of [["Camera", "camera_motion"],
+          ["Scene", "scene_summary"], ["Shot", "shot_summary"]]) {
+          if (typeof semantic[key] === "string" && semantic[key]) {
+            appendCaptionRow(content, label, semantic[key]);
+          }
+        }
+        if (Array.isArray(semantic.motion_trends) && semantic.motion_trends.length) {
+          appendCaptionRow(content, "Trends", semantic.motion_trends.join(", "));
+        }
+        if (Array.isArray(semantic.scene_keywords) && semantic.scene_keywords.length) {
+          appendCaptionRow(content, "Keywords", semantic.scene_keywords.join(", "));
+        }
+        const tags = (semantic.tags && typeof semantic.tags === "object"
+          && !Array.isArray(semantic.tags)) ? semantic.tags : null;
+        if (tags) {
+          const tagText = Object.keys(tags)
+            .filter((key) => tags[key] !== null && tags[key] !== undefined && tags[key] !== "")
+            .map((key) => key + ": " + String(tags[key]))
+            .join(", ");
+          if (tagText) appendCaptionRow(content, "Tags", tagText);
+        }
+      }
+      if (!content.childElementCount) {
+        placeholder.hidden = false;
+        placeholder.textContent = textValue("caption_placeholder", "未生成 caption 标注");
+        content.hidden = true;
+      } else {
+        placeholder.hidden = true;
+        content.hidden = false;
+      }
     }
 
     let pendingDecision = null;

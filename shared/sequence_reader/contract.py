@@ -13,6 +13,7 @@ QUATERNION_ATOL = 1e-4
 SEQUENCE_REQUIRED_FILES = (
     "depth.npy", "trajectory.npz", "timestamps.npy", "meta.json",
 )
+SEQUENCE_CAPTION_FILENAME = "caption.json"
 SEQUENCE_TRAJECTORY_COLUMNS = {"p": 3, "q": 4, "v": 3, "a": 3, "j": 3}
 SEQUENCE_TRAJECTORY_OPTIONAL = {
     "intrinsics", "native_intrinsics", "source_frame_indices",
@@ -522,7 +523,8 @@ def inspect_sequence_directory(directory):
         errors.append("record.schema must be %r, got %r"
                       % (SEQUENCE_SCHEMA, schema))
         return {"errors": errors, "info": None, "frames": 0,
-                "schema": schema if isinstance(schema, str) else None}
+                "schema": schema if isinstance(schema, str) else None,
+                "caption_errors": []}
 
     paths = {}
     required_names = list(SEQUENCE_REQUIRED_FILES)
@@ -555,6 +557,30 @@ def inspect_sequence_directory(directory):
                   if "trajectory.npz" in paths else None)
     rgb = (load_npy(paths["rgb.npy"], "rgb.npy", errors, mmap=True)
            if "rgb.npy" in paths else None)
+    caption = None
+    caption_path = None
+    caption_errors = []
+    caption_candidate = root / SEQUENCE_CAPTION_FILENAME
+    if caption_candidate.exists() or caption_candidate.is_symlink():
+        resolved = resolve_data_member(
+            root, SEQUENCE_CAPTION_FILENAME, caption_errors)
+        if resolved is not None:
+            caption_path = resolved
+            loaded_caption = load_json_object(
+                resolved, SEQUENCE_CAPTION_FILENAME, caption_errors)
+            if loaded_caption is not None:
+                try:
+                    from shared.sequence_caption.schema import validate_caption
+                except ImportError:
+                    caption_errors.append("caption: reader_unavailable")
+                else:
+                    caption_report = validate_caption(
+                        loaded_caption, sequence_dir=root)
+                    if caption_report["passed"]:
+                        caption = loaded_caption
+                    else:
+                        for error in caption_report["errors"]:
+                            caption_errors.append("caption: %s" % error)
 
     check_timestamps(timestamps, "timestamps.npy", errors)
     frames = (int(timestamps.shape[0])
@@ -592,7 +618,7 @@ def inspect_sequence_directory(directory):
                     "source_frame_indices do not match record.source_frame_range")
     if errors:
         return {"errors": errors, "info": None, "frames": frames or 0,
-                "schema": schema}
+                "schema": schema, "caption_errors": caption_errors}
     intrinsics = trajectory.get("intrinsics")
     if intrinsics is None:
         camera = meta["camera"]
@@ -622,6 +648,8 @@ def inspect_sequence_directory(directory):
         "meta": meta_view,
         "rgb_path": paths.get("rgb.npy") if has_color else None,
         "depth_path": paths["depth.npy"],
+        "caption": caption,
+        "caption_path": caption_path,
     }
     return {"errors": errors, "info": info, "frames": frames or 0,
-            "schema": schema}
+            "schema": schema, "caption_errors": caption_errors}
