@@ -38,6 +38,7 @@ pipelines/scene2data/renderer/
 pipelines/scene2data/data/
 pipelines/scene2data/tests/
 pipelines/video2data/tests/
+shared/sequence_caption/tests/
 
 # Vendored Scene2Data components
 pipelines/scene2data/vendors/RoboKit/**/*.py[cod]
