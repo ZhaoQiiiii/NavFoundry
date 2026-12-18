@@ -31,7 +31,7 @@ usage() {
   --batch-dir DIR       批次根目录
   --batch-id ID         批次 ID
   --scene-key KEY       场景键
-  --scene-dir DIR       已预处理场景目录
+  --scene-dir DIR       场景目录（缺少预处理产物时自动在宿主机补齐）
 
 选项:
   --work-dir DIR        场景工作目录（默认 <batch-dir>/scenes/<scene-key>）
@@ -109,6 +109,14 @@ BATCH_DIR="$(realpath "$BATCH_DIR")"
 SCENE_DIR="$(realpath "$SCENE_DIR")"
 SCENE_NAME="$(basename "$SCENE_DIR")"
 SCENE_DATASET_NAME="$(basename "$(dirname "$SCENE_DIR")")"
+# 采集容器没有 Docker socket，缺少场景产物时必须在宿主机预处理。
+# shellcheck source=scene_assets.sh
+source "$RUNTIME_ROOT/utils/scene_assets.sh"
+if ! ensure_scene_preprocessed \
+    "$SCENE_DIR" "$SCENE_NAME" "$RUNTIME_ROOT/utils/preprocess.sh"; then
+    echo "run_scene.sh: 场景预处理失败，不创建采集容器" >&2
+    exit 20
+fi
 SCENE_WORK_DIR="${SCENE_WORK_DIR:-$BATCH_DIR/scenes/$SCENE_KEY}"
 PLANS_DIR="$BATCH_DIR/plans"
 mkdir -p "$SCENE_WORK_DIR/home" "$PLANS_DIR"

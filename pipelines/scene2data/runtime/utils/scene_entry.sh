@@ -101,34 +101,8 @@ mkdir -p "$DATA_OUTPUT_DIR" || exit 20
 require_free_space "$DATA_OUTPUT_DIR" 5
 
 # 采集容器没有 Docker socket，预处理必须在宿主机、创建容器之前完成
-REQUIRED_FILES=(
-    3dgs.ply
-    output/mesh_surface.pcd
-    output/3dgs.collision.glb
-)
-
-scene_ready() {
-    local rel
-    for rel in "${REQUIRED_FILES[@]}"; do
-        [ -s "$SCENE_DIR/$rel" ] || return 1
-    done
-}
-
-ensure_output_ply_link() {
-    local scene_ply="$SCENE_DIR/3dgs.ply"
-    local output_ply="$SCENE_DIR/output/3dgs.ply"
-    if [ ! -s "$scene_ply" ]; then
-        if [ -s "$output_ply" ] && [ ! -L "$output_ply" ]; then
-            mv "$output_ply" "$scene_ply" || return 1
-        else
-            return 0
-        fi
-    fi
-    mkdir -p "$SCENE_DIR/output"
-    if [ ! -e "$output_ply" ]; then
-        ln -sfn ../3dgs.ply "$output_ply" || return 1
-    fi
-}
+# shellcheck source=scene_assets.sh
+source "$RUNTIME_ROOT/utils/scene_assets.sh"
 
 # 采集会话和清理：容器创建、采集、中断路径统一走这里
 SESSION_SCRIPT="/workspace/ZeroFoundry/pipelines/scene2data/runtime/session.sh"
@@ -171,23 +145,9 @@ trap cleanup EXIT
 trap 'SIGNAL_EXIT_CODE=130; exit 130' INT
 trap 'SIGNAL_EXIT_CODE=143; exit 143' TERM HUP
 
-if ! ensure_output_ply_link; then
-    echo "错误: 无法创建 output/3dgs.ply 兼容软链" >&2
+if ! ensure_scene_preprocessed \
+    "$SCENE_DIR" "$SCENE_NAME" "$RUNTIME_ROOT/utils/preprocess.sh"; then
     exit 20
-fi
-
-if ! scene_ready; then
-    echo "[preprocess] 场景 $SCENE_NAME 产物不齐，开始预处理 ..."
-    bash "$RUNTIME_ROOT/utils/preprocess.sh" --scene "$SCENE_NAME"
-    preprocess_rc=$?
-    if ! ensure_output_ply_link; then
-        echo "错误: 无法创建 output/3dgs.ply 兼容软链" >&2
-        exit 20
-    fi
-    if ! scene_ready; then
-        echo "错误: 场景预处理未完成 (preprocess exit $preprocess_rc)，不创建采集容器" >&2
-        exit 20
-    fi
 fi
 
 # 确保常驻渲染服务与私有网络存在；采集容器随后加入同一网络。
