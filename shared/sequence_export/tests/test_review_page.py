@@ -70,3 +70,21 @@ def test_render_review_page_keeps_json_valid_and_escaped():
     payload = json.loads(html[start:end])
     assert payload["note"] == "</script><script>alert(1)</script>"
     assert payload["text"] == "a & b"
+
+
+def test_shared_review_template_renders_z_up_subject_basis_trajectory():
+    text = REVIEW_TEMPLATE_PATH.read_text(encoding="utf-8")
+    assert "upWorld = [0, 0, 1]" in text
+    assert "upWorld = [0, -1, 0]" not in text
+    assert "position[2]" in text
+    assert "-position[1]" not in text
+    assert "subjectBasis" in text
+    assert "setView" in text
+
+
+def test_render_sequence_clears_3dgs_view_when_no_sequence_is_selected():
+    text = REVIEW_TEMPLATE_PATH.read_text(encoding="utf-8")
+    start = text.index("function renderSequence() {")
+    end = text.index("function renderSequenceMedia", start)
+    branch = text[start:end]
+    assert "scene3dgsViewer.setView(null)" in branch

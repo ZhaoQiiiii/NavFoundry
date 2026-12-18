@@ -132,6 +132,7 @@
     near: 0.01,
     far: 100,
     pointSize: 0.01,
+    trajectoryView: null,
     token: 0,
     drag: null,
     renderQueued: false,
@@ -279,12 +280,42 @@
     ];
   }
 
+  function validTrajectoryView(view) {
+    return Boolean(view)
+      && Array.isArray(view.target) && view.target.length === 3
+      && view.target.every((value) =>
+        typeof value === "number" && Number.isFinite(value))
+      && typeof view.yaw === "number" && Number.isFinite(view.yaw)
+      && typeof view.pitch === "number" && Number.isFinite(view.pitch)
+      && typeof view.span === "number" && Number.isFinite(view.span)
+      && view.span > 0;
+  }
+
+  function setView(view) {
+    state.trajectoryView = validTrajectoryView(view) ? {
+      target: view.target.slice(),
+      yaw: view.yaw,
+      pitch: view.pitch,
+      span: view.span,
+    } : null;
+    if (state.bounds) resetView();
+  }
+
   function resetView() {
     if (!state.bounds) return;
-    state.target = state.bounds.center.slice();
-    state.radius = Math.max(state.bounds.span / 2, 0.001);
-    state.yaw = 0.75;
-    state.pitch = 0.45;
+    const trajectory = state.trajectoryView;
+    if (trajectory) {
+      state.target = trajectory.target.slice();
+      state.radius = Math.max(
+        state.bounds.span / 2, trajectory.span / 2, 0.001);
+      state.yaw = trajectory.yaw;
+      state.pitch = trajectory.pitch;
+    } else {
+      state.target = state.bounds.center.slice();
+      state.radius = Math.max(state.bounds.span / 2, 0.001);
+      state.yaw = 0.75;
+      state.pitch = 0.45;
+    }
     state.distance = state.radius / Math.sin(FOV / 2) * 1.15;
     updateClipping();
     requestRender();
@@ -453,6 +484,7 @@
     state.token += 1;
     cancelLoad();
     state.drag = null;
+    state.trajectoryView = null;
     clearScene();
   }
 
@@ -516,5 +548,7 @@
     }
   }
 
-  window.scene3dgsViewer = { show, clear, reset: resetView, parsePly };
+  window.scene3dgsViewer = {
+    show, clear, reset: resetView, setView, parsePly,
+  };
 })();

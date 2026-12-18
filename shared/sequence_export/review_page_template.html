@@ -463,6 +463,11 @@
       positions: [],
       velocities: [],
       quaternions: null,
+      subjectBasis: {
+        forward: [0, 0, 1],
+        up: [0, -1, 0],
+        right: [1, 0, 0],
+      },
       fraction: 0,
       yaw: 0.75,
       pitch: 0.42,
@@ -881,6 +886,9 @@
       if (!source || !sequence) {
         detail.hidden = true;
         clearSequenceMedia();
+        if (window.scene3dgsViewer && typeof window.scene3dgsViewer.setView === "function") {
+          window.scene3dgsViewer.setView(null);
+        }
         pendingDecision = null;
         updateDecisionActions();
         return;
@@ -1031,12 +1039,37 @@
       }
     }
 
+    function trajectorySubjectBasis(trajectory) {
+      const basis = trajectory && trajectory.subject_basis;
+      const valid = basis && ["forward", "up", "right"].every((key) =>
+        Array.isArray(basis[key]) && basis[key].length === 3
+        && basis[key].every((value) =>
+          typeof value === "number" && Number.isFinite(value)));
+      if (valid) {
+        return {
+          forward: basis.forward.slice(),
+          up: basis.up.slice(),
+          right: basis.right.slice(),
+        };
+      }
+      return {
+        forward: [0, 0, 1],
+        up: [0, -1, 0],
+        right: [1, 0, 0],
+      };
+    }
+
     function renderSequenceTrajectory(sequence) {
       const trajectory = sequence.trajectory || {};
       const positions = Array.isArray(trajectory.positions) ? trajectory.positions : [];
       trajectoryView.positions = positions;
       trajectoryView.velocities = Array.isArray(trajectory.velocities) ? trajectory.velocities : [];
       trajectoryView.quaternions = Array.isArray(trajectory.quaternions) ? trajectory.quaternions : null;
+      trajectoryView.subjectBasis = trajectorySubjectBasis(trajectory);
+      if (window.scene3dgsViewer && typeof window.scene3dgsViewer.setView === "function") {
+        window.scene3dgsViewer.setView(
+          (sequence.trajectory && sequence.trajectory.view) || null);
+      }
       trajectoryView.fraction = 0;
       trajectoryView.fitted = false;
       const placeholder = document.getElementById("trajectory-placeholder");
@@ -1506,7 +1539,7 @@
       const velocity = interpolateVector(velocities, sample);
       const speed = Math.hypot(velocity[0], velocity[1], velocity[2]);
       document.getElementById("readout-pos-x").textContent = formatReadoutNumber(position[0]);
-      document.getElementById("readout-pos-y").textContent = formatReadoutNumber(-position[1]);
+      document.getElementById("readout-pos-y").textContent = formatReadoutNumber(position[1]);
       document.getElementById("readout-pos-z").textContent = formatReadoutNumber(position[2]);
       document.getElementById("readout-speed").textContent = formatReadoutNumber(speed);
     }
@@ -1547,8 +1580,8 @@
       const sinYaw = Math.sin(trajectoryView.yaw);
       const camera = [
         target[0] + distance * cosPitch * cosYaw,
-        target[1] - distance * sinPitch,
-        target[2] + distance * cosPitch * sinYaw,
+        target[1] + distance * cosPitch * sinYaw,
+        target[2] + distance * sinPitch,
       ];
       const normalize = (v) => {
         const length = Math.hypot(v[0], v[1], v[2]) || 1;
@@ -1560,7 +1593,7 @@
         a[0] * b[1] - a[1] * b[0],
       ];
       const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-      const upWorld = [0, -1, 0];
+      const upWorld = [0, 0, 1];
       const zAxis = normalize([camera[0] - target[0], camera[1] - target[1], camera[2] - target[2]]);
       let xAxis = cross(upWorld, zAxis);
       if (Math.hypot(xAxis[0], xAxis[1], xAxis[2]) < 1e-5) {
@@ -1596,17 +1629,17 @@
       const bounds = trajectoryView.bounds || trajectoryBounds(positions);
       const boundsMin = bounds.min;
       const boundsMax = bounds.max;
-      const gridY = 0;
+      const gridZ = 0;
       const gridHalf = Math.max(radius * 1.4, 1e-3);
-      const gridCenter = [target[0], gridY, target[2]];
+      const gridCenter = [target[0], target[1], gridZ];
       ctx.globalAlpha = 0.45;
       for (let index = -5; index <= 5; index += 1) {
         const offset = gridHalf * index / 5;
         const lineColor = index === 0 ? "#aebccf" : "#d5dde8";
-        drawSegment([gridCenter[0] + offset, gridY, gridCenter[2] - gridHalf],
-          [gridCenter[0] + offset, gridY, gridCenter[2] + gridHalf], lineColor, 1);
-        drawSegment([gridCenter[0] - gridHalf, gridY, gridCenter[2] + offset],
-          [gridCenter[0] + gridHalf, gridY, gridCenter[2] + offset], lineColor, 1);
+        drawSegment([gridCenter[0] + offset, gridCenter[1] - gridHalf, gridZ],
+          [gridCenter[0] + offset, gridCenter[1] + gridHalf, gridZ], lineColor, 1);
+        drawSegment([gridCenter[0] - gridHalf, gridCenter[1] + offset, gridZ],
+          [gridCenter[0] + gridHalf, gridCenter[1] + offset, gridZ], lineColor, 1);
       }
       ctx.globalAlpha = 1;
       const axisLineWidth = 1.6 * ratio;
@@ -1633,10 +1666,8 @@
       };
       const xMin = Math.min(boundsMin[0], 0);
       const xMax = Math.max(boundsMax[0], 0);
-      const rawYMin = Math.min(boundsMin[1], 0);
-      const rawYMax = Math.max(boundsMax[1], 0);
-      const yMin = -rawYMax;
-      const yMax = -rawYMin;
+      const yMin = Math.min(boundsMin[1], 0);
+      const yMax = Math.max(boundsMax[1], 0);
       const zMin = Math.min(boundsMin[2], 0);
       const zMax = Math.max(boundsMax[2], 0);
       drawSegment([xMin - axisExtension, 0, 0], [xMax + axisExtension, 0, 0],
@@ -1663,18 +1694,17 @@
       }
       queueAxisLabel([0, 0, zMax + axisExtension], "Z (m)",
         axisColors.z, 4 * ratio, -4 * ratio, true);
-      drawSegment([0, rawYMin - axisExtension, 0], [0, rawYMax + axisExtension, 0],
+      drawSegment([0, yMin - axisExtension, 0], [0, yMax + axisExtension, 0],
         axisColors.y, axisLineWidth);
       for (const value of axisTickValues(yMin, yMax)) {
-        const rawY = -value;
-        const point = [0, rawY, 0];
-        drawSegment(point, [tickLength, rawY, 0], axisColors.y, tickLineWidth);
+        const point = [0, value, 0];
+        drawSegment(point, [tickLength, value, 0], axisColors.y, tickLineWidth);
         if (Math.abs(value) > 1e-9) {
           addTickCandidate("y", point, formatAxisTick(value), axisColors.y,
             6 * ratio, 0);
         }
       }
-      queueAxisLabel([0, rawYMin - axisExtension, 0],
+      queueAxisLabel([0, yMax + axisExtension, 0],
         "Y (m)", axisColors.y, 4 * ratio, -fontPx, true);
       queueAxisLabel([0, 0, 0], "0", "#475569", -fontPx * 0.8, fontPx * 0.9);
       for (const axis of ["x", "y", "z"]) {
@@ -1738,19 +1768,26 @@
       const currentProjected = project(currentPoint);
       if (trajectoryView.quaternions && trajectoryView.quaternions.length === positions.length) {
         const quat = trajectoryView.quaternions[Math.max(0, Math.min(positions.length - 1, fractionIndex))];
+        const basis = trajectoryView.subjectBasis || {
+          forward: [0, 0, 1],
+          up: [0, -1, 0],
+          right: [1, 0, 0],
+        };
+        const forward = normalize(rotateByQuaternion(basis.forward, quat));
+        const up = normalize(rotateByQuaternion(basis.up, quat));
+        const right = normalize(rotateByQuaternion(basis.right, quat));
         const frustumDepth = Math.max(radius * 0.18, 1e-3);
         const halfHeight = frustumDepth * Math.tan(50 * Math.PI / 360);
         const halfWidth = halfHeight * 1.6;
-        const cornersLocal = [
-          [-halfWidth, -halfHeight, frustumDepth],
-          [halfWidth, -halfHeight, frustumDepth],
-          [halfWidth, halfHeight, frustumDepth],
-          [-halfWidth, halfHeight, frustumDepth],
-        ];
-        const corners = cornersLocal.map((corner) => {
-          const rotated = rotateByQuaternion(corner, quat);
-          return [currentPoint[0] + rotated[0], currentPoint[1] + rotated[1], currentPoint[2] + rotated[2]];
-        });
+        const cornerSigns = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+        const corners = cornerSigns.map(([rightSign, upSign]) => [
+          currentPoint[0] + forward[0] * frustumDepth
+            + right[0] * rightSign * halfWidth + up[0] * upSign * halfHeight,
+          currentPoint[1] + forward[1] * frustumDepth
+            + right[1] * rightSign * halfWidth + up[1] * upSign * halfHeight,
+          currentPoint[2] + forward[2] * frustumDepth
+            + right[2] * rightSign * halfWidth + up[2] * upSign * halfHeight,
+        ]);
         ctx.strokeStyle = "rgba(180, 83, 9, 0.85)";
         ctx.lineWidth = 1.4;
         const projectedCorners = corners.map(project);
