@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -29,6 +30,10 @@ SCHEMA = DATASET_INDEX_SCHEMA
 TEMPLATE_PATH = REVIEW_TEMPLATE_PATH
 LOADER_SCRIPT_PATH = Path(__file__).with_name("preview_loader.js")
 PREVIEW_3DGS_SCRIPT_PATH = Path(__file__).with_name("preview_3dgs.js")
+PREVIEW_3DGS_VENDOR_PATH = (
+    Path(__file__).with_name("vendor") / "gaussian-splats-3d.bundle.min.js")
+PREVIEW_3DGS_DIR = "preview_3dgs"
+LEGACY_PREVIEW_FILENAME = "index.html"
 PAGE_TEXT = {
     "search_placeholder": "搜索场景名称",
     "source_default_title": "请选择场景",
@@ -38,8 +43,9 @@ PAGE_TEXT = {
     "depth_placeholder": "未选择样本",
     "trajectory_placeholder": "选择样本后显示当前样本 3D 轨迹",
     "original_panel_title": "3DGS 场景",
-    "original_placeholder": "当前场景没有可用的 3DGS 场景",
-    "original_unavailable": "当前场景没有可用的 3DGS 场景",
+    "original_placeholder": "未找到 3DGS 文件",
+    "original_unavailable": "未找到 3DGS 文件",
+    "missing_3dgs": "未找到 3DGS 文件",
     "source_viewer_unavailable": "3DGS 渲染器不可用",
     "review_panel_title": "人工复核",
     "decision_keep_sub": "保留样本",
@@ -58,10 +64,6 @@ PAGE_TEXT = {
     "no_rgb": "未采集彩色图",
     "rgb_unavailable": "彩色图不可用",
     "loader_unavailable": "预览加载器不可用",
-    "fact_status": "状态",
-    "fact_samples": "样本",
-    "fact_published": "已发布",
-    "fact_frames": "帧数",
 }
 
 
@@ -134,13 +136,31 @@ def find_scene_3dgs(scene_dir):
     return None
 
 
+def safe_preview_3dgs_stem(scene_key):
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", scene_key)
+
+
 def scene_3dgs(dataset_dir, source_dir, scene_name):
     if source_dir is None:
         return None
+    dataset_dir = Path(dataset_dir)
     candidate = find_scene_3dgs(Path(source_dir) / scene_name)
     if candidate is None:
         return None
-    return os.path.relpath(candidate, dataset_dir)
+    stem = safe_preview_3dgs_stem(scene_name)
+    if stem in ("", ".", ".."):
+        return None
+    target_dir = dataset_dir / PREVIEW_3DGS_DIR
+    link_path = target_dir / (stem + ".ply")
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+        relative = os.path.relpath(candidate.resolve(), target_dir.resolve())
+        if link_path.is_symlink() or link_path.exists():
+            link_path.unlink()
+        os.symlink(relative, link_path)
+    except OSError:
+        return None
+    return "%s/%s" % (PREVIEW_3DGS_DIR, link_path.name)
 
 
 def build_manifest(dataset_dir, source_dir=None):
@@ -149,7 +169,8 @@ def build_manifest(dataset_dir, source_dir=None):
     sources = []
     sequences = []
     for scene_dir in sorted(
-            (entry for entry in dataset_dir.iterdir() if entry.is_dir()),
+            (entry for entry in dataset_dir.iterdir()
+             if entry.is_dir() and entry.name != PREVIEW_3DGS_DIR),
             key=lambda entry: entry.name):
         records = build_records(scene_dir)
         states = read_json(scene_dir / "states.json", {})
@@ -311,10 +332,6 @@ def build_review_data(manifest, dataset_dir=None):
                     "group_id": str(matched.get("group_id", "")),
                     "target_index": matched.get("target_index"),
                 })
-        published_count = sum(
-            1 for item in sequences_payload if item.get("published"))
-        total_frames = sum(int(item.get("frames") or 0)
-                           for item in sequences_payload)
         sources_payload.append({
             "video_id": source_id,
             "source_id": source_id,
@@ -322,12 +339,7 @@ def build_review_data(manifest, dataset_dir=None):
             "subtitle": str(source.get("status", "unknown")),
             "split": None,
             "metadata": {},
-            "facts": [
-                [PAGE_TEXT["fact_status"], str(source.get("status", "unknown"))],
-                [PAGE_TEXT["fact_samples"], str(len(sequences_payload))],
-                [PAGE_TEXT["fact_published"], str(published_count)],
-                [PAGE_TEXT["fact_frames"], str(total_frames)],
-            ],
+            "facts": [],
             "notes": source_notes(source),
             "original_video": None,
             "3dgs": (source.get("3dgs")
@@ -347,11 +359,14 @@ def render_html(manifest, template_text, title, *, dataset_dir=None):
     review_data = build_review_data(manifest, dataset_dir)
     loader_script = "<script>\n" + LOADER_SCRIPT_PATH.read_text(
         encoding="utf-8") + "\n</script>"
+    vendor_script = "<script>\n" + PREVIEW_3DGS_VENDOR_PATH.read_text(
+        encoding="utf-8") + "\n</script>"
     viewer_script = "<script>\n" + PREVIEW_3DGS_SCRIPT_PATH.read_text(
         encoding="utf-8") + "\n</script>"
     return render_review_page(
         template_text, review_data, title=title, text=PAGE_TEXT,
-        pipeline_script=loader_script + "\n" + viewer_script)
+        pipeline_script=loader_script + "\n" + vendor_script + "\n"
+        + viewer_script)
 
 
 def write_preview_file(manifest, output, template_path=None,
@@ -373,6 +388,12 @@ def write_preview_file(manifest, output, template_path=None,
             pass
         raise
     return output
+
+
+def remove_legacy_preview(directory):
+    legacy = Path(directory) / LEGACY_PREVIEW_FILENAME
+    if legacy.is_file() or legacy.is_symlink():
+        legacy.unlink()
 
 
 def write_preview(dataset_dir, output, source_dir=None, template_path=None,
