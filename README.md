@@ -2,6 +2,8 @@
 
 NavFoundry is a drone data pipeline repository for collecting navigation data, with two independent pipelines: [Scene2Data](#scene2data) and [Video2Data](#video2data).
 
+![NavFoundry overview](assets/teaser.png)
+
 ## Output layout
 
 Both pipelines export the same per-sequence structure:
@@ -60,7 +62,7 @@ preprocess → plan → collect → export → review
 
 ### Usage
 
-Before running `collect.sh`, configure a YAML config file. `collect.sh` uses `configs/base.yaml` by default; to customize settings, pass a YAML file under `pipelines/scene2data/configs/` with `--config`.
+Before running `collect.sh`, configure a YAML config file. `collect.sh` uses `configs/base.yaml` by default; to customize settings, pass a YAML file under `pipelines/scene2data/configs/` with `--config`. On headless hosts without `DISPLAY`, set `container.visualization_mode: off` in the config.
 
 ```bash
 # collect one scene or dataset
