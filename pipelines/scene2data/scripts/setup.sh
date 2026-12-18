@@ -195,7 +195,30 @@ build_image() {
 
 setup_host_venv() {
     local venv_dir="$COLLECTION_ROOT/.venv"
-    local pip_mirror="https://pypi.tuna.tsinghua.edu.cn/simple"
+    local -a deps=(
+        numpy==2.2.6
+        scipy==1.15.3
+        trimesh==5.2.2
+        rtree==1.4.1
+        matplotlib
+        "openai>=1.0"
+        "Pillow>=9.0"
+        plyfile
+        pyyaml
+        tqdm
+    )
+    local -a mirrors=()
+    if [ -n "${SCENE2DATA_PIP_INDEX_URL:-}" ]; then
+        mirrors=("$SCENE2DATA_PIP_INDEX_URL")
+    elif [ -n "${PIP_INDEX_URL:-}" ]; then
+        mirrors=("$PIP_INDEX_URL")
+    else
+        mirrors=(
+            "https://pypi.tuna.tsinghua.edu.cn/simple"
+            "https://mirrors.aliyun.com/pypi/simple"
+            "https://pypi.org/simple"
+        )
+    fi
 
     echo "🚀 准备宿主机 Python 环境: $venv_dir"
     if ! command -v uv &>/dev/null; then
@@ -226,19 +249,21 @@ setup_host_venv() {
         uv venv --python "$(command -v python3)" "$venv_dir"
     fi
 
-    echo "[info] 安装依赖 (镜像: $pip_mirror)"
-    VIRTUAL_ENV="$venv_dir" uv pip install \
-        --index-url "$pip_mirror" \
-        numpy==2.2.6 \
-        scipy==1.15.3 \
-        trimesh==5.2.2 \
-        rtree==1.4.1 \
-        matplotlib \
-        "openai>=1.0" \
-        "Pillow>=9.0" \
-        plyfile \
-        pyyaml \
-        tqdm
+    local mirror installed=0
+    for mirror in "${mirrors[@]}"; do
+        echo "[info] 安装依赖 (镜像: $mirror)"
+        if VIRTUAL_ENV="$venv_dir" uv pip install \
+            --index-url "$mirror" \
+            "${deps[@]}"; then
+            installed=1
+            break
+        fi
+        echo "警告: 镜像 $mirror 安装失败，尝试下一个镜像" >&2
+    done
+    if [ "$installed" -ne 1 ]; then
+        echo "错误: 所有 PyPI 镜像均安装失败" >&2
+        exit 1
+    fi
     echo "⭐ 完成宿主机 Python 环境"
     echo
 }

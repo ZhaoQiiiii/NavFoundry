@@ -39,6 +39,36 @@ class SetupError(RuntimeError):
     """A user-facing environment setup failure."""
 
 
+def setup_pip_index_url() -> str:
+    """Return the optional CPU pip index override."""
+    return os.environ.get("VIDEO2DATA_PIP_INDEX_URL", "").strip()
+
+
+def vipe_torch_index() -> str:
+    """Return the torch wheel index, configurable for mirrors."""
+    return os.environ.get("VIDEO2DATA_TORCH_INDEX", "").strip() or VIPE_TORCH_INDEX
+
+
+def vipe_repository() -> str:
+    """Return the ViPE git repository, configurable for mirrors."""
+    return os.environ.get(
+        "VIDEO2DATA_VIPE_REPOSITORY", "").strip() or VIPE_REPOSITORY
+
+
+def vipe_source_dir(project_root=PROJECT_ROOT) -> Path:
+    """Return the configured or default ViPE source checkout directory."""
+    configured = os.environ.get("VIDEO2DATA_VIPE_SOURCE", "").strip()
+    if configured:
+        return Path(configured)
+    return Path(project_root) / "pipelines/video2data/.venvs/vipe-src"
+
+
+def setup_offline() -> bool:
+    """Return whether setup should keep Hugging Face caches offline."""
+    value = os.environ.get("VIDEO2DATA_SETUP_OFFLINE", "").strip().lower()
+    return value in {"1", "true", "yes", "on"}
+
+
 def run_command(command, *, cwd=None, env=None, capture=False, log_path=None,
                 timeout=None):
     """Run one subprocess command, optionally appending output to a log file."""
@@ -152,17 +182,35 @@ def verify_cpu_imports(venv_python, runner=run_command):
 
 def setup_cpu_environment(project_root=PROJECT_ROOT, runner=run_command):
     """Create or repair the repository CPU virtual environment."""
+    project_root = Path(project_root)
     venv_python = project_root / ".venv/bin/python"
+    requirements = PIPELINE_ROOT / "requirements.txt"
+    stamp = project_root / ".venv/.video2data-requirements.sha256"
+    requirements_digest = sha256_file(requirements)
+    if (venv_python.exists() and stamp.is_file()
+            and stamp.read_text(encoding="utf-8").strip()
+            == requirements_digest):
+        try:
+            verify_cpu_imports(venv_python, runner=runner)
+        except SetupError:
+            pass
+        else:
+            return venv_python
     if not venv_python.exists():
         result = runner([
             sys.executable, "-m", "venv", str(project_root / ".venv")])
         require_success(result, "创建 CPU 虚拟环境")
     ensure_pip(venv_python, runner=runner)
-    requirements = PIPELINE_ROOT / "requirements.txt"
-    result = runner([
-        str(venv_python), "-m", "pip", "install", "-r", str(requirements)])
+    install_command = [str(venv_python), "-m", "pip", "install"]
+    index_url = setup_pip_index_url()
+    if index_url:
+        install_command.extend(["--index-url", index_url])
+    install_command.extend(["-r", str(requirements)])
+    result = runner(install_command)
     require_success(result, "安装 CPU 依赖")
     verify_cpu_imports(venv_python, runner=runner)
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+    stamp.write_text(requirements_digest + "\n", encoding="utf-8")
     return venv_python
 
 
@@ -176,7 +224,7 @@ def ensure_vipe_source(source_dir=VIPE_SOURCE, runner=run_command):
         setup_commands = (
             ["git", "init", str(source_dir)],
             ["git", "-C", str(source_dir), "remote", "add", "origin",
-             VIPE_REPOSITORY],
+             vipe_repository()],
             ["git", "-C", str(source_dir), "fetch", "--depth", "1", "origin",
              VIPE_COMMIT],
             ["git", "-C", str(source_dir), "checkout", "--detach",
@@ -375,16 +423,21 @@ def install_vipe_environment(source_dir, toolchain_dir, vipe_root,
     python = str(vipe_root / "bin/python")
     uv_command = str(uv)
     log_path = vipe_root / "build.log"
+    torch_environment = build_environment.copy()
+    torch_environment.pop("UV_DEFAULT_INDEX", None)
     install_commands = (
-        [uv_command, "pip", "install", "--python", python,
-         "--index-url", VIPE_TORCH_INDEX, VIPE_TORCH, VIPE_TORCHVISION],
-        [uv_command, "pip", "install", "--python", python,
-         "-r", str(requirements_path)],
-        [uv_command, "pip", "install", "--python", python,
-         "--no-deps", "--no-build-isolation", str(source_dir)],
+        ([uv_command, "pip", "install", "--python", python,
+          "--index-url", vipe_torch_index(), VIPE_TORCH, VIPE_TORCHVISION],
+         torch_environment),
+        ([uv_command, "pip", "install", "--python", python,
+          "-r", str(requirements_path)],
+         build_environment),
+        ([uv_command, "pip", "install", "--python", python,
+          "--no-deps", "--no-build-isolation", str(source_dir)],
+         build_environment),
     )
-    for step, command in enumerate(install_commands, start=1):
-        result = runner(command, env=build_environment, log_path=log_path)
+    for step, (command, environment) in enumerate(install_commands, start=1):
+        result = runner(command, env=environment, log_path=log_path)
         require_success(
             result, f"安装 ViPE 依赖（步骤 {step}/{len(install_commands)}）")
     if not vipe_environment_valid(vipe_root, runner=runner):
@@ -508,8 +561,12 @@ def stage_vipe_weights(vipe_root=VIPE_ROOT, runner=run_command):
         environment["PATH"] = (
             str(vipe_executable.parent) + os.pathsep
             + environment.get("PATH", ""))
-        environment.pop("HF_HUB_OFFLINE", None)
-        environment.pop("TRANSFORMERS_OFFLINE", None)
+        if setup_offline():
+            environment["HF_HUB_OFFLINE"] = "1"
+            environment["TRANSFORMERS_OFFLINE"] = "1"
+        else:
+            environment.pop("HF_HUB_OFFLINE", None)
+            environment.pop("TRANSFORMERS_OFFLINE", None)
         try:
             infer_result = runner([
                 str(vipe_executable), "infer", str(clip_path),
@@ -528,7 +585,7 @@ def stage_vipe_weights(vipe_root=VIPE_ROOT, runner=run_command):
 def provision_vipe(project_root=PROJECT_ROOT, runner=run_command):
     """Provision the complete isolated ViPE environment under .venvs."""
     venvs_root = Path(project_root) / "pipelines/video2data/.venvs"
-    source_dir = venvs_root / "vipe-src"
+    source_dir = vipe_source_dir(project_root)
     toolchain_dir = venvs_root / "vipe-toolchain"
     vipe_root = venvs_root / "vipe"
     ensure_vipe_source(source_dir, runner=runner)
