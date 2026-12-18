@@ -13,81 +13,10 @@ from video2data.core.review.cleanup import (
 from video2data.core.shared.contracts.sequence_bundle import (
     SEQUENCE_REVIEW_PAGE_FILENAME,
 )
+from shared.sequence_export import REVIEW_BRIDGE_SCRIPT, inject_review_bridge
 
 MAX_REQUEST_BYTES = 2 * 1024 * 1024
-
-BRIDGE_SCRIPT = r'''<script>
-(() => {
-  const dataNode = document.getElementById("review-data");
-  if (!dataNode) return;
-  let datasetId = "";
-  try { datasetId = JSON.parse(dataNode.textContent).dataset_id || ""; }
-  catch (error) { return; }
-  const decisionsKey = "zero-foundry/review:" + datasetId;
-  const processedKey = "zero-foundry/review-processed:" + datasetId;
-  const submitted = new Set();
-
-  function readStored(key, fallback) {
-    try {
-      const raw = localStorage.getItem(key);
-      if (!raw) return fallback;
-      const value = JSON.parse(raw);
-      return value && typeof value === "object" ? value : fallback;
-    } catch (error) { return fallback; }
-  }
-
-  function snapshot() {
-    try {
-      if (typeof state === "object" && state) {
-        return {
-          decisions: state.decisions || {},
-          processed: Array.isArray(state.processed) ? state.processed : [],
-        };
-      }
-    } catch (error) {}
-    const decisions = readStored(decisionsKey, {});
-    const processed = readStored(processedKey, []);
-    return {
-      decisions: decisions && !Array.isArray(decisions) ? decisions : {},
-      processed: Array.isArray(processed) ? processed : [],
-    };
-  }
-
-  async function submit(videoId, decisions) {
-    if (submitted.has(videoId)) return;
-    const response = await fetch("/api/process", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({
-        dataset_id: datasetId,
-        video_id: videoId,
-        decisions,
-      }),
-    });
-    if (!response.ok) {
-      const detail = await response.text();
-      throw new Error(detail || ("HTTP " + response.status));
-    }
-    submitted.add(videoId);
-  }
-
-  document.addEventListener("click", (event) => {
-    const button = event.target && event.target.closest
-      ? event.target.closest("#batch-process") : null;
-    if (!button || button.disabled) return;
-    const before = new Set(snapshot().processed);
-    setTimeout(async () => {
-      const current = snapshot();
-      const decisions = Object.values(current.decisions || {});
-      for (const videoId of current.processed) {
-        if (before.has(videoId)) continue;
-        try { await submit(videoId, decisions); }
-        catch (error) { window.alert("保存复核结果失败：" + error.message); }
-      }
-    }, 0);
-  }, true);
-})();
-</script>'''
+BRIDGE_SCRIPT = REVIEW_BRIDGE_SCRIPT
 
 
 class ReviewState:
@@ -145,11 +74,7 @@ class ReviewState:
 
 
 def render_review_html(html):
-    marker = "</body>"
-    position = html.lower().rfind(marker)
-    if position < 0:
-        return html + "\n" + BRIDGE_SCRIPT + "\n"
-    return html[:position] + BRIDGE_SCRIPT + "\n" + html[position:]
+    return inject_review_bridge(html)
 
 
 class ReviewRequestHandler(BaseHTTPRequestHandler):

@@ -11,10 +11,12 @@ from .dataset import (
     write_index_atomic,
 )
 from .review_page import (
+    REVIEW_BRIDGE_SCRIPT,
     REVIEW_DECISIONS_SCHEMA,
     REVIEW_PAGE_FILENAME,
     REVIEW_PAGE_SCHEMA,
     REVIEW_TEMPLATE_PATH,
+    inject_review_bridge,
     json_for_script,
     render_review_page,
 )
@@ -34,12 +36,14 @@ __all__ = [
     "DEFAULT_DISPLAY_POINTS",
     "DEFAULT_VIEW_PITCH",
     "PRODUCERS",
+    "REVIEW_BRIDGE_SCRIPT",
     "REVIEW_DECISIONS_SCHEMA",
     "REVIEW_PAGE_FILENAME",
     "REVIEW_PAGE_SCHEMA",
     "REVIEW_TEMPLATE_PATH",
     "build_index",
     "build_trajectory_payload",
+    "inject_review_bridge",
     "json_for_script",
     "load_index",
     "load_trajectory_payload",
