@@ -24,7 +24,8 @@ Both pipelines export the same per-sequence structure:
         ├── timestamps.npy        # float64 seconds
         ├── meta.json             # camera, time sampling and world_from_sequence
         ├── record.json           # schema sequence, SHA-256 file entries
-        └── rgb.npy               # optional when record_color=true
+        ├── rgb.npy               # optional when record_color=true
+        └── caption.json          # motion + VLM semantic caption annotation
 ```
 
 `review.html` is served by `review.sh` via a local HTTP server; pass `--no-open` on headless hosts.
@@ -159,19 +160,13 @@ pipelines/video2data/
   scripts/              setup.sh / run.sh / review.sh
 ```
 
-## Validation
-
-For a small-scale smoke run, create an overlay config extending `base.yaml`:
-
-- Scene2Data: set `container.visualization_mode: off`, `paths.datasets_dir` / `paths.data_output_dir`, `dataset.target_scene`, `collection.{mode: scene, scene_path, dataset_path, assume_yes: true, attach: false}`, and `task.{groups: 1, targets: 1}`; run `collect.sh --config ...`, then `review.sh --dataset <output>/<dataset> --no-open`.
-- Video2Data: set `common.run.{work_root, output_root}`, `register.{input_dir, source_kind}`, `analysis.max_seconds`, and `vipe.gpus`; run `run.sh --config ... --video-path <clip>`, then `review.sh --dataset <output>/dataset_<id> --no-open`.
-
 ## Acknowledgement
 
 - [SUPER](https://github.com/hku-mars/SUPER): safety-assured high-speed navigation and trajectory planning framework for MAVs, vendored by Scene2Data as its planner.
 - [gsplat](https://github.com/nerfstudio-project/gsplat): CUDA-accelerated Gaussian Splatting rasterization library used by [RoboKit](https://github.com/ZhaoQiiiii/RoboKit) to render RGB and depth images for Scene2Data.
 - [splat-transform](https://github.com/playcanvas/splat-transform): Gaussian splat conversion toolkit used by Scene2Data to decompress, denoise and voxelize 3DGS scenes.
 - [vipe](https://github.com/nv-tlabs/vipe): video pose estimation model used by Video2Data to estimate camera trajectories, depth maps and intrinsics.
+- [spatialVID](https://github.com/NJU-3DV/spatialVID): large-scale video dataset with spatial annotations; its pose-to-motion instruction generation and captioning design informed the shared sequence caption pipeline.
 
 ## License
 
