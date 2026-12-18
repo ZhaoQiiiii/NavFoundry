@@ -24,6 +24,24 @@ Both pipelines export the same per-sequence structure:
         └── rgb.npy               # optional when record_color=true
 ```
 
+## Install
+
+Prerequisites: Python 3.11+, conda/mamba, ffmpeg (libx264), Docker with GPU support.
+
+```bash
+git clone https://github.com/ZhaoQiiiii/NavFoundry.git
+cd NavFoundry
+
+# Scene2Data: build Docker images and prepare .venv
+bash pipelines/scene2data/scripts/setup.sh
+
+# Scene2Data: compile SUPER workspace in the collection container
+bash pipelines/scene2data/scripts/build.sh
+
+# Video2Data: prepare .venv, ViPE environment and model weights
+bash pipelines/video2data/scripts/setup.sh
+```
+
 <a id="scene2data" name="scene2data"></a>
 
 ## 🗺️ Scene2Data
@@ -39,17 +57,6 @@ preprocess → plan → collect → export → review
 - collect: runs SUPER, perfect_drone, the RoboKit renderer service and DataSaver to collect RGB, depth and LiDAR samples
 - export: writes the shared dataset.json and self-contained review.html via export_dataset.py / export_batch.py and shared.sequence_export
 - review: opens review.html via review.sh to inspect samples and apply keep/reject decisions
-
-
-### Setup
-
-```bash
-# build Docker images and prepare .venv
-bash pipelines/scene2data/scripts/setup.sh
-
-# compile SUPER workspace in the collection container
-bash pipelines/scene2data/scripts/build.sh
-```
 
 ### Usage
 
@@ -86,21 +93,9 @@ pipelines/scene2data/
     navigation_eval/             Navigation trial recording and evaluation
     splat-transform_tools/       PLY decompression, denoise and mesh-to-PCD tools
     targets_generator/           Scene grid and discrete target generation
-  vendor/SUPER/                  SUPER planner submodule (branch foundry)
-  vendor/RoboKit/                RoboKit renderer/tools submodule (branch foundry)
-  tests/                         unittest suite
-  data/                          Collection output and batch state (gitignored)
-  logs/                          Run logs (gitignored)
-  renderer/                      Local renderer state directory (gitignored)
-  temp/                          Temporary collection files (gitignored)
-  .venv/                         Module-local Python environment (gitignored)
+  vendors/SUPER/                 Vendored SUPER planner source
+  vendors/RoboKit/               Vendored RoboKit renderer/tools source
 ```
-
-### Vendor
-
-- [SUPER](https://github.com/ZhaoQiiiii/SUPER): planner and simulation workspace
-- [RoboKit](https://github.com/ZhaoQiiiii/RoboKit): gsplat/LiDAR renderer service
-
 
 <a id="video2data" name="video2data"></a>
 
@@ -118,13 +113,6 @@ register → quality → analysis → vipe → export → sequence dataset
 - `vipe`: estimates camera trajectory, depth maps and intrinsics with ViPE
 - `export`: writes verified continuous windows as a `dataset_<id>/` sequence package
 - `verify`: re-reads the exported package to validate the sequence index, files and records without rerunning models
-
-
-### Setup
-
-```bash
-bash pipelines/video2data/scripts/setup.sh
-```
 
 ### Usage
 
@@ -162,12 +150,13 @@ pipelines/video2data/
       base/ contracts/ io/ lineage/ runtime/ schemas/ storage/ utils/
   configs/              base.yaml / example.yaml
   scripts/              setup.sh / run.sh / review.sh
-  tests/                test suite grouped by core / shared / scripts / browser
 ```
 
 ## Acknowledgement
 
-[nv-tlabs/vipe](https://github.com/nv-tlabs/vipe)
+- [SUPER](https://github.com/hku-mars/SUPER): safety-assured high-speed navigation and trajectory planning framework for MAVs, vendored by Scene2Data as its planner.
+- [gsplat](https://github.com/nerfstudio-project/gsplat): CUDA-accelerated Gaussian Splatting rasterization library used by [RoboKit](https://github.com/ZhaoQiiiii/RoboKit) to render RGB and depth images for Scene2Data.
+- [vipe](https://github.com/nv-tlabs/vipe): video pose estimation model used by Video2Data to estimate camera trajectories, depth maps and intrinsics.
 
 ## License
 
