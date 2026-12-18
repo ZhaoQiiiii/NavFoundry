@@ -20,7 +20,7 @@ import numpy as np
 import trimesh
 
 ALGORITHM = "mesh_surface_barycentric_v1"
-SCHEMA = "zero-foundry/mesh-surface-meta-v1"
+SCHEMA = "nav-foundry/mesh-surface-meta-v1"
 DEDUP_METERS = 0.01
 CHUNK_TRIANGLES = 20000
 FRAMES = ("splat-transform", "world")

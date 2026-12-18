@@ -9,8 +9,8 @@ import html
 import json
 from pathlib import Path
 
-REVIEW_PAGE_SCHEMA = "zero-foundry/sequence-review-page"
-REVIEW_DECISIONS_SCHEMA = "zero-foundry/sequence-review-decisions"
+REVIEW_PAGE_SCHEMA = "nav-foundry/sequence-review-page"
+REVIEW_DECISIONS_SCHEMA = "nav-foundry/sequence-review-decisions"
 REVIEW_PAGE_FILENAME = "review.html"
 REVIEW_TEMPLATE_PATH = Path(__file__).with_name("review_page_template.html")
 
@@ -63,8 +63,8 @@ REVIEW_BRIDGE_SCRIPT = r'''<script>
   let datasetId = "";
   try { datasetId = JSON.parse(dataNode.textContent).dataset_id || ""; }
   catch (error) { return; }
-  const decisionsKey = "zero-foundry/review:" + datasetId;
-  const processedKey = "zero-foundry/review-processed:" + datasetId;
+  const decisionsKey = "nav-foundry/review:" + datasetId;
+  const processedKey = "nav-foundry/review-processed:" + datasetId;
   const submitted = new Set();
 
   function readStored(key, fallback) {

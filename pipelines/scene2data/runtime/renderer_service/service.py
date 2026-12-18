@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 try:  # package import (tests, normal Python)
     from .protocol import ProtocolError, SessionConfig, SessionRequest
     from .session import SessionManager
-except ImportError:  # service.py executed directly from /opt/zerofoundry
+except ImportError:  # service.py executed directly from /opt/navfoundry
     from protocol import ProtocolError, SessionConfig, SessionRequest  # type: ignore[no-redef]
     from session import SessionManager  # type: ignore[no-redef]
 
@@ -34,7 +34,7 @@ STATUS_BY_CODE = {
 
 
 class RendererRequestHandler(BaseHTTPRequestHandler):
-    server_version = "ZeroFoundryRenderer/1.0"
+    server_version = "NavFoundryRenderer/1.0"
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format: str, *args: Any) -> None:
@@ -177,7 +177,7 @@ def create_server(
 
 def main(argv: Optional[list] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="ZeroFoundry renderer service")
+        description="NavFoundry renderer service")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--datasets-dir", required=True)

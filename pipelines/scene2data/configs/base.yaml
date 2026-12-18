@@ -1,14 +1,14 @@
-# ZeroFoundry collection 基础配置。
+# NavFoundry collection 基础配置。
 # YAML 是唯一配置来源；环境变量不再覆盖这些字段。
 # 用法:
 #   bash pipelines/scene2data/scripts/collect.sh
 #   bash pipelines/scene2data/scripts/collect.sh --config pipelines/scene2data/configs/example.yaml
 
-profile: zero-foundry-collection
+profile: nav-foundry-collection
 
 container:
-  name: zero-foundry
-  image: zero-foundry:scene2data              # 采集主流程（roscore/SUPER/RViz/数据保存）
+  name: nav-foundry
+  image: nav-foundry:scene2data              # 采集主流程（roscore/SUPER/RViz/数据保存）
   renderer_image: robokit:latest   # gsplat/lidar 渲染服务镜像
   visualization_mode: local      # local | off
 

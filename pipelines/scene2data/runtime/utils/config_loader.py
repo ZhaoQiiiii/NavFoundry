@@ -1,4 +1,4 @@
-"""Load ZeroFoundry collection YAML configs and merge extends chains."""
+"""Load NavFoundry collection YAML configs and merge extends chains."""
 
 import copy
 import os
@@ -74,7 +74,7 @@ def check_identity(config, source):
     if missing:
         raise ConfigError(
             "missing_config_identity: 缺少 %s（%s）；identity 必须写在 base 配置"
-            "顶部:\nprofile: zero-foundry-collection"
+            "顶部:\nprofile: nav-foundry-collection"
             % (", ".join(missing), source)
         )
     return {key: config[key] for key in IDENTITY_KEYS}

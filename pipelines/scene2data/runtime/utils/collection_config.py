@@ -1,4 +1,4 @@
-"""Validate ZeroFoundry collection configs and emit shell-safe variables."""
+"""Validate NavFoundry collection configs and emit shell-safe variables."""
 
 import copy
 import math
@@ -8,7 +8,7 @@ import shlex
 
 from config_loader import ConfigError, load_config_chain
 
-PROFILE = "zero-foundry-collection"
+PROFILE = "nav-foundry-collection"
 TARGET_TYPES = ("point",)
 
 TOP_KEYS = {

@@ -33,8 +33,8 @@ from inspect_clearance import ReferenceGeometry, exact_surface_distance, triangl
 from mesh_to_pcd import SPLAT_TO_WORLD  # noqa: E402
 from record_run import read_events, read_json  # noqa: E402
 
-SCHEMA = "zero-foundry/crossing-case.v1"
-GEOMETRY_SCHEMA = "zero-foundry/clearance-inspection.v1"
+SCHEMA = "nav-foundry/crossing-case.v1"
+GEOMETRY_SCHEMA = "nav-foundry/clearance-inspection.v1"
 DEFAULT_PROBE_RADIUS = 1.0
 DEFAULT_ROBOT_RADIUS = 0.2
 DEFAULT_GROUP_BUDGET_S = 60.0

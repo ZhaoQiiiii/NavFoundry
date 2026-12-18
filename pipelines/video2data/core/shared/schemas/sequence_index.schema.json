@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://zerofoundry.invalid/schemas/sequence_index.schema.json",
+  "$id": "https://navfoundry.invalid/schemas/sequence_index.schema.json",
   "title": "sequence_index",
   "description": "Video2Data view of the shared sequence dataset manifest.",
   "type": "object",

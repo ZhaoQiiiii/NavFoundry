@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# ZeroFoundry scene2data 采集入口；所有运行参数来自 YAML。
+# NavFoundry scene2data 采集入口；所有运行参数来自 YAML。
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"

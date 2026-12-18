@@ -128,12 +128,12 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | sh
 ENV PATH="/root/.local/bin:$PATH"
 
 RUN uv python install 3.10 && \
-  uv venv --python=3.10 /opt/zero-foundry && \
-  chmod -R a+rX /opt/zero-foundry && \
+  uv venv --python=3.10 /opt/nav-foundry && \
+  chmod -R a+rX /opt/nav-foundry && \
   chmod 755 /root && \
   chmod -R a+rX /root/.local
 
-ENV PATH="/opt/zero-foundry/bin:$PATH"
+ENV PATH="/opt/nav-foundry/bin:$PATH"
 
 
 # =======================================================
@@ -166,7 +166,7 @@ RUN UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
 # 7. 设置容器启动环境
 # =======================================================
 RUN echo "source /opt/ros/noetic/setup.bash" >> /etc/bash.bashrc && \
-  echo "source /opt/zero-foundry/bin/activate" >> /etc/bash.bashrc && \
+  echo "source /opt/nav-foundry/bin/activate" >> /etc/bash.bashrc && \
   echo 'export PATH=$HOME/.local/bin:$PATH' >> /etc/bash.bashrc && \
   sed -i 's/$(groups)/$(groups 2>\/dev\/null)/' /etc/bash.bashrc
 

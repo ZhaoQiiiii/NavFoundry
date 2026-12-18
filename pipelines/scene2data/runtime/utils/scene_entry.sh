@@ -105,7 +105,7 @@ require_free_space "$DATA_OUTPUT_DIR" 5
 source "$RUNTIME_ROOT/utils/scene_assets.sh"
 
 # 采集会话和清理：容器创建、采集、中断路径统一走这里
-SESSION_SCRIPT="/workspace/ZeroFoundry/pipelines/scene2data/runtime/session.sh"
+SESSION_SCRIPT="/workspace/NavFoundry/pipelines/scene2data/runtime/session.sh"
 ATTACH_PID=""
 COLLECT_PID=""
 SIGNAL_EXIT_CODE=""
@@ -171,7 +171,7 @@ if [ "$RVIZ_EXTERNAL" -eq 1 ]; then
         echo "错误: 无法获取采集容器在 $RENDERER_NETWORK 上的 IP" >&2
         exit 23
     fi
-    RVIZ_SIDECAR_NAME="zero-foundry-rviz-${CONTAINER_NAME}"
+    RVIZ_SIDECAR_NAME="nav-foundry-rviz-${CONTAINER_NAME}"
 fi
 
 # 渲染器状态目录放在 temp 的兄弟目录，scene.sh 清空 temp 时不会删掉 bridge 状态。
@@ -191,8 +191,8 @@ echo -e ""
 
 # 采集节点跑在容器内的 tmux 会话里；这里在宿主机弹一个终端接管该会话。
 # 会话由 group.sh 创建，必须先等它出现再 attach，不能用固定 sleep。
-ATTACH_SESSION="zero-foundry"
-ATTACH_TERMINAL_TITLE="ZeroFoundry"
+ATTACH_SESSION="nav-foundry"
+ATTACH_TERMINAL_TITLE="NavFoundry"
 
 attach_session() {
     if [ "$VISUALIZATION_MODE" != local ]; then
@@ -232,7 +232,7 @@ if [ -t 0 ] && [ -t 1 ]; then EXEC_OPTS+=(-t); fi
 exec 3<&0
 docker exec "${EXEC_OPTS[@]}" "$CONTAINER_NAME" bash -c "
     source /opt/ros/noetic/setup.bash
-    source /opt/zero-foundry/bin/activate
+    source /opt/nav-foundry/bin/activate
     export DATASETS_DIR='$DATASETS_DIR'
     export DATA_OUTPUT_DIR='$DATA_OUTPUT_DIR'
     export TEMP_DIR='${TEMP_DIR:-}'
@@ -264,7 +264,7 @@ docker exec "${EXEC_OPTS[@]}" "$CONTAINER_NAME" bash -c "
     export RENDERER_SERVICE_CONTAINER='$RENDERER_SERVICE_CONTAINER'
     export RENDERER_NETWORK='$RENDERER_NETWORK'
     export RENDERER_READY_TIMEOUT='${RENDERER_READY_TIMEOUT:-}'
-    cd /workspace/ZeroFoundry/pipelines/scene2data/runtime && exec bash session.sh start
+    cd /workspace/NavFoundry/pipelines/scene2data/runtime && exec bash session.sh start
 " <&3 &
 COLLECT_PID=$!
 

@@ -5,7 +5,7 @@
 - 每一层的相对路径先按该层所在目录转成绝对路径，再参与合并；
 - map 深合并，list/scalar 整体替换；
 - identity 字段（profile）只能在 base 中定义，overlay 重复相同值会被剥离，改值会被拒绝。
-- 配置只接受统一的 `profile: zero-foundry`，不保留旧 schema/profile 兼容值。
+- 配置只接受统一的 `profile: nav-foundry`，不保留旧 schema/profile 兼容值。
 
 机器生成的 manifest/receipt 仍用 JSON；这里只处理用户可编辑的 run 配置。
 """
@@ -32,7 +32,7 @@ from video2data.core.shared.contracts.runtime_config import (
 )
 from video2data.core.shared.storage.local import atomic_json, read_json, sha256
 
-CONFIG_PROFILE = "zero-foundry"
+CONFIG_PROFILE = "nav-foundry"
 CONFIG_PROFILES = frozenset({CONFIG_PROFILE})
 SCHEMA_PATH = (Path(__file__).resolve().parents[1] / "shared" / "schemas"
                / "run_config.schema.json")

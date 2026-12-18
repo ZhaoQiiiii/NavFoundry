@@ -21,7 +21,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 from record_run import classify_run, read_events, read_json  # noqa: E402
 
-SCHEMA = "zero-foundry/navigation-audit.v1"
+SCHEMA = "nav-foundry/navigation-audit.v1"
 REPEAT_PATTERN = re.compile(r"(?:^|_)(r\d+)(?:_|$)", re.IGNORECASE)
 GROUP_PATTERN = re.compile(r"_g(\d+)(?:_|$)")
 CYCLE_PATTERN = re.compile(r"_c(\d+)(?:_|$)")

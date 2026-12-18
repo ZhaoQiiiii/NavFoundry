@@ -9,9 +9,9 @@ extends: base.yaml
 
 common:
   run:
-    work_root: /data/zerofoundry/work
-    output_root: /data/zerofoundry/output
-    namespace: zerofoundry_site
+    work_root: /data/navfoundry/work
+    output_root: /data/navfoundry/output
+    namespace: navfoundry_site
 register:
   input_dir: /absolute/input
 

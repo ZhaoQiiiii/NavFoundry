@@ -9,11 +9,11 @@ from pathlib import Path
 
 from video2data.core.shared.storage.local import read_json, safe_child, sha256
 
-PREDICTION_SCHEMA_VERSION = "zerofoundry-phase1-prediction"
+PREDICTION_SCHEMA_VERSION = "navfoundry-phase1-prediction"
 ARTIFACT_MODES = ("pose_only", "depth_pose")
 PIPELINE_FOR_MODE = {"pose_only": "pose_only", "depth_pose": "default"}
 SCALE_STATUSES = {"predicted_metric", "unverified"}
-MANAGED_PROFILE = "zero-foundry"
+MANAGED_PROFILE = "nav-foundry"
 PREDICTION_ARRAYS = ("depth.npy", "valid.npy", "geometry.npz")
 
 

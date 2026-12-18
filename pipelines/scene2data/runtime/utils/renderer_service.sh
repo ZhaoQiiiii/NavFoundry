@@ -13,8 +13,8 @@ fi
 
 DOCKER_BIN="${DOCKER_BIN:-docker}"
 DATASETS_DIR="${RENDERER_DATASETS_DIR:-$DATASETS_DIR}"
-SERVICE_CONTAINER="${RENDERER_SERVICE_CONTAINER:-zero-foundry-robokit-service}"
-RENDERER_NETWORK="${RENDERER_NETWORK:-zero-foundry-render}"
+SERVICE_CONTAINER="${RENDERER_SERVICE_CONTAINER:-nav-foundry-robokit-service}"
+RENDERER_NETWORK="${RENDERER_NETWORK:-nav-foundry-render}"
 SERVICE_PORT="${RENDERER_SERVICE_PORT:-8080}"
 MAX_SESSIONS="${RENDERER_SERVICE_MAX_SESSIONS:-2}"
 RENDERER_LOG_DIR="${RENDERER_LOG_DIR:-$COLLECTION_ROOT/logs/renderer-service}"
@@ -33,8 +33,8 @@ status  打印 running 或 absent；running 返回 0，absent 返回 1
 
 环境变量:
   DOCKER_BIN                           docker 可执行文件（测试可注入）
-  RENDERER_SERVICE_CONTAINER        服务容器名（默认 zero-foundry-robokit-service）
-  RENDERER_NETWORK                  私有网络名（默认 zero-foundry-render）
+  RENDERER_SERVICE_CONTAINER        服务容器名（默认 nav-foundry-robokit-service）
+  RENDERER_NETWORK                  私有网络名（默认 nav-foundry-render）
   RENDERER_SERVICE_PORT             服务端口（默认 8080）
   RENDERER_SERVICE_MAX_SESSIONS     最大并发会话数（默认 2）
   RENDERER_LOG_DIR                  服务日志目录
@@ -55,13 +55,13 @@ service_label() {
 }
 
 service_config_matches() {
-    [ "$(service_label zero-foundry.renderer.datasets-dir)" = "$DATASETS_DIR" ] || return 1
-    [ "$(service_label zero-foundry.renderer.network)" = "$RENDERER_NETWORK" ] || return 1
-    [ "$(service_label zero-foundry.renderer.max-sessions)" = "$MAX_SESSIONS" ] || return 1
-    [ "$(service_label zero-foundry.renderer.service-port)" = "$SERVICE_PORT" ] || return 1
-    [ "$(service_label zero-foundry.renderer.log-dir)" = "$RENDERER_LOG_DIR" ] || return 1
-    [ "$(service_label zero-foundry.renderer.image-id)" = "$SERVICE_IMAGE_ID" ] || return 1
-    [ "$(service_label zero-foundry.renderer.gsplat-params)" = "$GSPLAT_PARAMS_SHA" ] || return 1
+    [ "$(service_label nav-foundry.renderer.datasets-dir)" = "$DATASETS_DIR" ] || return 1
+    [ "$(service_label nav-foundry.renderer.network)" = "$RENDERER_NETWORK" ] || return 1
+    [ "$(service_label nav-foundry.renderer.max-sessions)" = "$MAX_SESSIONS" ] || return 1
+    [ "$(service_label nav-foundry.renderer.service-port)" = "$SERVICE_PORT" ] || return 1
+    [ "$(service_label nav-foundry.renderer.log-dir)" = "$RENDERER_LOG_DIR" ] || return 1
+    [ "$(service_label nav-foundry.renderer.image-id)" = "$SERVICE_IMAGE_ID" ] || return 1
+    [ "$(service_label nav-foundry.renderer.gsplat-params)" = "$GSPLAT_PARAMS_SHA" ] || return 1
     return 0
 }
 
@@ -88,7 +88,7 @@ ensure_service() {
     mkdir -p "$RENDERER_LOG_DIR" || die "无法创建日志目录: $RENDERER_LOG_DIR"
     [ -f "$GSPLAT_PARAMS" ] || die "gsplat 参数文件不存在: $GSPLAT_PARAMS"
     GSPLAT_PARAMS_SHA="$(sha256sum "$GSPLAT_PARAMS" | awk '{print $1}')"
-    exec 9>"${TMPDIR:-/tmp}/zero-foundry-renderer-service.lock"
+    exec 9>"${TMPDIR:-/tmp}/nav-foundry-renderer-service.lock"
     flock 9
 
     ensure_network
@@ -116,13 +116,13 @@ ensure_service() {
         --gpus all \
         --ipc=host \
         --user "$(id -u):$(id -g)" \
-        --label "zero-foundry.renderer.datasets-dir=$DATASETS_DIR" \
-        --label "zero-foundry.renderer.network=$RENDERER_NETWORK" \
-        --label "zero-foundry.renderer.max-sessions=$MAX_SESSIONS" \
-        --label "zero-foundry.renderer.service-port=$SERVICE_PORT" \
-        --label "zero-foundry.renderer.log-dir=$RENDERER_LOG_DIR" \
-        --label "zero-foundry.renderer.image-id=$SERVICE_IMAGE_ID" \
-        --label "zero-foundry.renderer.gsplat-params=$GSPLAT_PARAMS_SHA" \
+        --label "nav-foundry.renderer.datasets-dir=$DATASETS_DIR" \
+        --label "nav-foundry.renderer.network=$RENDERER_NETWORK" \
+        --label "nav-foundry.renderer.max-sessions=$MAX_SESSIONS" \
+        --label "nav-foundry.renderer.service-port=$SERVICE_PORT" \
+        --label "nav-foundry.renderer.log-dir=$RENDERER_LOG_DIR" \
+        --label "nav-foundry.renderer.image-id=$SERVICE_IMAGE_ID" \
+        --label "nav-foundry.renderer.gsplat-params=$GSPLAT_PARAMS_SHA" \
         -e HOME=/tmp \
         -e PYTHONUNBUFFERED=1 \
         -e PYTHONDONTWRITEBYTECODE=1 \
@@ -130,10 +130,10 @@ ensure_service() {
         --entrypoint /usr/bin/python3 \
         -v "$DATASETS_DIR:$DATASETS_DIR:ro" \
         -v "$GSPLAT_PARAMS:/opt/gsplat-render/config/params.yaml:ro" \
-        -v "$RUNTIME_ROOT/renderer_service:/opt/zerofoundry:ro" \
+        -v "$RUNTIME_ROOT/renderer_service:/opt/navfoundry:ro" \
         -v "$RENDERER_LOG_DIR:/logs:rw" \
         "$SERVICE_IMAGE" \
-        /opt/zerofoundry/service.py \
+        /opt/navfoundry/service.py \
         --host 0.0.0.0 \
         --port "$SERVICE_PORT" \
         --datasets-dir "$DATASETS_DIR" \

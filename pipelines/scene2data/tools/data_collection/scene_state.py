@@ -19,7 +19,7 @@ from sample_layout import (
 )
 from sample_summary import SEQUENCE_SCHEMA
 
-SCHEMA = "zero-foundry/scene-state-v1"
+SCHEMA = "nav-foundry/scene-state-v1"
 STATE_NAME = "states.json"
 
 

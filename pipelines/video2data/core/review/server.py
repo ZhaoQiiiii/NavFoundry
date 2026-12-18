@@ -78,7 +78,7 @@ def render_review_html(html):
 
 
 class ReviewRequestHandler(BaseHTTPRequestHandler):
-    server_version = "ZeroFoundryReview/1"
+    server_version = "NavFoundryReview/1"
 
     def log_message(self, format, *args):
         return

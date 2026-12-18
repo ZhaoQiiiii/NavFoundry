@@ -19,7 +19,7 @@ from crossing_trace import (  # noqa: E402
     read_jsonl,
 )
 
-SCHEMA = "zero-foundry/crossing-diagnosis.v1"
+SCHEMA = "nav-foundry/crossing-diagnosis.v1"
 TIMELINE_FIELDS = [
     "crossing_index",
     "event",

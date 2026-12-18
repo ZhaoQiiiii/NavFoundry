@@ -21,7 +21,7 @@ usage() {
   rviz_sidecar.sh status --name NAME
 
 start 选项:
-  --image IMAGE          RViz 镜像（默认 zero-foundry:scene2data）
+  --image IMAGE          RViz 镜像（默认 nav-foundry:scene2data）
   --display DISPLAY      X11 DISPLAY（默认环境变量 DISPLAY）
   --repo-root DIR        仓库根目录（默认自动推导）
   --gpus all|device=UUID GPU 选择（默认 all）
@@ -44,7 +44,7 @@ container_running() {
 
 start_sidecar() {
     local NAME="$1" URI="$2" CONFIG="$3"
-    local IMAGE="${4:-zero-foundry:scene2data}"
+    local IMAGE="${4:-nav-foundry:scene2data}"
     local DISPLAY_ARG="${5:-}"
     local REPO_ROOT="${6:-$DEFAULT_REPO_ROOT}"
     local GPUS="${7:-all}"
@@ -97,7 +97,7 @@ start_sidecar() {
     local container_config
     case "$CONFIG" in
         "$REPO_ROOT"/*)
-            container_config="/workspace/ZeroFoundry/${CONFIG#"$REPO_ROOT"/}"
+            container_config="/workspace/NavFoundry/${CONFIG#"$REPO_ROOT"/}"
             ;;
         *)
             die "RViz 配置必须位于 repo root 下: $CONFIG"
@@ -120,7 +120,7 @@ start_sidecar() {
         -e NVIDIA_DRIVER_CAPABILITIES=all
         -e QT_X11_NO_MITSHM=1
         -v /tmp/.X11-unix:/tmp/.X11-unix:rw
-        -v "$REPO_ROOT:/workspace/ZeroFoundry:ro"
+        -v "$REPO_ROOT:/workspace/NavFoundry:ro"
     )
     if [ -n "${XAUTHORITY:-}" ] && [ -f "${XAUTHORITY:-}" ]; then
         args+=(
@@ -131,7 +131,7 @@ start_sidecar() {
     args+=(
         --entrypoint bash
         "$IMAGE"
-        -lc "source /opt/ros/noetic/setup.bash; source /workspace/ZeroFoundry/pipelines/scene2data/vendor/SUPER/devel/setup.bash; exec rviz -d $container_config"
+        -lc "source /opt/ros/noetic/setup.bash; source /workspace/NavFoundry/pipelines/scene2data/vendor/SUPER/devel/setup.bash; exec rviz -d $container_config"
     )
 
     "$DOCKER_BIN" "${args[@]}" >/dev/null || die "RViz 容器启动失败: $NAME"
@@ -173,7 +173,7 @@ shift || true
 NAME=""
 URI=""
 CONFIG=""
-IMAGE="zero-foundry:scene2data"
+IMAGE="nav-foundry:scene2data"
 DISPLAY_ARG="${DISPLAY:-}"
 REPO_ROOT="$DEFAULT_REPO_ROOT"
 GPUS="all"

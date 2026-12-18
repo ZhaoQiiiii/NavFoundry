@@ -1,5 +1,5 @@
 #!/bin/bash
-# container.sh — ZeroFoundry 容器生命周期：create / enter / stop。
+# container.sh — NavFoundry 容器生命周期：create / enter / stop。
 # create 直接删除同名容器后重建，会终止容器内所有进程。
 
 set -euo pipefail
@@ -10,7 +10,7 @@ if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
 fi
 
 IMAGE_NAME="$CONTAINER_IMAGE"
-REPO_MOUNT_TARGET="/workspace/ZeroFoundry"
+REPO_MOUNT_TARGET="/workspace/NavFoundry"
 REAL_USER="${SUDO_USER:-$USER}"
 REAL_HOME="$(getent passwd "$REAL_USER" | cut -d: -f6)"
 REAL_UID="$(id -u "$REAL_USER")"
@@ -25,7 +25,7 @@ usage() {
 
 create 选项（会删除同名容器后重建，终止容器内所有进程）:
   --image IMAGE              镜像名（默认 config 的 container.image）
-  --container NAME           容器名（默认 zero-foundry）
+  --container NAME           容器名（默认 nav-foundry）
   --datasets-dir DIR         数据集目录（默认配置的 DATASETS_DIR）
   --visualization-mode MODE  local / off（默认配置）
   --cpus N                   限制 CPU 核数（可选）
@@ -325,8 +325,8 @@ create_scene_command() {
     docker image inspect "$image" >/dev/null 2>&1 || die "image '$image' not found; build it first"
     if [ -n "$(docker ps -aq -f "name=^/${container}$")" ]; then
         local existing_batch existing_scene
-        existing_batch="$(docker inspect -f '{{index .Config.Labels "zero-foundry.batch_id"}}' "$container" 2>/dev/null || true)"
-        existing_scene="$(docker inspect -f '{{index .Config.Labels "zero-foundry.scene_key"}}' "$container" 2>/dev/null || true)"
+        existing_batch="$(docker inspect -f '{{index .Config.Labels "nav-foundry.batch_id"}}' "$container" 2>/dev/null || true)"
+        existing_scene="$(docker inspect -f '{{index .Config.Labels "nav-foundry.scene_key"}}' "$container" 2>/dev/null || true)"
         if [ "$existing_batch" = "$batch_id" ] && [ "$existing_scene" = "$scene_key" ]; then
             docker rm -f "$container" >/dev/null
         else
@@ -360,9 +360,9 @@ create_scene_command() {
         "${network_args[@]}" \
         "${gpu_args[@]}" \
         --user "${REAL_UID}:${REAL_GID}" \
-        --label "zero-foundry.batch_id=${batch_id}" \
-        --label "zero-foundry.scene_key=${scene_key}" \
-        --label "zero-foundry.role=collection-scene" \
+        --label "nav-foundry.batch_id=${batch_id}" \
+        --label "nav-foundry.scene_key=${scene_key}" \
+        --label "nav-foundry.role=collection-scene" \
         -e "HOME=/workspace/scene/home" \
         -e "USER=${REAL_USER}" \
         -e "NVIDIA_DRIVER_CAPABILITIES=all" \
@@ -375,13 +375,13 @@ create_scene_command() {
         -v /etc/localtime:/etc/localtime:ro \
         -v /etc/passwd:/etc/passwd:ro \
         -v /etc/group:/etc/group:ro \
-        -v "${REPO_ROOT}:/workspace/ZeroFoundry:ro" \
+        -v "${REPO_ROOT}:/workspace/NavFoundry:ro" \
         -v "${work_dir}:/workspace/scene:rw" \
         -v "${plans_dir}:/workspace/plans:ro" \
         "${datasets_args[@]}" \
         "${models_args[@]}" \
         "${limit_args[@]}" \
-        "$image" bash /workspace/ZeroFoundry/pipelines/scene2data/runtime/utils/batch_scene_entry.sh >/dev/null
+        "$image" bash /workspace/NavFoundry/pipelines/scene2data/runtime/utils/batch_scene_entry.sh >/dev/null
 
     # docker run -d 成功即视为已创建；入口脚本可能立即退出（如输入缺失），
     # 由 run_scene 读取真实退出码，不能把“已退出”误判为“未启动”。

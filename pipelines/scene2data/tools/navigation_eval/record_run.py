@@ -17,10 +17,10 @@ import sys
 import time
 from pathlib import Path
 
-RUN_SCHEMA = "zero-foundry/navigation-run-v1"
-COLLECTION_SCHEMA = "zero-foundry/collection-run-v1"
-EVENT_SCHEMA = "zero-foundry/navigation-event-v1"
-LIFECYCLE_SCHEMA = "zero-foundry/navigation-lifecycle-v1"
+RUN_SCHEMA = "nav-foundry/navigation-run-v1"
+COLLECTION_SCHEMA = "nav-foundry/collection-run-v1"
+EVENT_SCHEMA = "nav-foundry/navigation-event-v1"
+LIFECYCLE_SCHEMA = "nav-foundry/navigation-lifecycle-v1"
 EVENT_TOPIC = "/collection/navigation_event"
 ODOM_TOPIC = "/super/sim/lidar_slam/odom"
 CLOUD_TOPIC = "/super/sim/cloud_registered"

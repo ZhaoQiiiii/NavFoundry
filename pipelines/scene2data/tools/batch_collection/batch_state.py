@@ -8,7 +8,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA = "zero-foundry/batch-state-v2"
+SCHEMA = "nav-foundry/batch-state-v2"
 
 
 class StateError(Exception):

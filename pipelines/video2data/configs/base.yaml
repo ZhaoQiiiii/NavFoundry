@@ -1,9 +1,9 @@
-profile: zero-foundry  # 配置身份，overlay 不可修改
+profile: nav-foundry  # 配置身份，overlay 不可修改
 common:  # 不属于任何阶段的运行设置
   run:  # 运行路径与全局开关
     work_root: /absolute/processing  # 中间产物目录，绝对路径
     output_root: /absolute/output  # 数据集导出目录，绝对路径
-    namespace: zerofoundry_managed  # 运行命名空间
+    namespace: navfoundry_managed  # 运行命名空间
     gpu_enabled: true  # GPU 开关；managed ViPE 要求 true
     lineage_endpoint: http://127.0.0.1:15000  # 血缘事件上报地址
     batch_limit: 16  # 单批输入视频上限，1–64

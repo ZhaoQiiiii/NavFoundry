@@ -1,9 +1,9 @@
 #!/bin/bash
-# setup.sh — 构建 ZeroFoundry 的三个 Docker 镜像。
+# setup.sh — 构建 NavFoundry 的三个 Docker 镜像。
 #
 # 用法: bash pipelines/scene2data/scripts/setup.sh [scene2data|robokit|splat-transform|all] [--force] [--no-proxy]
 #
-#   scene2data       构建 Dockerfile.scene2data（zero-foundry:scene2data）
+#   scene2data       构建 Dockerfile.scene2data（nav-foundry:scene2data）
 #   robokit          构建渲染服务镜像 robokit:latest
 #   splat-transform  构建 Dockerfile.splat-transform（splat-transform:latest）
 #   all / 缺省       三个都构建（scene2data → robokit → splat-transform）
@@ -19,7 +19,7 @@ if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
 fi
 DOCKERFILES_DIR="$REPO_ROOT/docker"
 
-BASE_IMAGE="zero-foundry:scene2data"
+BASE_IMAGE="nav-foundry:scene2data"
 ROBOKIT_IMAGE="robokit:latest"
 SPLAT_IMAGE="splat-transform:latest"
 

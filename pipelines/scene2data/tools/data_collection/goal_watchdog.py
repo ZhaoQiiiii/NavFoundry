@@ -134,7 +134,7 @@ def record_target_failure(path, target, reason, target_type=None, **details):
         "z": float(target["z"]),
     }
     payload = {
-        "schema": "zero-foundry/target-failure-v1",
+        "schema": "nav-foundry/target-failure-v1",
         "target": target,
         "reason": str(reason),
         "radius_m": float(

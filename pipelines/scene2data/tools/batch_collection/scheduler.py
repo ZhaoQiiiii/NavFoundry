@@ -22,8 +22,8 @@ TOOLS_ROOT = Path(__file__).resolve().parents[1]
 if str(TOOLS_ROOT) not in sys.path:
     sys.path.insert(0, str(TOOLS_ROOT))
 
-PLAN_SCHEMA = "zero-foundry/batch-plan-v1"
-MANIFEST_SCHEMA = "zero-foundry/batch-manifest-v2"
+PLAN_SCHEMA = "nav-foundry/batch-plan-v1"
+MANIFEST_SCHEMA = "nav-foundry/batch-manifest-v2"
 TERMINAL = {"complete", "partial", "failed", "plan_failed", "cancelled"}
 CONFIG_KEYS = ("target_type", "groups", "targets", "yaw_mode", "lidar")
 
@@ -432,7 +432,7 @@ class Scheduler:
             "targets": self.config.get("targets", 0),
             "lidar": self.config.get("lidar", True),
             "gpu": self._next_gpu(),
-            "image": self.config.get("image", "zero-foundry:scene2data"),
+            "image": self.config.get("image", "nav-foundry:scene2data"),
             "timeout": self.config.get("timeout", 3600),
         }
         self.log(f"[scheduler] {key} start")
@@ -557,7 +557,7 @@ def close_batch(batch_dir, batch_id, partial=False):
 def reconcile_containers(batch_id):
     try:
         result = subprocess.run(
-            ["docker", "ps", "-a", "--filter", f"label=zero-foundry.batch_id={batch_id}",
+            ["docker", "ps", "-a", "--filter", f"label=nav-foundry.batch_id={batch_id}",
              "--format", "{{.Names}}"],
             capture_output=True, text=True, timeout=30,
         )
@@ -588,7 +588,7 @@ def _config_from_args(args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="ZeroFoundry 批量采集调度器")
+    parser = argparse.ArgumentParser(description="NavFoundry 批量采集调度器")
     sub = parser.add_subparsers(dest="command", required=True)
 
     run_parser = sub.add_parser("run")
@@ -604,7 +604,7 @@ def main(argv=None):
     run_parser.add_argument("--max-scenes", type=int, default=0)
     run_parser.add_argument("--target-scene", default="")
     run_parser.add_argument("--concurrency", default="auto")
-    run_parser.add_argument("--image", default="zero-foundry:scene2data")
+    run_parser.add_argument("--image", default="nav-foundry:scene2data")
     run_parser.add_argument("--timeout", type=int, default=3600)
     run_parser.add_argument("--gpu", default="")
     run_parser.add_argument("--project-root", default=str(Path(__file__).resolve().parents[4]))

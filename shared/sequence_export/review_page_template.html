@@ -432,8 +432,8 @@
       return (source.sequences || []).filter((sequence) =>
         sequence.published !== false && sequence.reviewable !== false);
     }
-    const STORAGE_KEY = "zero-foundry/review:" + DATA.dataset_id;
-    const PROCESSED_KEY = "zero-foundry/review-processed:" + DATA.dataset_id;
+    const STORAGE_KEY = "nav-foundry/review:" + DATA.dataset_id;
+    const PROCESSED_KEY = "nav-foundry/review-processed:" + DATA.dataset_id;
     const state = {
       filter: "",
       sourceIndex: 0,

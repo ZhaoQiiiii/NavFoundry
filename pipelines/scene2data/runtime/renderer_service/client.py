@@ -155,7 +155,7 @@ def command_close(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="ZeroFoundry renderer service client")
+        description="NavFoundry renderer service client")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     create = subparsers.add_parser("create")

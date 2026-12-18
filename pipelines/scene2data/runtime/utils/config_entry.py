@@ -21,8 +21,8 @@ REPO_ROOT = os.path.dirname(os.path.dirname(COLLECTION_ROOT))
 SCRIPTS_ROOT = os.path.join(COLLECTION_ROOT, "scripts")
 TOOLS_ROOT = os.path.join(COLLECTION_ROOT, "tools")
 CONFIGS_ROOT = os.path.join(COLLECTION_ROOT, "configs")
-REPO_MOUNT_TARGET = "/workspace/ZeroFoundry"
-COLLECTION_VENV = "/opt/zero-foundry"
+REPO_MOUNT_TARGET = "/workspace/NavFoundry"
+COLLECTION_VENV = "/opt/nav-foundry"
 LOADED_ENV_NAME = "ZF_COLLECTION_CONFIG_LOADED"
 
 RUNTIME_OVERRIDES = (
@@ -72,8 +72,8 @@ def load_environment(environ=None):
         variables["DATA_OUTPUT_DIR"] = os.path.join(COLLECTION_ROOT, "data")
 
     renderer = {
-        "RENDERER_NETWORK": "zero-foundry-render",
-        "RENDERER_SERVICE_CONTAINER": "zero-foundry-robokit-service",
+        "RENDERER_NETWORK": "nav-foundry-render",
+        "RENDERER_SERVICE_CONTAINER": "nav-foundry-robokit-service",
         "RENDERER_LOG_DIR":
             os.path.join(COLLECTION_ROOT, "logs", "renderer-service"),
         "RENDERER_SERVICE_PORT": "8080",

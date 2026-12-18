@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-SCHEMA = "zero-foundry/scene-plan-v1"
+SCHEMA = "nav-foundry/scene-plan-v1"
 GROUP_RE = re.compile(r"^Group\s+(\d+)\b")
 INPUT_FILES = (
     "output/mesh_surface.pcd",

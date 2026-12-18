@@ -31,8 +31,8 @@ SEQUENCE_VIDEO_MAX_WIDTH = 384
 SOURCE_VIDEO_FPS = 8
 SOURCE_VIDEO_WIDTH = 480
 VIDEO_CRF = 30
-REVIEW_DECISIONS_SCHEMA = "zero-foundry/sequence-review-decisions"
-REVIEW_PAGE_SCHEMA = "zero-foundry/sequence-review-page"
+REVIEW_DECISIONS_SCHEMA = "nav-foundry/sequence-review-decisions"
+REVIEW_PAGE_SCHEMA = "nav-foundry/sequence-review-page"
 REVIEW_PAGE_TEXT = {
     "search_placeholder": "搜索视频名称",
     "source_default_title": "请选择来源视频",
@@ -528,7 +528,7 @@ def write_review_page(staging_root, index, snapshot):
     template = REVIEW_TEMPLATE_PATH.read_text(encoding="utf-8")
     html = render_review_page(
         template, data,
-        title="ZeroFoundry 数据集复核",
+        title="NavFoundry 数据集复核",
         text=REVIEW_PAGE_TEXT,
     )
     output_path = staging_root / REVIEW_PAGE_FILENAME

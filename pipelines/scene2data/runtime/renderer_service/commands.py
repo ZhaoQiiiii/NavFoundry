@@ -5,7 +5,7 @@ from typing import Dict, List, Sequence
 
 try:  # package import (tests, normal Python)
     from .protocol import ProtocolError, SessionConfig, SessionRequest
-except ImportError:  # service.py executed directly from /opt/zerofoundry
+except ImportError:  # service.py executed directly from /opt/navfoundry
     from protocol import ProtocolError, SessionConfig, SessionRequest  # type: ignore[no-redef]
 
 

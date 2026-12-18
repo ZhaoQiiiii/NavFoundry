@@ -240,7 +240,7 @@ class ReviewState:
 
 
 class ReviewRequestHandler(SimpleHTTPRequestHandler):
-    server_version = "ZeroFoundryScene2DataReview/1"
+    server_version = "NavFoundryScene2DataReview/1"
 
     def log_message(self, format, *args):
         return

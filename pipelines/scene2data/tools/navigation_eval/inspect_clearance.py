@@ -25,7 +25,7 @@ for path in (TOOLS_DIR, TOOLS_DIR.parent / "splat-transform_tools"):
         sys.path.insert(0, str(path))
 from evaluate_runs import ODOM_GAP_S, load_odom  # noqa: E402
 
-SCHEMA = "zero-foundry/clearance-inspection.v1"
+SCHEMA = "nav-foundry/clearance-inspection.v1"
 DEFAULT_SEGMENT_STEP = 0.02
 DEFAULT_REFINE_STEP = 0.001
 EPS = 1e-9

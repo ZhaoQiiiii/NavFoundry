@@ -17,7 +17,7 @@ try:  # package import (tests, normal Python)
         SessionInfo,
         SessionRequest,
     )
-except ImportError:  # service.py executed directly from /opt/zerofoundry
+except ImportError:  # service.py executed directly from /opt/navfoundry
     from ports import reserve_ports
     from protocol import (  # type: ignore[no-redef]
         CapacityError,

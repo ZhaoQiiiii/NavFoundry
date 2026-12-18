@@ -177,7 +177,7 @@ RENDERER_NETWORK=$(printf '%q' "$RENDERER_NETWORK")
 EOF
 
 printf 'COLLECTION_CONFIG=%q\n' \
-    "/workspace/ZeroFoundry/${COLLECTION_CONFIG#"$REPO_ROOT"/}" \
+    "/workspace/NavFoundry/${COLLECTION_CONFIG#"$REPO_ROOT"/}" \
     >> "$SCENE_WORK_DIR/scene.env"
 
 if [ "$NAV_EVAL" -eq 1 ]; then
@@ -277,7 +277,7 @@ elif [ -n "$freeze_error" ]; then
     reason="$freeze_error"
 fi
 
-printf '{"schema":"zero-foundry/scene-status-v1","batch_id":"%s","scene_key":"%s","exit_code":%d,"timed_out":%s,"plan_ready":%s,"plan_frozen":%s,"reason":"%s","finished_at":"%s"}\n' \
+printf '{"schema":"nav-foundry/scene-status-v1","batch_id":"%s","scene_key":"%s","exit_code":%d,"timed_out":%s,"plan_ready":%s,"plan_frozen":%s,"reason":"%s","finished_at":"%s"}\n' \
     "$BATCH_ID" "$SCENE_KEY" "$final_code" \
     "$(json_bool "$timed_out")" "$(json_bool "$plan_ready_flag")" "$(json_bool "$plan_frozen_flag")" \
     "$reason" "$(date -Iseconds)" > "$SCENE_WORK_DIR/scene_status.json"

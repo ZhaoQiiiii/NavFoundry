@@ -285,7 +285,7 @@ with open(names_path, encoding="utf-8") as handle:
 first_name = next(iter(candidates))
 first_plan = json.load(open(os.path.join(workspace_dir, first_name, "plan", "plan.json"), encoding="utf-8"))
 payload = {
-    "schema": "zero-foundry/map-comparison-v1",
+    "schema": "nav-foundry/map-comparison-v1",
     "plan_config": {
         key: first_plan.get(key)
         for key in ("target_type", "yaw_mode", "discrete", "targets_num", "groups_requested")

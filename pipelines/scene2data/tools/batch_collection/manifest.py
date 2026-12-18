@@ -20,7 +20,7 @@ if str(TOOLS_ROOT) not in sys.path:
 
 from data_collection.sample_summary import summarize_sample
 
-SCHEMA = "zero-foundry/group-manifest-v2"
+SCHEMA = "nav-foundry/group-manifest-v2"
 SEQUENCE_SCHEMA = "sequence"
 SAMPLE_MARKERS = {"record.json"}
 ROLES = {

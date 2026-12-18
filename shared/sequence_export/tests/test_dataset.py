@@ -249,7 +249,7 @@ def test_unknown_top_level_key_and_unsupported_schema_are_rejected(tmp_path):
         validate_index(payload)
 
     payload, _ = index_payload(tmp_path / "second")
-    payload["schema"] = "zero-foundry/sequence-dataset"
+    payload["schema"] = "nav-foundry/sequence-dataset"
     with pytest.raises(ValueError, match="sequence_index_invalid"):
         validate_index(payload)
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://zerofoundry.invalid/schemas/run_config.schema.json",
+  "$id": "https://navfoundry.invalid/schemas/run_config.schema.json",
   "title": "managed_run_config",
   "type": "object",
   "additionalProperties": false,
@@ -14,7 +14,7 @@
   "properties": {
     "profile": {
       "enum": [
-        "zero-foundry"
+        "nav-foundry"
       ]
     },
     "common": {

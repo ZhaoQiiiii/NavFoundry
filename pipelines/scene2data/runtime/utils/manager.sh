@@ -44,11 +44,11 @@ fi
 
 # 容器内路径：数据位于 <output>/<dataset>/<scene>/g<group>_t<target>
 DATA="$DATA_OUTPUT_DIR/$DATASET_NAME"
-DM="/workspace/ZeroFoundry/pipelines/scene2data/runtime/utils/data_manager.sh"
+DM="/workspace/NavFoundry/pipelines/scene2data/runtime/utils/data_manager.sh"
 
 # 组装容器内命令
 DOCKER_CMD=(
-    "source /opt/zero-foundry/bin/activate;"
+    "source /opt/nav-foundry/bin/activate;"
     "export COLLECTION_CONFIG='$COLLECTION_CONFIG';"
     "export DATA_OUTPUT_DIR='$DATA_OUTPUT_DIR';"
     "export DATASET_NAME='$DATASET_NAME';"

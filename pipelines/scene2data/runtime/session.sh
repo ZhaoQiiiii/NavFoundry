@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 # 独立进程组使无 TTY 场景也能将中断传递到整个采集脚本树
-STATE="/tmp/zero-foundry-collection-$(id -u)"
+STATE="/tmp/nav-foundry-collection-$(id -u)"
 [[ ! -L "$STATE" ]] || { echo "错误: 采集状态目录不能是符号链接" >&2; exit 1; }
 umask 077
 mkdir -p "$STATE"
@@ -42,7 +42,7 @@ os.execvp("bash", ["bash", sys.argv[2] + "/dataset.sh"])
             if alive; then kill -KILL -- "-$pid" 2>/dev/null || true; fi
         fi
         # 采集节点在 tmux 中，不属于脚本进程组
-        tmux kill-session -t zero-foundry 2>/dev/null || true
+        tmux kill-session -t nav-foundry 2>/dev/null || true
         rm -f "$STATE/process"
         ;;
     is-running)

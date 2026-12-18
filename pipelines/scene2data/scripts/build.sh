@@ -54,14 +54,14 @@ if [ -t 0 ] && [ -t 1 ]; then
 fi
 
 # 编译固定使用开发镜像；create 会终止容器内所有进程（包括采集）后重建。
-bash "$RUNTIME_ROOT/utils/container.sh" create --image zero-foundry:scene2data
+bash "$RUNTIME_ROOT/utils/container.sh" create --image nav-foundry:scene2data
 
 if [[ "$MODE" == "clean" || "$MODE" == "rebuild" ]]; then
     echo "[info] 清理编译产物"
     docker exec "${DOCKER_EXEC_ARGS[@]}" "$CONTAINER_NAME" bash -c "
         for ws in SUPER; do
             echo \"[clean] \$ws ...\"
-            rm -rf /workspace/ZeroFoundry/pipelines/scene2data/vendor/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null
+            rm -rf /workspace/NavFoundry/pipelines/scene2data/vendor/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null
             echo '  -> cleaned.'
         done
     "
@@ -81,10 +81,10 @@ set -euo pipefail
 set +u
 source /opt/ros/noetic/setup.bash
 set -u
-source /opt/zero-foundry/bin/activate
+source /opt/nav-foundry/bin/activate
 
 TARGET="${1:-all}"  # all | super
-SUPER_WS="/workspace/ZeroFoundry/pipelines/scene2data/vendor/SUPER"
+SUPER_WS="/workspace/NavFoundry/pipelines/scene2data/vendor/SUPER"
 
 make_log_dir() {
     local root="$1"
@@ -98,7 +98,7 @@ make_log_dir() {
     printf '%s\n' "$dir"
 }
 
-LOG_DIR="$(make_log_dir /workspace/ZeroFoundry/pipelines/scene2data/logs)"
+LOG_DIR="$(make_log_dir /workspace/NavFoundry/pipelines/scene2data/logs)"
 echo "[info] Build logs → $LOG_DIR"
 
 require_dir() {

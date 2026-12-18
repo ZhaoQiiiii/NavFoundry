@@ -26,7 +26,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 from record_run import classify_run, read_events, read_json  # noqa: E402
 
-SCHEMA = "zero-foundry/navigation-eval.v2"
+SCHEMA = "nav-foundry/navigation-eval.v2"
 ODOM_GAP_S = 0.2
 TIMESTAMP_EPSILON = 1e-6
 START_GRACE_S = 2.0

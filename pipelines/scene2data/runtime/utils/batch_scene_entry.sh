@@ -3,9 +3,9 @@
 # 计划阶段生成候选计划并等待调度器写 go；采集阶段按冻结计划逐组采集。
 set -uo pipefail
 
-REPO_ROOT=/workspace/ZeroFoundry
+REPO_ROOT=/workspace/NavFoundry
 COLLECTION_ROOT="$REPO_ROOT/pipelines/scene2data"
-COLLECTION_VENV=/opt/zero-foundry
+COLLECTION_VENV=/opt/nav-foundry
 SCENE_WORK_DIR=/workspace/scene
 ENV_FILE="$SCENE_WORK_DIR/scene.env"
 
@@ -29,7 +29,7 @@ mkdir -p "$SCENE_WORK_DIR/work"
 
 write_result() {
     local status="$1" code="$2" reason="${3:-}"
-    printf '{"schema":"zero-foundry/scene-result-v1","scene_key":"%s","status":"%s","exit_code":%d,"reason":"%s","finished_at":"%s"}\n' \
+    printf '{"schema":"nav-foundry/scene-result-v1","scene_key":"%s","status":"%s","exit_code":%d,"reason":"%s","finished_at":"%s"}\n' \
         "$SCENE_KEY" "$status" "$code" "$reason" "$(date -Iseconds)" \
         > "$SCENE_WORK_DIR/scene_result.json"
 }

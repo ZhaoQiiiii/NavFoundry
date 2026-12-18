@@ -13,7 +13,7 @@ TEMP_DIR="${TEMP_DIR:-$PROJECT_ROOT/temp}"
 YAW_MODE="${1:-LOOK_FORWARD}"  # Yaw 模式
 
 max_timeout="${GROUP_TIMEOUT:-60}"  # 超时时间 (s)
-SESSION_NAME="zero-foundry" # tmux 会话名
+SESSION_NAME="nav-foundry" # tmux 会话名
 
 LOG_DIR="${LOG_DIR:-$TEMP_DIR/logs}" # 日志目录
 mkdir -p "$LOG_DIR"
@@ -24,7 +24,7 @@ RENDERER_STATUS_DIR="$RENDERER_DIR/status"
 rm -rf "$RENDERER_STATUS_DIR"
 mkdir -p "$RENDERER_STATUS_DIR"
 
-RENDERER_SERVICE_URL="${RENDERER_SERVICE_URL:-http://zero-foundry-robokit-service:8080}"
+RENDERER_SERVICE_URL="${RENDERER_SERVICE_URL:-http://nav-foundry-robokit-service:8080}"
 RENDERER_SESSION_FILE="$RENDERER_DIR/session.json"
 RENDERER_SESSION_ID=""
 RENDERER_SERVICE_HOST=""
@@ -65,7 +65,7 @@ if details_text:
     else:
         details = {"text": details_text}
 payload = {
-    "schema": "zero-foundry/navigation-lifecycle-v1",
+    "schema": "nav-foundry/navigation-lifecycle-v1",
     "run_id": run_id,
     "group_id": match.group(1) if match else "",
     "cycle": int(match.group(2)) if match else 0,
@@ -151,7 +151,7 @@ launch_tmux_window() {
 
     if ! tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
         tmux new-session -d -s "$SESSION_NAME" -n "$WINDOW_NAME"
-        # 保持宿主机终端标题为 ZeroFoundry，不被 tmux 改写
+        # 保持宿主机终端标题为 NavFoundry，不被 tmux 改写
         tmux set-option -t "$SESSION_NAME" set-titles off 2>/dev/null
     else
         tmux new-window -d -t "$SESSION_NAME" -n "$WINDOW_NAME"

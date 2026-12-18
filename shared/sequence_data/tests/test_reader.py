@@ -149,7 +149,7 @@ def test_single_frame_allows_null_fps(tmp_path):
 
 def test_old_sample_schema_is_rejected(tmp_path):
     root = write_sequence(tmp_path / "sequence")
-    rewrite_json(root / "record.json", schema="zero-foundry/sample-v1")
+    rewrite_json(root / "record.json", schema="nav-foundry/sample-v1")
     report = validate_sequence(root)
     assert report["passed"] is False
     assert any("record.schema" in error for error in report["errors"])
