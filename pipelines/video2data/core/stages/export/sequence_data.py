@@ -19,6 +19,12 @@ from video2data.core.shared.storage.local import (
     safe_child,
     sha256,
 )
+from shared.sequence_data.coordinates import (
+    CAMERA_SUBJECT_AXES,
+    ESTIMATED_GRAVITY_AXES,
+    mean_camera_up,
+    rotation_to_z_up,
+)
 from shared.sequence_data.normalize import normalize_pose_sequence
 from shared.sequence_export import build_index
 from video2data.core.shared.contracts.sequence_bundle import (
@@ -297,8 +303,8 @@ def write_sequence_meta(folder, timestamps, height, width, coordinate_domain,
         "state_frame": "world",
         "coordinate_domain": coordinate_domain,
         "pose_subject": "camera",
-        "subject_axes": "OpenCV_right_down_forward",
-        "reference_axes": "unspecified",
+        "subject_axes": CAMERA_SUBJECT_AXES,
+        "reference_axes": ESTIMATED_GRAVITY_AXES,
         "orientation_order": "wxyz",
         "orientation_semantics": "reference_from_subject",
         "scale_status": "predicted_metric",
@@ -403,7 +409,13 @@ def write_sequence_data(staging_root, sources, clips, policy):
         if export_color and receipt is None:
             raise ValueError("image_geometry_unverified")
         p, q = decompose_camera_to_world(poses)
+        up_rotation = rotation_to_z_up(mean_camera_up(q))
         normalized, world_from_sequence = normalize_pose_sequence(p, q)
+        up_transform = np.eye(4, dtype=np.float64)
+        up_transform[:3, :3] = up_rotation
+        world_from_sequence = (
+            up_transform @ np.asarray(world_from_sequence, dtype=np.float64)
+        ).tolist()
         p, q = normalized["p"], normalized["q"]
 
         folder = safe_child(sequences_root, identity["relative_path"])
