@@ -38,3 +38,27 @@ pipelines/scene2data/renderer/
 pipelines/scene2data/data/
 pipelines/scene2data/tests/
 pipelines/video2data/tests/
+
+# Vendored Scene2Data components
+pipelines/scene2data/vendors/RoboKit/**/*.py[cod]
+pipelines/scene2data/vendors/RoboKit/**/*.log
+pipelines/scene2data/vendors/RoboKit/**/*.local
+pipelines/scene2data/vendors/RoboKit/**/.env
+pipelines/scene2data/vendors/RoboKit/**/.env.*
+!pipelines/scene2data/vendors/RoboKit/**/.env.example
+pipelines/scene2data/vendors/RoboKit/**/Testing/
+pipelines/scene2data/vendors/RoboKit/**/Thumbs.db
+pipelines/scene2data/vendors/RoboKit/**/.DS_Store
+pipelines/scene2data/vendors/RoboKit/tools/SensorSim/build-*/
+pipelines/scene2data/vendors/RoboKit/docker/generated-configs/
+pipelines/scene2data/vendors/RoboKit/bbox_result.json
+pipelines/scene2data/vendors/RoboKit/.runtime-state.json
+pipelines/scene2data/vendors/RoboKit/scripts/tests/
+pipelines/scene2data/vendors/RoboKit/tools/SensorSim/tests/
+pipelines/scene2data/vendors/SUPER/**/*.bag
+pipelines/scene2data/vendors/SUPER/**/*.bin
+pipelines/scene2data/vendors/SUPER/**/*.csv
+pipelines/scene2data/vendors/SUPER/**/*.ply
+pipelines/scene2data/vendors/SUPER/**/*.zip
+pipelines/scene2data/vendors/SUPER/**/cmake-build-debug/
+pipelines/scene2data/vendors/SUPER/**/.DS_Store

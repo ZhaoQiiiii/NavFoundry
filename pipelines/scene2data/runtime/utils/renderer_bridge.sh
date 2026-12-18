@@ -2,14 +2,14 @@
 # renderer_bridge.sh — 采集容器内的本地 ROS bridge。
 #
 # 渲染器运行在常驻 robokit 服务容器中；本脚本只负责把 TCP 渲染结果
-# 转成采集容器自己 ROS master 下的话题。复用 vendor/RoboKit 的 bridge。
+# 转成采集容器自己 ROS master 下的话题。复用 vendors/RoboKit 的 bridge。
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COLLECTION_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 RUNTIME_ROOT="$COLLECTION_ROOT/runtime"
-ROBOKIT_VENDOR="$RUNTIME_ROOT/../vendor/RoboKit"
+ROBOKIT_VENDOR="$RUNTIME_ROOT/../vendors/RoboKit"
 PYTHON_BIN="${RENDERER_PYTHON:-/usr/bin/python3}"
 
 if [ -f /opt/ros/noetic/setup.bash ]; then

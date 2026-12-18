@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://robokit.local/schemas/run_config.schema.json",
+  "title": "RoboKit run config",
+  "type": "object",
+  "required": ["profile"],
+  "additionalProperties": false,
+  "properties": {
+    "profile": {"const": "robokit"},
+    "name": {"type": "string"},
+    "detach": {"type": "boolean"},
+    "tools": {"$ref": "#/$defs/tools"},
+    "log_dir": {"type": "string"},
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "detach": {"type": "boolean"},
+        "tools": {"$ref": "#/$defs/tools"},
+        "log_dir": {"type": "string"}
+      }
+    },
+    "container": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": {"type": "string", "minLength": 1},
+        "gpus": {
+          "type": "string",
+          "pattern": "^(all|auto|device=.+|count=[0-9]+)$"
+        },
+        "network": {"type": "string", "minLength": 1},
+        "ipc": {"type": "string", "minLength": 1},
+        "user": {"type": "string", "minLength": 1},
+        "mounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["source", "target", "mode"],
+            "additionalProperties": false,
+            "properties": {
+              "source": {"type": "string", "pattern": "^/"},
+              "target": {"type": "string", "pattern": "^/"},
+              "mode": {"enum": ["ro", "rw"]}
+            }
+          }
+        },
+        "extra_env": {
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        }
+      }
+    },
+    "gsplat": {
+      "type": "object",
+      "additionalProperties": false,
+      "not": {"required": ["params", "config"]},
+      "properties": {
+        "ply": {"type": "string"},
+        "params": {"type": "object"},
+        "config": {"type": "string"},
+        "overlays": {"$ref": "#/$defs/overlays"},
+        "odom_topic": {"type": "string"},
+        "host": {"type": "string"},
+        "pose_port": {"$ref": "#/$defs/port"},
+        "frame_port": {"$ref": "#/$defs/port"},
+        "extra_args": {"$ref": "#/$defs/extra_args"}
+      }
+    },
+    "lidar": {
+      "type": "object",
+      "additionalProperties": false,
+      "not": {"required": ["params", "config"]},
+      "properties": {
+        "pcd": {"type": "string"},
+        "params": {"type": "object"},
+        "config": {"type": "string"},
+        "overlays": {"$ref": "#/$defs/overlays"},
+        "odom_topic": {"type": "string"},
+        "local_topic": {"type": "string"},
+        "global_topic": {"type": "string"},
+        "host": {"type": "string"},
+        "pose_port": {"$ref": "#/$defs/port"},
+        "cloud_port": {"$ref": "#/$defs/port"},
+        "frame_id": {"type": "string"},
+        "backend": {"$ref": "#/$defs/backend"},
+        "cuda_device": {"$ref": "#/$defs/cuda_device"},
+        "use_xvfb": {"type": "boolean"},
+        "extra_args": {"$ref": "#/$defs/extra_args"}
+      }
+    },
+    "sensorsim": {
+      "type": "object",
+      "additionalProperties": false,
+      "not": {"required": ["params", "config"]},
+      "properties": {
+        "pcd": {"type": "string"},
+        "params": {"type": "object"},
+        "config": {"type": "string"},
+        "overlays": {"$ref": "#/$defs/overlays"},
+        "host": {"type": "string"},
+        "pose_port": {"$ref": "#/$defs/port"},
+        "cloud_port": {"$ref": "#/$defs/port"},
+        "depth_port": {"$ref": "#/$defs/port"},
+        "odom_topic": {"type": "string"},
+        "local_topic": {"type": "string"},
+        "global_topic": {"type": "string"},
+        "depth_topic": {"type": "string"},
+        "camera_info_topic": {"type": "string"},
+        "backend": {"$ref": "#/$defs/backend"},
+        "cuda_device": {"$ref": "#/$defs/cuda_device"},
+        "use_xvfb": {"type": "boolean"},
+        "extra_args": {"$ref": "#/$defs/extra_args"}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"$ref": "#/$defs/tools_has_gsplat"},
+      "then": {
+        "required": ["gsplat"],
+        "properties": {"gsplat": {"required": ["ply"]}}
+      }
+    },
+    {
+      "if": {"$ref": "#/$defs/tools_has_lidar"},
+      "then": {
+        "required": ["lidar"],
+        "properties": {"lidar": {"required": ["pcd"]}}
+      }
+    },
+    {
+      "if": {"$ref": "#/$defs/tools_has_sensorsim"},
+      "then": {
+        "required": ["sensorsim"],
+        "properties": {
+          "sensorsim": {
+            "required": ["pcd"],
+            "anyOf": [
+              {"required": ["params"]},
+              {"required": ["config"]}
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "port": {
+      "oneOf": [
+        {"const": "auto"},
+        {"type": "integer", "minimum": 1, "maximum": 65535}
+      ]
+    },
+    "tools": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"enum": ["gsplat", "lidar", "sensorsim"]}
+    },
+    "overlays": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "extra_args": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "backend": {"enum": ["auto", "cuda", "cpu"]},
+    "cuda_device": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "tools_has_gsplat": {
+      "anyOf": [
+        {
+          "required": ["run"],
+          "properties": {
+            "run": {
+              "required": ["tools"],
+              "properties": {"tools": {"contains": {"const": "gsplat"}}}
+            }
+          }
+        },
+        {
+          "required": ["tools"],
+          "properties": {
+            "tools": {"contains": {"const": "gsplat"}}
+          }
+        }
+      ]
+    },
+    "tools_has_lidar": {
+      "anyOf": [
+        {
+          "required": ["run"],
+          "properties": {
+            "run": {
+              "required": ["tools"],
+              "properties": {"tools": {"contains": {"const": "lidar"}}}
+            }
+          }
+        },
+        {
+          "required": ["tools"],
+          "properties": {
+            "tools": {"contains": {"const": "lidar"}}
+          }
+        }
+      ]
+    },
+    "tools_has_sensorsim": {
+      "anyOf": [
+        {
+          "required": ["run"],
+          "properties": {
+            "run": {
+              "required": ["tools"],
+              "properties": {
+                "tools": {"contains": {"const": "sensorsim"}}
+              }
+            }
+          }
+        },
+        {
+          "required": ["tools"],
+          "properties": {
+            "tools": {"contains": {"const": "sensorsim"}}
+          }
+        }
+      ]
+    }
+  }
+}

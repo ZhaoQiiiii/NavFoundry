@@ -272,7 +272,7 @@ if [ "$RVIZ_EXTERNAL" -eq 1 ]; then
     if ! bash "$RUNTIME_ROOT/utils/rviz_sidecar.sh" start \
         --name "$RVIZ_SIDECAR_NAME" \
         --ros-master-uri "http://$CONTAINER_IP:11311" \
-        --rviz-config "$REPO_ROOT/pipelines/scene2data/vendor/SUPER/src/super_planner/rviz/collect.rviz" \
+        --rviz-config "$REPO_ROOT/pipelines/scene2data/vendors/SUPER/src/super_planner/rviz/collect.rviz" \
         --image "$CONTAINER_IMAGE" \
         --display "${DISPLAY:-}" \
         --repo-root "$REPO_ROOT"; then

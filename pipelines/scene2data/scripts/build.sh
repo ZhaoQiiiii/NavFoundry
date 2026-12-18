@@ -61,7 +61,7 @@ if [[ "$MODE" == "clean" || "$MODE" == "rebuild" ]]; then
     docker exec "${DOCKER_EXEC_ARGS[@]}" "$CONTAINER_NAME" bash -c "
         for ws in SUPER; do
             echo \"[clean] \$ws ...\"
-            rm -rf /workspace/NavFoundry/pipelines/scene2data/vendor/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null
+            rm -rf /workspace/NavFoundry/pipelines/scene2data/vendors/\$ws/{build,devel,logs,.catkin_tools} 2>/dev/null
             echo '  -> cleaned.'
         done
     "
@@ -84,7 +84,7 @@ set -u
 source /opt/nav-foundry/bin/activate
 
 TARGET="${1:-all}"  # all | super
-SUPER_WS="/workspace/NavFoundry/pipelines/scene2data/vendor/SUPER"
+SUPER_WS="/workspace/NavFoundry/pipelines/scene2data/vendors/SUPER"
 
 make_log_dir() {
     local root="$1"

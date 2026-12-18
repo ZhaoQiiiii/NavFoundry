@@ -137,15 +137,15 @@ build_robokit() {
         return 0
     fi
 
-    local robokit_build="$COLLECTION_ROOT/vendor/RoboKit/scripts/build.sh"
+    local robokit_build="$COLLECTION_ROOT/vendors/RoboKit/scripts/build.sh"
     [ -f "$robokit_build" ] || {
         echo "错误: 找不到 $robokit_build" >&2
-        echo "      请确认 pipelines/scene2data/vendor/RoboKit 已随仓库提供" >&2
+        echo "      请确认 pipelines/scene2data/vendors/RoboKit 已随仓库提供" >&2
         exit 1
     }
 
     start_build "$ROBOKIT_IMAGE"
-    echo "==> 来源: pipelines/scene2data/vendor/RoboKit"
+    echo "==> 来源: pipelines/scene2data/vendors/RoboKit"
     local -a robokit_args=()
     [ "$NO_PROXY_FLAG" -eq 1 ] && robokit_args+=(--no-proxy)
     # RoboKit build.sh 以 HTTP 代理是否存在决定是否走代理；只设置 HTTPS 代理时

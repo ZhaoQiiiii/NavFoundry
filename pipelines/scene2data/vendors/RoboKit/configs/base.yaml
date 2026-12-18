@@ -1,0 +1,105 @@
+# RoboKit 统一基础配置：run 配置 + 各工具参数都在这份文件里。
+#
+# 用法:
+#   bash scripts/run.sh --config configs/base.yaml
+#   bash scripts/run.sh --config configs/example.yaml   # 本文件的覆盖示例
+#
+# 相对路径按本文件所在目录解析；overlay 里的相对路径按 overlay 所在目录解析。
+# 工具参数放在各 section 的 params 下；container/工具运行时字段与 params 平级。
+
+profile: robokit
+
+name: robokit
+detach: false
+# log_dir: logs/robokit
+
+tools: [gsplat, lidar]
+
+# container:
+#   image: robokit:latest
+#   gpus: all              # all | auto | device=0,1 | count=2
+#   network: host
+#   ipc: host
+#   user: "1000:1000"
+#   mounts:
+#     - {source: /host/data, target: /data, mode: ro}
+#   extra_env:
+#     FOO: bar
+
+gsplat:
+  ply: /path/to/scene.ply
+  odom_topic: /super/sim/lidar_slam/odom
+  # host: 127.0.0.1
+  # pose_port: auto
+  # frame_port: auto
+  # extra_args: []         # 仅 tools: [gsplat] 时生效
+  params:
+    render:
+      width: 640
+      height: 480
+      publish_rate: 15.0
+      cx: 320.0
+      cy: 240.0
+      fx: 618.6
+      fy: 618.6
+
+lidar:
+  pcd: /path/to/scene.pcd
+  odom_topic: /super/sim/lidar_slam/odom
+  local_topic: /super/sim/cloud_registered
+  global_topic: /super/sim/global_pc
+  # use_xvfb: true
+  # host: 127.0.0.1
+  # pose_port: auto       # 端口要么全显式，要么全 auto
+  # cloud_port: auto
+  # frame_id: world
+  # backend: auto         # auto | cuda | cpu
+  # cuda_device: 0
+  # extra_args: []        # 暂未接入容器入口
+
+sensorsim:
+  # 启用 sensorsim 时必填:
+  # pcd: /path/to/scene.pcd
+  # config / overlays 与 params 三选一；params 是内嵌工具配置。
+  # legacy lidar 默认复用这份 params 的 lidar.marsim。
+  params:
+    mode: both
+    world_frame: world
+    body_frame: base_link
+    compute:
+      backend: auto
+      device_id: 0
+    lidar:
+      rate_hz: 10
+      extrinsics:
+        translation_xyz: [0, 0, 0]
+        rotation_xyzw: [0, 0, 0, 1]
+      marsim:
+        is_360lidar: true
+        polar_resolution: 0.2
+        downsample_res: 0.1
+        vertical_fov: 105.0
+        sensing_blind: 0.1
+        sensing_horizon: 10.0
+        sensing_rate: 10
+        lidar_type: 3
+        depth_image_en: false
+        inf_point_en: false
+        print_time_consumption: false
+        pcd_name: ""
+        pcd_path: ""
+    depth:
+      width: 160
+      height: 96
+      fx: 80
+      fy: 80
+      cx: 79.5
+      cy: 47.5
+      near_m: 0.1
+      far_m: 20
+      rate_hz: 30
+      point_radius_m: 0.1
+      frame_id: depth_optical
+      extrinsics:
+        translation_xyz: [0, 0, 0]
+        rotation_xyzw: [-0.5, 0.5, -0.5, 0.5]

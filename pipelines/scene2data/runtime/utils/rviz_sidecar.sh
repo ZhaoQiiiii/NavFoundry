@@ -57,7 +57,7 @@ start_sidecar() {
     [ -f "$CONFIG" ] || die "RViz 配置不存在: $CONFIG"
     [[ "$TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die "--timeout 必须是正整数"
 
-    local SUPER_DEVEL="$REPO_ROOT/pipelines/scene2data/vendor/SUPER/devel/setup.bash"
+    local SUPER_DEVEL="$REPO_ROOT/pipelines/scene2data/vendors/SUPER/devel/setup.bash"
     # devel/setup.bash 常是指向容器绝对路径的 symlink；宿主机 -f 会因
     # 目标不可解析而失败，但容器内挂载后可以解析。
     if [ ! -e "$SUPER_DEVEL" ] && [ ! -L "$SUPER_DEVEL" ]; then
@@ -131,7 +131,7 @@ start_sidecar() {
     args+=(
         --entrypoint bash
         "$IMAGE"
-        -lc "source /opt/ros/noetic/setup.bash; source /workspace/NavFoundry/pipelines/scene2data/vendor/SUPER/devel/setup.bash; exec rviz -d $container_config"
+        -lc "source /opt/ros/noetic/setup.bash; source /workspace/NavFoundry/pipelines/scene2data/vendors/SUPER/devel/setup.bash; exec rviz -d $container_config"
     )
 
     "$DOCKER_BIN" "${args[@]}" >/dev/null || die "RViz 容器启动失败: $NAME"

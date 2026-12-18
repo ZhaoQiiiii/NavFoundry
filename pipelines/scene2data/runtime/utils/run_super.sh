@@ -6,7 +6,7 @@ if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
     exec bash "$SCRIPT_DIR/config_entry.sh" exec "$0" "$@"
 fi
 TEMP_DIR="${TEMP_DIR:-$COLLECTION_ROOT/temp}"
-SUPER_WS="$REPO_ROOT/pipelines/scene2data/vendor/SUPER"
+SUPER_WS="$REPO_ROOT/pipelines/scene2data/vendors/SUPER"
 
 # ---- 初始位姿：temp/task.txt ----
 TASK_FILE="$TEMP_DIR/task.txt"

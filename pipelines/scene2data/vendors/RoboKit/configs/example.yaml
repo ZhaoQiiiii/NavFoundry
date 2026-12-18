@@ -1,0 +1,17 @@
+# 基于 base.yaml 的覆盖示例：直接作为 --config 使用。
+#
+#   bash scripts/run.sh --config configs/example.yaml
+#
+# extends 相对本文件解析；只写需要覆盖的字段，其余继承 base.yaml。
+
+extends: base.yaml
+
+sensorsim:
+  backend: cuda
+  pose_port: 19100
+  cloud_port: 19101
+  depth_port: 19102
+  # 覆盖 base.yaml 里 sensorsim.params 的字段
+  params:
+    depth:
+      far_m: 30
