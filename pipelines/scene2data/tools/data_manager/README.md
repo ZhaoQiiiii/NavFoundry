@@ -11,7 +11,7 @@
 
 - `scene_tracker.py` — 承接 `scan`。按 `record.json` 的唯一 `group_id` 统计各场景任务组数，不数目录。
 - `data_organizer.py` — 承接 `organize`。`--layout flat`（正式场景）按 record 身份复制成 `g<组>_t<目标>`；`--layout grouped`（batch）保留 `任务组/<目标点>`。flat 先写同级 `.staging-*`，校验发布合同与身份后 rename，已有目标不覆盖。
-- `records_generator.py` — 承接 `record`。生成 `zero-foundry/scene-records`：每个 sample 带 `sequence_id`/`path`；场景结束时 `scene.sh` 也会自动刷新，它是可重建的派生视图，不作为发布依据。
+- `records_generator.py` — 承接 `record`。生成 `nav-foundry/scene-records`：每个 sample 带 `sequence_id`/`path`；场景结束时 `scene.sh` 也会自动刷新，它是可重建的派生视图，不作为发布依据。
 - `preview_builder.py` — 生成数据集级共享 Manifest（`sequence`，producer `scene2data`）并渲染单文件 `review.html`：与 Video2Data 共用 `shared/sequence_export/review_page_template.html` 页面模板和布局，按 Scene2Data 配置填充页面文案；页面包含来源/样本列表、RGB/深度画布、2D 轨迹、右侧 3DGS 场景窗口和人工 keep/reject 复核面板（localStorage 保存）。单场景导出时在数据集目录创建 `preview_3dgs/<scene>.ply` 相对软链指向 `--source-dir` 场景的 `3dgs.ply`，不复制大文件。`write_preview` CLI 仍只写 HTML，不写 `dataset.json`。
 - `preview_loader.js` — Scene2Data 浏览器端媒体加载器：按 `fetch_base` 读取 `record.json`/`depth.npy`/`timestamps.npy`/可选 `rgb.npy`，解析 NPY 并在画布上渲染 RGB/深度帧。
 - `preview_3dgs.js` — Scene2Data 浏览器端真实 Gaussian Splatting 渲染器（仅注入 Scene2Data 页面）：基于 `vendor/gaussian-splats-3d.bundle.min.js` 提供的 `GaussianSplats3D` + Three.js WebGL2 渲染完整 3DGS PLY（位置/旋转/缩放/opacity/SH），支持拖拽旋转、滚轮缩放和重置视角；初始/重置视角优先使用共享轨迹 payload 的 `view` 提示沿轨迹朝向；软链缺失、目标文件不存在时窗口显示 `未找到 3DGS 文件`，其他加载失败显示失败原因，不影响其他预览。渲染器完全离线内置，不依赖 CDN 或 SharedArrayBuffer。

@@ -14,7 +14,7 @@ bash pipelines/scene2data/runtime/utils/batch.sh --batch-id batch_demo --close-p
 
 `batch.sh` 读取 `pipelines/scene2data/configs/` 的 YAML，把批次交给
 `scheduler.py run`。每个场景对应一个一次性 `container.image` 容器
-（默认 `zero-foundry:scene2data`，见 `configs/base.yaml`；
+（默认 `nav-foundry:scene2data`，见 `configs/base.yaml`；
 `pipelines/scene2data/runtime/utils/container.sh create-scene`），容器内运行
 `pipelines/scene2data/runtime/utils/batch_scene_entry.sh`。容器名固定为
 `zf-<batch_id>-dataset_<dataset>-scene_<scene>`，场景成功或失败后容器销毁，
@@ -67,7 +67,7 @@ data/collection_batches/<batch_id>/
 
 每个场景一个一次性容器：bridge 网络、独立 IPC/PID/网络命名空间、按 UUID 分配 GPU、代码与数据集只读、
 场景工作目录独立可写、`VISUALIZATION_MODE=off`、HOME 指向场景工作目录。容器带
-`zero-foundry.batch_id/scene_key` 标签（role=`collection-scene`），调度器重启时按标签对账清理遗留容器；
+`nav-foundry.batch_id/scene_key` 标签（role=`collection-scene`），调度器重启时按标签对账清理遗留容器；
 同名遗留容器仅在 `batch_id` 与 `scene_key` 都匹配时才会被清理。
 
 ## 恢复与关闭

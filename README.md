@@ -1,6 +1,6 @@
-# ZeroFoundry
+# NavFoundry
 
-ZeroFoundry is a drone data pipeline repository for collecting navigation data, with two independent pipelines: [Scene2Data](#-scene2data) and [Video2Data](#-video2data).
+NavFoundry is a drone data pipeline repository for collecting navigation data, with two independent pipelines: [Scene2Data](#scene2data) and [Video2Data](#video2data).
 
 ## Output layout
 
@@ -23,6 +23,8 @@ Both pipelines export the same per-sequence structure:
         ├── record.json           # schema sequence, SHA-256 file entries
         └── rgb.npy               # optional when record_color=true
 ```
+
+<a id="scene2data" name="scene2data"></a>
 
 ## 🗺️ Scene2Data
 
@@ -99,6 +101,8 @@ pipelines/scene2data/
 - [SUPER](https://github.com/ZhaoQiiiii/SUPER): planner and simulation workspace
 - [RoboKit](https://github.com/ZhaoQiiiii/RoboKit): gsplat/LiDAR renderer service
 
+
+<a id="video2data" name="video2data"></a>
 
 ## 🎥 Video2Data
 
