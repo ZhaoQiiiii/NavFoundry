@@ -1,8 +1,9 @@
 # NavFoundry
 
+![NavFoundry overview](assets/teaser.png)
+
 NavFoundry is a drone data pipeline repository for collecting navigation data, with two independent pipelines: [Scene2Data](#scene2data) and [Video2Data](#video2data).
 
-![NavFoundry overview](assets/teaser.png)
 
 ## Output layout
 
