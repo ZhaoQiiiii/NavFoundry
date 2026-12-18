@@ -82,7 +82,7 @@ fi
 mkdir -p "$STATUS_DIR" || die "无法创建状态目录: $STATUS_DIR"
 rm -f "$STATUS_DIR/bridge.exit"
 
-GSPLAT_PYTHONPATH="$ROBOKIT_VENDOR/tools/GsplatRender/runtime"
+GSPLAT_PYTHONPATH="$ROBOKIT_VENDOR/tools/GsplatRender"
 LIDAR_PYTHONPATH="$ROBOKIT_VENDOR/tools/SensorSim/runtime"
 GSPLAT_PID=""
 LIDAR_PID=""
@@ -120,7 +120,7 @@ trap 'finish 130' INT
 
 PYTHONPATH="$GSPLAT_PYTHONPATH${PYTHONPATH:+:$PYTHONPATH}" \
     "$PYTHON_BIN" -u \
-    "$ROBOKIT_VENDOR/tools/GsplatRender/runtime/gsplat_ros_bridge.py" \
+    "$ROBOKIT_VENDOR/tools/GsplatRender/gsplat_ros_bridge.py" \
     --host "$HOST" \
     --pose-port "$GSPLAT_POSE" \
     --frame-port "$GSPLAT_FRAME" \
