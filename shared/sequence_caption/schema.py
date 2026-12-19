@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 CAPTION_FILENAME = "caption.json"
-CAPTION_SCHEMA = "nav-foundry/sequence-caption-v1"
+CAPTION_SCHEMA = "nav-foundry/sequence-caption"
 
 MOTION_VOCABULARY = (
     "forward", "backward", "left", "right", "up", "down",
@@ -22,11 +22,10 @@ SEMANTIC_TAG_VALUES = {
 }
 
 CAPTION_TYPES = ("trajectory_motion_with_semantic",)
-REVIEW_STATUSES = ("unreviewed", "keep", "reject")
 
 CAPTION_TOP_LEVEL_KEYS = {
     "schema", "sequence_id", "generated_at", "caption_type",
-    "motion", "semantic", "review_status",
+    "motion", "semantic",
 }
 MOTION_KEYS = {"vocabulary", "instructions", "summary", "parameters", "generator"}
 MOTION_PARAMETER_KEYS = {
@@ -247,10 +246,6 @@ def validate_caption(payload, *, sequence_dir=None):
         errors.append("caption.semantic must be an object")
     else:
         validate_semantic(semantic, errors)
-    if payload.get("review_status") not in REVIEW_STATUSES:
-        errors.append(
-            "caption.review_status must be one of %s"
-            % ", ".join(REVIEW_STATUSES))
     motion = payload.get("motion")
     if motion is None:
         errors.append("motion must be an object")

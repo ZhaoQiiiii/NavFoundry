@@ -359,7 +359,7 @@ def valid_caption_payload(root):
                 "start_time": 0.0, "end_time": end_time,
                 "instructions": ["stay"],
             }],
-            "summary": "0.00-%.2fs: stay" % end_time,
+            "summary": "0.000-%.3fs: stay" % end_time,
             "parameters": {
                 "intervals": [1, 3, 5],
                 "alphas": [0.03, 0.05, 0.1],
@@ -392,7 +392,6 @@ def valid_caption_payload(root):
                 "frame_count": 1,
             },
         },
-        "review_status": "unreviewed",
     }
 
 
@@ -402,7 +401,7 @@ def test_optional_caption_sidecar_loads_without_record_entry(tmp_path):
     (root / "caption.json").write_text(json.dumps(payload), encoding="utf-8")
     assert validate_sequence(root)["passed"] is True
     loaded = load_sequence(root)
-    assert loaded["caption"]["schema"] == "nav-foundry/sequence-caption-v1"
+    assert loaded["caption"]["schema"] == "nav-foundry/sequence-caption"
     assert "caption.json" not in json.loads(
         (root / "record.json").read_text())["files"]
 

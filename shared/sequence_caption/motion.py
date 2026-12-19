@@ -206,15 +206,17 @@ def merge_segments(frame_instructions, timestamps):
     return [{
         "start_frame": segment["start_frame"],
         "end_frame": segment["end_frame"],
-        "start_time": float(timestamps[segment["start_frame"]]) - origin,
-        "end_time": float(timestamps[segment["end_frame"] - 1]) - origin,
+        "start_time": round(
+            float(timestamps[segment["start_frame"]]) - origin, 3),
+        "end_time": round(
+            float(timestamps[segment["end_frame"] - 1]) - origin, 3),
         "instructions": segment["instructions"],
     } for segment in segments]
 
 
 def format_summary(segments):
     return "; ".join(
-        "%.2f-%.2fs: %s"
+        "%.3f-%.3fs: %s"
         % (segment["start_time"], segment["end_time"],
            ", ".join(segment["instructions"]))
         for segment in segments)
@@ -287,5 +289,4 @@ def generate_motion_caption(sequence_dir, *, options=None):
             "generator": dict(MOTION_GENERATOR),
         },
         "semantic": None,
-        "review_status": "unreviewed",
     }

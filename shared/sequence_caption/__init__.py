@@ -19,6 +19,7 @@ from .schema import (
     validate_caption,
     write_caption,
 )
+from .vlm import load_vlm_config
 
 __all__ = [
     "CAPTION_FILENAME",
@@ -30,6 +31,7 @@ __all__ = [
     "generate_motion_caption",
     "generate_sequence_caption",
     "load_caption",
+    "load_vlm_config",
     "subject_to_navigation_matrix",
     "validate_caption",
     "validate_dataset_captions",

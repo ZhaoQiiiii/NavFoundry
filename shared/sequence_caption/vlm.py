@@ -42,7 +42,9 @@ def resolve_api_key(config):
         raise ValueError("vlm_config_invalid: api_key_env")
     api_key = os.environ.get(api_key_env, "").strip()
     if not api_key:
-        raise ValueError("vlm_api_key_missing: %s" % api_key_env)
+        raise ValueError(
+            "vlm_api_key_missing: %s (run scripts/setup_caption.sh)"
+            % api_key_env)
     return api_key
 
 
@@ -72,6 +74,21 @@ def validate_vlm_config(config):
             and not isinstance(config["disable_thinking"], bool):
         raise ValueError(
             "vlm_config_invalid: disable_thinking must be a boolean")
+
+
+def load_vlm_config(path):
+    """Load and validate a VLM JSON config file, resolving its API key."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+        config = json.loads(
+            text, parse_constant=reject_caption_json_constant)
+    except (OSError, ValueError) as exc:
+        raise ValueError(
+            "invalid_vlm_config: %s (run scripts/setup_caption.sh)"
+            % exc) from exc
+    validate_vlm_config(config)
+    resolve_api_key(config)
+    return config
 
 
 def sample_frame_indices(frame_total, frame_count):

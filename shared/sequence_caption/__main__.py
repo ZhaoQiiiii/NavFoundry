@@ -13,8 +13,7 @@ from .api import (
     validate_dataset_captions,
     validate_sequence_directories,
 )
-from .schema import reject_caption_json_constant
-from .vlm import resolve_api_key, validate_vlm_config
+from .vlm import load_vlm_config
 
 
 def add_target_arguments(parser):
@@ -40,18 +39,6 @@ def build_parser():
         "validate", help="validate caption.json sidecars")
     add_target_arguments(validate_parser)
     return parser
-
-
-def load_vlm_config(path):
-    try:
-        text = Path(path).read_text(encoding="utf-8")
-        config = json.loads(
-            text, parse_constant=reject_caption_json_constant)
-    except (OSError, ValueError) as exc:
-        raise ValueError("invalid_vlm_config: %s" % exc) from exc
-    validate_vlm_config(config)
-    resolve_api_key(config)
-    return config
 
 
 def emit(payload):
