@@ -13,6 +13,7 @@ Both pipelines export the same per-sequence structure:
 <dataset>/
 ├── dataset.json                  # shared sequence manifest
 ├── review.html                   # self-contained offline review page
+├── reviews.json                  # dataset-level review decisions written by review.sh
 ├── preview_3dgs/                 # Scene2Data only: relative symlinks to source scene 3dgs.ply
 │   └── <scene>.ply
 └── <source>/                     # Scene2Data: <scene>; Video2Data: video_<source_sha256>
@@ -25,7 +26,7 @@ Both pipelines export the same per-sequence structure:
         ├── meta.json             # camera, time sampling and world_from_sequence
         ├── record.json           # schema sequence, SHA-256 file entries
         ├── rgb.npy               # optional when record_color=true
-        └── caption.json          # motion + VLM semantic caption annotation
+        └── caption.json          # required motion + VLM semantic caption annotation
 ```
 
 `review.html` is served by `review.sh` via a local HTTP server; pass `--no-open` on headless hosts.
@@ -46,7 +47,12 @@ bash pipelines/scene2data/scripts/build.sh
 
 # Video2Data: prepare .venv, ViPE environment and model weights
 bash pipelines/video2data/scripts/setup.sh
+
+# Configure the VLM used to generate caption.json (endpoint, model, API key)
+bash scripts/setup_caption.sh
 ```
+
+`scripts/setup_caption.sh` writes Git-ignored `.envs/caption_vlm.json` and `.envs/caption.env` (chmod 600). Use `--check` to verify the config, or `--non-interactive` with `NAV_FOUNDRY_CAPTION_ENDPOINT`, `NAV_FOUNDRY_CAPTION_MODEL` and `NAV_FOUNDRY_CAPTION_API_KEY`. `collect.sh` and `run.sh` load `.envs/caption.env` automatically; direct `python -m shared.sequence_caption` commands can `source .envs/caption.env`.
 
 Video2Data `setup.sh` accepts `VIDEO2DATA_PIP_INDEX_URL` (PyPI mirror) and `VIDEO2DATA_SETUP_OFFLINE=1` (reuse cached ViPE weights). Scene2Data `setup.sh` accepts `SCENE2DATA_PIP_INDEX_URL` or `PIP_INDEX_URL`.
 
