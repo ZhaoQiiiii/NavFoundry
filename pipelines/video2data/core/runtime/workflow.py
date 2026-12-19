@@ -245,11 +245,14 @@ class Workflow:
                 ffmpeg=subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True).stdout.splitlines()[0]))
         self.emit(self.state("workflow", self.id, self.input_node(), parent=False), "START")
 
-    def operations(self, rows):
+    def operations(self, rows, on_sample_complete=None):
         """四阶段主链接线表：从这里跳转到每个 REGISTRY.invoke 的实现。
         每步消费 rows 中的上游字段，再把自己的结果加回 rows。
         """
         def apply(name, fn):
+            callback = (on_sample_complete
+                        if name == VIDEO_ORDER[-1] else None)
+
             def one(row):
                 if name != "register" and row["register"]["execution"] != "succeeded":
                     row[name] = dict(execution="blocked", reason="registration_failed")
@@ -257,6 +260,8 @@ class Workflow:
                     row[name] = self.item(row, name, {k: v for k, v in row.items() if k != name}, lambda folder: fn(row, folder))
             for row in rows:
                 one(row)
+                if callback is not None:
+                    callback(row)
             return rows
         steps = [
             ("register", lambda: apply("register", lambda r, p: REGISTRY.invoke("register", r["source"], p))),
@@ -266,11 +271,12 @@ class Workflow:
         ]
         return dict(steps)
 
-    def run_operation(self, name, rows, node):
+    def run_operation(self, name, rows, node, on_sample_complete=None):
         """为一个算子准备必要的运行环境，再交给 stage 执行。
         CPU 环境不调用 ViPE。
         """
-        fn = self.operations(rows)[name]
+        fn = self.operations(
+            rows, on_sample_complete=on_sample_complete)[name]
         skip = not self.config["gpu_enabled"] and name == "vipe"
         return self.stage(name, node, fn, skip=skip)
 
@@ -305,7 +311,7 @@ class Workflow:
         return state
 
     @recorded_run
-    def execute(self, stop_after=None):
+    def execute(self, stop_after=None, on_sample_complete=None):
         stages = self.stage_order
         if stop_after is not None and stop_after not in stages:
             raise ValueError('unknown_stop_after_stage')
@@ -314,7 +320,12 @@ class Workflow:
             self.prepare()
             rows, node = self.input_rows(), self.input_node()
             for name in stages:
-                value, node = self.run_operation(name, rows, node)
+                if on_sample_complete is None:
+                    value, node = self.run_operation(name, rows, node)
+                else:
+                    value, node = self.run_operation(
+                        name, rows, node,
+                        on_sample_complete=on_sample_complete)
                 rows = value
                 atomic_json(self.run / "stage_history.json", self.history)
                 if stop_after == name:

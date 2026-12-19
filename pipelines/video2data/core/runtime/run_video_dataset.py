@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from video2data.core.runtime.run_config import (
+    caption_config,
     export_config,
     load_run_config_with_sources,
     run_paths,
@@ -19,6 +20,8 @@ from video2data.core.runtime.dataset_bundle import (
     managed_exit_code,
     prepare_managed_dataset,
 )
+from video2data.core.runtime.per_video_caption import PerVideoCaptioner
+from shared.sequence_caption import load_vlm_config
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "base.yaml"
 
@@ -50,12 +53,24 @@ def run_from_config(args):
     config = apply_managed_vipe_defaults(config)
     template = runtime_template(config)
     source_kind = run.get("source_kind", "unknown")
+    export = export_config(config)
+    caption_settings = caption_config(config)
+    vlm_config = load_vlm_config(caption_settings["vlm_config"])
+    captioner = PerVideoCaptioner(
+        paths["output_root"], export, vlm_config,
+        force=bool(caption_settings["force"]))
     runtime = collect_video_inputs(videos, template, paths["work_root"],
                                    source_kind=source_kind)
-    export = export_config(config)
+    config["caption"] = caption_settings
     write_resolved_config(config, sources, paths["work_root"])
-    return prepare_managed_dataset(
-        runtime, export, paths["output_root"])
+    result = prepare_managed_dataset(
+        runtime, export, paths["output_root"],
+        per_video_captioner=captioner)
+    if isinstance(result, dict) and result.get("ok") is True:
+        dataset_dir = result.get("dataset_dir")
+        if isinstance(dataset_dir, str) and dataset_dir:
+            result["caption"] = captioner.finalize(result)
+    return result
 
 
 def main(argv=None):

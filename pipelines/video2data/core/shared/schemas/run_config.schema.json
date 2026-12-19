@@ -197,6 +197,18 @@
         }
       }
     },
+    "caption": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vlm_config": {
+          "type": "string"
+        },
+        "force": {
+          "type": "boolean"
+        }
+      }
+    },
     "workflows": {
       "$ref": "#/$defs/workflowsSection"
     }

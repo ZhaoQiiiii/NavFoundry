@@ -40,10 +40,13 @@ vipe:  # ViPE 轨迹估计
   commit: "d48641590f1431963d7b5363b7acf7dcbea6ab4d"  # ViPE 提交版本
 export:  # sequence 导出策略
   data_format: sequence  # 唯一支持 sequence
-  export_color: false  # 是否同时导出彩色帧
+  export_color: true  # 自动 caption 需要彩色帧，必须为 true
   color_pts_tolerance_seconds: 0.04  # 彩色帧与视频 PTS 的对齐容差
   max_gap_factor: 1.5  # 允许的帧间隔上限系数
   split_seed: 0  # 来源级 split 的随机种子
+caption:  # 每个视频 ViPE 完成后自动 caption（调用 shared.sequence_caption）
+  vlm_config: ../../../.envs/caption_vlm.json  # 固定默认配置；不再支持空值跳过
+  force: false  # true 时强制重生成已有 caption
 workflows:  # 工作流元数据；managed 入口忽略，profiles 入口读取
   video_to_review:  # 视频分支
     stages: [register, quality, analysis, vipe]  # 核心阶段顺序

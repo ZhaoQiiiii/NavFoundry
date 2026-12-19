@@ -36,6 +36,8 @@ CONFIG_PROFILE = "nav-foundry"
 CONFIG_PROFILES = frozenset({CONFIG_PROFILE})
 SCHEMA_PATH = (Path(__file__).resolve().parents[1] / "shared" / "schemas"
                / "run_config.schema.json")
+DEFAULT_CAPTION_VLM_CONFIG = str(
+    Path(__file__).resolve().parents[4] / ".envs" / "caption_vlm.json")
 IDENTITY_FIELDS = ("profile",)
 PATH_FIELDS = {
     "vipe": ("executable", "python", "weights_manifest"),
@@ -134,6 +136,10 @@ def resolve_layer_paths(config, base_dir):
         videos = register.get("video")
         if isinstance(videos, list):
             register["video"] = [resolve(item) for item in videos]
+
+    caption = resolved.get("caption")
+    if isinstance(caption, dict):
+        resolve_fields(caption, ("vlm_config",))
 
     vipe = resolved.get("vipe")
     resolve_fields(vipe, PATH_FIELDS["vipe"])
@@ -250,7 +256,36 @@ def validate_run_config(config):
         raise ConfigError(
             f"run_config_schema_invalid: {error.message} at {location}")
     reject_embedded_secrets(config)
+    caption = config.get("caption")
+    if isinstance(caption, dict) and "vlm_config" in caption:
+        vlm_config = caption.get("vlm_config")
+        if not isinstance(vlm_config, str) or not vlm_config.strip():
+            raise ConfigError(
+                "caption_vlm_config_required: caption.vlm_config 不能为空；"
+                "请运行 scripts/setup_caption.sh")
+    export_policy = validate_sequence_export_policy(
+        config.get("export") or {})
+    if not export_policy.get("export_color"):
+        raise ConfigError("caption_requires_export_color")
     return True
+
+
+def caption_config(config):
+    """Return normalized mandatory caption settings."""
+    caption = config.get("caption")
+    if caption is None:
+        return {"vlm_config": DEFAULT_CAPTION_VLM_CONFIG, "force": False}
+    if not isinstance(caption, dict):
+        raise ConfigError("caption_config_invalid")
+    vlm_config = caption.get("vlm_config", DEFAULT_CAPTION_VLM_CONFIG)
+    if not isinstance(vlm_config, str) or not vlm_config.strip():
+        raise ConfigError(
+            "caption_vlm_config_required: caption.vlm_config 不能为空；"
+            "请运行 scripts/setup_caption.sh")
+    force = caption.get("force", False)
+    if not isinstance(force, bool):
+        raise ConfigError("caption_config_invalid: force must be a boolean")
+    return {"vlm_config": vlm_config, "force": force}
 
 
 def runtime_template(config):

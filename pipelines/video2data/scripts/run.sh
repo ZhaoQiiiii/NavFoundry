@@ -3,6 +3,10 @@ set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 RUNTIME_ROOT="$PROJECT_ROOT/pipelines"
+if [ -f "$PROJECT_ROOT/.envs/caption.env" ]; then
+    # shellcheck disable=SC1090
+    source "$PROJECT_ROOT/.envs/caption.env"
+fi
 export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$RUNTIME_ROOT:$PROJECT_ROOT"
 cd "$PROJECT_ROOT"
 PYTHON="${PIPELINE_PYTHON:-}"

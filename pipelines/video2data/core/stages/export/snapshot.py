@@ -69,11 +69,15 @@ def input_status(row, failed_stage=None, error_code=None):
     return "succeeded"
 
 
-def managed_run_snapshot(workflow, verification, policy):
+def managed_run_snapshot(workflow, verification, policy, *, rows=None,
+                         sources=None):
     """Build a snapshot from this run's verified receipts; never import old results."""
     run = Path(workflow.run)
     rules_version = SEQUENCE_EXPORT_RULES_VERSION
-    rows = load_run_rows(run)
+    if rows is None:
+        rows = load_run_rows(run)
+    else:
+        rows = list(rows)
     for row in rows:
         for legacy in ("qwen", "source_pose"):
             if legacy in row:
@@ -82,7 +86,11 @@ def managed_run_snapshot(workflow, verification, policy):
     failed_stage = state.get("failed_stage")
     error_code = state.get("error_code")
     by_sample = {row.get("sample_id"): row for row in rows}
-    sources = [dict(source) for source in workflow.config.get("inputs") or []]
+    if sources is None:
+        sources = [dict(source)
+                   for source in workflow.config.get("inputs") or []]
+    else:
+        sources = [dict(source) for source in sources]
     for source in sources:
         source.setdefault("aliases", [source.get("path")])
     statuses = []

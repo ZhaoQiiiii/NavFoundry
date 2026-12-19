@@ -1,6 +1,8 @@
 """Generate the single self-contained review page for a sequence dataset."""
 
 import base64
+import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -12,6 +14,7 @@ import numpy as np
 from video2data.core.shared.storage.local import atomic_bytes, read_json, safe_child
 from video2data.core.shared.contracts.sequence_bundle import (
     SEQUENCE_FILE_NAMES,
+    SEQUENCE_INDEX_PATH,
     SEQUENCE_OPTIONAL_FILE_NAMES,
 )
 from video2data.core.shared.utils.json_script import json_for_script
@@ -24,6 +27,10 @@ from shared.sequence_export import (
     sampled_indices as shared_sampled_indices,
     trajectory_velocities as shared_trajectory_velocities,
 )
+
+REVIEW_DATA_PATTERN = re.compile(
+    r'(<script id="review-data" type="application/json">)(.*?)(</script>)',
+    re.S)
 
 TRAJECTORY_DISPLAY_POINTS = 512
 VIDEO_BUDGET_BYTES = 32 * 1024 * 1024
@@ -545,3 +552,52 @@ def write_review_page(staging_root, index, snapshot):
     output_path = staging_root / REVIEW_PAGE_FILENAME
     atomic_bytes(output_path, html.encode("utf-8"))
     return output_path
+
+
+def refresh_review_page_captions(dataset_dir):
+    """Update embedded sequence captions from caption.json without rebuilding media."""
+    root = Path(dataset_dir)
+    page_path = root / REVIEW_PAGE_FILENAME
+    index_path = root / SEQUENCE_INDEX_PATH
+    if not page_path.is_file() or not index_path.is_file():
+        return False
+    try:
+        index = read_json(index_path)
+        text = page_path.read_text(encoding="utf-8")
+        match = REVIEW_DATA_PATTERN.search(text)
+        if not isinstance(index, dict) or match is None:
+            return False
+        payload = json.loads(match.group(2))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(payload, dict):
+        return False
+    captions = {}
+    for row in index.get("sequences") or []:
+        if not isinstance(row, dict):
+            continue
+        sequence_id = row.get("sequence_id")
+        relative_path = row.get("relative_path")
+        if isinstance(sequence_id, str) and isinstance(relative_path, str):
+            captions[sequence_id] = sequence_caption(root, relative_path)
+    changed = False
+    for source in payload.get("sources") or []:
+        if not isinstance(source, dict):
+            continue
+        for sequence in source.get("sequences") or []:
+            if not isinstance(sequence, dict):
+                continue
+            sequence_id = sequence.get("sequence_id")
+            if (sequence_id in captions
+                    and sequence.get("caption") != captions[sequence_id]):
+                sequence["caption"] = captions[sequence_id]
+                changed = True
+    if not changed:
+        return False
+    replacement = match.group(1) + json_for_script(payload) + match.group(3)
+    updated = text[:match.start()] + replacement + text[match.end():]
+    try:
+        atomic_bytes(page_path, updated.encode("utf-8"))
+    except OSError:
+        return False
+    return True

@@ -60,11 +60,18 @@ def managed_exit_code(result):
         return 1
     if result.get("sequence_available") is not True:
         return 1
+    caption = result.get("caption")
+    if isinstance(caption, dict):
+        if caption.get("error"):
+            return 2
+        counts = caption.get("counts")
+        if isinstance(counts, dict) and counts.get("failed", 0) > 0:
+            return 1
     return 0
 
 
 def prepare_managed_dataset(runtime_config, export_config, output_root,
-                            run_id=None):
+                            run_id=None, *, per_video_captioner=None):
     """Run the current workflow and export the managed package from its own receipts."""
     export_config = validate_sequence_export_policy(export_config)
     runtime_config = apply_managed_vipe_defaults(runtime_config)
@@ -80,7 +87,12 @@ def prepare_managed_dataset(runtime_config, export_config, output_root,
     workflow = Workflow(runtime_config, run_id)
     failure = None
     try:
-        verification = workflow.execute()
+        if per_video_captioner is None:
+            verification = workflow.execute()
+        else:
+            verification = workflow.execute(
+                on_sample_complete=lambda row: (
+                    per_video_captioner.on_video_complete(workflow, row)))
     except Exception as error:
         verification = None
         failure = type(error).__name__
