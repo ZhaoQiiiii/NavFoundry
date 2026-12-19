@@ -52,10 +52,6 @@ bash pipelines/video2data/scripts/setup.sh
 bash scripts/setup_caption.sh
 ```
 
-`scripts/setup_caption.sh` writes Git-ignored `.envs/caption_vlm.json` and `.envs/caption.env` (chmod 600). Use `--check` to verify the config, or `--non-interactive` with `NAV_FOUNDRY_CAPTION_ENDPOINT`, `NAV_FOUNDRY_CAPTION_MODEL` and `NAV_FOUNDRY_CAPTION_API_KEY`. `collect.sh` and `run.sh` load `.envs/caption.env` automatically; direct `python -m shared.sequence_caption` commands can `source .envs/caption.env`.
-
-Video2Data `setup.sh` accepts `VIDEO2DATA_PIP_INDEX_URL` (PyPI mirror) and `VIDEO2DATA_SETUP_OFFLINE=1` (reuse cached ViPE weights). Scene2Data `setup.sh` accepts `SCENE2DATA_PIP_INDEX_URL` or `PIP_INDEX_URL`.
-
 <a id="scene2data" name="scene2data"></a>
 
 ## 🗺️ Scene2Data
