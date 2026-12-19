@@ -56,14 +56,28 @@ if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
     exec bash "$REPO_ROOT/pipelines/scene2data/runtime/utils/config_entry.sh" exec "$0" "$@"
 fi
 
+if [ -f "$REPO_ROOT/.envs/caption.env" ]; then
+    # shellcheck disable=SC1090
+    source "$REPO_ROOT/.envs/caption.env"
+fi
+
+source "$RUNTIME_ROOT/utils/caption_scene.sh"
+
 if [ "${COLLECT_BATCH_MODE:-0}" = "1" ]; then
     exec bash "$RUNTIME_ROOT/utils/batch.sh"
 fi
+
+DATASET_OUTPUT_DIR="$DATA_OUTPUT_DIR/$DATASET_NAME"
 
 case "$COLLECT_MODE" in
     scene)
         COLLECT_RC=0
         bash "$RUNTIME_ROOT/utils/scene_entry.sh" || COLLECT_RC=$?
+        case "$COLLECT_RC" in
+            0|1|10)
+                run_scene_caption "$DATASET_OUTPUT_DIR/$TARGET_SCENE_NAME" || true
+                ;;
+        esac
         ;;
     dataset)
         COLLECT_RC=0
@@ -75,16 +89,20 @@ case "$COLLECT_MODE" in
         ;;
 esac
 
-DATASET_OUTPUT_DIR="$DATA_OUTPUT_DIR/$DATASET_NAME"
-if [ -d "$DATASET_OUTPUT_DIR" ]; then
-    EXPORT_RC=0
+run_dataset_export() {
+    local rc=0
     "$COLLECTION_PYTHON_BIN" "$TOOLS_ROOT/data_manager/export_dataset.py" \
         --dataset-dir "$DATASET_OUTPUT_DIR" \
         --source-dir "$DATASETS_DIR/$DATASET_NAME" \
-        || EXPORT_RC=$?
-    if [ "$EXPORT_RC" -ne 0 ]; then
-        echo "[Export] 警告: 数据集索引刷新失败 (exit $EXPORT_RC)，不影响采集退出码" >&2
+        || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "[Export] 警告: 数据集索引刷新失败 (exit $rc)，不影响采集退出码" >&2
     fi
+    return "$rc"
+}
+
+if [ -d "$DATASET_OUTPUT_DIR" ]; then
+    run_dataset_export || true
 fi
 
 exit "$COLLECT_RC"

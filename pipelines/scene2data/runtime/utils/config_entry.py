@@ -68,6 +68,10 @@ def load_environment(environ=None):
 
     if variables.get("RECORD_DEPTH") not in ("True", "true", "1"):
         raise ConfigError("RECORD_DEPTH 只能为 True/true/1（深度是必需数据）")
+    if variables.get("RECORD_COLOR") not in ("True", "true", "1"):
+        raise ConfigError(
+            "caption_requires_record_color: 自动 caption 始终启用，"
+            "RECORD_COLOR 必须为 true")
     if not variables.get("DATA_OUTPUT_DIR"):
         variables["DATA_OUTPUT_DIR"] = os.path.join(COLLECTION_ROOT, "data")
 

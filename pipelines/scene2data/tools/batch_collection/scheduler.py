@@ -21,6 +21,8 @@ import scene_plan
 TOOLS_ROOT = Path(__file__).resolve().parents[1]
 if str(TOOLS_ROOT) not in sys.path:
     sys.path.insert(0, str(TOOLS_ROOT))
+REPO_ROOT = Path(__file__).resolve().parents[4]
+DEFAULT_CAPTION_VLM_CONFIG = str(REPO_ROOT / ".envs" / "caption_vlm.json")
 
 PLAN_SCHEMA = "nav-foundry/batch-plan-v1"
 MANIFEST_SCHEMA = "nav-foundry/batch-manifest-v2"
@@ -176,6 +178,26 @@ def _maybe_export_batch(batch_dir, log=print):
         log(f"[scheduler] export failed: {exc}")
 
 
+def caption_scene_artifacts(scene_dir, vlm_config_path, force=False, log=print):
+    try:
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT))
+        from shared.sequence_caption import (
+            generate_dataset_captions,
+            load_vlm_config,
+        )
+        config = load_vlm_config(vlm_config_path)
+        rows = generate_dataset_captions(
+            Path(scene_dir), vlm_config=config, force=bool(force))
+        for row in rows if isinstance(rows, list) else []:
+            if isinstance(row, dict) and row.get("status") == "failed":
+                log(
+                    f"[scheduler] caption failed for {scene_dir}: "
+                    f"{row.get('sequence_id')}: {row.get('error')}")
+    except Exception as exc:
+        log(f"[scheduler] caption failed for {scene_dir}: {exc}")
+
+
 def build_batch_manifest(batch_dir, batch_id, state, plan, closed_partial=False):
     batch_dir = Path(batch_dir)
     scenes = []
@@ -287,15 +309,21 @@ class RealRunner:
 
 class Scheduler:
     def __init__(self, batch_dir, batch_id, config, runner,
-                 log=print, reconcile=None):
+                 log=print, reconcile=None,
+                 caption_vlm_config=DEFAULT_CAPTION_VLM_CONFIG,
+                 caption_force=False):
         self.batch_dir = Path(batch_dir)
         self.batch_id = batch_id
         self.config = config
         self.runner = runner
         self.log = log
         self.reconcile = reconcile
+        self.caption_vlm_config = caption_vlm_config
+        self.caption_force = bool(caption_force)
+        self.captioned_scenes = set()
         self.store = batch_state.StateStore(self.batch_dir, batch_id)
         self._lock = threading.Lock()
+        self._caption_lock = threading.Lock()
         self._gpu_lock = threading.Lock()
         self._gpus = None
         self._gpu_counter = 0
@@ -370,6 +398,9 @@ class Scheduler:
                 thread.join()
 
             if all(self.state["scenes"][key]["status"] in TERMINAL for key in keys):
+                for key in keys:
+                    self._caption_scene(
+                        key, self.state["scenes"][key].get("status"))
                 payload = build_batch_manifest(self.batch_dir, self.batch_id, self.state, self.plan)
                 self.state["closed"] = True
                 self.store.save(self.state)
@@ -476,6 +507,26 @@ class Scheduler:
         self.log(
             f"[scheduler] {key} done: status={final_status} "
             f"committed={committed_now} missing={missing_now}")
+        self._caption_scene(key, final_status)
+
+    def _caption_scene(self, scene_key, status):
+        if status not in ("complete", "partial"):
+            return
+        with self._caption_lock:
+            if scene_key in self.captioned_scenes:
+                return
+            self.captioned_scenes.add(scene_key)
+        if not self.caption_vlm_config:
+            self.log(
+                "[scheduler] caption failed: caption config path missing; "
+                "run scripts/setup_caption.sh")
+            return
+        caption_scene_artifacts(
+            self.batch_dir / "artifacts" / scene_key,
+            self.caption_vlm_config,
+            force=self.caption_force,
+            log=self.log,
+        )
 
     def _commit_scene(self, scene, entry, plan, work_dir, plan_groups):
         committed = []
@@ -607,6 +658,9 @@ def main(argv=None):
     run_parser.add_argument("--image", default="nav-foundry:scene2data")
     run_parser.add_argument("--timeout", type=int, default=3600)
     run_parser.add_argument("--gpu", default="")
+    run_parser.add_argument("--caption-vlm-config",
+                            default=DEFAULT_CAPTION_VLM_CONFIG)
+    run_parser.add_argument("--caption-force", action="store_true")
     run_parser.add_argument("--project-root", default=str(Path(__file__).resolve().parents[4]))
 
     freeze_parser = sub.add_parser("freeze-plan")
@@ -649,6 +703,8 @@ def main(argv=None):
     scheduler = Scheduler(
         args.batch_dir, args.batch_id, config, runner,
         reconcile=reconcile_containers,
+        caption_vlm_config=args.caption_vlm_config,
+        caption_force=args.caption_force,
     )
 
     def stop(signum, frame):

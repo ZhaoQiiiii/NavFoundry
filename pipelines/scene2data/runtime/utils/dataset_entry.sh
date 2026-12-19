@@ -30,6 +30,13 @@ if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
     exec bash "$SCRIPT_DIR/config_entry.sh" exec "$0" "$@"
 fi
 
+if [ -f "$REPO_ROOT/.envs/caption.env" ]; then
+    # shellcheck disable=SC1090
+    source "$REPO_ROOT/.envs/caption.env"
+fi
+
+source "$SCRIPT_DIR/caption_scene.sh"
+
 LIMIT="${MAX_SCENES_NUM:-0}"
 START_AT="${COLLECT_START_AT:-}"
 STOP_ON_ERROR=0
@@ -238,6 +245,12 @@ for scene in "${SCENES[@]}"; do
     printf '%s\t%s\t%d\t%d\t%s\n' \
         "$scene" "$status" "$code" "$duration" "$started_at" >> "$SUMMARY_FILE"
     echo "[result] $scene: $status (exit $code, ${duration}s)"
+
+    case "$status" in
+        success|partial|skipped)
+            run_scene_caption "$DATASET_DATA_DIR/$scene" || true
+            ;;
+    esac
 
     if [ "$status" = "failed" ]; then
         # 单场景入口已在 EXIT trap 清理；这里再兜底一次，避免上一场景容器阻塞下一场景

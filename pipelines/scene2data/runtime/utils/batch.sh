@@ -7,6 +7,11 @@ if [ "${ZF_COLLECTION_CONFIG_LOADED:-}" != "1" ]; then
     exec bash "$SCRIPT_DIR/config_entry.sh" exec "$0" "$@"
 fi
 
+if [ -f "$REPO_ROOT/.envs/caption.env" ]; then
+    # shellcheck disable=SC1090
+    source "$REPO_ROOT/.envs/caption.env"
+fi
+
 usage() {
     cat >&2 <<'EOF'
 用法: batch.sh [选项]
@@ -72,6 +77,10 @@ BATCH_DIR="${BATCH_DIR:-$COLLECTION_ROOT/data/collection_batches/$BATCH_ID}"
 mkdir -p "$BATCH_DIR"
 
 SCHEDULER="$COLLECTION_ROOT/tools/batch_collection/scheduler.py"
+CAPTION_ARGS=(--caption-vlm-config "${CAPTION_VLM_CONFIG:?caption config is required}")
+case "${CAPTION_FORCE:-False}" in
+    True|true|1) CAPTION_ARGS+=(--caption-force) ;;
+esac
 "$COLLECTION_PYTHON_BIN" "$SCHEDULER" run \
     --batch-dir "$BATCH_DIR" --batch-id "$BATCH_ID" \
     --dataset-dir "$DATASETS_DIR/$DATASET_NAME" --dataset-name "$DATASET_NAME" \
@@ -81,7 +90,8 @@ SCHEDULER="$COLLECTION_ROOT/tools/batch_collection/scheduler.py"
     --image "$CONTAINER_IMAGE" \
     --max-scenes "$MAX_SCENES" --target-scene "$TARGET_SCENE" \
     --concurrency "$CONCURRENCY" \
-    --gpu "$GPU" --timeout "$TIMEOUT" --project-root "$REPO_ROOT"
+    --gpu "$GPU" --timeout "$TIMEOUT" --project-root "$REPO_ROOT" \
+    "${CAPTION_ARGS[@]+"${CAPTION_ARGS[@]}"}"
 rc=$?
 
 if [ "$CLOSE_PARTIAL" -eq 1 ] && [ "$rc" -ne 0 ]; then

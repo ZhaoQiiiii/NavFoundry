@@ -10,10 +10,13 @@ from config_loader import ConfigError, load_config_chain
 
 PROFILE = "nav-foundry-collection"
 TARGET_TYPES = ("point",)
+DEFAULT_CAPTION_VLM_CONFIG = os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                 "..", "..", "..", "..", ".envs", "caption_vlm.json"))
 
 TOP_KEYS = {
     "profile", "container", "paths", "dataset",
-    "preprocess", "collection", "batch", "task",
+    "preprocess", "collection", "batch", "task", "caption",
 }
 SECTION_KEYS = {
     "container": {"name", "image", "renderer_image", "visualization_mode"},
@@ -33,6 +36,7 @@ SECTION_KEYS = {
         "batch_id", "concurrency", "gpu", "timeout", "close_partial",
     },
     "task": {"groups", "targets"},
+    "caption": {"vlm_config", "force"},
 }
 
 
@@ -178,7 +182,7 @@ def validate_config(config):
     if not record_depth:
         raise ConfigError(
             "collection_config_depth_required: collection.record_depth 必须为 "
-            "true；深度是必需数据，彩色图可选")
+            "true；深度是必需数据")
     capture_fps = collection.get("capture_fps", 30)
     if isinstance(capture_fps, bool) or not isinstance(capture_fps, int):
         raise ConfigError(
@@ -246,6 +250,35 @@ def validate_config(config):
             "collection_config_targets_required: %s 任务需要 task.targets"
             % target_type)
     _integer(task, "targets", "task.targets", 1)
+
+    caption = config.get("caption")
+    if caption is None:
+        caption = {}
+    elif not isinstance(caption, dict):
+        raise ConfigError("collection_config_type: caption 必须是映射")
+    _check_keys(caption, "caption", "caption")
+    if "vlm_config" in caption:
+        vlm_config = caption.get("vlm_config")
+        if not isinstance(vlm_config, str):
+            raise ConfigError(
+                "collection_config_type: caption.vlm_config 必须是字符串")
+        if not vlm_config.strip():
+            raise ConfigError(
+                "caption_vlm_config_required: caption.vlm_config 不能为空；"
+                "请运行 scripts/setup_caption.sh")
+    else:
+        vlm_config = DEFAULT_CAPTION_VLM_CONFIG
+    caption["vlm_config"] = vlm_config
+    force = caption.get("force", False)
+    if not isinstance(force, bool):
+        raise ConfigError(
+            "collection_config_type: caption.force 必须是布尔值")
+    caption["force"] = force
+    if not collection["record_color"]:
+        raise ConfigError(
+            "caption_requires_record_color: 自动 caption 始终启用，"
+            "collection.record_color 必须为 true")
+    config["caption"] = caption
 
     _validate_batch(config)
     _collect_scope(config)
@@ -359,6 +392,11 @@ def resolve_paths(config, base_dir):
     if params and not os.path.isabs(params):
         resolved["collection"]["gsplat_params"] = os.path.normpath(
             os.path.join(base_dir, params))
+    caption = resolved.get("caption") or {}
+    vlm_config = caption.get("vlm_config", "")
+    if vlm_config and not os.path.isabs(vlm_config):
+        caption["vlm_config"] = os.path.normpath(
+            os.path.join(base_dir, vlm_config))
     return resolved
 
 
@@ -387,6 +425,7 @@ def config_variables(config):
     collection = config["collection"]
     batch = config["batch"]
     task = config["task"]
+    caption = config.get("caption") or {}
     datasets_dir, dataset_name, scene_name = _collect_scope(config)
 
     variables = {
@@ -439,6 +478,9 @@ def config_variables(config):
         "BATCH_TIMEOUT": batch["timeout"],
         "BATCH_CLOSE_PARTIAL":
             "True" if batch["close_partial"] else "False",
+        "CAPTION_VLM_CONFIG": caption.get("vlm_config", ""),
+        "CAPTION_FORCE":
+            "True" if caption.get("force", False) else "False",
     })
     return {name: str(value) for name, value in variables.items()}
 

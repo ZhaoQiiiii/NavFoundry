@@ -44,7 +44,7 @@ collection:
   max_vel: 3.0                   # 规划器速度上限 (m/s)；文档 3–10 m/s 范围下沿
   v_cmd_mps: 3.0                 # 记录给下游的速度条件 (m/s)，不是实测速度
   lidar_render_enabled: true
-  record_color: false            # 默认只采集深度；需要彩色图时改为 true
+  record_color: true             # 自动 caption 需要彩色图，必须为 true
   record_depth: true             # 深度必需（uint16，毫米）；不能关闭
   capture_fps: 30                # 固定 30 Hz；渲染器/odom/DataSaver 必须一致
   depth_width: 640               # 写入 depth.npy 的宽度；默认与 gsplat 相机一致
@@ -63,3 +63,10 @@ batch:
 task:
   groups: 10
   targets: 5                     # 必填
+
+# 每个场景采集完成后自动调用 shared.sequence_caption 为该场景的 sequence 生成 caption.json。
+# VLM 配置由 scripts/setup_caption.sh 生成到 .envs/caption_vlm.json；
+# API key 从 .envs/caption.env 加载到 NAV_FOUNDRY_CAPTION_API_KEY。
+caption:
+  vlm_config: ../../../.envs/caption_vlm.json  # 固定默认配置；不再支持空值跳过
+  force: false                   # true = 强制重新生成已有 caption
