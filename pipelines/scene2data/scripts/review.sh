@@ -6,9 +6,15 @@ export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$PROJECT_ROOT/pipelines:$PROJECT_R
 cd "$PROJECT_ROOT"
 PYTHON="${PIPELINE_PYTHON:-}"
 if [[ -z "$PYTHON" ]]; then
-    if [[ -x "$PROJECT_ROOT/.venv/bin/python" ]]; then
-        PYTHON="$PROJECT_ROOT/.venv/bin/python"
-    else
+    for candidate in \
+        "$PROJECT_ROOT/pipelines/scene2data/.venv/bin/python" \
+        "$PROJECT_ROOT/.venv/bin/python"; do
+        if [[ -x "$candidate" ]]; then
+            PYTHON="$candidate"
+            break
+        fi
+    done
+    if [[ -z "$PYTHON" ]]; then
         PYTHON="python3"
     fi
 fi
