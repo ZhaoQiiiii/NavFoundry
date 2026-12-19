@@ -7,10 +7,10 @@ ENV DEBIAN_FRONTEND=noninteractive
 # 1. 网络代理与镜像源替换
 # =====================================
 ARG HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY
-ARG no_proxy=mirrors.aliyun.com,localhost,127.0.0.1,::1
+ARG no_proxy=mirrors.aliyun.com,mirrors.ustc.edu.cn,packages.ros.org,localhost,127.0.0.1,::1
 
-RUN sed -i 's/archive.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
-  sed -i 's/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
+RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list && \
+  sed -i 's/security.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list && \
   rm -f /etc/apt/sources.list.d/cuda.list /etc/apt/sources.list.d/nvidia-ml.list
 
 
@@ -98,9 +98,9 @@ RUN unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; \
 ENV ROS_DISTRO=noetic
 
 RUN mkdir -p /usr/share/keyrings && \
-  curl -fsSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.asc \
+  curl -fsSL https://fastly.jsdelivr.net/gh/ros/rosdistro@master/ros.asc \
   | gpg --dearmor -o /usr/share/keyrings/ros-archive-keyring.gpg && \
-  echo "deb [signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] https://mirrors.aliyun.com/ros/ubuntu focal main" \
+  echo "deb [signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] https://mirrors.ustc.edu.cn/ros/ubuntu focal main" \
   > /etc/apt/sources.list.d/ros1-latest.list && \
   unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; \
   apt-get update && \

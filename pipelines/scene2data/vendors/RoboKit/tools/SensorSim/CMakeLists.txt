@@ -132,6 +132,7 @@ target_include_directories(sensor_scheduler PUBLIC src)
 
 enable_testing()
 
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 add_executable(protocol_test tests/protocol_test.cpp)
 target_link_libraries(protocol_test PRIVATE protocol)
 add_test(NAME protocol_test COMMAND protocol_test)
@@ -188,6 +189,7 @@ set_tests_properties(cuda_lidar_renderer_test PROPERTIES SKIP_RETURN_CODE 77)
 add_executable(render_engine_test tests/render_engine_test.cpp)
 target_link_libraries(render_engine_test PRIVATE render_engine cpu_backend cuda_backend)
 add_test(NAME render_engine_test COMMAND render_engine_test)
+endif()
 
 # Production TCP services: CPU-only and CUDA builds both produce complete
 # binaries; the legacy OpenGL renderers are no longer linked.
@@ -197,14 +199,15 @@ target_link_libraries(sensor_sim_tcp PRIVATE sensor_sim_server)
 add_executable(lidar_render_tcp src/lidar_render_tcp.cpp)
 target_link_libraries(lidar_render_tcp PRIVATE lidar_render_server yaml-cpp)
 
+# Host-side capability probe installed into the runtime image.
+add_executable(sensor_cuda_probe src/cuda_probe.cpp)
+target_link_libraries(sensor_cuda_probe PRIVATE cuda_backend)
+
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 # Test-only server with an injected failing CUDA factory.
 add_executable(server_backend_fault_test tests/server_backend_fault_test.cpp)
 target_link_libraries(server_backend_fault_test PRIVATE
   sensor_sim_server render_engine render_scene)
-
-# Host-side capability probe installed into the runtime image.
-add_executable(sensor_cuda_probe tests/cuda_probe.cpp)
-target_link_libraries(sensor_cuda_probe PRIVATE cuda_backend)
 
 add_executable(benchmark_backends tests/benchmark_backends.cpp)
 target_link_libraries(benchmark_backends PRIVATE
@@ -228,8 +231,10 @@ add_test(NAME sensor_protocol_test COMMAND sensor_protocol_test)
 add_executable(sensor_scheduler_test tests/sensor_scheduler_test.cpp)
 target_link_libraries(sensor_scheduler_test PRIVATE sensor_scheduler)
 add_test(NAME sensor_scheduler_test COMMAND sensor_scheduler_test)
+endif()
 
-if (SENSOR_SIM_BUILD_OPENGL_REFERENCE)
+if (SENSOR_SIM_BUILD_OPENGL_REFERENCE AND
+    EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests")
   add_executable(render_once tests/render_once.cpp)
   target_link_libraries(render_once PRIVATE marsim_render)
 

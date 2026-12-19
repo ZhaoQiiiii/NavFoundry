@@ -6,7 +6,7 @@ FROM nvidia/cuda:12.8.1-devel-ubuntu20.04 AS gsplat-builder
 LABEL maintainer="iinnoovo123@gmail.com"
 
 ARG HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
-ARG UBUNTU_MIRROR=mirrors.tuna.tsinghua.edu.cn
+ARG UBUNTU_MIRROR=mirrors.aliyun.com
 ARG TORCH_CUDA_ARCH_LIST="7.0;7.5;8.0;8.6;8.9;9.0;10.0;12.0+PTX"
 ARG MAX_JOBS=8
 
@@ -79,7 +79,7 @@ print('renderer deps ok:', torch_version, 'numpy', numpy_version)"
 FROM nvidia/cuda:12.8.1-devel-ubuntu20.04 AS lidar-builder
 
 ARG HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
-ARG UBUNTU_MIRROR=mirrors.tuna.tsinghua.edu.cn
+ARG UBUNTU_MIRROR=mirrors.aliyun.com
 ARG SENSOR_SIM_ENABLE_CUDA=ON
 ARG SENSOR_SIM_CUDA_ARCHITECTURES="75-real;80-real;86-real;89-real;90"
 
@@ -121,8 +121,8 @@ FROM nvidia/cuda:12.8.1-runtime-ubuntu20.04 AS robokit-runtime-base
 LABEL maintainer="iinnoovo123@gmail.com"
 
 ARG HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
-ARG UBUNTU_MIRROR=mirrors.tuna.tsinghua.edu.cn
-ARG ROS_APT_MIRROR=https://mirrors.tuna.tsinghua.edu.cn/ros/ubuntu
+ARG UBUNTU_MIRROR=mirrors.aliyun.com
+ARG ROS_APT_MIRROR=https://mirrors.ustc.edu.cn/ros/ubuntu
 
 ENV DEBIAN_FRONTEND=noninteractive \
     ROS_DISTRO=noetic \
@@ -146,10 +146,10 @@ RUN sed -i "s|archive.ubuntu.com|${UBUNTU_MIRROR}|g; s|security.ubuntu.com|${UBU
     rm -rf /var/lib/apt/lists/*
 
 # bridge 需要 rospy / cv_bridge / sensor_msgs / nav_msgs，不需要 desktop/rviz。
-# keyserver 不可达时回退到 rosdistro 的 ros.asc。
+# keyserver 不可达时回退到 rosdistro 的 ros.asc（CDN 镜像）。
 RUN (apt-key adv --keyserver 'hkp://keyserver.ubuntu.com:80' \
        --recv-key C1CF6E31E6BADE8868B172B4F42ED6FBAB17C654 || \
-     curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.asc | apt-key add -) && \
+     curl -fsSL https://fastly.jsdelivr.net/gh/ros/rosdistro@master/ros.asc | apt-key add -) && \
     echo "deb ${ROS_APT_MIRROR} $(lsb_release -sc) main" > /etc/apt/sources.list.d/ros1-latest.list && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
