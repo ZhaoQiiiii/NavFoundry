@@ -20,6 +20,14 @@ from .review_page import (
     json_for_script,
     render_review_page,
 )
+from .reviews import (
+    REVIEWS_FILENAME,
+    REVIEWS_SCHEMA,
+    REVIEW_STATUSES,
+    load_reviews,
+    record_reviews,
+    validate_reviews,
+)
 from .trajectory import (
     DEFAULT_DISPLAY_POINTS,
     DEFAULT_VIEW_PITCH,
@@ -41,17 +49,23 @@ __all__ = [
     "REVIEW_PAGE_FILENAME",
     "REVIEW_PAGE_SCHEMA",
     "REVIEW_TEMPLATE_PATH",
+    "REVIEWS_FILENAME",
+    "REVIEWS_SCHEMA",
+    "REVIEW_STATUSES",
     "build_index",
     "build_trajectory_payload",
     "inject_review_bridge",
     "json_for_script",
     "load_index",
+    "load_reviews",
     "load_trajectory_payload",
+    "record_reviews",
     "render_review_page",
     "sampled_indices",
     "trajectory_velocities",
     "trajectory_view",
     "validate_dataset",
     "validate_index",
+    "validate_reviews",
     "write_index_atomic",
 ]

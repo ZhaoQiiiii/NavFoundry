@@ -24,6 +24,7 @@ from shared.sequence_export import (  # noqa: E402
     inject_review_bridge,
     json_for_script,
     load_index,
+    record_reviews,
     validate_index,
     write_index_atomic,
 )
@@ -141,6 +142,9 @@ def apply_review_decisions(dataset_dir, source_id, decisions):
                 if resolved[row["sequence_id"]] == "reject"]
     rejected_ids = [row["sequence_id"] for row in rejected]
     if not rejected:
+        record_reviews(
+            dataset_dir, dataset_id=index["dataset_id"], source_id=source_id,
+            decisions=decisions)
         return {"removed_sequences": [], "remaining_sequences":
                 index["counts"]["sequences"], "counts": dict(index["counts"])}
 
@@ -180,6 +184,9 @@ def apply_review_decisions(dataset_dir, source_id, decisions):
             except OSError:
                 pass
     update_review_page(dataset_dir, rejected_ids)
+    record_reviews(
+        dataset_dir, dataset_id=index["dataset_id"], source_id=source_id,
+        decisions=decisions)
     return {"removed_sequences": rejected_ids,
             "remaining_sequences": index["counts"]["sequences"],
             "counts": dict(index["counts"])}

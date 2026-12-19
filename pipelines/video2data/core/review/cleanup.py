@@ -17,6 +17,7 @@ from video2data.core.shared.storage.local import (
     read_json,
     safe_child,
 )
+from shared.sequence_export import record_reviews
 
 REVIEW_DATA_PATTERN = re.compile(
     r'(<script id="review-data" type="application/json">)(.*?)(</script>)',
@@ -106,6 +107,9 @@ def apply_review_decisions(dataset_dir, video_id, decisions):
                 if resolved[row["sequence_id"]] == "reject"]
     rejected_ids = [row["sequence_id"] for row in rejected]
     if not rejected:
+        record_reviews(
+            dataset_dir, dataset_id=index["dataset_id"], source_id=video_id,
+            decisions=decisions)
         return {"removed_sequences": [], "remaining_sequences":
                 index["counts"]["sequences"], "counts": dict(index["counts"])}
 
@@ -143,6 +147,9 @@ def apply_review_decisions(dataset_dir, video_id, decisions):
         if directory.is_dir() and not any(directory.iterdir()):
             directory.rmdir()
     update_review_page(dataset_dir, rejected_ids)
+    record_reviews(
+        dataset_dir, dataset_id=index["dataset_id"], source_id=video_id,
+        decisions=decisions)
     return {"removed_sequences": rejected_ids,
             "remaining_sequences": index["counts"]["sequences"],
             "counts": dict(index["counts"])}

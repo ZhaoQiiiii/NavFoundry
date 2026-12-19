@@ -114,6 +114,8 @@ def verify_sequence_records(bundle_dir, index, errors):
 
 def verify_completeness(bundle_dir, index, errors):
     allowed = {SEQUENCE_INDEX_PATH, SEQUENCE_REVIEW_PAGE_FILENAME}
+    if (bundle_dir / "reviews.json").is_file():
+        allowed.add("reviews.json")
     caption_name = "caption.json"
     if index is not None:
         for row in index["sequences"]:
